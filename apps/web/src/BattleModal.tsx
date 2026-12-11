@@ -167,9 +167,9 @@ export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameSta
         <footer>
           {!finished && live.att.length > 0 && live.def.length > 0 ? (
             <>
-              <button onClick={() => fight("round")} disabled={rolling}>Roll one round</button>
-              <button className="primary" onClick={() => fight("all")} disabled={rolling}>Fight to the end</button>
-              <button onClick={() => { if (act({ type: "retreat", loc })) onClose(); }}>Retreat</button>
+              {live.round > 0 && <button onClick={() => { if (act({ type: "retreat", loc })) onClose(); }}>Retreat</button>}
+              {live.round === 0 && <button className="linkish" onClick={() => fight("round")} disabled={rolling} title="Roll one round at a time so you can retreat between rounds">Fight round by round</button>}
+              <button className="primary" onClick={() => fight(live.round === 0 ? "all" : "round")} disabled={rolling}>{live.round === 0 ? "Begin battle" : "Next round"}</button>
             </>
           ) : <button className="primary" onClick={onNext}>Continue</button>}
         </footer>

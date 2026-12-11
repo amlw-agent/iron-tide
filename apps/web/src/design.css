@@ -79,3 +79,5 @@ button.danger { color: #f0a193; border-color: #5b2d27; }
 .panel > section.plan { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--brass-2); }
 .panel > section.plan h3, .panel > section.plan .note { color: var(--paper-ink); } .plan .trilabels { color: var(--paper-ink); }
 .plan label { color: var(--paper-ink); }
+
+button.linkish { background: transparent; border-color: transparent; color: var(--dim); text-decoration: underline; text-underline-offset: 3px; }
