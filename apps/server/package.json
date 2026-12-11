@@ -1,0 +1,25 @@
+{
+  "name": "@game/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "db:check": "tsx src/db-check.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@game/engine": "workspace:*",
+    "fastify": "^5.0.0",
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  }
+}

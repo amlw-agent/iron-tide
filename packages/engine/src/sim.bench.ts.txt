@@ -1,0 +1,14 @@
+import { it } from "vitest";
+import { appendFileSync, writeFileSync } from "node:fs";
+import { newGame, botTurn, vpOf } from "./index";
+it("sim", () => {
+  const N = Number(process.env.SIMN ?? 20);
+  const res: string[] = []; const tally: Record<string, number> = {};
+  for (let seed = 1; seed <= N; seed++) {
+    let s = newGame(seed, JSON.parse(process.env.TG ?? "{}")); let g = 0;
+    while (!s.winner && g++ < 200) s = botTurn(s);
+    tally[String(s.winner)] = (tally[String(s.winner)] ?? 0) + 1;
+    res.push(`${seed}: ${s.winner} r${s.round} ${s.winReason} VP ${vpOf(s, "Axis")}-${vpOf(s, "Allies")}`);
+  }
+  writeFileSync("/tmp/sim.out", res.join("\n") + "\n" + JSON.stringify(tally));
+}, 300000);

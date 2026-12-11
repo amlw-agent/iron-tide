@@ -1,0 +1,148 @@
+import type React from "react";
+import { memo, useMemo } from "react";
+import type { GameState, PowerId, UnitType } from "@game/engine";
+import { regionGeo, seaAnchors } from "./geo";
+
+/** Original unit glyphs on a 16x16 grid, drawn with currentColor. */
+const GLYPH: Record<UnitType, React.JSX.Element> = {
+  infantry: <><path d="M3.2 9.2a4.8 4.8 0 0 1 9.6 0z" /><rect x="1.8" y="10" width="12.4" height="1.7" rx=".6" /><rect x="7.4" y="3" width="1.2" height="2" /></>,
+  artillery: <><circle cx="5" cy="11.2" r="2.7" /><path d="M5 9.6 12.6 4l1.2 1.9L7 11.4z" /><rect x="8.5" y="11.5" width="5.5" height="1.6" rx=".6" /></>,
+  tank: <><path d="M1.6 10h12.8l-1.6 3.4H3.2z" /><rect x="4.6" y="6.6" width="5.6" height="3.2" rx=".8" /><rect x="10" y="7.5" width="5" height="1.3" /></>,
+  aa_gun: <><rect x="3.5" y="12.4" width="9" height="1.8" rx=".7" /><path d="M5.6 12.4 3.6 3.2l1.7-.4 2.7 9.6zM9 12.4l2.1-9.6 1.7.4-2 9.2z" /></>,
+  fighter: <path d="M8 1l1.2 5 5.8 3.6v1.5l-5.8-1.6-.4 3.6 2 1.4v1L8 14.2l-2.8.3v-1l2-1.4-.4-3.6L1 11.1V9.6L6.8 6z" />,
+  bomber: <><path d="M8 1l1.3 4 6.2 3.2v2l-6.2-1-.5 3 2.4 1.5v1.2L8 14.4l-3.2.5v-1.2l2.4-1.5-.5-3-6.2 1v-2L6.7 5z" /><circle cx="4.2" cy="8.6" r="1.1" /><circle cx="11.8" cy="8.6" r="1.1" /></>,
+  submarine: <><ellipse cx="8" cy="10" rx="7" ry="2.7" /><rect x="5.8" y="5.8" width="3.8" height="3.4" rx=".8" /><rect x="9" y="3.8" width="1" height="2.4" /></>,
+  destroyer: <><path d="M1 9.4h14l-2.2 3.8H3.2z" /><rect x="5.6" y="6.2" width="4.4" height="3.2" rx=".6" /><rect x="10.8" y="7.2" width="2" height="2.2" /></>,
+  cruiser: <><path d="M.8 9.6h14.4l-2.2 3.8H3z" /><rect x="3" y="7.2" width="3" height="2.4" rx=".5" /><rect x="10" y="7.2" width="3" height="2.4" rx=".5" /><rect x="6.6" y="4.8" width="2.8" height="4.8" rx=".6" /></>,
+  carrier: <><rect x="1" y="7.6" width="14" height="2" rx=".5" /><path d="M2 9.6h12l-1.6 3.6H3.6z" /><rect x="10.2" y="4.4" width="2.2" height="3.2" /></>,
+  battleship: <><path d="M.6 10h14.8l-1.8 3.6H2.4z" /><rect x="2.6" y="7.4" width="3" height="2.6" rx=".5" /><rect x="10.4" y="7.4" width="3" height="2.6" rx=".5" /><rect x="6.4" y="3.6" width="3.2" height="6.4" rx=".6" /></>,
+  transport: <><path d="M1.2 10.4h13.6l-2 3H3.2z" /><rect x="3.4" y="6.4" width="3.2" height="3.4" /><rect x="7.4" y="6.4" width="3.2" height="3.4" /><rect x="11.2" y="4.6" width="1.8" height="5.2" /></>,
+};
+const ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
+const NAME: Record<UnitType, string> = {
+  infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "AA gun", fighter: "Fighter", bomber: "Bomber",
+  submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport",
+};
+
+interface Item { owner: PowerId | "N"; type: UnitType | null; n: number; cargo: number; dmg: number }
+interface Placed { loc: string; ax: number; ay: number; x: number; y: number; w: number; h: number; items: Item[]; slots: { x: number; w: number; y: number }[] }
+
+interface Props { game: GameState; k: number; ppu: number; color: (p: PowerId | "N") => string; detail: boolean }
+
+const T = 22, GAP = 3, PAD = 2;
+const darkGlyph = (c: string) => c.toLowerCase() === "#d4a017";
+
+function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
+  const s = 1 / (ppu * k); // svg units per screen pixel
+  const zb = Math.round(k * 4) / 4;
+
+  const groups = useMemo(() => {
+    const byLoc = new Map<string, Map<string, Item>>();
+    for (const u of game.units) {
+      const m = byLoc.get(u.loc) ?? new Map<string, Item>();
+      byLoc.set(u.loc, m);
+      if (u.loadedOn) {
+        const c = game.units.find((x) => x.id === u.loadedOn);
+        if (c && detail) { const it = m.get(c.owner + ":" + c.type); if (it) it.cargo++; }
+        continue;
+      }
+      const key = detail ? u.owner + ":" + u.type : u.owner;
+      const it = m.get(key) ?? { owner: u.owner, type: detail ? u.type : null, n: 0, cargo: 0, dmg: 0 };
+      it.n++; if (u.dmg > 0) it.dmg++;
+      m.set(key, it);
+    }
+    return byLoc;
+  }, [game.units, detail]);
+
+  const placed = useMemo(() => {
+    const anchors = new Map<string, { x: number; y: number; r: number }>();
+    for (const r of regionGeo) anchors.set(r.id, { x: r.x, y: r.y, r: r.size });
+    for (const a of seaAnchors) anchors.set(a.id, { x: a.x, y: a.y, r: 40 });
+    const out: Placed[] = [];
+    for (const [loc, m] of groups) {
+      const an = anchors.get(loc); if (!an) continue;
+      const items = [...m.values()].sort((a, b) => a.owner.localeCompare(b.owner) || ORDER.indexOf(a.type ?? "infantry") - ORDER.indexOf(b.type ?? "infantry"));
+      if (!items.length) continue;
+      const cols = detail ? Math.min(items.length, items.length > 8 ? 5 : 4) : Math.min(items.length, 5);
+      const slots: Placed["slots"] = [];
+      let wmax = 0, rows = 0;
+      const rowW: number[] = [];
+      items.forEach((it, i) => {
+        const row = Math.floor(i / cols); rows = Math.max(rows, row + 1);
+        const w = detail ? T : Math.max(T + 3, 10 + String(it.n).length * 7);
+        rowW[row] = (rowW[row] ?? 0) + w + (i % cols ? GAP : 0);
+        slots.push({ x: 0, w, y: row * (T + GAP) });
+      });
+      items.forEach((_, i) => {
+        const row = Math.floor(i / cols); const sl = slots[i]!;
+        let x = 0; for (let j = row * cols; j < i; j++) x += slots[j]!.w + GAP;
+        sl.x = x + (Math.max(...rowW) - rowW[row]!) / 2;
+      });
+      wmax = Math.max(...rowW);
+      const big = an.r * ppu * k > 34;
+      const dy = (big ? 12 : 8) * s;
+      out.push({ loc, ax: an.x, ay: an.y, x: an.x - (wmax / 2) * s, y: an.y + dy, w: wmax * s, h: (rows * (T + GAP) - GAP) * s, items, slots });
+    }
+    // resolve overlaps: biggest clusters first, then ring-search for a free spot
+    out.sort((a, b) => b.w * b.h - a.w * a.h);
+    const taken: Placed[] = [];
+    const hit = (a: Placed, x: number, y: number) => taken.some((b) => x - PAD * s < b.x + b.w + PAD * s && x + a.w + PAD * s > b.x - PAD * s && y - PAD * s < b.y + b.h + PAD * s && y + a.h + PAD * s > b.y - PAD * s);
+    for (const p of out) {
+      if (hit(p, p.x, p.y)) {
+        let best: { x: number; y: number } | null = null;
+        search: for (let ring = 1; ring <= 5; ring++) {
+          for (let a = 0; a < 12; a++) {
+            const ang = (a / 12) * Math.PI * 2 + Math.PI / 2;
+            const x = p.x + Math.cos(ang) * (p.w * 0.6 + ring * T * s) * (ring > 2 ? 1.2 : 1);
+            const y = p.y + Math.sin(ang) * (p.h * 0.6 + ring * T * s * 0.8);
+            if (!hit(p, x, y)) { best = { x, y }; break search; }
+          }
+        }
+        if (best) { p.x = best.x; p.y = best.y; }
+      }
+      taken.push(p);
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, zb, ppu, detail]);
+
+  return (
+    <g pointerEvents="none" className="ulayer">
+      {placed.map((p) => {
+        const far = Math.hypot(p.x + p.w / 2 - p.ax, p.y + p.h / 2 - p.ay) > (T + 10) * s;
+        return (
+          <g key={p.loc}>
+            {far && <g><line x1={p.ax} y1={p.ay} x2={p.x + p.w / 2} y2={p.y + p.h / 2} className="uleader" strokeWidth={1 * s} /><circle cx={p.ax} cy={p.ay} r={2.2 * s} className="uleaderdot" /></g>}
+            <g transform={`translate(${p.x} ${p.y}) scale(${s})`}>
+              {p.items.map((it, i) => {
+                const sl = p.slots[i]!;
+                const c = color(it.owner);
+                const fg = darkGlyph(c) ? "#2a1d00" : "#fff";
+                const label = it.type ? `${NAME[it.type]} ×${it.n}` : `${it.n} units`;
+                return (
+                  <g key={i} transform={`translate(${sl.x} ${sl.y})`}>
+                    <title>{label}</title>
+                    <rect width={sl.w} height={T} rx={4} fill={c} className="utok" />
+                    {it.type ? (
+                      <g transform={`translate(${(T - 17) / 2} ${(T - 17) / 2}) scale(${17 / 16})`} fill={fg} color={fg}>{GLYPH[it.type]}</g>
+                    ) : (
+                      <text x={sl.w / 2} y={15} className="utot" fill={fg}>{it.n}</text>
+                    )}
+                    {it.type && it.n > 1 && (
+                      <g transform={`translate(${sl.w - 1} 1)`}><circle r={7} className="ucnt" /><text y={3.8} className="ucnt-t">{it.n}</text></g>
+                    )}
+                    {it.type && it.cargo > 0 && (
+                      <g transform={`translate(1 ${T - 1})`}><rect x={-1} y={-9} width={15} height={10} rx={3} className="ucargo" /><text x={6.5} y={-1.4} className="ucargo-t">+{it.cargo}</text></g>
+                    )}
+                    {it.dmg > 0 && <rect x={0} y={T - 2.2} width={sl.w} height={2.2} rx={1} fill="#b3261e" />}
+                  </g>
+                );
+              })}
+            </g>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+export const UnitLayer = memo(UnitLayerBase);

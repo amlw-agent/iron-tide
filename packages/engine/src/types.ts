@@ -1,0 +1,101 @@
+export type PowerId = "J" | "B" | "G" | "A" | "R";
+export type Team = "Axis" | "Allies";
+export type Owner = PowerId | "N";
+export type Phase = "research" | "purchase" | "combat_move" | "combat" | "noncombat" | "deploy";
+export type UnitType =
+  | "infantry" | "artillery" | "tank" | "aa_gun" | "fighter" | "bomber"
+  | "submarine" | "destroyer" | "cruiser" | "carrier" | "battleship" | "transport";
+export type Breakthrough = "long_range" | "heavy_tanks" | "radar" | "logistics" | "sonar" | "fortified_hubs";
+
+export interface UnitDef {
+  cost: number; atk: number; def_: number; move: number; hp: number;
+  dom: "land" | "air" | "sea"; tags: string[];
+}
+export interface RegionDef {
+  name: string; owner: Owner; income: number; vp: number; hub: boolean;
+  terrain: string; coast: string[];
+}
+export interface Toggles {
+  research: boolean; power_abilities: boolean; loot: boolean; neutral_penalty: boolean;
+  panama_canal: boolean; victory_vp: number; turn_limit: number;
+}
+
+export interface Unit {
+  id: string; type: UnitType; owner: Owner; loc: string;
+  dmg: number;            // damage taken (two-HP units)
+  moves: number;          // movement left this turn
+  from: string;           // where it started this turn (retreat target)
+  loadedOn?: string;      // transport / carrier id
+  raiding?: boolean;
+  unloaded?: boolean;
+}
+export interface DieRoll { unitId: string; type: UnitType; owner: Owner; need: number; roll: number; hit: boolean; note?: string; targetId?: string }
+export interface Casualty { unitId: string; type: UnitType; owner: Owner; fate: "destroyed" | "damaged" }
+export interface UnitSnap { id: string; type: UnitType; owner: Owner; dmg: number }
+export interface PreEvent { kind: "aa" | "bombard" | "first_strike"; label: string; side: "attacker" | "defender"; rolls: DieRoll[]; casualties: Casualty[] }
+export interface RoundDetail {
+  n: number; pre: PreEvent[]; attRolls: DieRoll[]; defRolls: DieRoll[]; attCas: Casualty[]; defCas: Casualty[];
+  attLeft: UnitSnap[]; defLeft: UnitSnap[];
+}
+export interface CasualtyPolicy { attLandLast: boolean; attOrder: "cheap" | "costly"; defOrder: "cheap" | "costly" }
+export interface BattleInfo {
+  amphibFrom?: string; round: number; done: boolean; raidDone?: boolean;
+  start?: { att: UnitSnap[]; def: UnitSnap[] }; history?: RoundDetail[];
+}
+export interface BattleReport {
+  loc: string; attacker: PowerId; rounds: number; outcome: "attacker_won" | "defender_won" | "retreated" | "stalemate" | "ongoing" | "draw";
+  lines: string[];
+  start?: { att: UnitSnap[]; def: UnitSnap[] }; history?: RoundDetail[]; amphib?: boolean;
+}
+export type DiaryKind = "round" | "income" | "research" | "purchase" | "move" | "battle" | "capture" | "raid" | "deploy" | "note";
+export interface DiaryEntry {
+  round: number; power: PowerId; kind: DiaryKind; text: string;
+  loc?: string; to?: string;
+  result?: "won" | "lost" | "draw" | "retreated" | "ongoing";
+}
+/** Snapshot taken at the end of each power's turn (for trends). */
+export interface RoundStat { round: number; power: PowerId; income: number; regions: number; vp: number; units: number; value: number; credits: number }
+export interface GameState {
+  version: 1;
+  toggles: Toggles;
+  rng: number;
+  round: number;
+  active: PowerId;
+  phase: Phase;
+  credits: Record<PowerId, number>;
+  reserve: Record<PowerId, UnitType[]>;
+  owners: Record<string, Owner>;
+  units: Unit[];
+  nextId: number;
+  tech: Record<PowerId, Breakthrough[]>;
+  heldHubs: string[];
+  deployed: Record<string, number>;
+  incomeDamage: Record<string, number>;
+  noIncome: Record<string, boolean>;
+  neutralPaid: string[];
+  battles: Record<string, BattleInfo>;
+  ukSeaUsed: boolean;
+  researchTried: boolean;
+  policy: CasualtyPolicy;
+  winner: Team | "draw" | null;
+  winReason?: string;
+  lastReport?: BattleReport;
+  log: string[];
+  diary?: DiaryEntry[];
+  history?: RoundStat[];
+}
+
+export type Action =
+  | { type: "research"; attempts: number }
+  | { type: "buy"; unit: UnitType; n: number }
+  | { type: "unbuy"; unit: UnitType; n: number }
+  | { type: "move"; unitIds: string[]; to: string; onto?: string }
+  | { type: "fight"; loc: string; mode: "round" | "all" }
+  | { type: "retreat"; loc: string }
+  | { type: "raid"; unitId: string }
+  | { type: "deploy"; unit: UnitType; at: string; sea?: string }
+  | { type: "ukShip"; unitId: string; to: string }
+  | { type: "policy"; policy: Partial<CasualtyPolicy> }
+  | { type: "endPhase" };
+
+export class EngineError extends Error {}
