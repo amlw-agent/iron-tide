@@ -11,10 +11,15 @@
   },
   "dependencies": {
     "@game/engine": "workspace:*",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "@react-three/postprocessing": "^3.2.2",
     "d3-delaunay": "^6.0.6",
     "d3-geo": "^3.1.2",
+    "postprocessing": "^6.39.6",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@fontsource/cinzel": "^5.3.1",
@@ -23,6 +28,7 @@
     "@types/d3-geo": "^3.1.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^5.0.0",
     "polylabel": "^2.1.0",
     "topojson-client": "^3.1.0",
