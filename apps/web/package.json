@@ -10,6 +10,7 @@
     "test": "echo 'no web tests yet'"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.1",
     "@game/engine": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",

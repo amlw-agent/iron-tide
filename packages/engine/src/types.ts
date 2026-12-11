@@ -29,10 +29,23 @@ export interface Unit {
   raiding?: boolean;
   unloaded?: boolean;
 }
-export interface BattleInfo { amphibFrom?: string; round: number; done: boolean; raidDone?: boolean }
+export interface DieRoll { unitId: string; type: UnitType; owner: Owner; need: number; roll: number; hit: boolean; note?: string; targetId?: string }
+export interface Casualty { unitId: string; type: UnitType; owner: Owner; fate: "destroyed" | "damaged" }
+export interface UnitSnap { id: string; type: UnitType; owner: Owner; dmg: number }
+export interface PreEvent { kind: "aa" | "bombard" | "first_strike"; label: string; side: "attacker" | "defender"; rolls: DieRoll[]; casualties: Casualty[] }
+export interface RoundDetail {
+  n: number; pre: PreEvent[]; attRolls: DieRoll[]; defRolls: DieRoll[]; attCas: Casualty[]; defCas: Casualty[];
+  attLeft: UnitSnap[]; defLeft: UnitSnap[];
+}
+export interface CasualtyPolicy { attLandLast: boolean; attOrder: "cheap" | "costly"; defOrder: "cheap" | "costly" }
+export interface BattleInfo {
+  amphibFrom?: string; round: number; done: boolean; raidDone?: boolean;
+  start?: { att: UnitSnap[]; def: UnitSnap[] }; history?: RoundDetail[];
+}
 export interface BattleReport {
-  loc: string; attacker: PowerId; rounds: number; outcome: "attacker_won" | "defender_won" | "retreated" | "stalemate" | "ongoing";
+  loc: string; attacker: PowerId; rounds: number; outcome: "attacker_won" | "defender_won" | "retreated" | "stalemate" | "ongoing" | "draw";
   lines: string[];
+  start?: { att: UnitSnap[]; def: UnitSnap[] }; history?: RoundDetail[]; amphib?: boolean;
 }
 export interface GameState {
   version: 1;
@@ -55,6 +68,7 @@ export interface GameState {
   battles: Record<string, BattleInfo>;
   ukSeaUsed: boolean;
   researchTried: boolean;
+  policy: CasualtyPolicy;
   winner: Team | "draw" | null;
   winReason?: string;
   lastReport?: BattleReport;
@@ -71,6 +85,7 @@ export type Action =
   | { type: "raid"; unitId: string }
   | { type: "deploy"; unit: UnitType; at: string; sea?: string }
   | { type: "ukShip"; unitId: string; to: string }
+  | { type: "policy"; policy: Partial<CasualtyPolicy> }
   | { type: "endPhase" };
 
 export class EngineError extends Error {}

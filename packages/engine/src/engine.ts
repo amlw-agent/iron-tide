@@ -23,7 +23,7 @@ export function newGame(seed = 1, toggles: Partial<GameState["toggles"]> = {}): 
     credits: {} as any, reserve: {} as any, tech: {} as any,
     owners: {}, units: [], nextId: 1,
     heldHubs: [], deployed: {}, incomeDamage: {}, noIncome: {}, neutralPaid: [], battles: {},
-    ukSeaUsed: false, researchTried: false, winner: null, log: [],
+    ukSeaUsed: false, researchTried: false, winner: null, log: [], policy: { attLandLast: false, attOrder: "cheap", defOrder: "cheap" },
   };
   for (const p of POWERS) { s.credits[p] = 0; s.reserve[p] = []; s.tech[p] = []; }
   for (const [id, r] of Object.entries(RULES.regions)) s.owners[id] = r.owner;
@@ -162,7 +162,7 @@ function runBattle(s: GameState, loc: string, all: boolean) {
   const lines: string[] = [];
   let guard = 0;
   do {
-    lines.push(...fightRound(s, loc));
+    lines.push(...fightRound(s, loc).lines);
     guard++;
     if (battleStatus(s, loc) !== "ongoing") break;
     // stalemate check: attackers cannot hit anything
@@ -176,7 +176,7 @@ function runBattle(s: GameState, loc: string, all: boolean) {
   } while (all && guard < 80);
   const st = battleStatus(s, loc);
   const info = s.battles[loc]!;
-  let outcome: "attacker_won" | "defender_won" | "ongoing" | "stalemate" = st;
+  let outcome: "attacker_won" | "defender_won" | "ongoing" | "stalemate" | "draw" = st;
   if (st === "attacker_won") {
     info.done = true;
     if (!isSea(loc)) {
@@ -184,8 +184,9 @@ function runBattle(s: GameState, loc: string, all: boolean) {
       if (atk.some((u) => def(u.type).dom === "land") && regionTeam(s, loc) !== team(s)) captureRegion(s, loc, s.active);
     }
     lines.push(`Victory at ${nm(loc)}.`);
+  } else if (st === "draw") { info.done = true; lines.push(`Mutual destruction at ${nm(loc)}.`);
   } else if (st === "defender_won") { info.done = true; lines.push(`The attack on ${nm(loc)} fails.`); }
-  s.lastReport = { loc, attacker: s.active, rounds: info.round, outcome: outcome as any, lines };
+  s.lastReport = { loc, attacker: s.active, rounds: info.round, outcome: outcome as any, lines, start: info.start, history: info.history, amphib: !!info.amphibFrom };
   s.log.push(...lines.map((l) => `[${nm(loc)}] ${l}`));
 }
 const nm = (loc: string) => RULES.regions[loc]?.name ?? loc;
@@ -340,11 +341,13 @@ export function apply(prev: GameState, a: Action): GameState {
       if (!pendingBattles(s).includes(a.loc)) fail("No battle there");
       if ((s.battles[a.loc]?.amphibFrom) && !s.battles[a.loc]!.round) { /* amphib can't retreat; non-landed units still can */ }
       doRetreat(s, a.loc);
+      { const inf = s.battles[a.loc]; s.lastReport = { loc: a.loc, attacker: s.active, rounds: inf?.round ?? 0, outcome: "retreated", lines: ["Attackers retreat."], start: inf?.start, history: inf?.history, amphib: !!inf?.amphibFrom }; }
       break;
     }
     case "raid": doRaid(s, a.unitId); break;
     case "ukShip": doUkShip(s, a.unitId, a.to); break;
     case "deploy": doDeploy(s, a.unit, a.at, a.sea); break;
+    case "policy": s.policy = { ...s.policy, ...a.policy }; break;
     case "endPhase": endPhase(s); break;
   }
   if (s.log.length > 400) s.log = s.log.slice(-300);
@@ -385,3 +388,39 @@ function doUkShip(s: GameState, id: string, to: string) {
 export { pendingBattles, reachable };
 export function currentBattleLocs(s: GameState) { return pendingBattles(s); }
 void landNeighbors; void coastRegions; void unitTeam;
+
+export interface SimResult {
+  trials: number; win: number; lose: number; draw: number; rounds: number;
+  attStart: Partial<Record<UnitType, number>>; defStart: Partial<Record<UnitType, number>>;
+  attSurv: Partial<Record<UnitType, number>>; defSurv: Partial<Record<UnitType, number>>;
+  attLossCost: number; defLossCost: number;
+}
+/** Monte-Carlo the battle at `loc` with the units currently there (the attacker is the active power). */
+export function simulateBattle(prev: GameState, loc: string, trials = 200, policy?: Partial<GameState["policy"]>): SimResult {
+  const base = structuredClone(prev) as GameState;
+  base.phase = "combat";
+  if (policy) base.policy = { ...base.policy, ...policy };
+  const r: SimResult = { trials, win: 0, lose: 0, draw: 0, rounds: 0, attStart: {}, defStart: {}, attSurv: {}, defSurv: {}, attLossCost: 0, defLossCost: 0 };
+  const sides0 = battleSides(base, loc);
+  const cost = (us: Unit[]) => us.reduce((a, u) => a + def(u.type).cost, 0);
+  for (const u of sides0.atk) r.attStart[u.type] = (r.attStart[u.type] ?? 0) + 1;
+  for (const u of sides0.dfn) r.defStart[u.type] = (r.defStart[u.type] ?? 0) + 1;
+  const aCost = cost(sides0.atk), dCost = cost(sides0.dfn);
+  for (let i = 0; i < trials; i++) {
+    const g = structuredClone(base) as GameState;
+    g.rng = (prev.rng + 104729 * (i + 1)) >>> 0;
+    g.battles[loc] = { round: 0, done: false, amphibFrom: prev.battles[loc]?.amphibFrom };
+    try { runBattle(g, loc, true); } catch { break; }
+    const out = g.lastReport?.outcome;
+    if (out === "attacker_won") r.win++; else if (out === "defender_won") r.lose++; else r.draw++;
+    r.rounds += g.lastReport?.rounds ?? 0;
+    const end = battleSides(g, loc);
+    // units may have retreated; count only those still in the fight location
+    for (const u of end.atk) r.attSurv[u.type] = (r.attSurv[u.type] ?? 0) + 1 / trials;
+    for (const u of end.dfn) r.defSurv[u.type] = (r.defSurv[u.type] ?? 0) + 1 / trials;
+    r.attLossCost += (aCost - cost(end.atk)) / trials;
+    r.defLossCost += (dCost - cost(end.dfn)) / trials;
+  }
+  r.rounds /= trials; r.win /= trials; r.lose /= trials; r.draw /= trials;
+  return r;
+}

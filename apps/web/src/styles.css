@@ -102,3 +102,38 @@ button.danger { border-color: #7a2d2d; color: #ff9b9b; }
   .zoomctl { bottom: 78px; }
   .drawer { top: auto; bottom: 0; right: 0; left: 0; width: 100%; border-radius: 16px 16px 0 0; max-height: 70%; }
 }
+
+.arrow { fill: none; stroke-width: 2.2; stroke-linecap: round; opacity: .85; }
+.arrow.plan { stroke: #b9791a; stroke-dasharray: 6 4; stroke-width: 2.6; animation: dash 1s linear infinite; }
+.abadge { fill: #f3e8c8; stroke: #1b140a; stroke-width: 1; } .atext { text-anchor: middle; font-weight: 800; fill: #1b140a; font-family: system-ui, sans-serif; }
+.costbadge { fill: #b9791a; stroke: #fff6; stroke-width: .8; } .costtext { text-anchor: middle; fill: #fff; font-weight: 800; font-family: system-ui, sans-serif; }
+
+/* battle screen */
+.modal { position: fixed; inset: 0; background: #000a; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 10px; backdrop-filter: blur(3px); }
+.battlebox { width: min(980px, 100%); max-height: 100%; overflow-y: auto; background: #1a140c; color: #f0e6cc; border: 2px solid #8b7550; border-radius: 14px; padding: 14px 16px; box-shadow: 0 20px 80px #000; }
+.battlebox header { display: flex; align-items: center; gap: 12px; } .battlebox header > div { flex: 1; } .battlebox h2 { margin: 0; font-family: Cinzel, serif; letter-spacing: .05em; }
+.battlebox small { color: #b8a77f; } .fastchk { font-size: 12px; color: #b8a77f; display: flex; gap: 4px; align-items: center; }
+.oddsbar { position: relative; height: 22px; border-radius: 6px; background: #3b2a14; overflow: hidden; margin: 10px 0; } .oddsbar div { position: absolute; inset: 0 auto 0 0; opacity: .85; transition: width .4s; } .oddsbar span { position: relative; padding-left: 10px; line-height: 22px; font-size: 12.5px; font-weight: 600; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .sides h3 { font-size: 14px; margin: 0 0 6px; border-left: 4px solid; padding-left: 8px; }
+.cards { display: flex; flex-wrap: wrap; gap: 6px; min-height: 52px; }
+.bcard { position: relative; display: flex; align-items: center; gap: 4px; background: #2a2012; border: 1px solid #5a4a2e; border-radius: 8px; padding: 4px 6px; font-size: 12px; transition: opacity .3s; }
+.bcard.dead { opacity: .45; filter: grayscale(.8); } .bcard.hurt { border-color: #c0392b; } .bcard .x { position: absolute; inset: 0; display: grid; place-items: center; color: #ff6b5b; font-size: 22px; }
+.bcard em { font-size: 10px; color: #d9b84a; } .bbadge { color: #fff; font-weight: 800; font-size: 11px; padding: 3px 5px; border-radius: 5px; } .bval { font-weight: 800; font-size: 14px; }
+.bhp { display: inline-flex; gap: 2px; } .bhp i { width: 6px; height: 6px; border-radius: 50%; background: #444; } .bhp i.on { background: #e0b050; }
+.legend { font-size: 11px; color: #8d7e5c; margin: 4px 0 8px; } .special { background: #3b2a14; border-radius: 8px; padding: 6px 10px; margin: 6px 0; font-size: 13px; }
+.rounddetail { border-top: 1px solid #5a4a2e; margin-top: 10px; padding-top: 8px; } .rounddetail h4 { margin: 0 0 6px; font-family: Cinzel, serif; }
+.twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .dice { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.die { width: 44px; display: flex; flex-direction: column; align-items: center; border-radius: 8px; padding: 2px 0; border: 2px solid #5a4a2e; background: #2a2012; } .die b { font-size: 18px; line-height: 1.1; } .die small { font-size: 9px; color: #b8a77f; }
+.die.hit { background: #1f4d2c; border-color: #3fb868; } .die.miss { background: #3b1d1d; border-color: #8a3b3b; opacity: .85; } .die.rolling { animation: shake .12s infinite; border-color: #e0b050; }
+@keyframes shake { 0% { transform: rotate(-6deg) translateY(0); } 50% { transform: rotate(6deg) translateY(-2px); } 100% { transform: rotate(-6deg); } }
+.cas { font-size: 12.5px; color: #ffb59b; margin: 3px 0; } .cas.none { color: #9aa889; } .casrow { margin-top: 6px; } .pre { margin: 6px 0; padding: 4px 8px; background: #231a0e; border-radius: 8px; }
+.hist { margin-top: 8px; font-size: 12px; color: #b8a77f; } .verdict { margin-top: 8px; font-weight: 700; color: #e0b050; }
+.battlebox footer { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; } .stage { height: 240px; margin: 8px 0; border-radius: 10px; overflow: hidden; background: #0f0b06; border: 1px solid #5a4a2e; }
+.calc .triple { display: flex; height: 22px; border-radius: 6px; overflow: hidden; font-size: 12px; font-weight: 700; } .triple div { display: grid; place-items: center; color: #fff; min-width: 0; }
+.triple .w { background: #2e7d4d; } .triple .d { background: #777; } .triple .l { background: #a33b3b; }
+.trilabels { display: flex; justify-content: space-between; font-size: 11px; opacity: .8; margin: 3px 0 6px; }
+.calctab { width: 100%; font-size: 12px; border-collapse: collapse; } .calctab td, .calctab th { padding: 3px 4px; border-bottom: 1px solid #ffffff22; text-align: left; vertical-align: top; } .calctab th { opacity: .7; font-weight: 600; }
+.calcopts { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 12.5px; } .calcopts select { margin-left: 6px; padding: 2px 6px; min-height: 26px; }
+.calcwrap summary { cursor: pointer; font-weight: 600; margin: 6px 0; }
+.plan { background: #f3e8c8; border: 2px solid #b9791a; border-radius: 10px; padding: 8px 10px; color: #2a1d0a; } .plan h3 { border-color: #b9791a; }
+@media (max-width: 800px) { .sides, .twocol { grid-template-columns: 1fr; } .stage { height: 170px; } }

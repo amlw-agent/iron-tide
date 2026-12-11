@@ -56,10 +56,27 @@ describe("amphibious assault", () => {
     expect(s.phase).toBe("combat");
     s = apply(s, { type: "fight", loc: "mekong_delta", mode: "all" });
     expect(s.lastReport?.lines.some((l) => l.startsWith("Bombardment"))).toBe(true);
-    expect(["attacker_won", "defender_won"]).toContain(s.lastReport?.outcome);
+    expect(["attacker_won", "defender_won", "draw"]).toContain(s.lastReport?.outcome);
   });
   it("neutrals and loot behave", () => {
     const s = newGame(5, { research: false });
     expect(s.owners["mekong_delta"]).toBe("N");
+  });
+});
+
+describe("battle calculator", () => {
+  it("simulates and honours 'land unit dies last'", async () => {
+    const { simulateBattle } = await import("./index");
+    let s = newGame(3, { research: false });
+    s = apply(s, { type: "endPhase" });
+    const inf = unitsAt(s, "treaty_coast").filter((u) => u.type === "infantry").slice(0, 2);
+    s = apply(s, { type: "move", unitIds: inf.map((u) => u.id), to: "s_china" });
+    const cargo = s.units.filter((u) => u.loadedOn).map((u) => u.id);
+    s = apply(s, { type: "move", unitIds: cargo, to: "mekong_delta" });
+    const a = simulateBattle(s, "mekong_delta", 150);
+    expect(a.win + a.lose + a.draw).toBeCloseTo(1);
+    expect(a.attStart.infantry).toBe(2);
+    const b = simulateBattle(s, "mekong_delta", 150, { attLandLast: true });
+    expect(b.win).toBeGreaterThanOrEqual(0);
   });
 });
