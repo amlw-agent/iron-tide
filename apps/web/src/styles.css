@@ -35,7 +35,7 @@ button.danger { border-color: #7a2d2d; color: #ff9b9b; }
 .wild { fill: #cdbf99; stroke: #8b7550; stroke-width: .5; opacity: .85; pointer-events: none; }
 .parch { fill: #eadcb6; stroke: none; }
 .tint { fill-opacity: .42; pointer-events: none; mix-blend-mode: multiply; }
-.rborder { fill: none; stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: all; }
+.rborder { fill: none; stroke-width: 1.1; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: all; }
 .rborder.neutral { stroke: #6a5636; stroke-width: 1; stroke-dasharray: 5 3; }
 .rborder.sel { stroke: #fff !important; stroke-width: 3.4; stroke-dasharray: none; filter: drop-shadow(0 0 3px #000); }
 .rborder.src { stroke: #1f9c58 !important; stroke-width: 3.4; }
@@ -71,7 +71,7 @@ button.danger { border-color: #7a2d2d; color: #ff9b9b; }
 .shoprow, .urow { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 6px; align-items: center; padding: 3px 0; border-bottom: 1px solid #172334; }
 .urow { grid-template-columns: 12px 1fr auto auto; } .urow i { width: 10px; height: 10px; border-radius: 50%; }
 .urow.other { opacity: .8; }
-.un { text-transform: capitalize; } .st { color: var(--dim); font-size: 12px; }
+.un { text-transform: none; } .st { color: var(--dim); font-size: 12px; }
 .shoprow button, .step button { padding: 0; width: 28px; min-height: 28px; } .step { display: inline-flex; gap: 4px; align-items: center; } .step b { min-width: 16px; text-align: center; }
 .battle { border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin: 6px 0; background: #0f1824; }
 .battle.on { border-color: #ff5d5d; }

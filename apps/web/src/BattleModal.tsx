@@ -7,7 +7,7 @@ import { BattleCalc, useSim } from "./BattleCalc";
 import { stageRegistry } from "./battleStage";
 
 const nm = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-const label = (t: UnitType) => t.replace("_", " ");
+const label = (t: UnitType) => (t === "aa_gun" ? "AA gun" : t.replace("_", " "));
 const owner = (o: PowerId | "N") => (o === "N" ? "Neutral" : RULES.factions[o].name);
 
 function Card({ u, value, note, dead, hurt, flash }: { u: { type: UnitType; owner: PowerId | "N"; dmg: number }; value?: number; note?: string; dead?: boolean; hurt?: boolean; flash?: "hit" | "miss" | null }) {
