@@ -18,10 +18,20 @@ per-round detail the engine already produced (`BattleReport.history` → `RoundD
 `CombatCinematic.tsx` React shell (HUD, skip, 1×/2×/4×, sound, quality).
 
 ## Assets and licences
-There are **no third-party assets**. Every model, texture (canvas-drawn), sound (WebAudio synthesis) and effect is generated in code,
-and the visual design is original. Runtime libraries (all MIT): three, @react-three/fiber, @react-three/postprocessing, postprocessing.
+There are **no downloaded or third-party assets**. All of it is generated at runtime from code, so there is nothing to attribute:
+- **Models** (`models_*.ts`, `mb.ts`): geometry built from primitives, lofts, lathes and extrusions, merged per material.
+- **Textures** (`tex.ts`): original procedural PBR sets (albedo, normal, roughness/metalness) from tileable noise: painted and riveted metal with camouflage, chipped paint, rust and grime; uniform cloth; ground for each terrain; ocean ripples; deck planking; tank tracks. Resolution is 1024 (High), 512 (Medium), 256 (Low).
+- **Lighting**: the procedural sky is baked into an environment map (PMREM) so paint and steel reflect it.
+- **Sound** (`sound.ts`): WebAudio synthesis. **Emblems**: simple canvas shapes in faction colours (no real insignia).
+- Runtime libraries (all MIT): three, @react-three/fiber, @react-three/postprocessing, postprocessing.
+
+Poly Haven / ambientCG (CC0) were considered, but this build environment cannot reach them. If their hosts are allowed later, photo-scanned maps can be dropped in through `tex.ts` (each recipe returns `{ map, normalMap, orm }`); record the source and licence here when that happens.
 
 ## Quality
-`low` (default on phones/coarse pointers): no shadows, no post, 1× pixel ratio, ~600 particles.
-`medium` (default on desktop): shadows, ~1.6k particles. `high`: adds bloom, vignette, filmic tone mapping, 3.6k particles.
+`low` (default on phones/coarse pointers): 256 px textures, no shadows, no environment map, no post, 1× pixel ratio, ~600 particles.
+`medium` (default on desktop): 512 px textures, shadows, reflections, bloom + grade + vignette, ~1.6k particles.
+`high`: 1024 px textures, depth of field, chromatic aberration, film grain, 3.6k particles.
 Skip is always available (button, Esc, Space); the result card closes itself after a few seconds.
+
+## Camera
+`Stage.schedule()` stages each round as: an establishing wide shot, then a handful of featured exchanges (kills first, alternating sides, closer pairs preferred), each cut to a framed two-shot found by `Stage.plan()`: it tries both sides and several angles, pulls back until the shooter, target and their full bodies fit the safe area, and rejects spots that put another unit or the ground in the way. Impact on a kill pushes in on the casualty with a short slow-motion. Everything else in the round fires as background action around those scenes.

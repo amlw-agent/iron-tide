@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Bloom, EffectComposer, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { Bloom, BrightnessContrast, ChromaticAberration, DepthOfField, EffectComposer, HueSaturation, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import { POWERS, RULES } from "@game/engine";
@@ -21,6 +21,7 @@ export function defaultQuality(): Quality {
 
 interface Hud { round: number; total: number; atk: number; def: number; banner: string; done: boolean }
 
+const focus = new THREE.Vector3(); const dofRef: { current: any } = { current: null };
 function Driver({ replay, quality, speed, setHud, stageRef }: { replay: Replay; quality: Quality; speed: React.RefObject<number>; setHud: (f: (h: Hud) => Hud) => void; stageRef: React.RefObject<Stage | null> }) {
   const { gl, camera, scene, size } = useThree();
   const colors = useMemo(() => Object.fromEntries([...POWERS.map((p) => [p, RULES.factions[p].color]), ["N", "#8a8f94"]]) as Record<string, string>, []);
@@ -37,7 +38,7 @@ function Driver({ replay, quality, speed, setHud, stageRef }: { replay: Replay; 
     return () => { stage.dispose(); stageRef.current = null; };
   }, [replay, quality, gl, camera, scene, colors, allies, setHud, stageRef]);
   useEffect(() => { gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[quality].dpr)); }, [gl, quality, size]);
-  useFrame((_, dt) => { stageRef.current?.update(dt, speed.current ?? 1); }, -1);
+  useFrame((_, dt) => { const s = stageRef.current; if (s) { s.update(dt, speed.current ?? 1); focus.copy(s.cam.look); const e = dofRef.current; if (e?.circleOfConfusionMaterial) { const d = s.cam.pos.distanceTo(s.cam.look); e.circleOfConfusionMaterial.worldFocusDistance = d; e.circleOfConfusionMaterial.worldFocusRange = Math.max(45, d * 1.1); } } }, -1);
   return null;
 }
 
@@ -69,9 +70,14 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
         <Driver replay={replay} quality={quality} speed={speed} setHud={setHud} stageRef={stageRef} />
         {Q.post && (
           <EffectComposer multisampling={0}>
-            <Bloom intensity={0.7} luminanceThreshold={0.82} luminanceSmoothing={0.3} mipmapBlur />
-            <Vignette eskil={false} offset={0.25} darkness={0.7} />
+            {quality === "high" ? <DepthOfField ref={dofRef} worldFocusDistance={60} worldFocusRange={90} bokehScale={1.6} height={540} /> : <></>}
+            <Bloom intensity={quality === "high" ? 0.8 : 0.55} luminanceThreshold={0.85} luminanceSmoothing={0.3} mipmapBlur />
+            {quality === "high" ? <ChromaticAberration offset={new THREE.Vector2(0.0007, 0.0005)} radialModulation={false} modulationOffset={0} /> : <></>}
+            <HueSaturation saturation={0.12} />
+            <BrightnessContrast brightness={0.02} contrast={0.14} />
             <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+            <Vignette eskil={false} offset={0.22} darkness={0.75} />
+            {quality === "high" ? <Noise opacity={0.045} premultiply /> : <></>}
           </EffectComposer>
         )}
       </Canvas>
