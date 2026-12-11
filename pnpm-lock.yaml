@@ -39,6 +39,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource/inter':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@game/engine':
         specifier: workspace:*
         version: link:../../packages/engine
@@ -371,6 +374,9 @@ packages:
 
   '@fontsource/cormorant-garamond@5.3.1':
     resolution: {integrity: sha512-p4s1hwOL1LRi3yttsa53gytDm1PwcBI7ImJ5K/IRtLOxajZCCaQKLsNPE6VBs4e2YL3WkB6vEMon5ocHqPeO6w==}
+
+  '@fontsource/inter@5.3.1':
+    resolution: {integrity: sha512-RaUCOltVCcHt10SO6RK5+93r+TfQkvgqZNetztdxEfEwb/+nLNGrDryDKg3giaDv5w5b9jL3WGFh4PIBUHhRHw==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1351,6 +1357,8 @@ snapshots:
   '@fontsource/cinzel@5.3.1': {}
 
   '@fontsource/cormorant-garamond@5.3.1': {}
+
+  '@fontsource/inter@5.3.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

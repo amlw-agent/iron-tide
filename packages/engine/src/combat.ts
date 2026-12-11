@@ -1,7 +1,7 @@
 import { RULES, landNeighbors } from "./data";
 import { roll } from "./rng";
 import { def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf } from "./query";
-import type { GameState, PowerId, Team, Unit } from "./types";
+import type { CasualtyPolicy, Casualty, DieRoll, GameState, PowerId, PreEvent, RoundDetail, Team, Unit, UnitSnap } from "./types";
 
 export function removeUnit(s: GameState, id: string) {
   const dead = new Set<string>([id]);
@@ -26,22 +26,39 @@ function statFor(s: GameState, u: Unit, attacking: boolean, ctx: { loc: string; 
   return Math.min(v, 10);
 }
 
-const order = (a: Unit, b: Unit) => {
+const makeOrder = (kind: "cheap" | "costly", keep?: string) => (a: Unit, b: Unit) => {
+  if (keep) { if (a.id === keep) return 1; if (b.id === keep) return -1; }
   const ua = isArmed(a) ? 0 : 1, ub = isArmed(b) ? 0 : 1;
   if (ua !== ub) return ua - ub;
   const da = a.dmg > 0 ? 0 : 1, db = b.dmg > 0 ? 0 : 1;
   if (da !== db) return da - db;
-  return def(a.type).cost - def(b.type).cost;
+  const d = def(a.type).cost - def(b.type).cost;
+  return kind === "cheap" ? d : -d;
 };
-
-function applyHits(s: GameState, side: Unit[], hits: number, noAir = false): number {
+/** The attacker's land unit that should die last (cheapest land unit), if the policy asks for it. */
+const keeper = (p: CasualtyPolicy, atk: Unit[]) => (p.attLandLast ? atk.filter((u) => def(u.type).dom === "land" && u.type !== "aa_gun").sort((a, b) => def(a.type).cost - def(b.type).cost)[0]?.id : undefined);
+/** Give every die a target: hits get the unit they struck (in order), misses get a unit the shot went wide of. */
+function assign(rolls: DieRoll[], hitTargets: string[], enemies: Unit[], subFirst = false) {
+  const hits = rolls.filter((r) => r.hit);
+  const ordered = subFirst ? [...hits.filter((r) => r.type === "submarine"), ...hits.filter((r) => r.type !== "submarine")] : hits;
+  ordered.forEach((r, i) => { r.targetId = hitTargets[i]; });
+  let k = 0;
+  for (const r of rolls) {
+    if (r.need && !r.hit && enemies.length) { r.targetId = enemies[k % enemies.length]!.id; k++; }
+  }
+}
+const snap = (u: Unit): UnitSnap => ({ id: u.id, type: u.type, owner: u.owner, dmg: u.dmg });
+export const snapshot = (us: Unit[]) => us.map(snap);
+function applyHits(s: GameState, side: Unit[], hits: number, noAir: boolean, log: Casualty[] | undefined, order: (a: Unit, b: Unit) => number, targets?: string[]): number {
   let applied = 0;
   for (let i = 0; i < hits; i++) {
     const pool = side.filter((u) => s.units.includes(u) && (!noAir || def(u.type).dom !== "air")).sort(order);
     const t = pool[0];
     if (!t) break;
     applied++;
-    if (t.dmg + 1 >= def(t.type).hp) { removeUnit(s, t.id); } else t.dmg += 1;
+    targets?.push(t.id);
+    if (t.dmg + 1 >= def(t.type).hp) { log?.push({ unitId: t.id, type: t.type, owner: t.owner, fate: "destroyed" }); removeUnit(s, t.id); }
+    else { t.dmg += 1; log?.push({ unitId: t.id, type: t.type, owner: t.owner, fate: "damaged" }); }
   }
   return applied;
 }
@@ -53,80 +70,113 @@ export function battleSides(s: GameState, loc: string) {
   return { atk, dfn };
 }
 
-/** Roll one full round. Returns log lines. */
-export function fightRound(s: GameState, loc: string): string[] {
+/** Roll one full round. Returns log lines and a structured breakdown for the UI. */
+export function fightRound(s: GameState, loc: string): { lines: string[]; detail: RoundDetail } {
   const lines: string[] = [];
   const info = (s.battles[loc] ??= { round: 0, done: false });
   const first = info.round === 0;
   const sea = isShipFight(loc);
   let { atk, dfn } = battleSides(s, loc);
   const team = powerTeam(s.active);
+  if (first) info.start = { att: snapshot(atk), def: snapshot(dfn) };
+  const pol = s.policy ?? { attLandLast: false, attOrder: "cheap", defOrder: "cheap" };
+  const aOrder = makeOrder(pol.attOrder, keeper(pol, atk));
+  const dOrder = makeOrder(pol.defOrder);
+  const detail: RoundDetail = { n: info.round + 1, pre: [], attRolls: [], defRolls: [], attCas: [], defCas: [], attLeft: [], defLeft: [] };
 
   if (first && !sea) {
     // anti-air volley (one per region)
-    if (dfn.some((u) => u.type === "aa_gun")) {
-      const dOwner = dfn.find((u) => u.type === "aa_gun")!.owner;
-      const thr = dOwner !== "N" && has(s, dOwner, "radar") ? 5 : 4;
+    const gun = dfn.find((u) => u.type === "aa_gun");
+    if (gun) {
+      const thr = gun.owner !== "N" && has(s, gun.owner, "radar") ? 5 : 4;
       const air = atk.filter((u) => def(u.type).dom === "air");
-      let killed = 0;
-      for (const a of air) if (roll(s) <= thr) { removeUnit(s, a.id); killed++; }
-      if (air.length) lines.push(`Anti-air fires at ${air.length} aircraft: ${killed} shot down`);
+      const rolls: DieRoll[] = [], cas: Casualty[] = [];
+      for (const a of air) {
+        const r = roll(s);
+        rolls.push({ unitId: gun.id, type: "aa_gun", owner: gun.owner, need: thr, roll: r, hit: r <= thr, note: `at ${a.type}`, targetId: a.id });
+        if (r <= thr) { cas.push({ unitId: a.id, type: a.type, owner: a.owner, fate: "destroyed" }); removeUnit(s, a.id); }
+      }
+      if (air.length) {
+        lines.push(`Anti-air fires at ${air.length} aircraft: ${cas.length} shot down`);
+        detail.pre.push({ kind: "aa", label: "Anti-air fire", side: "defender", rolls, casualties: cas });
+      }
     }
     if (info.amphibFrom) {
       const ships = s.units.filter((u) => u.loc === info.amphibFrom && !u.loadedOn && unitTeam(u) === team && (u.type === "cruiser" || u.type === "battleship"));
-      let hits = 0;
+      const rolls: DieRoll[] = [];
       for (const sh of ships) {
         const shots = u2shots(sh);
-        for (let k = 0; k < shots; k++) if (roll(s) <= def(sh.type).atk) hits++;
+        for (let k = 0; k < shots; k++) { const r = roll(s); const need = def(sh.type).atk; rolls.push({ unitId: sh.id, type: sh.type, owner: sh.owner, need, roll: r, hit: r <= need }); }
       }
       if (ships.length) {
-        const n = applyHits(s, dfn, hits);
+        const hits = rolls.filter((r) => r.hit).length;
+        const cas: Casualty[] = [];
+        const tg: string[] = [];
+        const n = applyHits(s, dfn, hits, false, cas, dOrder, tg);
+        assign(rolls, tg, dfn);
         lines.push(`Bombardment: ${hits} hits, ${n} defenders lost`);
+        detail.pre.push({ kind: "bombard", label: "Naval bombardment", side: "attacker", rolls, casualties: cas });
       }
     }
     ({ atk, dfn } = battleSides(s, loc));
   }
 
-  const ctxFor = (round: number, enemies: Unit[]) => ({ loc, round, enemies, pairBoost: false });
   const rollSide = (side: Unit[], enemies: Unit[], attacking: boolean, filter: (u: Unit) => boolean) => {
     let subHits = 0, hits = 0;
+    const rolls: DieRoll[] = [];
     const art = side.filter((u) => u.type === "artillery").length;
     let boost = attacking ? art : 0;
     for (const u of side.filter(filter)) {
-      const c = { ...ctxFor(info.round, enemies), pairBoost: false };
+      const c = { loc, round: info.round, enemies, pairBoost: false };
       if (attacking && u.type === "infantry" && boost > 0) { c.pairBoost = true; boost--; }
       const need = statFor(s, u, attacking, c);
-      if (need > 0 && roll(s) <= need) { if (u.type === "submarine") subHits++; else hits++; }
+      if (need > 0) {
+        const r = roll(s);
+        const hit = r <= need;
+        rolls.push({ unitId: u.id, type: u.type, owner: u.owner, need, roll: r, hit, note: c.pairBoost ? "artillery support" : undefined });
+        if (hit) { if (u.type === "submarine") subHits++; else hits++; }
+      } else rolls.push({ unitId: u.id, type: u.type, owner: u.owner, need: 0, roll: 0, hit: false });
     }
-    return { hits, subHits };
+    return { hits, subHits, rolls };
   };
 
   const enemyDestroyer = (side: Unit[]) => side.some((u) => u.type === "destroyer");
   const firstStrike = (u: Unit, enemies: Unit[]) => u.type === "submarine" && !enemyDestroyer(enemies);
 
-  // submarine first strike: rolled together, applied before everyone else rolls
   let killedD = 0, killedA = 0;
   if (sea) {
     const aFS = rollSide(atk, dfn, true, (u) => firstStrike(u, dfn));
     const dFS = rollSide(dfn, atk, false, (u) => firstStrike(u, atk));
-    killedD += applyHits(s, dfn, aFS.subHits + aFS.hits, true);
-    killedA += applyHits(s, atk, dFS.subHits + dFS.hits, true);
+    const dCas: Casualty[] = [], aCas: Casualty[] = [];
+    const tD: string[] = [], tA: string[] = [];
+    killedD += applyHits(s, dfn, aFS.subHits + aFS.hits, true, dCas, dOrder, tD);
+    killedA += applyHits(s, atk, dFS.subHits + dFS.hits, true, aCas, aOrder, tA);
+    assign(aFS.rolls, tD, dfn); assign(dFS.rolls, tA, atk);
+    if (aFS.rolls.length) detail.pre.push({ kind: "first_strike", label: "Submarine first strike", side: "attacker", rolls: aFS.rolls, casualties: dCas });
+    if (dFS.rolls.length) detail.pre.push({ kind: "first_strike", label: "Submarine first strike", side: "defender", rolls: dFS.rolls, casualties: aCas });
     ({ atk, dfn } = battleSides(s, loc));
   }
   const aG = rollSide(atk, dfn, true, (u) => !sea || !firstStrike(u, dfn));
   const dG = rollSide(dfn, atk, false, (u) => !sea || !firstStrike(u, atk));
-  killedD += applyHits(s, dfn, aG.subHits, true) + applyHits(s, dfn, aG.hits);
-  killedA += applyHits(s, atk, dG.subHits, true) + applyHits(s, atk, dG.hits);
+  const aliveD = dfn.slice(), aliveA = atk.slice();
+  const tD2: string[] = [], tA2: string[] = [];
+  killedD += applyHits(s, aliveD, aG.subHits, true, detail.defCas, dOrder, tD2) + applyHits(s, aliveD, aG.hits, false, detail.defCas, dOrder, tD2);
+  killedA += applyHits(s, aliveA, dG.subHits, true, detail.attCas, aOrder, tA2) + applyHits(s, aliveA, dG.hits, false, detail.attCas, aOrder, tA2);
+  assign(aG.rolls, tD2, dfn, true); assign(dG.rolls, tA2, atk, true);
+  detail.attRolls = aG.rolls; detail.defRolls = dG.rolls;
   lines.push(`Round ${info.round + 1}: attacker scores ${killedD} hit${killedD === 1 ? "" : "s"}, defender scores ${killedA}`);
   info.round += 1;
-  return lines;
+  const after = battleSides(s, loc);
+  detail.attLeft = snapshot(after.atk); detail.defLeft = snapshot(after.dfn);
+  (info.history ??= []).push(detail);
+  return { lines, detail };
 }
 function u2shots(u: Unit) { return u.type === "battleship" ? 2 : 1; }
 
 /** After a round: is the battle over? */
-export function battleStatus(s: GameState, loc: string): "ongoing" | "attacker_won" | "defender_won" {
+export function battleStatus(s: GameState, loc: string): "ongoing" | "attacker_won" | "defender_won" | "draw" {
   const { atk, dfn } = battleSides(s, loc);
-  if (!dfn.length) return atk.length ? "attacker_won" : "defender_won";
+  if (!dfn.length) return atk.length ? "attacker_won" : "draw";
   if (!atk.length) return "defender_won";
   return "ongoing";
 }
@@ -140,3 +190,25 @@ export function neutralNeighborsBoost(s: GameState, region: string) {
 }
 export { unitById, cargoOf };
 void ({} as Team);
+
+/** What each unit would roll right now (for the battle screen). */
+export function previewBattle(s: GameState, loc: string) {
+  const info = s.battles[loc];
+  const { atk, dfn } = battleSides(s, loc);
+  const round = info?.round ?? 0;
+  let boost = atk.filter((u) => u.type === "artillery").length;
+  const sea = isShipFight(loc);
+  const row = (u: Unit, attacking: boolean, enemies: Unit[]) => {
+    let pair = false;
+    if (attacking && u.type === "infantry" && boost > 0) { pair = true; boost--; }
+    const need = statFor(s, u, attacking, { loc, round, enemies, pairBoost: pair });
+    const note = pair ? "artillery +2" : u.type === "submarine" && sea && !enemies.some((e) => e.type === "destroyer") ? "first strike" : undefined;
+    return { id: u.id, type: u.type, owner: u.owner, dmg: u.dmg, need, note };
+  };
+  return {
+    att: atk.map((u) => row(u, true, dfn)),
+    def: dfn.map((u) => row(u, false, atk)),
+    round, amphib: !!info?.amphibFrom, sea,
+    aa: !sea && round === 0 && dfn.some((u) => u.type === "aa_gun") && atk.some((u) => def(u.type).dom === "air"),
+  };
+}

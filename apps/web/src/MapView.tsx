@@ -20,9 +20,12 @@ interface Props {
   targets: Set<string>;
   battles: Set<string>;
   onPick: (id: string) => void;
+  arrows?: { from: string; to: string; n: number; kind: "done" | "plan"; color: string }[];
+  costs?: Map<string, number>;
+  onHover?: (id: string | null) => void;
 }
 
-function MapViewBase({ game, selected, sources, targets, battles, onPick }: Props) {
+function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows = [], costs, onHover }: Props) {
   const seaCells = useMemo(() => buildSeaCells(), []);
   const [t, setT] = useState({ k: 1, x: 0, y: 0 });
   const wrap = useRef<HTMLDivElement>(null);
@@ -99,6 +102,16 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick }: Prop
   const world_ = world as unknown as { land: string; lakes: string; rivers: string; graticule: string; frame: string };
   const landAll = useMemo(() => regionGeo.map((r) => r.d).join("") + world_.land, []);
   const sea = (id: string) => seaAnchors.find((a) => a.id === id)!;
+  const anchor = (id: string): { x: number; y: number } => { const r = regionGeo.find((g) => g.id === id); return r ? { x: r.x, y: r.y } : sea(id); };
+  const arc = (a: string, b: string, i: number) => {
+    const p = anchor(a), q = anchor(b);
+    const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1;
+    const off = Math.min(60, len * 0.22) * (i % 2 ? -1 : 1);
+    const cx = (p.x + q.x) / 2 - (dy / len) * off, cy = (p.y + q.y) / 2 + (dx / len) * off;
+    const shrink = 9 / len; // stop short of the token
+    const ex = q.x - dx * shrink, ey = q.y - dy * shrink;
+    return { d: `M${p.x.toFixed(1)},${p.y.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`, mx: (p.x + 2 * cx + q.x) / 4, my: (p.y + 2 * cy + q.y) / 4 };
+  };
   const zoom = t.k;
   const zb = Math.round(zoom * 4) / 4;
   const labels = useMemo(() => {
@@ -124,6 +137,8 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick }: Prop
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="mapsvg" style={{ transform: `translate(${t.x}px,${t.y}px) scale(${t.k})` }}>
         <defs>
           <radialGradient id="ocean" cx="50%" cy="45%" r="75%"><stop offset="0%" stopColor="#bcd3d6" /><stop offset="100%" stopColor="#8fb1bb" /></radialGradient>
+          <marker id="arr-done" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1b140a" /></marker>
+          <marker id="arr-plan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b9791a" /></marker>
           <filter id="paper" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4" result="n" /><feColorMatrix in="n" type="matrix" values="0 0 0 0 0.35  0 0 0 0 0.27  0 0 0 0 0.12  0 0 0 0.16 0" /></filter>
           <pattern id="p-mtn" width="14" height="12" patternUnits="userSpaceOnUse"><path d="M2 9 L5 3 L8 9 M7 9 L10 5 L13 9" fill="none" stroke="#6b5636" strokeWidth=".9" opacity=".55" /></pattern>
           <pattern id="p-des" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".7" fill="#a5844a" opacity=".6" /><circle cx="6.5" cy="6" r=".6" fill="#a5844a" opacity=".5" /></pattern>
@@ -137,7 +152,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick }: Prop
         <path d={landAll} className="shoal3" /><path d={landAll} className="shoal2" /><path d={landAll} className="shoal1" />
         {/* sea zones */}
         <g>{seaCells.map((c) => (
-          <path key={c.id} d={c.path} className={`cell sea ${selected === c.id ? "sel" : ""} ${targets.has(c.id) ? "tgt" : ""} ${sources.has(c.id) ? "src" : ""} ${battles.has(c.id) ? "bat" : ""}`}
+          <path key={c.id} data-id={c.id} d={c.path} className={`cell sea ${selected === c.id ? "sel" : ""} ${targets.has(c.id) ? "tgt" : ""} ${sources.has(c.id) ? "src" : ""} ${battles.has(c.id) ? "bat" : ""}`}
             onClick={() => clickCell(c.id)} />
         ))}</g>
         {/* land */}
@@ -147,11 +162,11 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick }: Prop
           const terr = RULES.regions[r.id]!.terrain;
           const isSel = selected === r.id, isT = targets.has(r.id), isS = sources.has(r.id), isB = battles.has(r.id);
           return (
-            <g key={r.id} onClick={() => clickCell(r.id)}>
+            <g key={r.id} onClick={() => clickCell(r.id)} onPointerEnter={() => onHover?.(r.id)} onPointerLeave={() => onHover?.(null)}>
               <path d={r.d} className="parch" />
               {o !== "N" && <path d={r.d} className="tint" style={{ fill: powerColor(o) }} />}
               {terrainPat[terr] && <path d={r.d} fill={terrainPat[terr]} pointerEvents="none" />}
-              <path d={r.d} className={`rborder ${o === "N" ? "neutral" : ""} ${isSel ? "sel" : ""} ${isT ? "tgt" : ""} ${isS ? "src" : ""} ${isB ? "bat" : ""}`}
+              <path d={r.d} data-id={r.id} className={`rborder ${o === "N" ? "neutral" : ""} ${isSel ? "sel" : ""} ${isT ? "tgt" : ""} ${isS ? "src" : ""} ${isB ? "bat" : ""}`}
                 style={o === "N" ? undefined : { stroke: powerColor(o) }} />
             </g>
           );
@@ -167,6 +182,18 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick }: Prop
             if (!fs) return null;
             return <text key={r.id} x={r.x} y={r.y - 3} className="rname" fontSize={fs}>{reg.name.toUpperCase()}</text>;
           })}
+        </g>
+        <g pointerEvents="none" className="arrows">
+          {arrows.map((a, i) => {
+            const { d, mx, my } = arc(a.from, a.to, i);
+            return (
+              <g key={`${a.from}-${a.to}-${a.kind}`}>
+                <path d={d} className={`arrow ${a.kind}`} style={{ stroke: a.kind === "done" ? a.color : undefined }} markerEnd={`url(#arr-${a.kind === "plan" ? "plan" : "done"})`} />
+                <g transform={`translate(${mx} ${my})`}><circle r={6.5} className="abadge" /><text className="atext" y={2.6} fontSize={7.5}>{a.n}</text></g>
+              </g>
+            );
+          })}
+          {costs && [...costs.entries()].map(([id, c]) => { const p = anchor(id); return <g key={id} transform={`translate(${p.x + 11} ${p.y - 12})`}><rect x={-7} y={-7} width={14} height={14} rx={3} className="costbadge" /><text className="costtext" y={3} fontSize={8}>{c}</text></g>; })}
         </g>
         <g pointerEvents="none">
           {regionGeo.map((r) => {

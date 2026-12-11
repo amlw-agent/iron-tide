@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   RULES, POWERS, apply, def, reachable, pendingBattles, unitsAt, hubCapacity, unitCost, researchCost, incomeOf, vpOf,
   isSea, battleSides, regionCoast, hostileAt, powerTeam, type Action, type GameState, type PowerId, type Unit, type UnitType, type Phase,
 } from "@game/engine";
 import { useGame, defaultConfig, type NewGameConfig } from "./store";
 import { MapView, powerColor, unitAbbr } from "./MapView";
+import { BattleModal } from "./BattleModal";
+import { BattleCalc, useSim } from "./BattleCalc";
 
 const PHASES: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
 const PHASE_LABEL: Record<Phase, string> = {
@@ -22,18 +24,6 @@ const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "figh
 const nm = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const label = (t: UnitType) => t.replace("_", " ");
 
-function estimate(game: GameState, loc: string, trials = 120) {
-  let win = 0;
-  for (let i = 0; i < trials; i++) {
-    const g = { ...game, rng: (game.rng + i * 7919) >>> 0 };
-    try {
-      const r = apply(g, { type: "fight", loc, mode: "all" });
-      if (r.lastReport?.outcome === "attacker_won") win++;
-    } catch { /* ignore */ }
-  }
-  return win / trials;
-}
-
 export function App() {
   const { session, act, undo, start, quit, toast, say, setController, isBot } = useGame();
   const [cfg, setCfg] = useState<NewGameConfig>(defaultConfig);
@@ -43,6 +33,8 @@ export function App() {
   const [deployUnit, setDeployUnit] = useState<UnitType | null>(null);
   const [deployHub, setDeployHub] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"panel" | "log" | "setup" | null>(null);
+  const [plan, setPlan] = useState<string | null>(null);
+  const [battleLoc, setBattleLoc] = useState<string | null>(null);
 
   const game = session?.game;
   const human = !!game && !isBot;
@@ -61,6 +53,39 @@ export function App() {
   }, [game, human, pickedUnits, mode]);
 
   const battles = useMemo(() => new Set(game && game.phase === "combat" ? pendingBattles(game) : []), [game]);
+  const phaseKey = game ? `${game.active}:${game.round}:${game.phase}` : "";
+  useEffect(() => {
+    if (game && game.phase === "combat" && human) {
+      const pend = pendingBattles(game);
+      if (pend.length) setBattleLoc((cur) => cur ?? pend[0]!);
+    } else setBattleLoc(null);
+    setPlan(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phaseKey]);
+  const costs = useMemo(() => {
+    const m = new Map<string, number>();
+    if (!game || !human || !pickedUnits.length || mode === "uk") return m;
+    for (const loc of targets) {
+      let c = 0;
+      for (const u of pickedUnits) c = Math.max(c, reachable(game, u).get(loc)?.cost ?? 0);
+      m.set(loc, c);
+    }
+    return m;
+  }, [game, human, pickedUnits, targets, mode]);
+  const arrows = useMemo(() => {
+    if (!game || game.winner) return [];
+    const m = new Map<string, number>();
+    for (const u of game.units) {
+      if (u.owner !== game.active || u.from === u.loc) continue;
+      const k = `${u.from}>${u.loc}`; m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    const out: { from: string; to: string; n: number; kind: "done" | "plan"; color: string }[] = [...m.entries()].map(([k, n]) => {
+      const [from, to] = k.split(">") as [string, string];
+      return { from, to, n, kind: "done" as const, color: powerColor(game.active) };
+    });
+    if (plan) for (const src of new Set(pickedUnits.map((u) => u.loc))) out.push({ from: src, to: plan, n: pickedUnits.filter((u) => u.loc === src).length, kind: "plan", color: "#b9791a" });
+    return out;
+  }, [game, plan, pickedUnits]);
   const deployTargets = useMemo(() => {
     if (!game || game.phase !== "deploy" || !deployUnit) return new Set<string>();
     return new Set(game.heldHubs.filter((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h)));
@@ -70,7 +95,7 @@ export function App() {
     return <Setup cfg={cfg} setCfg={setCfg} onStart={() => { start(cfg); setSelected(null); }} />;
   }
 
-  const clearPick = () => { setPicked([]); setMode("move"); };
+  const clearPick = () => { setPicked([]); setMode("move"); setPlan(null); };
   const onPick = (id: string) => {
     if (!human) { setSelected(id); return; }
     if (game.phase === "deploy" && deployUnit) {
@@ -83,7 +108,10 @@ export function App() {
       if (act({ type: "deploy", unit: deployUnit, at: deployHub, sea: id })) setDeployHub(null);
       return;
     }
+    if (plan) { if (id !== plan) { setPlan(null); } else return; }
     if (picked.length && targets.has(id)) {
+      const isAttack = mode !== "uk" && (isSea(id) ? hostileAt(game, id, powerTeam(game.active)).length > 0 : hostileAt(game, id, powerTeam(game.active)).length > 0 || game.owners[id] === "N");
+      if (isAttack) { setPlan(id); setSelected(id); return; }
       const ok = mode === "uk"
         ? act({ type: "ukShip", unitId: picked[0]!, to: id })
         : act({ type: "move", unitIds: picked, to: id });
@@ -128,7 +156,7 @@ export function App() {
 
       <main className="body">
         <MapView game={game} selected={selected} sources={new Set(pickedUnits.map((u) => u.loc))}
-          targets={mapTargets} battles={battles} onPick={onPick} />
+          targets={mapTargets} battles={battles} onPick={onPick} arrows={arrows} costs={costs} />
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
           {game.winner ? <Winner game={game} onNew={quit} /> : (
@@ -137,14 +165,17 @@ export function App() {
                 <h2>{PHASE_LABEL[game.phase]}{isBot ? <span className="botbadge"> · bot thinking…</span> : null}</h2>
                 <p>{hint ?? PHASE_HELP[game.phase]}</p>
                 {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
-                  selected={selected} setSelected={setSelected} say={say} />}
+                  selected={selected} setSelected={setSelected} say={say} openBattle={setBattleLoc} />}
               </section>
+              {plan && picked.length > 0 && (
+                <PlanCard game={game} picked={picked} to={plan} act={act} done={() => { clearPick(); setSelected(plan); }} cancel={() => setPlan(null)} />
+              )}
               {selected && (
                 <LocationCard game={game} loc={selected} human={human} picked={picked} setPicked={setPicked} mode={mode} setMode={setMode} act={act} />
               )}
             </>
           )}
-          {game.lastReport && <Report r={game.lastReport} />}
+          {game.lastReport && !battleLoc && <Report r={game.lastReport} />}
         </aside>
       </main>
 
@@ -165,6 +196,10 @@ export function App() {
         <button className="danger" onClick={() => { if (confirm("Abandon this game and start a new one?")) quit(); }}>New game…</button>
         <TechList game={game} />
       </Drawer>}
+      {battleLoc && game.phase === "combat" && (
+        <BattleModal key={battleLoc} game={game} loc={battleLoc} act={act}
+          onClose={() => setBattleLoc(null)} onNext={() => { const p = pendingBattles(game).filter((l) => l !== battleLoc); setBattleLoc(p[0] ?? null); }} />
+      )}
       {toast && <div className="toast">{toast}</div>}
       <button className="fab" onClick={() => setSheet(sheet === "panel" ? null : "panel")}>{sheet === "panel" ? "Map" : "Panel"}</button>
     </div>
@@ -187,8 +222,8 @@ function Report({ r }: { r: NonNullable<GameState["lastReport"]> }) {
   return <section className="report"><h3>Last battle · {nm(r.loc)}</h3>{r.lines.slice(-6).map((l, i) => <div key={i}>{l}</div>)}</section>;
 }
 
-function PhaseControls({ game, act, endPhase, deployUnit, setDeployUnit, selected, setSelected, say }: {
-  game: GameState; act: (a: Action) => boolean; endPhase: () => void; deployUnit: UnitType | null;
+function PhaseControls({ game, act, endPhase, deployUnit, setDeployUnit, selected, setSelected, say, openBattle }: {
+  game: GameState; openBattle: (l: string) => void; act: (a: Action) => boolean; endPhase: () => void; deployUnit: UnitType | null;
   setDeployUnit: (u: UnitType | null) => void; selected: string | null; setSelected: (s: string | null) => void; say: (m: string) => void;
 }) {
   const p = game.active;
@@ -221,7 +256,7 @@ function PhaseControls({ game, act, endPhase, deployUnit, setDeployUnit, selecte
     const bombers = game.units.filter((u) => u.owner === p && u.type === "bomber" && !isSea(u.loc) && RULES.regions[u.loc]!.hub && game.owners[u.loc] !== "N" && powerTeam(game.owners[u.loc] as PowerId) !== powerTeam(p) && !u.raiding);
     return <>
       {!pend.length && <div className="note">No battles pending.</div>}
-      {pend.map((loc) => <BattleRow key={loc} game={game} loc={loc} act={act} select={() => setSelected(loc)} active={selected === loc} />)}
+      {pend.map((loc) => <BattleRow key={loc} game={game} loc={loc} open={() => openBattle(loc)} />)}
       {bombers.map((b) => <button key={b.id} onClick={() => act({ type: "raid", unitId: b.id })}>Bomber raid on {nm(b.loc)}</button>)}
       <button className="primary" onClick={endPhase} disabled={pend.length > 0}>{pend.length ? "Resolve battles first" : "Continue"}</button>
     </>;
@@ -243,21 +278,27 @@ function PhaseControls({ game, act, endPhase, deployUnit, setDeployUnit, selecte
   void say; void selected;
 }
 
-function BattleRow({ game, loc, act, select, active }: { game: GameState; loc: string; act: (a: Action) => boolean; select: () => void; active: boolean }) {
+function BattleRow({ game, loc, open }: { game: GameState; loc: string; open: () => void }) {
   const { atk, dfn } = battleSides(game, loc);
-  const odds = useMemo(() => (active ? estimate(game, loc) : null), [game, loc, active]);
+  const sim = useSim(game, loc, 120);
   const tally = (us: Unit[]) => Object.entries(us.reduce<Record<string, number>>((a, u) => ((a[u.type] = (a[u.type] ?? 0) + 1), a), {}))
     .map(([t, n]) => `${n} ${unitAbbr[t]}`).join(" ");
-  return <div className={`battle ${active ? "on" : ""}`} onClick={select}>
+  return <div className="battle" onClick={open}>
     <b>{nm(loc)}</b>
     <div className="vs"><span className="a">{tally(atk)}</span><span>vs</span><span className="d">{tally(dfn)}</span></div>
-    {odds !== null && <div className="odds"><div style={{ width: `${Math.round(odds * 100)}%` }} /><span>{Math.round(odds * 100)}% win</span></div>}
-    <div className="row">
-      <button onClick={() => act({ type: "fight", loc, mode: "round" })}>Roll round</button>
-      <button className="primary" onClick={() => act({ type: "fight", loc, mode: "all" })}>Fight on</button>
-      <button onClick={() => act({ type: "retreat", loc })}>Retreat</button>
-    </div>
+    {sim && <div className="odds"><div style={{ width: `${Math.round(sim.win * 100)}%` }} /><span>{Math.round(sim.win * 100)}% win</span></div>}
+    <button className="primary" onClick={open}>Open battle</button>
   </div>;
+}
+
+function PlanCard({ game, picked, to, act, done, cancel }: { game: GameState; picked: string[]; to: string; act: (a: Action) => boolean; done: () => void; cancel: () => void }) {
+  const hypo = useMemo(() => { try { return apply(game, { type: "move", unitIds: picked, to }); } catch { return null; } }, [game, picked, to]);
+  const sim = useSim(hypo ?? game, to, 250);
+  return <section className="plan">
+    <h3>Plan attack on {nm(to)}</h3>
+    {hypo ? <BattleCalc game={hypo} loc={to} act={act} sim={sim} /> : <div className="note">That attack isn't legal.</div>}
+    <div className="row"><button className="primary" disabled={!hypo} onClick={() => { if (act({ type: "move", unitIds: picked, to })) done(); }}>Confirm attack</button><button onClick={cancel}>Cancel</button></div>
+  </section>;
 }
 
 function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act }: {
@@ -287,7 +328,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
   const movable = (g: Unit[]) => mine(g[0]!) && canMove && (g[0]!.moves > 0 || (g[0]!.loadedOn && def(g[0]!.type).dom === "land"));
   const allMovable = sorted.filter(movable).flat().filter((u) => !(u.loadedOn && def(u.type).dom !== "land") && !(u.loadedOn && def(u.type).dom === "air" ? false : false));
   return <section className="loc">
-    <h3 style={{ borderColor: powerColor((game.owners[loc] ?? "N") as PowerId | "N") }}>
+    <h3 style={{ ["--c" as string]: powerColor((game.owners[loc] ?? "N") as PowerId | "N") }}>
       {nm(loc)}
       {reg && <small>{game.owners[loc] === "N" ? "Neutral" : RULES.factions[game.owners[loc] as PowerId].name} · income {reg.income}{reg.vp ? " · ★ victory point" : ""}{reg.hub ? ` · hub (cap ${hubCapacity(game, loc)})` : ""} · {reg.terrain}</small>}
       {!reg && <small>Sea zone</small>}
@@ -325,8 +366,8 @@ function Setup({ cfg, setCfg, onStart }: { cfg: NewGameConfig; setCfg: (c: NewGa
     <label key={k} className="chk"><input type="checkbox" checked={cfg.toggles[k]} onChange={(e) => setCfg({ ...cfg, toggles: { ...cfg.toggles, [k]: e.target.checked } })} /> {label}</label>
   );
   return <div className="setup">
-    <h1>Iron Tide</h1>
-    <p className="sub">Five powers. One world. Nine of thirteen victory points wins.</p>
+    <h1>IRON TIDE</h1>
+    <p className="sub">Five powers. One world. Hold nine of thirteen victory points to win.</p>
     <div className="players">{POWERS.map((p) => (
       <div key={p} className="prow">
         <i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}<small> {RULES.factions[p].team}</small></span>

@@ -10,6 +10,7 @@
     "test": "echo 'no web tests yet'"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.1",
     "@game/engine": "workspace:*",
     "d3-delaunay": "^6.0.6",
     "d3-geo": "^3.1.2",
