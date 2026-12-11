@@ -1,0 +1,346 @@
+import { useMemo, useState } from "react";
+import {
+  RULES, POWERS, apply, def, reachable, pendingBattles, unitsAt, hubCapacity, unitCost, researchCost, incomeOf, vpOf,
+  isSea, battleSides, regionCoast, hostileAt, powerTeam, type Action, type GameState, type PowerId, type Unit, type UnitType, type Phase,
+} from "@game/engine";
+import { useGame, defaultConfig, type NewGameConfig } from "./store";
+import { MapView, powerColor, unitAbbr } from "./MapView";
+
+const PHASES: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
+const PHASE_LABEL: Record<Phase, string> = {
+  research: "Research", purchase: "Purchase", combat_move: "Attack moves", combat: "Combat", noncombat: "Support moves", deploy: "Deploy",
+};
+const PHASE_HELP: Record<Phase, string> = {
+  research: "Spend credits hunting for a breakthrough (hit on 1–2). Optional.",
+  purchase: "Buy units. They wait in reserve until the deploy phase.",
+  combat_move: "Pick units, then tap a highlighted destination. Moving into enemy or neutral land starts a battle.",
+  combat: "Resolve each battle: roll a round, fight to the end, or retreat.",
+  noncombat: "Reposition. Aircraft must finish on friendly land or a carrier or they are lost.",
+  deploy: "Place purchased units at hubs you've held since the turn began.",
+};
+const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "transport", "submarine", "destroyer", "cruiser", "carrier", "battleship"];
+const nm = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const label = (t: UnitType) => t.replace("_", " ");
+
+function estimate(game: GameState, loc: string, trials = 120) {
+  let win = 0;
+  for (let i = 0; i < trials; i++) {
+    const g = { ...game, rng: (game.rng + i * 7919) >>> 0 };
+    try {
+      const r = apply(g, { type: "fight", loc, mode: "all" });
+      if (r.lastReport?.outcome === "attacker_won") win++;
+    } catch { /* ignore */ }
+  }
+  return win / trials;
+}
+
+export function App() {
+  const { session, act, undo, start, quit, toast, say, setController, isBot } = useGame();
+  const [cfg, setCfg] = useState<NewGameConfig>(defaultConfig);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [mode, setMode] = useState<"move" | "uk">("move");
+  const [deployUnit, setDeployUnit] = useState<UnitType | null>(null);
+  const [deployHub, setDeployHub] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<"panel" | "log" | "setup" | null>(null);
+
+  const game = session?.game;
+  const human = !!game && !isBot;
+
+  const unitMap = useMemo(() => new Map((game?.units ?? []).map((u) => [u.id, u])), [game]);
+  const pickedUnits = picked.map((id) => unitMap.get(id)).filter(Boolean) as Unit[];
+
+  const targets = useMemo(() => {
+    if (!game || !human || !pickedUnits.length) return new Set<string>();
+    if (mode === "uk") {
+      return new Set(Object.keys(RULES.regions).filter((r) => game.owners[r] === "B" && r !== pickedUnits[0]!.loc && regionCoast(r).length > 0));
+    }
+    const sets = pickedUnits.map((u) => new Set<string>(reachable(game, u).keys()));
+    const first = sets[0]!;
+    return new Set<string>([...first].filter((k) => sets.every((s) => s.has(k))));
+  }, [game, human, pickedUnits, mode]);
+
+  const battles = useMemo(() => new Set(game && game.phase === "combat" ? pendingBattles(game) : []), [game]);
+  const deployTargets = useMemo(() => {
+    if (!game || game.phase !== "deploy" || !deployUnit) return new Set<string>();
+    return new Set(game.heldHubs.filter((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h)));
+  }, [game, deployUnit]);
+
+  if (!game || !session) {
+    return <Setup cfg={cfg} setCfg={setCfg} onStart={() => { start(cfg); setSelected(null); }} />;
+  }
+
+  const clearPick = () => { setPicked([]); setMode("move"); };
+  const onPick = (id: string) => {
+    if (!human) { setSelected(id); return; }
+    if (game.phase === "deploy" && deployUnit) {
+      if (!deployTargets.has(id)) { setSelected(id); return; }
+      if (def(deployUnit).dom === "sea") { setDeployHub(id); setSelected(id); return; }
+      if (act({ type: "deploy", unit: deployUnit, at: id })) setSelected(id);
+      return;
+    }
+    if (deployHub && isSea(id) && deployUnit) {
+      if (act({ type: "deploy", unit: deployUnit, at: deployHub, sea: id })) setDeployHub(null);
+      return;
+    }
+    if (picked.length && targets.has(id)) {
+      const ok = mode === "uk"
+        ? act({ type: "ukShip", unitId: picked[0]!, to: id })
+        : act({ type: "move", unitIds: picked, to: id });
+      if (ok) { clearPick(); setSelected(id); }
+      return;
+    }
+    setSelected(id); clearPick();
+  };
+  const endPhase = () => { clearPick(); setDeployUnit(null); setDeployHub(null); act({ type: "endPhase" }); };
+
+  const f = RULES.factions[game.active];
+  const axis = vpOf(game, "Axis"), allies = vpOf(game, "Allies");
+  const hint = deployHub ? "Now tap a sea zone beside the hub (highlighted)." : null;
+  const seaOpts = deployHub ? new Set(regionCoast(deployHub)) : new Set<string>();
+  const mapTargets = new Set([...targets, ...deployTargets, ...seaOpts]);
+
+  return (
+    <div className="app">
+      <header className="top">
+        <div className="who" style={{ borderColor: f.color }}>
+          <i style={{ background: f.color }} />
+          <div><b>{f.name}</b><small>{f.team} · Round {game.round}/{game.toggles.turn_limit}</small></div>
+        </div>
+        <ol className="phases">
+          {PHASES.filter((p) => game.toggles.research || p !== "research").map((p) => (
+            <li key={p} className={p === game.phase ? "on" : PHASES.indexOf(p) < PHASES.indexOf(game.phase) ? "done" : ""}>{PHASE_LABEL[p]}</li>
+          ))}
+        </ol>
+        <div className="stats">
+          <span title="Credits">💰 <b>{game.credits[game.active]}</b></span>
+          <span title="Income per turn">+{incomeOf(game, game.active)}</span>
+          <span className="vp" title={`Victory points (${game.toggles.victory_vp} wins)`}>
+            <em style={{ color: "#e0b050" }}>Axis {axis}</em> · <em style={{ color: "#6fb1ff" }}>Allies {allies}</em>
+          </span>
+        </div>
+        <div className="menu">
+          <button onClick={undo} disabled={!session.history.length || !human}>↶ Undo</button>
+          <button onClick={() => setSheet(sheet === "log" ? null : "log")}>Log</button>
+          <button onClick={() => setSheet(sheet === "setup" ? null : "setup")}>⚙</button>
+        </div>
+      </header>
+
+      <main className="body">
+        <MapView game={game} selected={selected} sources={new Set(pickedUnits.map((u) => u.loc))}
+          targets={mapTargets} battles={battles} onPick={onPick} />
+        <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
+          <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
+          {game.winner ? <Winner game={game} onNew={quit} /> : (
+            <>
+              <section className="phase">
+                <h2>{PHASE_LABEL[game.phase]}{isBot ? <span className="botbadge"> · bot thinking…</span> : null}</h2>
+                <p>{hint ?? PHASE_HELP[game.phase]}</p>
+                {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
+                  selected={selected} setSelected={setSelected} say={say} />}
+              </section>
+              {selected && (
+                <LocationCard game={game} loc={selected} human={human} picked={picked} setPicked={setPicked} mode={mode} setMode={setMode} act={act} />
+              )}
+            </>
+          )}
+          {game.lastReport && <Report r={game.lastReport} />}
+        </aside>
+      </main>
+
+      {sheet === "log" && <Drawer title="Game log" onClose={() => setSheet(null)}>
+        <ol className="log">{[...game.log].reverse().slice(0, 120).map((l, i) => <li key={i}>{l}</li>)}</ol>
+      </Drawer>}
+      {sheet === "setup" && <Drawer title="Players" onClose={() => setSheet(null)}>
+        <div className="players">
+          {POWERS.map((p) => (
+            <div key={p} className="prow">
+              <i style={{ background: powerColor(p) }} /> <span>{RULES.factions[p].name}</span>
+              <select value={session.controllers[p]} onChange={(e) => setController(p, e.target.value as any)}>
+                <option value="human">Human</option><option value="bot">Bot</option>
+              </select>
+            </div>
+          ))}
+        </div>
+        <button className="danger" onClick={() => { if (confirm("Abandon this game and start a new one?")) quit(); }}>New game…</button>
+        <TechList game={game} />
+      </Drawer>}
+      {toast && <div className="toast">{toast}</div>}
+      <button className="fab" onClick={() => setSheet(sheet === "panel" ? null : "panel")}>{sheet === "panel" ? "Map" : "Panel"}</button>
+    </div>
+  );
+}
+
+function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return <div className="drawer"><div className="dh"><b>{title}</b><button onClick={onClose}>✕</button></div><div className="db">{children}</div></div>;
+}
+function TechList({ game }: { game: GameState }) {
+  return <div className="tech"><h3>Breakthroughs</h3>
+    {POWERS.map((p) => <div key={p}><i style={{ background: powerColor(p) }} /> {RULES.factions[p].name}: {game.tech[p].length ? game.tech[p].join(", ").replace(/_/g, " ") : "—"}</div>)}</div>;
+}
+
+function Winner({ game, onNew }: { game: GameState; onNew: () => void }) {
+  return <section className="phase win"><h2>{game.winner === "draw" ? "A draw" : `${game.winner} win!`}</h2><p>{game.winReason}</p><button className="primary" onClick={onNew}>New game</button></section>;
+}
+
+function Report({ r }: { r: NonNullable<GameState["lastReport"]> }) {
+  return <section className="report"><h3>Last battle · {nm(r.loc)}</h3>{r.lines.slice(-6).map((l, i) => <div key={i}>{l}</div>)}</section>;
+}
+
+function PhaseControls({ game, act, endPhase, deployUnit, setDeployUnit, selected, setSelected, say }: {
+  game: GameState; act: (a: Action) => boolean; endPhase: () => void; deployUnit: UnitType | null;
+  setDeployUnit: (u: UnitType | null) => void; selected: string | null; setSelected: (s: string | null) => void; say: (m: string) => void;
+}) {
+  const p = game.active;
+  if (game.phase === "research") {
+    const c = researchCost(game, p);
+    return <div className="row">{[0, 1, 2, 3].map((n) => (
+      <button key={n} disabled={n * c > game.credits[p]} onClick={() => act({ type: "research", attempts: n })}>{n === 0 ? "Skip" : `${n} try · ${n * c}`}</button>
+    ))}</div>;
+  }
+  if (game.phase === "purchase") {
+    const cap = game.heldHubs.reduce((a, h) => a + hubCapacity(game, h), 0);
+    const counts = (t: UnitType) => game.reserve[p].filter((x) => x === t).length;
+    return <>
+      <div className="note">Reserve {game.reserve[p].length} units · hub capacity {cap}/turn</div>
+      <div className="shop">{UNIT_ORDER.map((t) => {
+        const d = def(t), cost = unitCost(game, p, t);
+        return <div key={t} className="shoprow">
+          <span className="un">{label(t)}</span>
+          <span className="st">{cost}¢ · {d.atk}/{d.def_} · mv {d.move}{d.hp > 1 ? " · 2hp" : ""}</span>
+          <button disabled={!counts(t)} onClick={() => act({ type: "unbuy", unit: t, n: 1 })}>−</button>
+          <b>{counts(t)}</b>
+          <button disabled={cost > game.credits[p]} onClick={() => act({ type: "buy", unit: t, n: 1 })}>+</button>
+        </div>;
+      })}</div>
+      <button className="primary" onClick={endPhase}>Done buying</button>
+    </>;
+  }
+  if (game.phase === "combat") {
+    const pend = pendingBattles(game);
+    const bombers = game.units.filter((u) => u.owner === p && u.type === "bomber" && !isSea(u.loc) && RULES.regions[u.loc]!.hub && game.owners[u.loc] !== "N" && powerTeam(game.owners[u.loc] as PowerId) !== powerTeam(p) && !u.raiding);
+    return <>
+      {!pend.length && <div className="note">No battles pending.</div>}
+      {pend.map((loc) => <BattleRow key={loc} game={game} loc={loc} act={act} select={() => setSelected(loc)} active={selected === loc} />)}
+      {bombers.map((b) => <button key={b.id} onClick={() => act({ type: "raid", unitId: b.id })}>Bomber raid on {nm(b.loc)}</button>)}
+      <button className="primary" onClick={endPhase} disabled={pend.length > 0}>{pend.length ? "Resolve battles first" : "Continue"}</button>
+    </>;
+  }
+  if (game.phase === "deploy") {
+    const types = [...new Set(game.reserve[p])];
+    return <>
+      {!types.length && <div className="note">Nothing in reserve.</div>}
+      <div className="row wrap">{types.map((t) => (
+        <button key={t} className={deployUnit === t ? "on" : ""} onClick={() => setDeployUnit(deployUnit === t ? null : t)}>
+          {label(t)} ×{game.reserve[p].filter((x) => x === t).length}
+        </button>
+      ))}</div>
+      {deployUnit && <div className="note">Tap a highlighted hub to place a {label(deployUnit)}.</div>}
+      <button className="primary" onClick={endPhase}>End turn</button>
+    </>;
+  }
+  return <button className="primary" onClick={endPhase}>{game.phase === "combat_move" ? "Go to combat" : "Finish moves"}</button>;
+  void say; void selected;
+}
+
+function BattleRow({ game, loc, act, select, active }: { game: GameState; loc: string; act: (a: Action) => boolean; select: () => void; active: boolean }) {
+  const { atk, dfn } = battleSides(game, loc);
+  const odds = useMemo(() => (active ? estimate(game, loc) : null), [game, loc, active]);
+  const tally = (us: Unit[]) => Object.entries(us.reduce<Record<string, number>>((a, u) => ((a[u.type] = (a[u.type] ?? 0) + 1), a), {}))
+    .map(([t, n]) => `${n} ${unitAbbr[t]}`).join(" ");
+  return <div className={`battle ${active ? "on" : ""}`} onClick={select}>
+    <b>{nm(loc)}</b>
+    <div className="vs"><span className="a">{tally(atk)}</span><span>vs</span><span className="d">{tally(dfn)}</span></div>
+    {odds !== null && <div className="odds"><div style={{ width: `${Math.round(odds * 100)}%` }} /><span>{Math.round(odds * 100)}% win</span></div>}
+    <div className="row">
+      <button onClick={() => act({ type: "fight", loc, mode: "round" })}>Roll round</button>
+      <button className="primary" onClick={() => act({ type: "fight", loc, mode: "all" })}>Fight on</button>
+      <button onClick={() => act({ type: "retreat", loc })}>Retreat</button>
+    </div>
+  </div>;
+}
+
+function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act }: {
+  game: GameState; loc: string; human: boolean; picked: string[]; setPicked: (p: string[]) => void;
+  mode: "move" | "uk"; setMode: (m: "move" | "uk") => void; act: (a: Action) => boolean;
+}) {
+  const reg = RULES.regions[loc];
+  const here = game.units.filter((u) => u.loc === loc);
+  const mine = (u: Unit) => u.owner === game.active;
+  const canMove = human && (game.phase === "combat_move" || game.phase === "noncombat" || (game.phase === "combat"));
+  const groups = new Map<string, Unit[]>();
+  for (const u of here) {
+    const key = `${u.owner}|${u.type}|${u.loadedOn ? "L" : ""}|${u.moves}|${u.dmg}`;
+    (groups.get(key) ?? groups.set(key, []).get(key)!).push(u);
+  }
+  const sorted = [...groups.values()].sort((a, b) => (a[0]!.owner === game.active ? -1 : 1) - (b[0]!.owner === game.active ? -1 : 1) || UNIT_ORDER.indexOf(a[0]!.type) - UNIT_ORDER.indexOf(b[0]!.type));
+  const pickedHere = (g: Unit[]) => g.filter((u) => picked.includes(u.id)).length;
+  const bump = (g: Unit[], d: number) => {
+    const ids = g.map((u) => u.id);
+    const cur = picked.filter((id) => ids.includes(id));
+    const rest = picked.filter((id) => !ids.includes(id));
+    // all selected units must share a location
+    const base = rest.filter((id) => game.units.find((u) => u.id === id)?.loc === loc);
+    const n = Math.max(0, Math.min(ids.length, cur.length + d));
+    setPicked([...base, ...ids.slice(0, n)]);
+  };
+  const movable = (g: Unit[]) => mine(g[0]!) && canMove && (g[0]!.moves > 0 || (g[0]!.loadedOn && def(g[0]!.type).dom === "land"));
+  const allMovable = sorted.filter(movable).flat().filter((u) => !(u.loadedOn && def(u.type).dom !== "land") && !(u.loadedOn && def(u.type).dom === "air" ? false : false));
+  return <section className="loc">
+    <h3 style={{ borderColor: powerColor((game.owners[loc] ?? "N") as PowerId | "N") }}>
+      {nm(loc)}
+      {reg && <small>{game.owners[loc] === "N" ? "Neutral" : RULES.factions[game.owners[loc] as PowerId].name} · income {reg.income}{reg.vp ? " · ★ victory point" : ""}{reg.hub ? ` · hub (cap ${hubCapacity(game, loc)})` : ""} · {reg.terrain}</small>}
+      {!reg && <small>Sea zone</small>}
+    </h3>
+    {!sorted.length && <div className="note">No units.</div>}
+    {sorted.map((g, i) => {
+      const u = g[0]!, d = def(u.type);
+      const sel = pickedHere(g);
+      const m = movable(g);
+      return <div key={i} className={`urow ${mine(u) ? "mine" : "other"}`}>
+        <i style={{ background: powerColor(u.owner) }} />
+        <span className="un">{g.length}× {label(u.type)}{u.loadedOn ? " (aboard)" : ""}{u.dmg ? " (damaged)" : ""}</span>
+        <span className="st">{d.atk}/{d.def_}{mine(u) ? ` · mv ${u.moves}` : ""}</span>
+        {m ? <span className="step">
+          <button onClick={() => bump(g, -1)} disabled={!sel}>−</button><b>{sel}</b><button onClick={() => bump(g, 1)} disabled={sel >= g.length}>+</button>
+        </span> : null}
+      </div>;
+    })}
+    {canMove && allMovable.length > 0 && (
+      <div className="row">
+        <button onClick={() => setPicked(allMovable.map((u) => u.id))}>Select all</button>
+        <button onClick={() => setPicked([])} disabled={!picked.length}>Clear</button>
+        {game.active === "B" && game.toggles.power_abilities && game.phase === "noncombat" && !game.ukSeaUsed && picked.length === 1 && (
+          <button className={mode === "uk" ? "on" : ""} onClick={() => setMode(mode === "uk" ? "move" : "uk")}>Imperial shipping</button>
+        )}
+      </div>
+    )}
+    {picked.length > 0 && <div className="note">{picked.length} selected — tap a highlighted place on the map.</div>}
+    {unitsAt(game, loc).length === 0 && hostileAt(game, loc, powerTeam(game.active)).length === 0 && null}
+  </section>;
+}
+
+function Setup({ cfg, setCfg, onStart }: { cfg: NewGameConfig; setCfg: (c: NewGameConfig) => void; onStart: () => void }) {
+  const tg = (k: keyof NewGameConfig["toggles"], label: string) => (
+    <label key={k} className="chk"><input type="checkbox" checked={cfg.toggles[k]} onChange={(e) => setCfg({ ...cfg, toggles: { ...cfg.toggles, [k]: e.target.checked } })} /> {label}</label>
+  );
+  return <div className="setup">
+    <h1>Iron Tide</h1>
+    <p className="sub">Five powers. One world. Nine of thirteen victory points wins.</p>
+    <div className="players">{POWERS.map((p) => (
+      <div key={p} className="prow">
+        <i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}<small> {RULES.factions[p].team}</small></span>
+        <select value={cfg.controllers[p]} onChange={(e) => setCfg({ ...cfg, controllers: { ...cfg.controllers, [p]: e.target.value as any } })}>
+          <option value="human">Human</option><option value="bot">Bot</option>
+        </select>
+      </div>))}</div>
+    <div className="toggles">
+      {tg("research", "Research breakthroughs")}{tg("power_abilities", "Power abilities")}{tg("loot", "Hub loot")}{tg("neutral_penalty", "Neutral attack penalty")}{tg("panama_canal", "Isthmus canal")}
+    </div>
+    <div className="row">
+      <button className="primary big" onClick={onStart}>Start game</button>
+      <button onClick={() => setCfg({ ...cfg, controllers: Object.fromEntries(POWERS.map((p) => [p, "human"])) as any })}>Hotseat (all human)</button>
+      <button onClick={() => setCfg({ ...cfg, controllers: { ...cfg.controllers, ...Object.fromEntries(POWERS.filter((p) => p !== "G").map((p) => [p, "bot"])) } as any })}>Solo as Germany</button>
+    </div>
+  </div>;
+}

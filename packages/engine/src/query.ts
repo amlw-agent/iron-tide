@@ -1,0 +1,190 @@
+import { RULES, POWERS, teamOf, isSea, landNeighbors, seaNeighbors, coastRegions, regionCoast } from "./data";
+import type { GameState, Phase, PowerId, Team, Unit, UnitDef, UnitType } from "./types";
+
+export const def = (t: UnitType): UnitDef => RULES.units[t];
+export const unitTeam = (u: Unit) => teamOf(u.owner);
+export const powerTeam = (p: PowerId): Team => RULES.factions[p].team;
+export const has = (s: GameState, p: PowerId | "N", b: import("./types").Breakthrough) => p !== "N" && s.tech[p].includes(b);
+export const abilities = (s: GameState) => s.toggles.power_abilities;
+
+export const unitsAt = (s: GameState, loc: string) => s.units.filter((u) => u.loc === loc && !u.loadedOn);
+export const allAt = (s: GameState, loc: string) => s.units.filter((u) => u.loc === loc);
+export const unitById = (s: GameState, id: string) => s.units.find((u) => u.id === id);
+export const hostileAt = (s: GameState, loc: string, team: Team) =>
+  s.units.filter((u) => u.loc === loc && !u.loadedOn && unitTeam(u) !== team);
+export const regionTeam = (s: GameState, loc: string) => teamOf(s.owners[loc]!);
+
+export function carrierCap(s: GameState, c: Unit): number {
+  if (c.type === "transport") return 2;
+  return c.owner === "J" && abilities(s) ? 3 : 2;
+}
+export const cargoOf = (s: GameState, id: string) => s.units.filter((u) => u.loadedOn === id);
+export function freeSlot(s: GameState, c: Unit, kind: "land" | "air") {
+  if (kind === "land" && c.type !== "transport") return false;
+  if (kind === "air" && c.type !== "carrier") return false;
+  return cargoOf(s, c.id).length < carrierCap(s, c);
+}
+
+export function maxMoves(s: GameState, u: Unit): number {
+  const d = def(u.type);
+  let m = d.move;
+  if (d.dom === "air" && has(s, u.owner as PowerId, "long_range")) m += 1;
+  return m;
+}
+
+export interface Reach { cost: number; prev: string | null }
+
+export function canalOpen(s: GameState, team: Team) {
+  return s.toggles.panama_canal && regionTeam(s, RULES.canal.requires_owner_of) === team;
+}
+function seaEdges(s: GameState, loc: string, team: Team): string[] {
+  const out = [...seaNeighbors(loc)];
+  const [a, b] = RULES.canal.link;
+  if (canalOpen(s, team)) {
+    if (loc === a) out.push(b);
+    else if (loc === b) out.push(a);
+  }
+  return out;
+}
+
+/** Where a unit can legally go right now (shortest cost + parent for path replay). */
+export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<string, Reach> {
+  const out = new Map<string, Reach>();
+  const team = unitTeam(u) as Team;
+  const d = def(u.type);
+  const cm = phase === "combat_move";
+  const nc = phase === "noncombat";
+  const cb = phase === "combat";
+  if (u.owner !== s.active) return out;
+
+  // Land units riding a transport: unload only.
+  if (d.dom === "land" && u.loadedOn) {
+    if (!(cm || nc || cb)) return out;
+    if (hostileAt(s, u.loc, team).length) return out;
+    for (const r of coastRegions(u.loc)) {
+      const hostile = hostileAt(s, r, team).length > 0;
+      const friendly = regionTeam(s, r) === team && !hostile;
+      if (friendly || cm || cb) out.set(r, { cost: 1, prev: u.loc });
+    }
+    return out;
+  }
+  if (!(cm || nc)) return out;
+
+  const queue: [string, number][] = [[u.loc, 0]];
+  const seen = new Map<string, number>([[u.loc, 0]]);
+  const offer = (loc: string, cost: number, prev: string) => {
+    const cur = out.get(loc);
+    if (!cur || cur.cost > cost) out.set(loc, { cost, prev });
+  };
+
+  if (d.dom === "land") {
+    const blitz = d.tags.includes("blitz");
+    while (queue.length) {
+      const [loc, c] = queue.shift()!;
+      if (c >= u.moves) continue;
+      for (const n of landNeighbors(loc)) {
+        const hostile = hostileAt(s, n, team).length > 0;
+        const ownerTeam = regionTeam(s, n);
+        const friendly = ownerTeam === team && !hostile;
+        if (friendly) {
+          if (!seen.has(n) || seen.get(n)! > c + 1) {
+            seen.set(n, c + 1); offer(n, c + 1, loc); queue.push([n, c + 1]);
+          }
+        } else if (cm) {
+          if (blitz && ownerTeam !== "N" && !hostile) {
+            if (!seen.has(n)) { seen.set(n, c + 1); offer(n, c + 1, loc); queue.push([n, c + 1]); }
+          } else offer(n, c + 1, loc);
+        }
+      }
+      // loading onto a friendly transport
+      if (!hostileAt(s, loc, team).length && regionTeam(s, loc) === team) {
+        for (const sz of regionCoast(loc)) {
+          if (hostileAt(s, sz, team).length) continue;
+          const t = unitsAt(s, sz).find((x) => x.owner === u.owner && x.type === "transport" && freeSlot(s, x, "land"));
+          if (t) offer(sz, c + 1, loc);
+        }
+      }
+    }
+    return out;
+  }
+
+  if (d.dom === "sea") {
+    while (queue.length) {
+      const [loc, c] = queue.shift()!;
+      if (c >= u.moves) continue;
+      for (const n of seaEdges(s, loc, team)) {
+        const hostile = hostileAt(s, n, team).length > 0;
+        if (!hostile) {
+          if (!seen.has(n)) { seen.set(n, c + 1); offer(n, c + 1, loc); queue.push([n, c + 1]); }
+        } else if (cm) offer(n, c + 1, loc);
+      }
+    }
+    return out;
+  }
+
+  // air
+  const start = u.loc;
+  while (queue.length) {
+    const [loc, c] = queue.shift()!;
+    if (c >= u.moves) continue;
+    const ns = isSea(loc)
+      ? [...seaEdges(s, loc, team), ...coastRegions(loc)]
+      : [...landNeighbors(loc), ...regionCoast(loc)];
+    for (const n of ns) {
+      if (seen.has(n)) continue;
+      seen.set(n, c + 1);
+      queue.push([n, c + 1]);
+      if (n === start) continue;
+      if (cm) offer(n, c + 1, loc);
+      else if (canLand(s, u, n)) offer(n, c + 1, loc);
+    }
+  }
+  return out;
+}
+
+/** Could this aircraft safely end its turn at `loc` (carrier slots counted)? */
+export function canLand(s: GameState, u: Unit, loc: string): boolean {
+  const team = unitTeam(u) as Team;
+  if (hostileAt(s, loc, team).length) return false;
+  if (!isSea(loc)) return regionTeam(s, loc) === team;
+  return unitsAt(s, loc).some(
+    (c) => c.owner === u.owner && c.type === "carrier" && (cargoOf(s, c.id).some((x) => x.id === u.id) || freeSlot(s, c, "air")),
+  );
+}
+
+export const incomeOf = (s: GameState, p: PowerId) => {
+  let t = 0;
+  for (const [id, r] of Object.entries(RULES.regions)) {
+    if (s.owners[id] === p) t += r.income;
+  }
+  return t;
+};
+export const grossTeamIncome = (s: GameState, team: Team) =>
+  POWERS.filter((p) => powerTeam(p) === team).reduce((a, p) => a + incomeOf(s, p), 0);
+export const vpOf = (s: GameState, team: Team) => {
+  let t = 0;
+  for (const [id, r] of Object.entries(RULES.regions)) {
+    const o = s.owners[id]!;
+    if (o !== "N" && powerTeam(o) === team) t += r.vp;
+  }
+  return t;
+};
+export const hubCapacity = (s: GameState, hub: string) =>
+  RULES.regions[hub]!.income + (abilities(s) && s.owners[hub] === "A" ? 2 : 0);
+export const unitCost = (s: GameState, p: PowerId, t: UnitType) =>
+  t === "transport" && p === "B" && abilities(s) ? 5 : def(t).cost;
+export const researchCost = (s: GameState, p: PowerId) => (p === "A" && abilities(s) ? 4 : 5);
+
+/** Locations with an unresolved fight this turn. */
+export function pendingBattles(s: GameState): string[] {
+  const team = powerTeam(s.active);
+  const locs = new Set<string>();
+  for (const u of s.units) {
+    if (u.loadedOn || u.raiding || unitTeam(u) !== team) continue;
+    // only units that moved in (or landed) start a fight; stand-offs from the setup stay quiet
+    if (u.from === u.loc && !u.unloaded) continue;
+    locs.add(u.loc);
+  }
+  return [...locs].filter((l) => hostileAt(s, l, team).length > 0 && !s.battles[l]?.done);
+}
+export const strongestDefense = (s: GameState, loc: string) => hostileAt(s, loc, powerTeam(s.active));

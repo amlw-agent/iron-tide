@@ -1,0 +1,94 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { apply, botAction, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
+
+export type Controller = "human" | "bot";
+export interface Session { game: GameState; history: GameState[]; controllers: Record<PowerId, Controller> }
+export interface NewGameConfig {
+  seed: number; controllers: Record<PowerId, Controller>;
+  toggles: { research: boolean; power_abilities: boolean; loot: boolean; neutral_penalty: boolean; panama_canal: boolean };
+}
+const KEY = "ironTide.save.v1";
+
+export function load(): Session | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as Session;
+    return s.game?.version === 1 ? s : null;
+  } catch { return null; }
+}
+export function create(cfg: NewGameConfig): Session {
+  return { game: newGame(cfg.seed, cfg.toggles), history: [], controllers: cfg.controllers };
+}
+export const defaultConfig = (): NewGameConfig => ({
+  seed: Math.floor(Math.random() * 1e9),
+  controllers: Object.fromEntries(POWERS.map((p) => [p, "human"])) as Record<PowerId, Controller>,
+  toggles: { research: true, power_abilities: true, loot: true, neutral_penalty: true, panama_canal: true },
+});
+
+const NO_UNDO = new Set(["fight", "retreat", "raid", "research"]);
+
+export function useGame() {
+  const [session, setSession] = useState<Session | null>(() => load());
+  const [toast, setToast] = useState<string | null>(null);
+  const ref = useRef(session);
+  ref.current = session;
+
+  useEffect(() => {
+    if (session) { try { localStorage.setItem(KEY, JSON.stringify({ ...session, history: [] })); } catch { /* quota */ } }
+    else localStorage.removeItem(KEY);
+  }, [session]);
+
+  const say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? null : t)), 3200); }, []);
+
+  const act = useCallback((a: Action, quiet = false): boolean => {
+    const cur = ref.current;
+    if (!cur) return false;
+    try {
+      const game = apply(cur.game, a);
+      const history = NO_UNDO.has(a.type) ? [] : [...cur.history.slice(-80), cur.game];
+      const next = { ...cur, game, history: a.type === "endPhase" && game.active !== cur.game.active ? [] : history };
+      ref.current = next; setSession(next);
+      return true;
+    } catch (e) {
+      if (!quiet) say(e instanceof EngineError ? e.message : "Something went wrong");
+      return false;
+    }
+  }, [say]);
+
+  const undo = useCallback(() => {
+    const cur = ref.current;
+    if (!cur || !cur.history.length) return;
+    const game = cur.history[cur.history.length - 1]!;
+    const next = { ...cur, game, history: cur.history.slice(0, -1) };
+    ref.current = next; setSession(next);
+  }, []);
+
+  const start = useCallback((cfg: NewGameConfig) => { const s = create(cfg); ref.current = s; setSession(s); }, []);
+  const quit = useCallback(() => { ref.current = null; setSession(null); }, []);
+  const setController = useCallback((p: PowerId, c: Controller) => {
+    const cur = ref.current; if (!cur) return;
+    const next = { ...cur, controllers: { ...cur.controllers, [p]: c } };
+    ref.current = next; setSession(next);
+  }, []);
+
+  // Bots take their turns one step at a time so you can watch.
+  const game = session?.game;
+  const isBot = !!session && !game!.winner && session.controllers[game!.active] === "bot";
+  useEffect(() => {
+    if (!isBot) return;
+    const t = setTimeout(() => {
+      const cur = ref.current; if (!cur) return;
+      const a = botAction(cur.game);
+      if (!act(a, true)) {
+        if (!act({ type: "endPhase" }, true) && cur.game.phase === "combat") {
+          const loc = cur.game.battles && Object.keys(cur.game.battles)[0];
+          if (loc) act({ type: "retreat", loc }, true);
+        }
+      }
+    }, game!.phase === "combat" ? 450 : 90);
+    return () => clearTimeout(t);
+  }, [isBot, game, act]);
+
+  return { session, act, undo, start, quit, toast, say, setController, isBot };
+}

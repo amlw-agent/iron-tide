@@ -1,0 +1,387 @@
+import { RULES, POWERS, teamOf, isSea, regionCoast, landNeighbors, coastRegions } from "./data";
+import { roll } from "./rng";
+import {
+  def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, unitById, reachable, maxMoves, canLand, freeSlot,
+  incomeOf, vpOf, grossTeamIncome, hubCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
+} from "./query";
+import { fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost } from "./combat";
+import { EngineError } from "./types";
+import type { Action, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
+
+const BREAKTHROUGHS: Breakthrough[] = ["long_range", "heavy_tanks", "radar", "logistics", "sonar", "fortified_hubs"];
+const PHASE_ORDER: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
+const fail = (m: string): never => { throw new EngineError(m); };
+
+export function newGame(seed = 1, toggles: Partial<GameState["toggles"]> = {}): GameState {
+  const s: GameState = {
+    version: 1,
+    toggles: { ...RULES.toggles, ...toggles },
+    rng: seed >>> 0,
+    round: 1,
+    active: POWERS[0]!,
+    phase: "purchase",
+    credits: {} as any, reserve: {} as any, tech: {} as any,
+    owners: {}, units: [], nextId: 1,
+    heldHubs: [], deployed: {}, incomeDamage: {}, noIncome: {}, neutralPaid: [], battles: {},
+    ukSeaUsed: false, researchTried: false, winner: null, log: [],
+  };
+  for (const p of POWERS) { s.credits[p] = 0; s.reserve[p] = []; s.tech[p] = []; }
+  for (const [id, r] of Object.entries(RULES.regions)) s.owners[id] = r.owner;
+  const add = (type: UnitType, owner: PowerId | "N", loc: string) =>
+    s.units.push({ id: `u${s.nextId++}`, type, owner, loc, dmg: 0, moves: 0, from: loc });
+  for (const [loc, us] of Object.entries(RULES.setupLand)) {
+    const owner = s.owners[loc]!;
+    for (const [t, n] of Object.entries(us)) for (let i = 0; i < n!; i++) add(t as UnitType, owner, loc);
+  }
+  for (const [loc, groups] of Object.entries(RULES.setupSea))
+    for (const g of groups) for (let i = 0; i < g.n; i++) add(g.unit, g.owner, loc);
+  for (const p of POWERS) s.credits[p] = incomeOf(s, p);
+  beginTurn(s);
+  s.log.push("Game begins. Japan moves first.");
+  return s;
+}
+
+function beginTurn(s: GameState) {
+  const p = s.active;
+  s.heldHubs = Object.entries(RULES.regions).filter(([id, r]) => r.hub && s.owners[id] === p).map(([id]) => id);
+  s.deployed = {}; s.neutralPaid = []; s.battles = {}; s.ukSeaUsed = false; s.researchTried = false;
+  for (const u of s.units) {
+    if (u.owner !== p) continue;
+    u.dmg = 0; u.raiding = false; u.unloaded = false; u.from = u.loc;
+    u.moves = maxMoves(s, u);
+    if (def(u.type).dom === "land" && has(s, p, "logistics") && s.owners[u.loc] === p) u.moves += 1;
+  }
+  if (abilities(s) && p === "R") {
+    for (const h of s.heldHubs) {
+      s.units.push({ id: `u${s.nextId++}`, type: "infantry", owner: "R", loc: h, dmg: 0, moves: 1, from: h });
+    }
+    if (s.heldHubs.length) s.log.push(`Russia raises ${s.heldHubs.length} free infantry (mass levy).`);
+  }
+  s.phase = s.toggles.research ? "research" : "purchase";
+}
+
+function team(s: GameState) { return powerTeam(s.active); }
+
+function captureRegion(s: GameState, region: string, by: PowerId) {
+  const prev = s.owners[region]!;
+  const orig = RULES.regions[region]!.owner;
+  let nu: PowerId = by;
+  if (orig !== "N" && orig !== by && teamOf(orig) === powerTeam(by)) nu = orig;
+  s.owners[region] = nu;
+  s.log.push(`${RULES.factions[by].name} takes ${RULES.regions[region]!.name}${nu !== by ? ` (returned to ${RULES.factions[nu].name})` : ""}.`);
+  if (prev !== "N" && teamOf(prev) !== powerTeam(by)) {
+    if (RULES.regions[region]!.hub && s.toggles.loot) {
+      const loot = Math.floor(s.credits[prev]! / 2);
+      if (loot > 0) { s.credits[prev]! -= loot; s.credits[by] += loot; s.log.push(`Loot: ${loot} credits seized from ${RULES.factions[prev].name}.`); }
+    }
+    if (abilities(s) && prev === "R" && nu !== "R") s.noIncome[region] = true;
+  }
+  if (nu === "R") delete s.noIncome[region];
+}
+
+function applyNeutralPenalty(s: GameState, region: string) {
+  if (!s.toggles.neutral_penalty || s.neutralPaid.includes(region)) return;
+  s.neutralPaid.push(region);
+  const pay = Math.min(3, s.credits[s.active]);
+  s.credits[s.active] -= pay;
+  neutralNeighborsBoost(s, region);
+  s.log.push(`Attacking neutral ${RULES.regions[region]!.name}: -${pay} credits; neighbouring neutrals reinforce.`);
+}
+
+function doMove(s: GameState, unitIds: string[], to: string, onto?: string) {
+  if (s.phase !== "combat_move" && s.phase !== "noncombat" && s.phase !== "combat") fail("You can't move in this phase");
+  if (!unitIds.length) fail("No units selected");
+  const t = team(s);
+  const movers = unitIds.map((id) => unitById(s, id) ?? fail("Unknown unit"));
+  const plans = movers.map((u) => {
+    const r = reachable(s, u).get(to);
+    if (!r) fail(`${def(u.type).dom === "air" ? "Aircraft" : "Unit"} can't reach ${RULES.regions[to]?.name ?? to}`);
+    return { u, r: r! };
+  });
+  // loaded cargo moves with its carrier, so skip carried units when their carrier is also moving
+  const moving = new Set(unitIds);
+  const hostileDest = hostileAt(s, to, t).length > 0;
+  if (!isSea(to) && hostileDest && s.owners[to] === "N") applyNeutralPenalty(s, to);
+
+  for (const { u, r } of plans) {
+    if (moving.has(u.loadedOn ?? "") && def(u.type).dom !== "land") continue;
+    const d = def(u.type);
+    const wasLoaded = u.loadedOn;
+    // path replay for blitz captures
+    if (d.tags.includes("blitz") && !isSea(to)) {
+      const path: string[] = [];
+      let cur: string | null = to;
+      const rr = reachable(s, u);
+      while (cur && cur !== u.loc) { path.unshift(cur); cur = rr.get(cur)?.prev ?? null; }
+      for (const step of path.slice(0, -1)) {
+        if (!isSea(step) && regionTeam(s, step) !== t && hostileAt(s, step, t).length === 0) captureRegion(s, step, s.active);
+      }
+    }
+    const from = u.loc;
+    if (d.dom === "land" && isSea(to)) {
+      // load
+      const tr = (onto ? unitById(s, onto) : null) ??
+        unitsAt(s, to).find((x) => x.owner === u.owner && x.type === "transport" && freeSlot(s, x, "land"));
+      if (!tr || tr.loc !== to || !freeSlot(s, tr, "land")) fail("No room on a transport there");
+      u.loc = to; u.loadedOn = tr!.id; u.moves = 0;
+    } else if (d.dom === "land" && wasLoaded) {
+      u.loc = to; delete u.loadedOn; u.moves = 0; u.unloaded = true;
+      if (hostileAt(s, to, t).length && !s.battles[to]) s.battles[to] = { round: 0, done: false, amphibFrom: from };
+      else if (hostileAt(s, to, t).length && s.battles[to] && !s.battles[to]!.amphibFrom) s.battles[to]!.amphibFrom = from;
+    } else {
+      u.loc = to;
+      const hostile = hostileDest;
+      if (d.dom === "air") {
+        u.moves -= r.cost;
+        if (isSea(to) && !hostile) autoLoadAir(s, u);
+        else if (isSea(to)) delete u.loadedOn; else delete u.loadedOn;
+      } else {
+        u.moves = hostile ? 0 : u.moves - r.cost;
+        if (hostile) u.moves = 0;
+        else if (d.dom === "land" && regionTeam(s, to) !== t) u.moves = Math.min(u.moves, 0);
+      }
+      if (d.dom !== "air") delete u.loadedOn;
+      for (const c of cargoOf(s, u.id)) c.loc = to;
+    }
+    void from;
+  }
+  // land units that arrive in an empty hostile-owned region capture it
+  if (!isSea(to) && hostileAt(s, to, t).length === 0 && regionTeam(s, to) !== t) {
+    if (plans.some(({ u }) => def(u.type).dom === "land")) captureRegion(s, to, s.active);
+  }
+  // clear flak etc: none
+}
+
+function autoLoadAir(s: GameState, u: Unit) {
+  const c = unitsAt(s, u.loc).find((x) => x.owner === u.owner && x.type === "carrier" && freeSlot(s, x, "air"));
+  if (c) u.loadedOn = c.id; else delete u.loadedOn;
+}
+
+function runBattle(s: GameState, loc: string, all: boolean) {
+  if (!pendingBattles(s).includes(loc)) fail("No battle to fight there");
+  const lines: string[] = [];
+  let guard = 0;
+  do {
+    lines.push(...fightRound(s, loc));
+    guard++;
+    if (battleStatus(s, loc) !== "ongoing") break;
+    // stalemate check: attackers cannot hit anything
+    const { atk } = battleSides(s, loc);
+    if (atk.every((u) => def(u.type).atk === 0)) {
+      lines.push("Attackers cannot damage the defenders; they fall back.");
+      doRetreat(s, loc, true);
+      s.battles[loc]!.done = true;
+      break;
+    }
+  } while (all && guard < 80);
+  const st = battleStatus(s, loc);
+  const info = s.battles[loc]!;
+  let outcome: "attacker_won" | "defender_won" | "ongoing" | "stalemate" = st;
+  if (st === "attacker_won") {
+    info.done = true;
+    if (!isSea(loc)) {
+      const { atk } = battleSides(s, loc);
+      if (atk.some((u) => def(u.type).dom === "land") && regionTeam(s, loc) !== team(s)) captureRegion(s, loc, s.active);
+    }
+    lines.push(`Victory at ${nm(loc)}.`);
+  } else if (st === "defender_won") { info.done = true; lines.push(`The attack on ${nm(loc)} fails.`); }
+  s.lastReport = { loc, attacker: s.active, rounds: info.round, outcome: outcome as any, lines };
+  s.log.push(...lines.map((l) => `[${nm(loc)}] ${l}`));
+}
+const nm = (loc: string) => RULES.regions[loc]?.name ?? loc;
+
+function doRetreat(s: GameState, loc: string, forced = false) {
+  const t = team(s);
+  const { atk } = battleSides(s, loc);
+  let moved = 0;
+  for (const u of atk) {
+    if (u.unloaded) continue;
+    if (hostileAt(s, u.from, t).length) continue;
+    if (u.from === loc) continue;
+    u.loc = u.from; u.moves = 0; moved++;
+    if (def(u.type).dom === "air" && isSea(u.loc)) autoLoadAir(s, u);
+    for (const c of cargoOf(s, u.id)) c.loc = u.loc;
+  }
+  if (!moved && !forced) fail("Nothing can retreat");
+  if (moved) s.battles[loc] ??= { round: 0, done: false };
+  s.log.push(`Attackers retreat from ${nm(loc)}.`);
+}
+
+function endPhase(s: GameState) {
+  const p = s.active;
+  switch (s.phase) {
+    case "combat": if (pendingBattles(s).length) fail("Resolve every battle first (fight or retreat)"); break;
+    case "noncombat": {
+      for (const u of [...s.units]) {
+        if (u.owner !== p || def(u.type).dom !== "air") continue;
+        if (isSea(u.loc) && !u.loadedOn) autoLoadAir(s, u);
+        const ok = u.loadedOn ? !!unitById(s, u.loadedOn) : canLand(s, u, u.loc);
+        if (!ok) { s.log.push(`A ${u.type} of ${RULES.factions[p].name} ran out of fuel at ${nm(u.loc)}.`); removeUnit(s, u.id); }
+      }
+      break;
+    }
+    case "deploy": return endTurn(s);
+  }
+  let i = PHASE_ORDER.indexOf(s.phase) + 1;
+  if (!s.toggles.research && PHASE_ORDER[i] === "research") i++;
+  s.phase = PHASE_ORDER[i]!;
+  if (s.phase === "combat" && !pendingBattles(s).length) { s.phase = "combat"; }
+}
+
+function endTurn(s: GameState) {
+  const p = s.active;
+  // income
+  let inc = 0;
+  for (const [id, r] of Object.entries(RULES.regions)) {
+    if (s.owners[id] !== p) continue;
+    if (s.noIncome[id]) { delete s.noIncome[id]; continue; }
+    inc += Math.max(0, r.income - (s.incomeDamage[id] ?? 0));
+    delete s.incomeDamage[id];
+  }
+  s.credits[p] += inc;
+  s.log.push(`${RULES.factions[p].name} collects ${inc} credits.`);
+  // victory
+  const t = powerTeam(p);
+  if (vpOf(s, t) >= s.toggles.victory_vp) { s.winner = t; s.winReason = `holds ${vpOf(s, t)} victory points`; return; }
+  const other: Team = t === "Axis" ? "Allies" : "Axis";
+  const hubsOf = (tm: Team) => Object.entries(RULES.regions).filter(([id, r]) => r.hub && s.owners[id] !== "N" && powerTeam(s.owners[id] as PowerId) === tm).length;
+  if (hubsOf(other) === 0) { s.winner = t; s.winReason = "eliminated the enemy's hubs"; return; }
+  // next power
+  const idx = POWERS.indexOf(p);
+  let ni = idx;
+  for (let k = 0; k < POWERS.length; k++) {
+    ni = (ni + 1) % POWERS.length;
+    if (ni === 0) {
+      if (k >= 0 && POWERS.indexOf(p) >= 0 && ni <= idx) { /* wrapped */ }
+    }
+    const np = POWERS[ni]!;
+    if (incomeOf(s, np) > 0 || s.units.some((u) => u.owner === np)) break;
+  }
+  if (ni <= idx) {
+    s.round += 1;
+    if (s.round > s.toggles.turn_limit) {
+      const a = grossTeamIncome(s, "Axis"), b = grossTeamIncome(s, "Allies");
+      s.winner = a === b ? "draw" : a > b ? "Axis" : "Allies";
+      s.winReason = `turn limit reached (income ${a} vs ${b})`;
+      return;
+    }
+    s.log.push(`— Round ${s.round} —`);
+  }
+  s.active = POWERS[ni]!;
+  beginTurn(s);
+}
+
+function doResearch(s: GameState, attempts: number) {
+  if (s.phase !== "research") fail("Not the research phase");
+  if (s.researchTried) fail("Already researched this turn");
+  attempts = Math.min(3, Math.max(0, attempts | 0));
+  const p = s.active, cost = researchCost(s, p);
+  if (attempts * cost > s.credits[p]) fail("Not enough credits");
+  s.credits[p] -= attempts * cost;
+  s.researchTried = true;
+  for (let i = 0; i < attempts; i++) {
+    const r = roll(s);
+    const left = BREAKTHROUGHS.filter((b) => !s.tech[p].includes(b));
+    if (r <= 2 && left.length) {
+      const b = left[Math.floor(((roll(s) - 1) / 10) * left.length)]!;
+      s.tech[p].push(b);
+      s.log.push(`${RULES.factions[p].name} research breakthrough: ${b.replace("_", " ")}!`);
+    } else s.log.push(`${RULES.factions[p].name} research attempt fails (rolled ${r}).`);
+  }
+  s.phase = "purchase";
+}
+
+function doDeploy(s: GameState, unit: UnitType, at: string, sea?: string) {
+  if (s.phase !== "deploy") fail("Not the deploy phase");
+  const p = s.active;
+  const i = s.reserve[p].indexOf(unit);
+  if (i < 0) fail("No such unit in reserve");
+  if (!s.heldHubs.includes(at) || s.owners[at] !== p) fail("You can only deploy at hubs you have held since your turn began");
+  if ((s.deployed[at] ?? 0) >= hubCapacity(s, at)) fail("That hub is at capacity this turn");
+  let loc = at;
+  if (def(unit).dom === "sea") {
+    if (!sea || !regionCoast(at).includes(sea)) fail("Ships deploy to a sea zone beside the hub");
+    if (hostileAt(s, sea!, team(s)).length) fail("Enemy ships block that sea zone");
+    loc = sea!;
+  }
+  s.reserve[p].splice(i, 1);
+  s.deployed[at] = (s.deployed[at] ?? 0) + 1;
+  s.units.push({ id: `u${s.nextId++}`, type: unit, owner: p, loc, dmg: 0, moves: 0, from: loc });
+}
+
+export function apply(prev: GameState, a: Action): GameState {
+  if (prev.winner) throw new EngineError("The game is over");
+  const s = structuredClone(prev) as GameState;
+  const p = s.active;
+  switch (a.type) {
+    case "research": doResearch(s, a.attempts); break;
+    case "buy": {
+      if (s.phase !== "purchase") fail("Not the purchase phase");
+      const n = Math.max(1, a.n | 0), c = unitCost(s, p, a.unit) * n;
+      if (c > s.credits[p]) fail("Not enough credits");
+      s.credits[p] -= c;
+      for (let i = 0; i < n; i++) s.reserve[p].push(a.unit);
+      break;
+    }
+    case "unbuy": {
+      if (s.phase !== "purchase") fail("Not the purchase phase");
+      for (let i = 0; i < Math.max(1, a.n | 0); i++) {
+        const k = s.reserve[p].indexOf(a.unit);
+        if (k < 0) fail("Nothing to refund");
+        s.reserve[p].splice(k, 1);
+        s.credits[p] += unitCost(s, p, a.unit);
+      }
+      break;
+    }
+    case "move": doMove(s, a.unitIds, a.to, a.onto); break;
+    case "fight": doPhaseGuard(s, "combat"); runBattle(s, a.loc, a.mode === "all"); break;
+    case "retreat": {
+      doPhaseGuard(s, "combat");
+      if (!pendingBattles(s).includes(a.loc)) fail("No battle there");
+      if ((s.battles[a.loc]?.amphibFrom) && !s.battles[a.loc]!.round) { /* amphib can't retreat; non-landed units still can */ }
+      doRetreat(s, a.loc);
+      break;
+    }
+    case "raid": doRaid(s, a.unitId); break;
+    case "ukShip": doUkShip(s, a.unitId, a.to); break;
+    case "deploy": doDeploy(s, a.unit, a.at, a.sea); break;
+    case "endPhase": endPhase(s); break;
+  }
+  if (s.log.length > 400) s.log = s.log.slice(-300);
+  return s;
+}
+function doPhaseGuard(s: GameState, ph: Phase) { if (s.phase !== ph) fail(`Only in the ${ph.replace("_", " ")} phase`); }
+
+function doRaid(s: GameState, id: string) {
+  doPhaseGuard(s, "combat");
+  const u = unitById(s, id);
+  if (!u || u.owner !== s.active || u.type !== "bomber") fail("Only your bombers can raid");
+  const b = u!;
+  if (isSea(b.loc) || !RULES.regions[b.loc]!.hub || regionTeam(s, b.loc) === team(s) || s.owners[b.loc] === "N") fail("Raids target an enemy hub");
+  const aa = hostileAt(s, b.loc, team(s)).some((x) => x.type === "aa_gun");
+  if (aa) {
+    const owner = hostileAt(s, b.loc, team(s)).find((x) => x.type === "aa_gun")!.owner as PowerId;
+    if (roll(s) <= (has(s, owner, "radar") ? 5 : 4)) { removeUnit(s, b.id); s.log.push("The raiding bomber is shot down."); return; }
+  }
+  b.raiding = true;
+  const dmg = roll(s, 6);
+  s.incomeDamage[b.loc] = (s.incomeDamage[b.loc] ?? 0) + dmg;
+  s.log.push(`Bomber raids ${nm(b.loc)}: next income cut by ${dmg}.`);
+}
+
+function doUkShip(s: GameState, id: string, to: string) {
+  if (!abilities(s) || s.active !== "B") fail("Only the UK has imperial shipping");
+  if (s.phase !== "noncombat") fail("Use imperial shipping in the support move");
+  if (s.ukSeaUsed) fail("Already used this turn");
+  const u = unitById(s, id);
+  if (!u || u.owner !== "B" || def(u.type).dom !== "land" || u.loadedOn) fail("Pick a UK land unit");
+  const from = u!.loc;
+  if (isSea(to) || s.owners[to] !== "B" || s.owners[from] !== "B") fail("Both regions must be UK-owned");
+  if (!regionCoast(from).length || !regionCoast(to).length) fail("Both regions must be coastal");
+  if (hostileAt(s, to, "Allies").length) fail("Enemy units block that region");
+  u!.loc = to; u!.moves = 0; s.ukSeaUsed = true;
+}
+
+export { pendingBattles, reachable };
+export function currentBattleLocs(s: GameState) { return pendingBattles(s); }
+void landNeighbors; void coastRegions; void unitTeam;

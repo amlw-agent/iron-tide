@@ -1,0 +1,91 @@
+# "Iron Tide" base ruleset v0.3 (DRAFT)
+
+Original design: map, region names and borders, stats, costs, turn flow, abilities and research are my own, not copied from any published game. All numbers are first guesses to tune with a bot-vs-bot simulator. **[?]** marks open questions. Machine-readable data is in `ruleset-v0.json` (61 land regions, 28 sea zones, units, starting setup). Anything in sections 2 to 9 can be overridden by a custom ruleset file.
+
+## 1. Powers and teams
+| Id | Power | Team | Turn order | Start income |
+|---|---|---|---|---|
+| J | Japan | Axis | 1st | 27 |
+| B | United Kingdom | Allies | 2nd | 24 |
+| G | Germany | Axis | 3rd | 32 |
+| A | United States | Allies | 4th | 19 |
+| R | Russia | Allies | 5th | 19 |
+
+Allies total 62 income, Axis 59. Neutral regions total 38. Teams win together but credits are not shared. Units of one team may share a region and fight together; only the active power moves.
+
+## 2. Map model
+- Graph: 61 **land regions**, 28 **sea zones**. Edges: `land_links`, `sea_links`, and each region's `coast` list. Moving one edge costs 1 move.
+- Region fields: `owner`, `income`, `vp`, `hub`, `terrain` (hook for terrain modifiers, none active in v0), `coast`.
+- 8 **hubs**: Atlantic Seaboard, Pacific Slope (US); British Isles, Raj Heartland (UK); Rhineland Core (Germany); Muscovy, Ural Belt (Russia); Rising Isles (Japan). Only hubs produce; capacity per turn = income of the hub region (US +2 with its ability).
+- **Neutrals:** 21 regions, each starts with a garrison of 1 to 3 infantry that never moves.
+- Island regions are reachable only by sea. **Canal toggle (on):** if a team owns the Isthmus, a sea link joins the Caribbean Sea and Eastern Pacific for that team's ships. Off means no link.
+
+## 3. Units (d10)
+A unit **hits** when its roll is at or below its attack (attacking) or defense (defending).
+
+| Unit | Cost | Atk | Def | Move | HP | Notes |
+|---|---|---|---|---|---|---|
+| Infantry | 3 | 3 | 4 | 1 | 1 | |
+| Artillery | 5 | 5 | 3 | 1 | 1 | gives one paired infantry +2 attack |
+| Tank | 8 | 6 | 5 | 2 | 2 | blitz: may pass through an empty enemy region and capture it |
+| Anti-Air Gun | 6 | 0 | 2 | 1 | 1 | one pre-combat shot (hits on 4 or less) at each attacking aircraft |
+| Fighter | 10 | 7 | 8 | 4 | 1 | must end turn in a friendly region or on a carrier |
+| Bomber | 13 | 6 | 2 | 6 | 1 | may raid a hub instead of fighting |
+| Submarine | 8 | 5 | 3 | 2 | 1 | first strike; may submerge; cannot hit aircraft |
+| Transport | 7 | 0 | 1 | 2 | 1 | carries 2 land units |
+| Destroyer | 9 | 5 | 5 | 3 | 1 | cancels submarine first strike and submerging |
+| Cruiser | 12 | 6 | 6 | 3 | 1 | one shore bombardment on a landing |
+| Aircraft Carrier | 16 | 0 | 4 | 2 | 1 | carries 2 aircraft |
+| Battleship | 20 | 8 | 8 | 2 | 2 | two shore bombardments on a landing |
+
+Two-HP units heal fully at the start of their owner's turn. Aircraft on a sunk carrier are lost.
+
+## 4. Turn structure (one power at a time)
+1. **Upkeep:** heal; expire temporary effects.
+2. **Research** (toggle, on).
+3. **Purchase:** spend credits on units, which wait in reserve. No debt.
+4. **Attack move:** move into enemy or neutral regions and hostile sea zones; aircraft declare landing spots.
+5. **Combat:** resolve each contested location in an order the player chooses.
+6. **Support move:** non-combat moves; aircraft land.
+7. **Deploy:** place reserve units at hubs held since the turn began, up to capacity.
+8. **Income and victory check.**
+
+Async: a turn is one validated order submission. On timer expiry the engine submits an automatic pass (no purchase, no moves) **[?] or a configurable auto-defend policy?**.
+
+## 5. Combat
+1. **Pre-combat:** AA shots at attacking air; bombardment on amphibious landings; submarine first strike (unless a destroyer is present).
+2. **Round:** both sides roll every unit simultaneously. Each hit deals 1 damage; **the receiving side chooses casualties**.
+3. Dead units are removed after the round (first-strike kills are removed before the defender rolls).
+4. After any round the attacker may retreat to the region units came from. Defenders never retreat.
+5. Repeat until one side is out of units. A land attacker captures if at least one land unit survives.
+6. **Loot (on):** capturing a hub steals half the victim's current credits (rounded down).
+7. **Neutral penalty (on):** attacking a neutral region costs the attacker 3 credits (min 0), and every neutral region next to it gains 1 extra infantry.
+8. Amphibious landings come from transports; a transport in a contested sea zone must survive that battle first.
+
+## 6. Economy
+Income = sum of owned regions' income, collected in phase 8. Credits carry over without limit. A hub captured stops producing for its old owner and cannot produce for the captor until held a full turn. A bomber raid cuts that hub's next-turn income by a d6 roll.
+
+## 7. Victory (toggles)
+- **Standard (on):** a team wins by holding **9 of 13 victory points** at the end of one of its power's turns. VPs (see `vp` in the JSON): Atlantic Seaboard, Pacific Slope, British Isles, Raj Heartland, Rhineland Core, Muscovy, Rising Isles, Gaulmark, Nile Delta, Caucasian Spine, Treaty Coast, Inland Dynasty, Spice Archipelago.
+- **Elimination:** the other team holds no hub.
+- **Turn limit:** after round 16, higher total income wins.
+
+## 8. Research (on)
+Phase 2: pay 5 credits per attempt, up to 3 attempts, roll d10 per attempt, hit on 1 or 2. Each hit grants one random unclaimed breakthrough: long-range aircraft (+1 move), heavy tanks (+1 attack), radar (AA hits on 5 or less), logistics (+1 land move in own territory), improved sonar (destroyers hit subs at +1), fortified hubs (+1 defense for infantry in hubs). Each power can hold each breakthrough at most once.
+
+## 9. Power abilities (on)
+- **Japan: Carrier doctrine.** Carriers carry 3 aircraft; aircraft have +1 attack against ships.
+- **United Kingdom: Imperial shipping.** Transports cost 5; one free sea move of 1 land unit per turn between two UK-owned coastal regions.
+- **Germany: Armored doctrine.** In the first round of an attack from its own territory, tanks hit on 7.
+- **United States: Arsenal.** Every hub gets +2 production capacity; research attempts cost 4.
+- **Russia: Mass levy.** Place 1 free infantry in each hub it holds; if Russia loses a region its captor gets no income from it for one turn.
+
+## 10. Start balance tuning (simulator)
+`sim/sim.py` is a rough land-only Monte Carlo bot sim (greedy bots, d10 combat, loot, abilities, the 9 VP rule; no air or sea combat yet). The auto-generated setup gave Axis about 75% wins, mostly because Axis neighbors fast-falling neutral VP regions. I scaled start units (Russia x1.7, UK and US x1.2); over 800 games that gives Axis about 55%, which keeps a mild Axis edge so the Allies must cooperate early. Treat as a rough baseline only. It must be re-tuned once the real engine supports air and sea. Rerun with `python3 sim/sim.py 300`.
+
+## 11. Open questions for John
+1. Should the real-engine tuning target stay near 55% Axis, or closer to 50%?
+2. Hand-design of the setup can wait for the real engine. OK?
+
+## 12. Validation done
+Every link, coast and sea zone resolves; the map is connected; no isolated sea zones. Income: Axis 59, Allies 62.
