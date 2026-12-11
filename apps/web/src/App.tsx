@@ -6,6 +6,7 @@ import {
 import { useGame, defaultConfig, type NewGameConfig } from "./store";
 import { MapView, powerColor, unitAbbr } from "./MapView";
 import { BattleModal } from "./BattleModal";
+import { Combat3DHost, watch3dKey, watching3d } from "./combat3d/Combat3DHost";
 import { BattleCalc, useSim } from "./BattleCalc";
 
 const PHASES: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
@@ -194,12 +195,14 @@ export function App() {
           ))}
         </div>
         <button className="danger" onClick={() => { if (confirm("Abandon this game and start a new one?")) quit(); }}>New game…</button>
+        <Watch3dToggle />
         <TechList game={game} />
       </Drawer>}
       {battleLoc && game.phase === "combat" && (
         <BattleModal key={battleLoc} game={game} loc={battleLoc} act={act}
           onClose={() => setBattleLoc(null)} onNext={() => { const p = pendingBattles(game).filter((l) => l !== battleLoc); setBattleLoc(p[0] ?? null); }} />
       )}
+      <Combat3DHost game={game} controllers={session.controllers} />
       {toast && <div className="toast">{toast}</div>}
       <button className="fab" onClick={() => setSheet(sheet === "panel" ? null : "panel")}>{sheet === "panel" ? "Map" : "Panel"}</button>
     </div>
@@ -384,4 +387,11 @@ function Setup({ cfg, setCfg, onStart }: { cfg: NewGameConfig; setCfg: (c: NewGa
       <button onClick={() => setCfg({ ...cfg, controllers: { ...cfg.controllers, ...Object.fromEntries(POWERS.filter((p) => p !== "G").map((p) => [p, "bot"])) } as any })}>Solo as Germany</button>
     </div>
   </div>;
+}
+
+function Watch3dToggle() {
+  const [on, setOn] = useState(watching3d);
+  return <label className="note" style={{ display: "flex", gap: 8, alignItems: "center", margin: "8px 0" }}>
+    <input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); try { localStorage.setItem(watch3dKey, e.target.checked ? "1" : "0"); } catch { /* ignore */ } }} /> Play 3D battle scenes
+  </label>;
 }

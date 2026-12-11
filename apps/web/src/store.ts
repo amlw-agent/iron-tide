@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isCinematicBusy } from "./combat3d/busy";
 import { apply, botAction, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 
 export type Controller = "human" | "bot";
@@ -77,7 +78,9 @@ export function useGame() {
   const isBot = !!session && !game!.winner && session.controllers[game!.active] === "bot";
   useEffect(() => {
     if (!isBot) return;
-    const t = setTimeout(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const step = () => {
+      if (isCinematicBusy()) { t = setTimeout(step, 250); return; } // let a battle scene finish first
       const cur = ref.current; if (!cur) return;
       const a = botAction(cur.game);
       if (!act(a, true)) {
@@ -86,7 +89,8 @@ export function useGame() {
           if (loc) act({ type: "retreat", loc }, true);
         }
       }
-    }, game!.phase === "combat" ? 450 : 90);
+    };
+    t = setTimeout(step, game!.phase === "combat" ? 450 : 90);
     return () => clearTimeout(t);
   }, [isBot, game, act]);
 

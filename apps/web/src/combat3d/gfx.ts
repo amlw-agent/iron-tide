@@ -98,7 +98,7 @@ export class Debris {
       const a = rnd(0, Math.PI * 2), up = rnd(0.5, 1.4);
       d.p.set(x, y, z); d.v.set(Math.cos(a) * rnd(0.3, 1) * power, up * power, Math.sin(a) * rnd(0.3, 1) * power);
       d.w.set(rnd(-9, 9), rnd(-9, 9), rnd(-9, 9)); d.r.set(rnd(0, 6), rnd(0, 6), rnd(0, 6));
-      const s = rnd(0.25, 1) * size; d.s.set(s * rnd(0.6, 1.6), s * rnd(0.3, 1), s * rnd(0.6, 1.4)); d.on = true; d.rest = false;
+      const s = rnd(0.2, 0.7) * size; d.s.set(s * rnd(0.6, 1.6), s * rnd(0.3, 1), s * rnd(0.6, 1.4)); d.on = true; d.rest = false;
     }
   }
   update(dt: number) {

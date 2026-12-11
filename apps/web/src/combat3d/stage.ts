@@ -153,8 +153,8 @@ export class Stage {
 
   // ---------- camera ----------
   private wideShot(i: number) {
-    const S = this.S, k = i % 3, sgn = (this.replay.seed >> 4) & 1 ? 1 : -1;
-    const ang = [0.6, -0.55, 0.15][k]! * sgn, d = 92 * S, h = [38, 26, 52][k]! * S;
+    const sea = this.replay.sea, S = this.S, k = i % 3, sgn = (this.replay.seed >> 4) & 1 ? 1 : -1;
+    const ang = [0.6, -0.55, 0.15][k]! * sgn, d = (sea ? 62 : 92) * S, h = (sea ? [30, 20, 44][k]! : [38, 26, 52][k]!) * S;
     return { pos: V(Math.sin(ang) * d * 0.8, h, Math.cos(ang) * d), look: V(0, 4 * S, 0), drift: V(sgn * -2.2 * S, 0.4, -1.2 * S), fov: 42, ease: 2.2 };
   }
   private setShot(s: { pos: THREE.Vector3; look: THREE.Vector3; drift?: THREE.Vector3; fov?: number; ease?: number; follow?: () => THREE.Vector3 }, snap = true) {

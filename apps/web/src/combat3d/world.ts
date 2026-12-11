@@ -57,8 +57,9 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
   renderer.toneMappingExposure = mood.exposure;
 
   // lights
-  const hemi = new THREE.HemisphereLight(mood.hemiSky, mood.hemiGround, 1.0); group.add(hemi);
-  const sun = new THREE.DirectionalLight(mood.sun, mood.sunIntensity); sun.position.set(...mood.sunDir).multiplyScalar(160);
+  const boost = Q.post ? 1.7 : 1; // the filmic tone-map in High quality needs a brighter input
+  const hemi = new THREE.HemisphereLight(mood.hemiSky, mood.hemiGround, 1.0 * boost); group.add(hemi);
+  const sun = new THREE.DirectionalLight(mood.sun, mood.sunIntensity * boost); sun.position.set(...mood.sunDir).multiplyScalar(160);
   if (Q.shadows) { sun.castShadow = true; sun.shadow.mapSize.set(Q.shadowMap, Q.shadowMap); const c = sun.shadow.camera; c.left = c.bottom = -(sea ? 160 : 80); c.right = c.top = sea ? 160 : 80; c.near = 10; c.far = 420; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4; }
   group.add(sun); group.add(sun.target);
 
@@ -80,7 +81,7 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
     const tmp = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), y = groundY(x, z); pos.setY(i, y);
-      const n = fbm(x * 0.05, z * 0.05, s + 5); tmp.copy(c1).lerp(c2, n);
+      const n = fbm(x * 0.05, z * 0.05, s + 5) * 0.7 + noise(x * 0.35, z * 0.35, s + 9) * 0.3; tmp.copy(c1).lerp(c2, n * 1.15 - 0.1); const patch = noise(x * 0.018, z * 0.018, s + 21); tmp.multiplyScalar(0.82 + patch * 0.36);
       if (y > 9) tmp.lerp(cr, clamp((y - 9) / 8, 0, 0.9)); if (y > 16 && terrain === "mountain") tmp.lerp(cs, clamp((y - 16) / 6, 0, 1));
       if (coastX !== null && x < coastX + 14) tmp.lerp(sand, clamp((coastX + 14 - x) / 10, 0, 1));
       if (terrain === "island" && Math.hypot(x, z * 0.8) > 62) tmp.lerp(sand, 0.8);
@@ -94,7 +95,7 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
   let water: THREE.Mesh | undefined;
   if (sea || coast || terrain === "island") {
     const WN = quality === "low" ? 40 : 72; const g = new THREE.PlaneGeometry(1500, 1500, WN, WN); g.rotateX(-Math.PI / 2);
-    const m = new THREE.MeshStandardMaterial({ color: sea ? 0x1d4a5e : 0x2a6272, roughness: 0.22, metalness: 0.35, transparent: false });
+    const m = new THREE.MeshStandardMaterial({ color: sea ? 0x0f3a52 : 0x1f5568, roughness: 0.3, metalness: 0.15, transparent: false });
     water = new THREE.Mesh(g, m); water.receiveShadow = true; water.position.y = sea ? 0 : -0.8; group.add(water); disposables.push(g, m);
     (water.userData as any).base = Float32Array.from(g.attributes.position!.array);
   }

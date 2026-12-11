@@ -1,7 +1,7 @@
-// Turns the engine's play-by-play (CombatEvent[]) into a "replay" the 3D scene can depict.
+// Turns the engine's per-round battle detail (RoundDetail) into a "replay" the 3D scene can depict.
 // The engine stays the source of truth: nothing here decides an outcome, it only pairs
-// each winning roll with the unit that engine actually removed or damaged.
-import { RULES, battleSides, apply, setCombatObserver, type Action, type CombatEvent, type GameState, type Owner, type UnitType } from "@game/engine";
+// each die with the unit the engine says it struck (or went wide of).
+import { RULES, type BattleReport, type Casualty, type DieRoll, type Owner, type RoundDetail, type UnitSnap, type UnitType } from "@game/engine";
 
 export type Side = "atk" | "def";
 export interface RUnit { id: string; type: UnitType; owner: Owner; side: Side; dmg: number }
@@ -20,73 +20,50 @@ export interface Replay {
 }
 
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
-function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-/** Apply an engine action; if it is a battle, also return a replay of what happened. */
-export function applyWithReplay(game: GameState, a: Action): { game: GameState; replay: Replay | null } {
-  if (a.type !== "fight") return { game: apply(game, a), replay: null };
-  const { atk, dfn } = battleSides(game, a.loc);
-  const units: RUnit[] = [
-    ...atk.map((u) => ({ id: u.id, type: u.type, owner: u.owner, side: "atk" as Side, dmg: u.dmg })),
-    ...dfn.map((u) => ({ id: u.id, type: u.type, owner: u.owner, side: "def" as Side, dmg: u.dmg })),
-  ];
-  const amphib = !!game.battles[a.loc]?.amphibFrom;
-  // bombarding ships sit in another zone; list them so the scene can show them offshore
-  const events: CombatEvent[] = [];
-  setCombatObserver((e) => events.push(e));
-  let next: GameState;
-  try { next = apply(game, a); } finally { setCombatObserver(null); }
-  const bombardIds = new Set(events.filter((e) => e.t === "shot" && e.kind === "bombard").map((e) => (e as any).unitId as string));
-  for (const u of game.units) if (bombardIds.has(u.id) && !units.some((x) => x.id === u.id)) units.push({ id: u.id, type: u.type, owner: u.owner, side: "atk", dmg: u.dmg });
-  const reg = RULES.regions[a.loc];
-  const replay = buildReplay(`${a.loc}:${game.round}:${game.rng}`, a.loc, reg?.name ?? a.loc, RULES.seaZones.includes(a.loc), reg?.terrain ?? "sea", amphib, units, events);
-  if (!replay.rounds.length) return { game: next, replay: null };
-  return { game: next, replay };
+/** Pair each hit with whether it finished its target, using the engine's casualty list. */
+function beatsFor(rolls: DieRoll[], cas: Casualty[], side: Side, kind: Beat["kind"], round: number): Beat[] {
+  const fates = new Map<string, ("destroyed" | "damaged")[]>();
+  for (const c of cas) { const a = fates.get(c.unitId) ?? []; a.push(c.fate); fates.set(c.unitId, a); }
+  // a unit that took two hits is first damaged, then destroyed
+  for (const a of fates.values()) a.sort((x, y) => (x === y ? 0 : x === "damaged" ? -1 : 1));
+  const seen = new Map<string, number>();
+  const out: Beat[] = [];
+  for (const r of rolls) {
+    if (!(r.need > 0)) continue;
+    let destroyed = false;
+    if (r.hit && r.targetId) { const k = seen.get(r.targetId) ?? 0; seen.set(r.targetId, k + 1); destroyed = fates.get(r.targetId)?.[k] === "destroyed"; }
+    out.push({ round, kind, shooterId: r.unitId, shooterType: r.type, shooterSide: side, need: r.need, roll: r.roll, hit: r.hit, targetId: r.targetId ?? "", targetType: "infantry", targetSide: side === "atk" ? "def" : "atk", destroyed });
+  }
+  return out;
 }
 
-export function buildReplay(key: string, loc: string, name: string, sea: boolean, terrain: string, amphib: boolean, units: RUnit[], events: CombatEvent[]): Replay {
-  const seed = hash(key), rand = rng(seed);
-  const byId = new Map(units.map((u) => [u.id, u]));
-  const alive = new Map(units.map((u) => [u.id, true]));
+/** Build a replay of rounds `from..end` (0-based index into report.history) of a resolved battle. */
+export function replayFromReport(report: BattleReport, from = 0, owners?: { atk?: Owner; def?: Owner }): Replay | null {
+  const hist = report.history ?? []; const start = report.start;
+  if (!start || from >= hist.length) return null;
+  const att: UnitSnap[] = from > 0 ? hist[from - 1]!.attLeft : start.att, dfn: UnitSnap[] = from > 0 ? hist[from - 1]!.defLeft : start.def;
+  const units: RUnit[] = [...att.map((u) => ({ ...u, side: "atk" as Side })), ...dfn.map((u) => ({ ...u, side: "def" as Side }))];
+  const known = new Set(units.map((u) => u.id));
+  // shore-bombardment ships are not in the battle's own unit list; add them from their rolls
   const rounds: RoundReplay[] = [];
-  let cur: RoundReplay | null = null;
-  let pending: Beat[] = [];
-  let roundAlive: RUnit[] = [];
-  const open = (n: number) => { cur = { round: n, beats: [] }; rounds.push(cur); pending = []; roundAlive = units.filter((u) => alive.get(u.id)); };
-  const flush = () => {
-    // rolls the engine scored but had nothing left to remove: show them landing on a living enemy anyway
-    for (const b of pending) { const t = roundAlive.filter((u) => u.side !== b.shooterSide && alive.get(u.id))[0]; if (t) { b.targetId = t.id; b.targetType = t.type; b.targetSide = t.side; } }
-    pending = [];
-  };
-  for (const e of events) {
-    if (e.t === "round") { flush(); open(e.round); continue; }
-    if (!cur) open(0); // pre-round volleys (anti-air, shore bombardment)
-    const c = cur as RoundReplay | null; if (!c) continue;
-    if (e.t === "shot") {
-      const shooter = byId.get(e.unitId);
-      const side: Side = e.side;
-      const foes = roundAlive.filter((u) => u.side !== side && alive.get(u.id) && true);
-      const pool = e.kind === "aa" ? foes.filter((u) => ["fighter", "bomber"].includes(u.type)) : foes;
-      const pick = (pool.length ? pool : foes)[Math.floor(rand() * (pool.length || foes.length))];
-      const b: Beat = {
-        round: c.round, kind: e.kind, shooterId: e.unitId, shooterType: (shooter?.type ?? e.unitType) as UnitType, shooterSide: side,
-        need: e.need, roll: e.roll, hit: e.hit,
-        targetId: pick?.id ?? "", targetType: pick?.type ?? "infantry", targetSide: side === "atk" ? "def" : "atk", destroyed: false,
-      };
-      c.beats.push(b);
-      if (e.hit) pending.push(b);
-    } else {
-      let idx = pending.findIndex((b) => b.shooterSide !== e.targetSide && b.shooterType === "submarine");
-      if (idx < 0) idx = pending.findIndex((b) => b.shooterSide !== e.targetSide);
-      const b = idx >= 0 ? pending.splice(idx, 1)[0]! : undefined;
-      if (b) { b.targetId = e.targetId; b.targetType = e.targetType as UnitType; b.targetSide = e.targetSide; b.destroyed = e.destroyed; }
-      if (e.destroyed) alive.set(e.targetId, false);
+  const addShooters = (rolls: DieRoll[], side: Side) => { for (const r of rolls) if (!known.has(r.unitId)) { known.add(r.unitId); units.push({ id: r.unitId, type: r.type, owner: r.owner, side, dmg: 0 }); } };
+  for (const d of hist.slice(from) as RoundDetail[]) {
+    const pre: Beat[] = [];
+    for (const pe of d.pre) {
+      const side: Side = pe.side === "attacker" ? "atk" : "def"; addShooters(pe.rolls, side);
+      pre.push(...beatsFor(pe.rolls, pe.casualties, side, pe.kind === "aa" ? "aa" : pe.kind === "bombard" ? "bombard" : "strike", 0));
     }
+    const main = [...beatsFor(d.attRolls, d.defCas, "atk", "main", d.n), ...beatsFor(d.defRolls, d.attCas, "def", "main", d.n)];
+    if (pre.length) rounds.push({ round: 0, beats: pre });
+    rounds.push({ round: d.n, beats: main });
   }
-  flush();
+  const type = new Map(units.map((u) => [u.id, u]));
+  for (const rd of rounds) for (const b of rd.beats) { const t = type.get(b.targetId); if (t) { b.targetType = t.type; b.targetSide = t.side; } if (!b.targetId) { const foe = units.find((u) => u.side !== b.shooterSide); if (foe) { b.targetId = foe.id; b.targetType = foe.type; b.targetSide = foe.side; } } }
+  const reg = RULES.regions[report.loc];
   return {
-    key, loc, name, sea, terrain, amphib, units, rounds, seed,
-    attackerOwner: units.find((u) => u.side === "atk")?.owner ?? "N",
-    defenderOwner: units.find((u) => u.side === "def")?.owner ?? "N",
+    key: `${report.loc}:${from}:${hist.length}:${report.rounds}`, loc: report.loc, name: reg?.name ?? report.loc.replace(/_/g, " "), sea: RULES.seaZones.includes(report.loc),
+    terrain: reg?.terrain ?? "sea", amphib: !!report.amphib, units, rounds, seed: hash(`${report.loc}:${from}:${report.rounds}`),
+    attackerOwner: owners?.atk ?? att[0]?.owner ?? report.attacker, defenderOwner: owners?.def ?? dfn[0]?.owner ?? "N",
   };
 }
