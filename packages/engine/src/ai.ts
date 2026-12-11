@@ -1,6 +1,6 @@
-import { RULES, landNeighbors, regionCoast, isSea } from "./data";
+import { RULES, landNeighbors, regionCoast, isSea, coastRegions, seaNeighbors } from "./data";
 import { apply } from "./engine";
-import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, unitCost, regionTeam, researchCost } from "./query";
+import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, unitCost, regionTeam, researchCost, cargoOf, freeSlot } from "./query";
 import type { Action, GameState, PowerId, Unit, UnitType } from "./types";
 
 function enemyDist(s: GameState): Map<string, number> {
@@ -18,6 +18,53 @@ function enemyDist(s: GameState): Map<string, number> {
 }
 const strength = (us: Unit[], atk: boolean) => us.reduce((a, u) => a + (atk ? def(u.type).atk : def(u.type).def_) * (def(u.type).hp) / 10, 0);
 
+function targetValue(s: GameState, r: string) {
+  const g = RULES.regions[r]!;
+  return g.income + g.vp * 4 + (g.hub ? 6 : 0);
+}
+/** Ferry land units with transports: load, sail, land. */
+function amphibStep(s: GameState): Action | null {
+  const p = s.active, t = powerTeam(p);
+  const trs = s.units.filter((u) => u.owner === p && u.type === "transport");
+  const good = (r: string, cargo: Unit[]) => {
+    if (regionTeam(s, r) === t && !hostileAt(s, r, t).length) return false;
+    const d = strength(hostileAt(s, r, t), false);
+    const a = strength(cargo, true) + 0.4;
+    return a > d * (s.owners[r] === "N" ? 2 : 1.5) && targetValue(s, r) > 0;
+  };
+  for (const tr of trs) {
+    const cargo = cargoOf(s, tr.id).filter((u) => def(u.type).dom === "land");
+    if (cargo.length) {
+      const here = hostileAt(s, tr.loc, t).length === 0;
+      if (here) {
+        const tgt = coastRegions(tr.loc).filter((r) => good(r, cargo)).sort((a, b) => targetValue(s, b) - targetValue(s, a))[0];
+        if (tgt) return { type: "move", unitIds: cargo.map((u) => u.id), to: tgt };
+      }
+      if (tr.moves > 0) {
+        const opts = [...reachable(s, tr)].filter(([z]) => isSea(z) && !hostileAt(s, z, t).length && coastRegions(z).some((r) => good(r, cargo)));
+        opts.sort((a, b) => a[1].cost - b[1].cost);
+        if (opts[0]) return { type: "move", unitIds: [tr.id], to: opts[0][0] };
+      }
+    } else if (freeSlot(s, tr, "land") && hostileAt(s, tr.loc, t).length === 0) {
+      const pool: Unit[] = [];
+      for (const r of coastRegions(tr.loc)) {
+        if (s.owners[r] !== p) continue;
+        const here = unitsAt(s, r).filter((u) => u.owner === p && u.moves > 0 && ["infantry", "artillery", "tank"].includes(u.type));
+        const keep = RULES.regions[r]!.hub ? 2 : 0;
+        pool.push(...here.slice(0, Math.max(0, here.length - keep)).filter((u) => reachable(s, u).has(tr.loc)));
+      }
+      if (pool.length >= 2 || (pool.length === 1 && false)) return { type: "move", unitIds: pool.slice(0, 2).map((u) => u.id), to: tr.loc };
+    }
+  }
+  return null;
+}
+function seaDistHome(s: GameState): Map<string, number> {
+  const d = new Map<string, number>(); const q: string[] = [];
+  for (const [id, r] of Object.entries(RULES.regions)) if (r.hub && s.owners[id] === s.active) for (const z of r.coast) if (!d.has(z)) { d.set(z, 0); q.push(z); }
+  while (q.length) { const c = q.shift()!; for (const n of seaNeighbors(c)) if (!d.has(n)) { d.set(n, d.get(c)! + 1); q.push(n); } }
+  return d;
+}
+
 /** Returns the next action for the active power, greedy and simple. */
 export function botAction(s: GameState): Action {
   const p = s.active, t = powerTeam(p);
@@ -28,12 +75,15 @@ export function botAction(s: GameState): Action {
       const cap = s.heldHubs.reduce((a, h) => a + hubCapacity(s, h), 0) + 0;
       const queued = s.reserve[p].length;
       const menu: UnitType[] = ["infantry", "tank", "infantry", "artillery", "tank", "fighter", "infantry", "tank"];
-      const pick = menu[queued % menu.length]!;
+      const trCount = s.units.filter((u) => u.owner === p && u.type === "transport").length + s.reserve[p].filter((x) => x === "transport").length;
+      const pick: UnitType = p !== "R" && trCount < 2 && queued % 4 === 3 ? "transport" : menu[queued % menu.length]!;
       if (queued < cap && unitCost(s, p, pick) <= s.credits[p]) return { type: "buy", unit: pick, n: 1 };
       if (queued < cap && s.credits[p] >= 3) return { type: "buy", unit: "infantry", n: 1 };
       return { type: "endPhase" };
     }
     case "combat_move": {
+      const am = amphibStep(s);
+      if (am) return am;
       const mine = s.units.filter((u) => u.owner === p && !u.loadedOn && def(u.type).dom !== "sea" && u.moves > 0);
       const targets = new Map<string, Unit[]>();
       for (const u of mine) {
@@ -75,6 +125,13 @@ export function botAction(s: GameState): Action {
     }
     case "noncombat": {
       const dist = enemyDist(s);
+      const home = seaDistHome(s);
+      for (const tr of s.units) {
+        if (tr.owner !== p || tr.type !== "transport" || tr.moves <= 0 || cargoOf(s, tr.id).length) continue;
+        const here = home.get(tr.loc) ?? 99;
+        const opts = [...reachable(s, tr)].filter(([z]) => (home.get(z) ?? 99) < here).sort((a, b) => (home.get(a[0])! - home.get(b[0])!));
+        if (opts[0]) return { type: "move", unitIds: [tr.id], to: opts[0][0] };
+      }
       // aircraft home first
       for (const u of s.units) {
         if (u.owner !== p || def(u.type).dom !== "air") continue;

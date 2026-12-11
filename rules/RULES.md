@@ -89,3 +89,6 @@ Phase 2: pay 5 credits per attempt, up to 3 attempts, roll d10 per attempt, hit 
 
 ## 12. Validation done
 Every link, coast and sea zone resolves; the map is connected; no isolated sea zones. Income: Axis 59, Allies 62.
+
+## 13. Balance note (real-engine bots, v1)
+With the real engine (air, sea, amphibious) and greedy bots, the original setup gave Axis ~70% wins. Adding +3 infantry to the Atlantic Seaboard, Pacific Slope, British Isles, Raj Heartland and Muscovy hubs gives ~42% Axis over 60 bot games. Bots defend poorly, so treat as a rough baseline and retune against human play.
