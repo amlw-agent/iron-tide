@@ -18,14 +18,12 @@ per-round detail the engine already produced (`BattleReport.history` → `RoundD
 `CombatCinematic.tsx` React shell (HUD, skip, 1×/2×/4×, sound, quality).
 
 ## Assets and licences
-There are **no downloaded or third-party assets**. All of it is generated at runtime from code, so there is nothing to attribute:
-- **Models** (`models_*.ts`, `mb.ts`): geometry built from primitives, lofts, lathes and extrusions, merged per material.
-- **Textures** (`tex.ts`): original procedural PBR sets (albedo, normal, roughness/metalness) from tileable noise: painted and riveted metal with camouflage, chipped paint, rust and grime; uniform cloth; ground for each terrain; ocean ripples; deck planking; tank tracks. Resolution is 1024 (High), 512 (Medium), 256 (Low).
-- **Lighting**: the procedural sky is baked into an environment map (PMREM) so paint and steel reflect it.
-- **Sound** (`sound.ts`): WebAudio synthesis. **Emblems**: simple canvas shapes in faction colours (no real insignia).
-- Runtime libraries (all MIT): three, @react-three/fiber, @react-three/postprocessing, postprocessing.
+Geometry (all unit models, trees, rocks, ships) is original and procedural. **Surface textures use real CC0 scans from [Poly Haven](https://polyhaven.com)** (public domain); each asset, author and URL is listed in [`apps/web/public/tex/LICENSE.md`](../../public/tex/LICENSE.md). No trademarked or game-ripped assets are used.
 
-Poly Haven / ambientCG (CC0) were considered, but this build environment cannot reach them. If their hosts are allowed later, photo-scanned maps can be dropped in through `tex.ts` (each recipe returns `{ map, normalMap, orm }`); record the source and licence here when that happens.
+- **Scans** (`public/tex/<id>/{diff,nor,arm}.jpg`, 1024 px, about 6 MB total, fetched only when a battle opens): ground for each biome (grass, forest floor, sand, snow, rock, mud), deck planking, tank track rubber. Painted metal and cloth blend a scan's grain, wear and normals into the procedural paint/camo/colour, so faction colours still work. `preloadScans(quality)` decodes them at 1024/512/256 px for High/Medium/Low; if a file fails to load, each recipe falls back to its procedural version.
+- **Procedural** (`tex.ts`): camo, panels, rivets, water ripples, and the fallback for everything above.
+- **Lighting**: the procedural sky is baked into an environment map (PMREM) so paint and steel reflect it.
+- To add a scan: `python3 fetch` the `Diffuse`, `nor_gl` and `arm` maps from `api.polyhaven.com/files/<id>`, put them in `public/tex/<id>/`, add the id to `SCAN_IDS` in `tex.ts`, and list it in `LICENSE.md`.
 
 ## Quality
 `low` (default on phones/coarse pointers): 256 px textures, no shadows, no environment map, no post, 1× pixel ratio, ~600 particles.

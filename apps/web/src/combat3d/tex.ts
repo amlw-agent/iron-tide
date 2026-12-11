@@ -25,10 +25,41 @@ export const fbm2 = (u: number, v: number, f: number, oct = 4) => fbm(u + 0.37, 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+// ---- Real CC0 scans (Poly Haven, see README/ASSETS) -------------------------------------------------
+// Files live in public/tex/<id>/{diff,nor,arm}.jpg (1024 px). preloadScans() decodes them at the quality's size;
+// until then (or if a file fails to load) every recipe below falls back to its procedural version.
+export const SCAN_IDS = ["forest_ground_04", "leafy_grass", "dense_sand", "coast_sand_01", "snow_02", "dark_rock", "brown_mud_dry", "weathered_planks", "rusty_painted_metal", "poly_wool_herringbone", "rubberized_track"] as const;
+export type ScanId = (typeof SCAN_IDS)[number];
+interface Scan { size: number; diff: ImageData; nor: ImageData; arm: ImageData; mean: number; canvases: { diff: HTMLCanvasElement; nor: HTMLCanvasElement; arm: HTMLCanvasElement } }
+const scans = new Map<string, Scan>(); const scanLoads = new Map<string, Promise<void>>();
+const scanPx = (q: Quality) => (q === "high" ? 1024 : q === "medium" ? 512 : 256);
+const loadImg = (url: string) => new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error(url)); im.src = url; });
+const DIFF_FILTER: Record<string, string> = { dark_rock: "saturate(0.45) brightness(1.7)" };
+function toCanvas(im: HTMLImageElement, size: number, filter = "none") { const c = document.createElement("canvas"); c.width = c.height = size; const g = c.getContext("2d", { willReadFrequently: true })!; g.imageSmoothingQuality = "high"; g.filter = filter; g.drawImage(im, 0, 0, size, size); return c; }
+async function loadScan(id: string, q: Quality) {
+  const key = `${id}|${scanPx(q)}`; if (scans.has(key)) return;
+  const size = scanPx(q); const base = `${import.meta.env.BASE_URL}tex/${id}/`;
+  const [d, n, a] = await Promise.all([loadImg(base + "diff.jpg"), loadImg(base + "nor.jpg"), loadImg(base + "arm.jpg")]);
+  const canvases = { diff: toCanvas(d, size, DIFF_FILTER[id]), nor: toCanvas(n, size), arm: toCanvas(a, size) };
+  const get = (c: HTMLCanvasElement) => c.getContext("2d")!.getImageData(0, 0, size, size);
+  const diff = get(canvases.diff); let sum = 0; for (let i = 0; i < diff.data.length; i += 4) sum += diff.data[i]! * 0.3 + diff.data[i + 1]! * 0.59 + diff.data[i + 2]! * 0.11;
+  scans.set(key, { size, diff, nor: get(canvases.nor), arm: get(canvases.arm), mean: sum / (diff.data.length / 4) / 255, canvases });
+}
+/** Decode all scans for a quality tier. Never rejects: a missing file just keeps the procedural fallback. */
+export function preloadScans(q: Quality): Promise<void> {
+  const k = String(scanPx(q)); let p = scanLoads.get(k);
+  if (!p) { p = Promise.all(SCAN_IDS.map((id) => loadScan(id, q).catch(() => { /* keep procedural */ }))).then(() => undefined); scanLoads.set(k, p); }
+  return p;
+}
+const getScan = (id: ScanId, q: Quality) => scans.get(`${id}|${scanPx(q)}`);
+function scanTex(c: HTMLCanvasElement, srgb: boolean) { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t; }
+/** A scan used as-is (diffuse, GL normal, ARM = AO/rough/metal packed like our orm). */
+function scanPBR(s: Scan): PBR { return { map: scanTex(s.canvases.diff, true), normalMap: scanTex(s.canvases.nor, false), orm: scanTex(s.canvases.arm, false) }; }
+
 export interface Px { r: number; g: number; b: number; h: number; rough: number; metal: number }
 export interface PBR { map: THREE.Texture; normalMap: THREE.Texture; orm: THREE.Texture }
 
-function build(size: number, strength: number, px: (u: number, v: number, o: Px) => void, srgbMap = true): PBR {
+function build(size: number, strength: number, px: (u: number, v: number, o: Px) => void, srgbMap = true, detail?: Scan, dMix = 0.6, useNormal = true): PBR {
   const col = new Uint8ClampedArray(size * size * 4), orm = new Uint8ClampedArray(size * size * 4), nrm = new Uint8ClampedArray(size * size * 4);
   const hgt = new Float32Array(size * size); const o: Px = { r: 0, g: 0, b: 0, h: 0, rough: 0.7, metal: 0 };
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -41,6 +72,16 @@ function build(size: number, strength: number, px: (u: number, v: number, o: Px)
     const xl = hgt[y * size + ((x + size - 1) % size)]!, xr = hgt[y * size + ((x + 1) % size)]!, yu = hgt[((y + size - 1) % size) * size + x]!, yd = hgt[((y + 1) % size) * size + x]!;
     let nx = (xl - xr) * strength, ny = (yu - yd) * strength, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
     const k = (y * size + x) * 4; nrm[k] = (nx * 0.5 + 0.5) * 255; nrm[k + 1] = (ny * 0.5 + 0.5) * 255; nrm[k + 2] = (nz * 0.5 + 0.5) * 255; nrm[k + 3] = 255;
+  }
+  if (detail && detail.size === size) { // overlay real scan detail onto the procedural base: grain/wear in albedo, real normals + roughness
+    const D = detail.diff.data, Nn = detail.nor.data, A = detail.arm.data;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const k = (y * size + x) * 4, j = ((size - 1 - y) * size + x) * 4;
+      const lum = (D[j]! * 0.3 + D[j + 1]! * 0.59 + D[j + 2]! * 0.11) / 255 / Math.max(0.05, detail.mean); const f = 1 + (Math.min(1.8, Math.max(0.35, lum)) - 1) * dMix;
+      col[k] = Math.min(255, col[k]! * f); col[k + 1] = Math.min(255, col[k + 1]! * f); col[k + 2] = Math.min(255, col[k + 2]! * f);
+      if (useNormal) { nrm[k] = Nn[j]!; nrm[k + 1] = Nn[j + 1]!; nrm[k + 2] = Nn[j + 2]!; }
+      orm[k + 1] = orm[k + 1]! * (1 - dMix) + A[j + 1]! * dMix;
+    }
   }
   const mk = (data: Uint8ClampedArray, srgb: boolean) => { const t = new THREE.DataTexture(new Uint8Array(data.buffer.slice(0) as ArrayBuffer), size, size, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
   return { map: mk(col, srgbMap), normalMap: mk(nrm, false), orm: mk(orm, false) };
@@ -56,7 +97,8 @@ export interface PaintOpts { camo?: [number, number, number]; panels?: number; w
 /** Painted, riveted, weathered sheet metal: tanks, guns, aircraft skin, ship plating. */
 export function paintTex(base: number, q: Quality, o: PaintOpts = {}): PBR {
   const key = `paint|${base}|${q}|${JSON.stringify(o)}`;
-  return memo(key, () => build(sizeFor(q), q === "low" ? 1.5 : 3, (u, v, p) => {
+  const det = o.gloss || (o.streaks ?? 0) > 0.5 ? undefined : getScan("rusty_painted_metal", q); // ship hulls skip scan detail: UV projection stretches it into streaks
+  return memo(key + (det ? "|scan" : ""), () => build(sizeFor(q), q === "low" ? 1.5 : 3, (u, v, p) => {
     const [br, bg, bb] = hex(base); const nPan = o.panels ?? 4; const wear = o.wear ?? 0.5, dirt = o.dirt ?? 0.5;
     let r = br, g = bg, b = bb;
     if (o.camo) {
@@ -87,11 +129,13 @@ export function paintTex(base: number, q: Quality, o: PaintOpts = {}): PBR {
     r = lerp(r, 0.17, grime * 0.5); g = lerp(g, 0.15, grime * 0.5); b = lerp(b, 0.13, grime * 0.5);
     r = lerp(r, 0.42, rust); g = lerp(g, 0.2, rust); b = lerp(b, 0.09, rust); p.rough = lerp(p.rough, 0.9, rust);
     p.r = r; p.g = g; p.b = b; p.h = h * 0.6 + fbm(u, v, 30, 2) * 0.05;
-  }));
+  }, true, det, 0.5));
 }
 
 export type GroundKind = "plains" | "forest" | "jungle" | "desert" | "tundra" | "mountain" | "island" | "sand" | "dirt";
+const GROUND_SCAN: Record<GroundKind, ScanId> = { plains: "leafy_grass", forest: "forest_ground_04", jungle: "leafy_grass", island: "leafy_grass", desert: "dense_sand", sand: "coast_sand_01", tundra: "snow_02", mountain: "dark_rock", dirt: "brown_mud_dry" };
 export function groundTex(kind: GroundKind, q: Quality): PBR {
+  const sc = getScan(GROUND_SCAN[kind], q); if (sc) return memo(`ground|${kind}|${q}|scan`, () => scanPBR(sc));
   return memo(`ground|${kind}|${q}`, () => build(sizeFor(q), 2.2, (u, v, p) => {
     const n1 = fbm(u, v, 6, 5), n2 = fbm2(u, v, 20, 4), n3 = fbm(u, v, 64, 2);
     let a: readonly number[], b: readonly number[], c: readonly number[]; p.rough = 0.95; p.metal = 0; let h = n2 * 0.5 + n3 * 0.5;
@@ -129,23 +173,26 @@ export function waterTex(q: Quality): PBR {
   }));
 }
 export function deckTex(q: Quality, base = 0x8a7352): PBR {
-  return memo(`deck|${base}|${q}`, () => build(sizeFor(q), 2.4, (u, v, p) => {
+  const dsc = getScan("weathered_planks", q);
+  return memo(`deck|${base}|${q}${dsc ? "|scan" : ""}`, () => build(sizeFor(q), 2.4, (u, v, p) => {
     const planks = 14, pv = v * planks; const fv = pv % 1; const id = Math.floor(pv); const sh = ((Math.sin(id * 78.233) * 43758.5453) % 1 + 1) % 1;
     const butt = Math.floor(u * 3 + sh * 3); const bu = (u * 3 + sh * 3) % 1; const grain = fbm(u * 0.5 + sh, v, 40, 3) * 0.5 + fbm2(u, v, 8, 2) * 0.5;
     const [r0, g0, b0] = hex(base); const tone = 0.78 + sh * 0.35 + grain * 0.25 + (butt % 2) * 0.05;
     const gap = Math.min(fv, 1 - fv) < 0.04 || bu < 0.006 ? 1 : 0; p.r = r0 * tone * (gap ? 0.35 : 1); p.g = g0 * tone * (gap ? 0.35 : 1); p.b = b0 * tone * (gap ? 0.35 : 1); p.h = gap ? -0.8 : grain * 0.4; p.rough = 0.85;
-  }));
+  }, true, dsc, 0.55, false));
 }
 export function fabricTex(q: Quality, base: number): PBR {
-  return memo(`fabric|${base}|${q}`, () => build(Math.min(sizeFor(q), 512), 2.0, (u, v, p) => {
+  const fsc = getScan("poly_wool_herringbone", q);
+  return memo(`fabric|${base}|${q}${fsc ? "|scan" : ""}`, () => build(Math.min(sizeFor(q), 512), 2.0, (u, v, p) => {
     const [r0, g0, b0] = hex(base); const wu = Math.sin(u * 220) * 0.5 + 0.5, wv = Math.sin(v * 220) * 0.5 + 0.5; const w = (wu * wv) * 0.18; const m = 0.85 + fbm(u, v, 10, 3) * 0.3;
     p.r = r0 * m * (0.92 + w); p.g = g0 * m * (0.92 + w); p.b = b0 * m * (0.92 + w); p.h = w + fbm(u, v, 18, 2) * 0.1; p.rough = 0.95;
-  }));
+  }, true, fsc, 0.7));
 }
 /** Tank track links and rubber. */
 export function trackTex(q: Quality): PBR {
-  return memo(`track|${q}`, () => build(Math.min(sizeFor(q), 512), 3.5, (u, v, p) => {
+  const tsc = getScan("rubberized_track", q);
+  return memo(`track|${q}${tsc ? "|scan" : ""}`, () => build(Math.min(sizeFor(q), 512), 3.5, (u, v, p) => {
     const f = (u * 16) % 1; const link = f < 0.12 ? -1 : f > 0.5 && f < 0.62 ? 0.6 : 0.2; const grime = fbm(u, v, 12, 3);
     const c = 0.16 + grime * 0.1; p.r = c * 1.05; p.g = c; p.b = c * 0.95; p.h = link; p.rough = 0.8; p.metal = 0.5;
-  }));
+  }, true, tsc, 0.6));
 }

@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, BrightnessContrast, ChromaticAberration, DepthOfField, EffectComposer, HueSaturation, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
+import { preloadScans } from "./tex";
 import { POWERS, RULES } from "@game/engine";
 import { QUALITY, type Quality } from "./gfx";
 import { Stage } from "./stage";
@@ -53,6 +54,9 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
   useEffect(() => { try { localStorage.setItem(QKEY, quality); } catch { /* ignore */ } }, [quality]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" || e.key === " ") { e.preventDefault(); onClose(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   useEffect(() => { if (!hud.done) return; const t = setTimeout(onClose, 4200); return () => clearTimeout(t); }, [hud.done, onClose]);
+  const [scansFor, setScansFor] = useState<Quality | null>(null);
+  useEffect(() => { let live = true; preloadScans(quality).then(() => { if (live) setScansFor(quality); }); return () => { live = false; }; }, [quality]);
+  const ready = scansFor === quality;
   const Q = QUALITY[quality];
   const atkName = replay.attackerOwner === "N" ? "Neutral" : RULES.factions[replay.attackerOwner].name;
   const defName = replay.defenderOwner === "N" ? "Neutral" : RULES.factions[replay.defenderOwner].name;
@@ -61,7 +65,8 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
 
   return (
     <div className="c3d" role="dialog" aria-label="Battle">
-      <Canvas
+      {!ready && <div className="c3d-loading">Loading textures…</div>}
+      {ready && <Canvas
         key={quality}
         shadows={Q.shadows} dpr={Math.min(typeof window === "undefined" ? 1 : window.devicePixelRatio, Q.dpr)}
         gl={{ antialias: quality !== "low", powerPreference: "high-performance", toneMapping: Q.post ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping, preserveDrawingBuffer: true }}
@@ -80,7 +85,7 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
             {quality === "high" ? <Noise opacity={0.045} premultiply /> : <></>}
           </EffectComposer>
         )}
-      </Canvas>
+      </Canvas>}
       <div className="c3d-letter top" /><div className="c3d-letter bot" />
       <header className="c3d-title">
         <div className="c3d-place">{replay.name}</div>

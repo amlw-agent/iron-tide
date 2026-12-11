@@ -13,3 +13,4 @@
 .c3d-result small { font: 13px system-ui; letter-spacing: .1em; opacity: .7; margin-top: 10px; }
 @keyframes c3dFade { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: none; } }
 @media (max-width: 640px) { .c3d-letter { height: 4vh; } .c3d-title, .c3d-controls { top: calc(4vh + 6px); } .c3d-controls { top: auto; bottom: calc(4vh + 8px); left: 50%; right: auto; transform: translateX(-50%); } }
+.c3d-loading { position: absolute; inset: 0; display: grid; place-items: center; color: #d9cfae; font: 600 14px/1 system-ui, sans-serif; letter-spacing: .08em; background: radial-gradient(ellipse at center, #1c2420, #0b0f0d); }

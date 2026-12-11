@@ -97,7 +97,7 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
     const tmp = new THREE.Color(); const WHITE = new THREE.Color(1, 1, 1);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), y = groundY(x, z); pos.setY(i, y);
-      const n = fbm(x * 0.05, z * 0.05, s + 5) * 0.7 + noise(x * 0.35, z * 0.35, s + 9) * 0.3; tmp.copy(c1).lerp(c2, n * 1.15 - 0.1); const patch = noise(x * 0.018, z * 0.018, s + 21); tmp.multiplyScalar(0.82 + patch * 0.36); tmp.lerp(WHITE, 0.55); // vertex colour is only a tint: the albedo comes from the texture
+      const n = fbm(x * 0.05, z * 0.05, s + 5) * 0.7 + noise(x * 0.35, z * 0.35, s + 9) * 0.3; tmp.copy(c1).lerp(c2, n * 1.15 - 0.1); const patch = noise(x * 0.018, z * 0.018, s + 21); tmp.multiplyScalar(0.82 + patch * 0.36); tmp.lerp(WHITE, terrain === "mountain" ? 0.88 : 0.55); // vertex colour is only a tint: the albedo comes from the texture
       if (y > 9) tmp.lerp(cr, clamp((y - 9) / 8, 0, 0.9)); if (y > 16 && terrain === "mountain") tmp.lerp(cs, clamp((y - 16) / 6, 0, 1));
       if (coastX !== null && x < coastX + 14) tmp.lerp(sand, clamp((coastX + 14 - x) / 10, 0, 1));
       if (terrain === "island" && Math.hypot(x, z * 0.8) > 62) tmp.lerp(sand, 0.8);
