@@ -22,7 +22,7 @@ const PHASE_HELP: Record<Phase, string> = {
 };
 const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "transport", "submarine", "destroyer", "cruiser", "carrier", "battleship"];
 const nm = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-const label = (t: UnitType) => t.replace("_", " ");
+const label = (t: UnitType) => (t === "aa_gun" ? "AA gun" : t.replace("_", " "));
 
 export function App() {
   const { session, act, undo, start, quit, toast, say, setController, isBot } = useGame();
