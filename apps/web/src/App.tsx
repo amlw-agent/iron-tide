@@ -17,7 +17,7 @@ const PHASE_HELP: Record<Phase, string> = {
   research: "Spend credits hunting for a breakthrough (hit on 1–2). Optional.",
   purchase: "Buy units. They wait in reserve until the deploy phase.",
   combat_move: "Pick units, then tap a highlighted destination. Moving into enemy or neutral land starts a battle.",
-  combat: "Resolve each battle: roll a round, fight to the end, or retreat.",
+  combat: "Open each battle, check the odds, then begin it and watch it play out.",
   noncombat: "Reposition. Aircraft must finish on friendly land or a carrier or they are lost.",
   deploy: "Place purchased units at hubs you've held since the turn began.",
 };
