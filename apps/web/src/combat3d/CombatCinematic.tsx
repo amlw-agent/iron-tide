@@ -79,7 +79,7 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
       <header className="c3d-title">
         <div className="c3d-place">{replay.name}</div>
         <div className="c3d-vs">
-          <span style={{ color: atkCol }}>{atkName}<b> {hud.atk}</b></span><i>attacks</i><span style={{ color: defCol }}>{defName}<b> {hud.def}</b></span>
+          <span style={{ color: `color-mix(in srgb, ${atkCol} 55%, white)` }}>{atkName}<b> {hud.atk}</b></span><i>attacks</i><span style={{ color: `color-mix(in srgb, ${defCol} 55%, white)` }}>{defName}<b> {hud.def}</b></span>
         </div>
         <div className="c3d-round">{hud.round > 0 ? `Round ${hud.round}${hud.total > 1 ? ` of ${hud.total}` : ""}` : hud.banner ? "" : "Opening fire"}</div>
       </header>
