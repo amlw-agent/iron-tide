@@ -8,6 +8,7 @@ import { MapView, powerColor, unitAbbr } from "./MapView";
 import { BattleModal } from "./BattleModal";
 import { Combat3DHost, watch3dKey, watching3d } from "./combat3d/Combat3DHost";
 import { BattleCalc, useSim } from "./BattleCalc";
+import { seaName } from "./geo";
 import { Diary } from "./Diary";
 import { Report as WarReport } from "./Report";
 import { Chat, visibleChat, teamOfPower } from "./Chat";
@@ -422,7 +423,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
   const allMovable = sorted.filter(movable).flat().filter((u) => !(u.loadedOn && def(u.type).dom !== "land") && !(u.loadedOn && def(u.type).dom === "air" ? false : false));
   return <section className="loc">
     <h3 style={{ ["--c" as string]: powerColor((game.owners[loc] ?? "N") as PowerId | "N") }}>
-      {nm(loc)}
+      {reg ? nm(loc) : seaName(loc)}
       {reg && <small>{game.owners[loc] === "N" ? "Neutral" : RULES.factions[game.owners[loc] as PowerId].name} · income {reg.income}{reg.vp ? " · ★ victory point" : ""}{hasFacility(game, loc) ? ` · industrial facility ${hubCapacity(game, loc)}/${facilityMax(game, loc)}${facilityDamage(game, loc) ? ` (${facilityDamage(game, loc)} damage)` : ""}` : ""} · {reg.terrain}</small>}
       {!reg && <small>Sea zone</small>}
     </h3>
