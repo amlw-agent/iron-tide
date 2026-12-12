@@ -7,7 +7,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { buildModel } from "./models";
 import type { UnitType } from "@game/engine";
 
-const POWERS: Record<string, string> = { J: "#c9a227", B: "#6a3b9c", G: "#6b6b6b", A: "#3b8f4a", R: "#b63b3b", N: "#8a8f94" };
+const POWERS: Record<string, string> = { J: "#c9a227", B: "#6a3b9c", G: "#4a5d73", A: "#3b8f4a", R: "#b63b3b", N: "#b9ad8a" };
 const TYPES: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
 /** Target 1x pixel width on the map (height is capped at 128). Relative sizes read as real-world scale. */
 const WIDTH_1X: Record<string, number> = { infantry: 64, artillery: 120, tank: 132, aa_gun: 100, fighter: 150, bomber: 230, submarine: 176, destroyer: 176, cruiser: 208, carrier: 256, battleship: 256, transport: 200 };
