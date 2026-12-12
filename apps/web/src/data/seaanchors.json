@@ -1,0 +1,142 @@
+{
+"arctic": [
+40.0,
+76.0,
+"Arctic Ocean"
+],
+"ne_atl": [
+-28.0,
+58.0,
+"North Atlantic"
+],
+"nw_atl": [
+-52.0,
+44.0,
+"Western Atlantic"
+],
+"n_sea": [
+3.0,
+58.5,
+"North Sea"
+],
+"baltic": [
+19.5,
+58.6,
+"Baltic"
+],
+"c_atl": [
+-33.0,
+27.0,
+"Central Atlantic"
+],
+"caribbean_sea": [
+-76.0,
+15.0,
+"Caribbean Sea"
+],
+"s_atl_w": [
+-30.0,
+-22.0,
+"South Atlantic West"
+],
+"s_atl_e": [
+2.0,
+-14.0,
+"Gulf of Guinea"
+],
+"med_w": [
+4.0,
+38.0,
+"Western Mediterranean"
+],
+"med_e": [
+24.0,
+34.0,
+"Eastern Mediterranean"
+],
+"black": [
+34.0,
+43.2,
+"Black Sea"
+],
+"cape": [
+20.0,
+-44.0,
+"Southern Ocean"
+],
+"indian_w": [
+58.0,
+-8.0,
+"Western Indian Ocean"
+],
+"arabian": [
+64.0,
+14.0,
+"Arabian Sea"
+],
+"indian_e": [
+90.0,
+-12.0,
+"Eastern Indian Ocean"
+],
+"bengal": [
+88.0,
+11.0,
+"Bay of Bengal"
+],
+"s_china": [
+113.0,
+12.0,
+"South China Sea"
+],
+"e_china": [
+127.0,
+29.0,
+"East China Sea"
+],
+"japan_sea": [
+134.0,
+43.0,
+"Sea of Japan"
+],
+"nw_pac": [
+152.0,
+29.0,
+"Philippine Sea"
+],
+"n_pac": [
+172.0,
+52.0,
+"North Pacific"
+],
+"c_pac": [
+-178.0,
+18.0,
+"Central Pacific"
+],
+"e_pac": [
+-136.0,
+26.0,
+"Eastern Pacific"
+],
+"s_pac_w": [
+172.0,
+-20.0,
+"Coral Sea South"
+],
+"s_pac_e": [
+-120.0,
+-20.0,
+"South Pacific"
+],
+"coral": [
+150.0,
+-16.0,
+"Coral Sea"
+],
+"tasman": [
+160.0,
+-38.0,
+"Tasman Sea"
+]
+}

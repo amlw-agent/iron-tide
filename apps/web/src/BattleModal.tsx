@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, apply, previewBattle, def, type Action, type Casualty, type DieRoll, type GameState, type PowerId, type RoundDetail, type UnitSnap, type UnitType,
+  RULES, apply, previewBattle, def, retreatOptions, type Action, type Casualty, type DieRoll, type GameState, type PowerId, type RoundDetail, type UnitSnap, type UnitType,
 } from "@game/engine";
 import { powerColor, unitAbbr } from "./MapView";
 import { BattleCalc, useSim } from "./BattleCalc";
@@ -56,6 +56,7 @@ function CasList({ cas, side }: { cas: Casualty[]; side: string }) {
 export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameState; loc: string; act: (a: Action) => boolean; onClose: () => void; onNext: () => void }) {
   const [fast, setFast] = useState(() => localStorage.getItem("ironTide.fast") === "1");
   const [rolling, setRolling] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const lastRound = useRef(0);
   const report = game.lastReport?.loc === loc ? game.lastReport : undefined;
   const history: RoundDetail[] = report?.history ?? game.battles[loc]?.history ?? [];
@@ -167,9 +168,17 @@ export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameSta
         <footer>
           {!finished && live.att.length > 0 && live.def.length > 0 ? (
             <>
-              {live.round > 0 && <button onClick={() => { if (act({ type: "retreat", loc })) onClose(); }}>Retreat</button>}
-              {live.round === 0 && <button className="linkish" onClick={() => fight("round")} disabled={rolling} title="Roll one round at a time so you can retreat between rounds">Fight round by round</button>}
-              <button className="primary" onClick={() => fight(live.round === 0 ? "all" : "round")} disabled={rolling}>{live.round === 0 ? "Begin battle" : "Next round"}</button>
+              {live.round > 0 && (() => {
+                const opts = retreatOptions(game, loc);
+                const go = (to: string) => { if (act({ type: "retreat", loc, to })) onClose(); };
+                if (!opts.length) return <button disabled title="Units that landed from ships cannot retreat, and there is no friendly neighbouring territory open">Retreat</button>;
+                if (opts.length === 1) return <button onClick={() => go(opts[0]!)} disabled={rolling}>Retreat to {nm(opts[0]!)}</button>;
+                return <span className="retreatpick">
+                  <button onClick={() => setChoosing(!choosing)} disabled={rolling}>Retreat…</button>
+                  {choosing && <span className="retreatmenu">{opts.map((o) => <button key={o} onClick={() => go(o)}>{nm(o)}</button>)}</span>}
+                </span>;
+              })()}
+              <button className="primary" onClick={() => fight("round")} disabled={rolling}>{live.round === 0 ? "Begin battle" : "Press the attack"}</button>
             </>
           ) : <button className="primary" onClick={onNext}>Continue</button>}
         </footer>

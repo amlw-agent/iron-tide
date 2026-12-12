@@ -1,6 +1,6 @@
 import { RULES, landNeighbors, regionCoast, isSea, coastRegions, seaNeighbors } from "./data";
 import { apply } from "./engine";
-import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, unitCost, regionTeam, researchCost, cargoOf, freeSlot } from "./query";
+import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, cargoOf, freeSlot } from "./query";
 import type { Action, GameState, PowerId, Unit, UnitType } from "./types";
 
 function enemyDist(s: GameState): Map<string, number> {
@@ -20,7 +20,7 @@ const strength = (us: Unit[], atk: boolean) => us.reduce((a, u) => a + (atk ? de
 
 function targetValue(s: GameState, r: string) {
   const g = RULES.regions[r]!;
-  return g.income + g.vp * 4 + (g.hub ? 6 : 0);
+  return g.income + g.vp * 4 + (hasFacility(s, r) ? 6 : 0);
 }
 /** Ferry land units with transports: load, sail, land. */
 function amphibStep(s: GameState): Action | null {
@@ -50,7 +50,7 @@ function amphibStep(s: GameState): Action | null {
       for (const r of coastRegions(tr.loc)) {
         if (s.owners[r] !== p) continue;
         const here = unitsAt(s, r).filter((u) => u.owner === p && u.moves > 0 && ["infantry", "artillery", "tank"].includes(u.type));
-        const keep = RULES.regions[r]!.hub ? 2 : 0;
+        const keep = hasFacility(s, r) ? 2 : 0;
         pool.push(...here.slice(0, Math.max(0, here.length - keep)).filter((u) => reachable(s, u).has(tr.loc)));
       }
       if (pool.length >= 2 || (pool.length === 1 && false)) return { type: "move", unitIds: pool.slice(0, 2).map((u) => u.id), to: tr.loc };
@@ -60,7 +60,7 @@ function amphibStep(s: GameState): Action | null {
 }
 function seaDistHome(s: GameState): Map<string, number> {
   const d = new Map<string, number>(); const q: string[] = [];
-  for (const [id, r] of Object.entries(RULES.regions)) if (r.hub && s.owners[id] === s.active) for (const z of r.coast) if (!d.has(z)) { d.set(z, 0); q.push(z); }
+  for (const [id, r] of Object.entries(RULES.regions)) if (hasFacility(s, id) && s.owners[id] === s.active) for (const z of r.coast) if (!d.has(z)) { d.set(z, 0); q.push(z); }
   while (q.length) { const c = q.shift()!; for (const n of seaNeighbors(c)) if (!d.has(n)) { d.set(n, d.get(c)! + 1); q.push(n); } }
   return d;
 }
@@ -72,6 +72,8 @@ export function botAction(s: GameState): Action {
     case "research":
       return { type: "research", attempts: s.toggles.research && s.credits[p] > 30 ? 1 : 0 };
     case "purchase": {
+      const hurt = s.heldHubs.find((h) => facilityDamage(s, h) > 0 && s.credits[p] > 0);
+      if (hurt) return { type: "repair", at: hurt, points: Math.min(facilityDamage(s, hurt), s.credits[p]) };
       const cap = s.heldHubs.reduce((a, h) => a + hubCapacity(s, h), 0) + 0;
       const queued = s.reserve[p].length;
       const menu: UnitType[] = ["infantry", "tank", "infantry", "artillery", "tank", "fighter", "infantry", "tank"];
@@ -79,6 +81,11 @@ export function botAction(s: GameState): Action {
       const pick: UnitType = p !== "R" && trCount < 2 && queued % 4 === 3 ? "transport" : menu[queued % menu.length]!;
       if (queued < cap && unitCost(s, p, pick) <= s.credits[p]) return { type: "buy", unit: pick, n: 1 };
       if (queued < cap && s.credits[p] >= 3) return { type: "buy", unit: "infantry", n: 1 };
+      // production-capped and flush with credits: open another facility in the richest safe territory
+      if (queued >= cap && s.credits[p] >= FACILITY_COST + 8 && Object.keys(facilityMap(s)).filter((id) => s.owners[id] === p).length < 4) {
+        const spot = Object.entries(RULES.regions).filter(([id]) => !facilityBlock(s, id, p)).sort((x, y) => y[1].income - x[1].income)[0];
+        if (spot && spot[1].income >= 3) return { type: "buildFacility", at: spot[0] };
+      }
       return { type: "endPhase" };
     }
     case "combat_move": {
@@ -87,8 +94,9 @@ export function botAction(s: GameState): Action {
       const mine = s.units.filter((u) => u.owner === p && !u.loadedOn && def(u.type).dom !== "sea" && u.moves > 0);
       const targets = new Map<string, Unit[]>();
       for (const u of mine) {
-        for (const [loc] of reachable(s, u)) {
+        for (const [loc, r] of reachable(s, u)) {
           if (isSea(loc)) continue;
+          if (def(u.type).dom === "air" && r.cost * 2 > u.moves) continue; // must be able to fly home
           if (regionTeam(s, loc) === t && !hostileAt(s, loc, t).length) continue;
           (targets.get(loc) ?? targets.set(loc, []).get(loc)!).push(u);
         }
@@ -99,11 +107,11 @@ export function botAction(s: GameState): Action {
         const neutral = s.owners[loc] === "N";
         const pool = us.filter((u) => !(u.type === "aa_gun"));
         // keep a home guard on hubs
-        const usable = pool.filter((u) => !(RULES.regions[u.loc]?.hub && u.type === "infantry" && unitsAt(s, u.loc).filter((x) => x.type === "infantry" && x.owner === p).length <= 1));
+        const usable = pool.filter((u) => !(hasFacility(s, u.loc) && u.type === "infantry" && unitsAt(s, u.loc).filter((x) => x.type === "infantry" && x.owner === p).length <= 1));
         const a = strength(usable, true), d = strength(defenders, false);
         const need = defenders.length === 0 ? 0 : d * (neutral ? 2.2 : 1.5);
         if (!usable.length || a <= need) continue;
-        const value = (RULES.regions[loc]!.income + RULES.regions[loc]!.vp * 4 + (RULES.regions[loc]!.hub ? 6 : 0)) / (1 + d);
+        const value = (RULES.regions[loc]!.income + RULES.regions[loc]!.vp * 4 + (hasFacility(s, loc) ? 6 : 0)) / (1 + d);
         if (!best || value > best.score) best = { loc, units: usable, score: value };
       }
       if (!best) return { type: "endPhase" };
@@ -119,7 +127,7 @@ export function botAction(s: GameState): Action {
     case "combat": {
       const l = pendingBattles(s)[0];
       if (l) return { type: "fight", loc: l, mode: "all" };
-      const b = s.units.find((u) => u.owner === p && u.type === "bomber" && u.moves >= 0 && !isSea(u.loc) && RULES.regions[u.loc]!.hub && regionTeam(s, u.loc) !== t && s.owners[u.loc] !== "N" && !u.raiding);
+      const b = s.units.find((u) => u.owner === p && u.type === "bomber" && u.moves >= 0 && !isSea(u.loc) && hasFacility(s, u.loc) && regionTeam(s, u.loc) !== t && s.owners[u.loc] !== "N" && !u.raiding);
       if (b) return { type: "raid", unitId: b.id };
       return { type: "endPhase" };
     }
@@ -146,7 +154,7 @@ export function botAction(s: GameState): Action {
         if (here <= 1) continue;
         const opts = [...reachable(s, u)].filter(([l]) => !isSea(l) && (dist.get(l) ?? 99) < here).sort((a, b) => (dist.get(a[0])! - dist.get(b[0])!));
         if (opts[0]) {
-          const group = s.units.filter((x) => x.loc === u.loc && x.owner === p && x.type === u.type && x.moves > 0 && !x.loadedOn);
+          const group = s.units.filter((x) => x.loc === u.loc && x.owner === p && x.type === u.type && x.moves > 0 && !x.loadedOn && reachable(s, x).has(opts[0]![0]));
           return { type: "move", unitIds: group.map((x) => x.id), to: opts[0][0] };
         }
       }

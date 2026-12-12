@@ -100,7 +100,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
       if (!hostileAt(s, loc, team).length && regionTeam(s, loc) === team) {
         for (const sz of regionCoast(loc)) {
           if (hostileAt(s, sz, team).length) continue;
-          const t = unitsAt(s, sz).find((x) => x.owner === u.owner && x.type === "transport" && freeSlot(s, x, "land"));
+          const t = unitsAt(s, sz).find((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land"));
           if (t) offer(sz, c + 1, loc);
         }
       }
@@ -148,7 +148,7 @@ export function canLand(s: GameState, u: Unit, loc: string): boolean {
   if (hostileAt(s, loc, team).length) return false;
   if (!isSea(loc)) return regionTeam(s, loc) === team;
   return unitsAt(s, loc).some(
-    (c) => c.owner === u.owner && c.type === "carrier" && (cargoOf(s, c.id).some((x) => x.id === u.id) || freeSlot(s, c, "air")),
+    (c) => unitTeam(c) === team && c.type === "carrier" && (cargoOf(s, c.id).some((x) => x.id === u.id) || freeSlot(s, c, "air")),
   );
 }
 
@@ -169,8 +169,29 @@ export const vpOf = (s: GameState, team: Team) => {
   }
   return t;
 };
-export const hubCapacity = (s: GameState, hub: string) =>
-  RULES.regions[hub]!.income + (abilities(s) && s.owners[hub] === "A" ? 2 : 0);
+export const FACILITY_COST = 15;
+/** Industrial facilities by region (falls back to the ruleset's starting hubs for old saves). */
+export function facilityMap(s: GameState): Record<string, { damage: number }> {
+  return s.facilities ?? Object.fromEntries(Object.entries(RULES.regions).filter(([, r]) => r.hub).map(([id]) => [id, { damage: 0 }]));
+}
+export const hasFacility = (s: GameState, id: string) => !!facilityMap(s)[id];
+export const facilityDamage = (s: GameState, id: string) => facilityMap(s)[id]?.damage ?? 0;
+/** Undamaged production capacity of a facility. */
+export const facilityMax = (s: GameState, hub: string) =>
+  (RULES.regions[hub]?.income ?? 0) + (abilities(s) && s.owners[hub] === "A" ? 2 : 0);
+/** Capacity this turn: base minus bomb damage. */
+export const hubCapacity = (s: GameState, hub: string) => Math.max(0, facilityMax(s, hub) - facilityDamage(s, hub));
+/** Why a facility cannot be built here (null = allowed). */
+export function facilityBlock(s: GameState, id: string, p: PowerId): string | null {
+  const r = RULES.regions[id];
+  if (!r) return "Facilities go on land territories";
+  if (s.owners[id] !== p) return "You must own the territory";
+  if (hasFacility(s, id)) return "Already has a facility";
+  if (r.income < 2) return "Territory too poor (needs income 2+)";
+  if (hostileAt(s, id, powerTeam(p)).length) return "Enemy units are present";
+  if (s.credits[p] < FACILITY_COST) return `Costs ${FACILITY_COST} credits`;
+  return null;
+}
 export const unitCost = (s: GameState, p: PowerId, t: UnitType) =>
   t === "transport" && p === "B" && abilities(s) ? 5 : def(t).cost;
 export const researchCost = (s: GameState, p: PowerId) => (p === "A" && abilities(s) ? 4 : 5);

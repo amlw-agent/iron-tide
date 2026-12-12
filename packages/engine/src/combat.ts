@@ -1,6 +1,6 @@
-import { RULES, landNeighbors } from "./data";
+import { RULES, landNeighbors, seaNeighbors, isSea, teamOf } from "./data";
 import { roll } from "./rng";
-import { def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf } from "./query";
+import { def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility } from "./query";
 import type { CasualtyPolicy, Casualty, DieRoll, GameState, PowerId, PreEvent, RoundDetail, Team, Unit, UnitSnap } from "./types";
 
 export function removeUnit(s: GameState, id: string) {
@@ -21,7 +21,7 @@ function statFor(s: GameState, u: Unit, attacking: boolean, ctx: { loc: string; 
     if (u.type === "tank" && abilities(s) && owner === "G" && ctx.round === 0 && s.owners[u.from] === "G") v = Math.max(v, 7);
     if (d.dom === "air" && abilities(s) && owner === "J" && isShipFight(ctx.loc)) v += 1;
     if (ctx.pairBoost) v += 2;
-  } else if (u.type === "infantry" && has(s, owner, "fortified_hubs") && RULES.regions[ctx.loc]?.hub) v += 1;
+  } else if (u.type === "infantry" && has(s, owner, "fortified_hubs") && hasFacility(s, ctx.loc)) v += 1;
   if (u.type === "destroyer" && has(s, owner, "sonar") && ctx.enemies.some((e) => e.type === "submarine")) v += 1;
   return Math.min(v, 10);
 }
@@ -68,6 +68,36 @@ export function battleSides(s: GameState, loc: string) {
   const atk = s.units.filter((u) => u.loc === loc && !u.loadedOn && !u.raiding && unitTeam(u) === team);
   const dfn = hostileAt(s, loc, team);
   return { atk, dfn };
+}
+
+/** Attackers that may withdraw: everything except units that landed from ships this turn. */
+export function retreaters(s: GameState, loc: string): Unit[] {
+  return battleSides(s, loc).atk.filter((u) => !u.unloaded && u.from !== loc);
+}
+/** Where one unit may fall back to: a neighbouring territory held by its side (or a clear sea zone). */
+export function retreatFor(s: GameState, u: Unit, loc: string): string[] {
+  const team = powerTeam(s.active);
+  const d = def(u.type).dom;
+  const out: string[] = [];
+  if (d !== "sea" && !isSea(loc)) for (const r of landNeighbors(loc)) {
+    if (s.owners[r] === "N" || teamOf(s.owners[r] as PowerId) !== team) continue;
+    if (!hostileAt(s, r, team).length) out.push(r);
+  }
+  if (d !== "land") {
+    const seas = isSea(loc) ? seaNeighbors(loc) : (RULES.regions[loc]?.coast ?? []);
+    for (const z of seas) {
+      if (d === "air" && !unitsCarrier(s, u, z)) continue;
+      if (!hostileAt(s, z, team).length) out.push(z);
+    }
+  }
+  return out;
+}
+const unitsCarrier = (s: GameState, u: Unit, z: string) => s.units.some((c) => c.loc === z && unitTeam(c) === unitTeam(u) && c.type === "carrier");
+/** Union of destinations offered to the player for a retreat from `loc`. */
+export function retreatOptions(s: GameState, loc: string): string[] {
+  const set = new Set<string>();
+  for (const u of retreaters(s, loc)) for (const d of retreatFor(s, u, loc)) set.add(d);
+  return [...set];
 }
 
 /** Roll one full round. Returns log lines and a structured breakdown for the UI. */

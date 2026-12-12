@@ -47,6 +47,18 @@ export interface BattleReport {
   lines: string[];
   start?: { att: UnitSnap[]; def: UnitSnap[] }; history?: RoundDetail[]; amphib?: boolean;
 }
+export type DiaryKind = "round" | "income" | "research" | "purchase" | "move" | "battle" | "capture" | "raid" | "industry" | "deploy" | "note";
+export interface DiaryEntry {
+  round: number; power: PowerId; kind: DiaryKind; text: string;
+  loc?: string; to?: string;
+  result?: "won" | "lost" | "draw" | "retreated" | "ongoing";
+}
+/** Snapshot taken at the end of each power's turn (for trends). */
+export interface RoundStat { round: number; power: PowerId; income: number; regions: number; vp: number; units: number; value: number; credits: number }
+export interface ResearchAttempt { roll: number; hit: boolean; tech?: Breakthrough }
+export interface ResearchResult { id: number; round: number; power: PowerId; cost: number; attempts: ResearchAttempt[] }
+export type ChatChannel = "all" | "team";
+export interface ChatMessage { id: number; round: number; from: PowerId; channel: ChatChannel; text: string; at: number }
 export interface GameState {
   version: 1;
   toggles: Toggles;
@@ -73,6 +85,14 @@ export interface GameState {
   winReason?: string;
   lastReport?: BattleReport;
   log: string[];
+  diary?: DiaryEntry[];
+  history?: RoundStat[];
+  /** In-game chat. Team messages are only shown to the sender's alliance. */
+  chat?: ChatMessage[];
+  /** Outcome of the most recent research phase, for the UI. Attempts are independent: a miss keeps nothing, but spent credits are the only loss. */
+  lastResearch?: ResearchResult;
+  /** Industrial facilities: the only places units can be deployed. damage lowers capacity until repaired. */
+  facilities?: Record<string, { damage: number }>;
 }
 
 export type Action =
@@ -81,7 +101,10 @@ export type Action =
   | { type: "unbuy"; unit: UnitType; n: number }
   | { type: "move"; unitIds: string[]; to: string; onto?: string }
   | { type: "fight"; loc: string; mode: "round" | "all" }
-  | { type: "retreat"; loc: string }
+  | { type: "retreat"; loc: string; to?: string }
+  | { type: "chat"; from: PowerId; channel: ChatChannel; text: string }
+  | { type: "buildFacility"; at: string }
+  | { type: "repair"; at: string; points: number }
   | { type: "raid"; unitId: string }
   | { type: "deploy"; unit: UnitType; at: string; sea?: string }
   | { type: "ukShip"; unitId: string; to: string }

@@ -1,0 +1,180 @@
+import type React from "react";
+import { memo, useMemo } from "react";
+import { facilityMap, facilityDamage, facilityMax, hubCapacity, RULES, type GameState, type PowerId, type UnitType } from "@game/engine";
+import { regionGeo, seaAnchors } from "./geo";
+import { PIECE_DEFS, PIECE_H, PIECE_W } from "./pieces";
+
+/** Original unit glyphs on a 16x16 grid, drawn with currentColor. */
+export const GLYPH: Record<UnitType, React.JSX.Element> = {
+  infantry: <><circle cx="9.8" cy="3.1" r="1.6" /><path d="M8.1 2.8a1.9 1.9 0 0 1 3.8 0z" /><path d="M8.3 5.1h3.4l.9 5.3-1.2.2.2 4.4H9.9L9.3 11.8 8.2 15H6.8l.6-4.5z" /><rect x="0.8" y="6.2" width="10.4" height="1.25" rx=".4" /><path d="M9.4 5.7h2.4l.4 2.9H9.7z" /><path d="M4.6 7.4 8.6 6.3l.5 1.5-4.2 1.3z" /><rect x="0.8" y="5.6" width="1.1" height="0.9" /></>,
+  artillery: <><circle cx="5" cy="11.2" r="2.7" /><path d="M5 9.6 12.6 4l1.2 1.9L7 11.4z" /><rect x="8.5" y="11.5" width="5.5" height="1.6" rx=".6" /></>,
+  tank: <><path d="M1.6 10h12.8l-1.6 3.4H3.2z" /><rect x="4.6" y="6.6" width="5.6" height="3.2" rx=".8" /><rect x="10" y="7.5" width="5" height="1.3" /></>,
+  aa_gun: <><rect x="2.4" y="12.8" width="11.2" height="1.8" rx=".7" /><circle cx="8" cy="11.2" r="2.3" /><path d="M6.1 10 3.9 2.9l1.7-.5 2.7 7zM9.9 10l2.2-7.1 1.7.5-2.4 7z" /></>,
+  fighter: <path d="M8 1l1.2 5 5.8 3.6v1.5l-5.8-1.6-.4 3.6 2 1.4v1L8 14.2l-2.8.3v-1l2-1.4-.4-3.6L1 11.1V9.6L6.8 6z" />,
+  bomber: <><path d="M8 1l1.3 4 6.2 3.2v2l-6.2-1-.5 3 2.4 1.5v1.2L8 14.4l-3.2.5v-1.2l2.4-1.5-.5-3-6.2 1v-2L6.7 5z" /><circle cx="4.2" cy="8.6" r="1.1" /><circle cx="11.8" cy="8.6" r="1.1" /></>,
+  submarine: <><ellipse cx="8" cy="10" rx="7" ry="2.7" /><rect x="5.8" y="5.8" width="3.8" height="3.4" rx=".8" /><rect x="9" y="3.8" width="1" height="2.4" /></>,
+  destroyer: <><path d="M1 9.4h14l-2.2 3.8H3.2z" /><rect x="5.6" y="6.2" width="4.4" height="3.2" rx=".6" /><rect x="10.8" y="7.2" width="2" height="2.2" /></>,
+  cruiser: <><path d="M.8 9.6h14.4l-2.2 3.8H3z" /><rect x="3" y="7.2" width="3" height="2.4" rx=".5" /><rect x="10" y="7.2" width="3" height="2.4" rx=".5" /><rect x="6.6" y="4.8" width="2.8" height="4.8" rx=".6" /></>,
+  carrier: <><rect x="1" y="7.6" width="14" height="2" rx=".5" /><path d="M2 9.6h12l-1.6 3.6H3.6z" /><rect x="10.2" y="4.4" width="2.2" height="3.2" /></>,
+  battleship: <><path d="M.6 10h14.8l-1.8 3.6H2.4z" /><rect x="2.6" y="7.4" width="3" height="2.6" rx=".5" /><rect x="10.4" y="7.4" width="3" height="2.6" rx=".5" /><rect x="6.4" y="3.6" width="3.2" height="6.4" rx=".6" /></>,
+  transport: <><path d="M1.2 10.4h13.6l-2 3H3.2z" /><rect x="3.4" y="6.4" width="3.2" height="3.4" /><rect x="7.4" y="6.4" width="3.2" height="3.4" /><rect x="11.2" y="4.6" width="1.8" height="5.2" /></>,
+};
+export const ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
+const NAME: Record<UnitType, string> = {
+  infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "AA gun", fighter: "Fighter", bomber: "Bomber",
+  submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport",
+};
+
+interface Item { owner: PowerId | "N"; type: UnitType | null; n: number; cargo: number; dmg: number; cargoBy: (PowerId | "N")[] }
+interface Placed { loc: string; ax: number; ay: number; x: number; y: number; w: number; h: number; items: Item[]; slots: { x: number; w: number; y: number }[] }
+
+interface Props { game: GameState; k: number; ppu: number; color: (p: PowerId | "N") => string; detail: boolean }
+
+const GAP = 5, SC = 1.3;
+const darkGlyph = (c: string) => c.toLowerCase() === "#d4a017";
+
+function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
+  const T = detail ? Math.round(PIECE_H * SC) : 24;
+  const s = 1 / (ppu * k); // svg units per screen pixel
+  const zb = Math.round(k * 4) / 4;
+
+  const groups = useMemo(() => {
+    const byLoc = new Map<string, Map<string, Item>>();
+    for (const u of game.units) {
+      const m = byLoc.get(u.loc) ?? new Map<string, Item>();
+      byLoc.set(u.loc, m);
+      if (u.loadedOn) {
+        const c = game.units.find((x) => x.id === u.loadedOn);
+        if (c && detail) { const it = m.get(c.owner + ":" + c.type); if (it) { it.cargo++; it.cargoBy.push(u.owner); } }
+        continue;
+      }
+      const key = detail ? u.owner + ":" + u.type : u.owner;
+      const it = m.get(key) ?? { owner: u.owner, type: detail ? u.type : null, n: 0, cargo: 0, dmg: 0, cargoBy: [] };
+      it.n++; if (u.dmg > 0) it.dmg++;
+      m.set(key, it);
+    }
+    return byLoc;
+  }, [game.units, detail]);
+
+  const placed = useMemo(() => {
+    const anchors = new Map<string, { x: number; y: number; r: number }>();
+    for (const r of regionGeo) anchors.set(r.id, { x: r.x, y: r.y, r: r.size });
+    for (const a of seaAnchors) anchors.set(a.id, { x: a.x, y: a.y, r: 40 });
+    const out: Placed[] = [];
+    for (const [loc, m] of groups) {
+      const an = anchors.get(loc); if (!an) continue;
+      const items = [...m.values()].sort((a, b) => a.owner.localeCompare(b.owner) || ORDER.indexOf(a.type ?? "infantry") - ORDER.indexOf(b.type ?? "infantry"));
+      if (!items.length) continue;
+      const cols = detail ? Math.min(items.length, items.length > 8 ? 5 : 4) : Math.min(items.length, 5);
+      const slots: Placed["slots"] = [];
+      let wmax = 0, rows = 0;
+      const rowW: number[] = [];
+      items.forEach((it, i) => {
+        const row = Math.floor(i / cols); rows = Math.max(rows, row + 1);
+        const w = detail ? Math.round(PIECE_W[it.type!] * SC) + 4 : Math.max(T, 12 + String(it.n).length * 7);
+        rowW[row] = (rowW[row] ?? 0) + w + (i % cols ? GAP : 0);
+        slots.push({ x: 0, w, y: row * (T + GAP) });
+      });
+      items.forEach((_, i) => {
+        const row = Math.floor(i / cols); const sl = slots[i]!;
+        let x = 0; for (let j = row * cols; j < i; j++) x += slots[j]!.w + GAP;
+        sl.x = x + (Math.max(...rowW) - rowW[row]!) / 2;
+      });
+      wmax = Math.max(...rowW);
+      const isLand = RULES.regions[loc] !== undefined;
+      const dy = (isLand ? (detail ? 26 : 9) : 8) * s;
+      out.push({ loc, ax: an.x, ay: an.y, x: an.x - (wmax / 2) * s, y: an.y + dy, w: wmax * s, h: (rows * (T + GAP) - GAP) * s, items, slots });
+    }
+    // resolve overlaps: biggest clusters first, then ring-search for a free spot
+    out.sort((a, b) => b.w * b.h - a.w * a.h);
+    const PAD = detail ? 7 : 3;
+    const taken: Placed[] = [];
+    const boxes: (Placed & { own: string })[] = (!detail ? [] : regionGeo).map((r) => {
+      const w = (RULES.regions[r.id]!.name.length * 7 + 10) * s;
+      return { own: r.id, loc: "", ax: 0, ay: 0, x: r.x - w / 2 - 4 * s, y: r.y - 26 * s, w: w + 8 * s, h: 42 * s, items: [], slots: [] };
+    });
+    let cur = "";
+    const hit = (a: Placed, x: number, y: number) => boxes.some((b) => b.own !== cur && x - PAD * s < b.x + b.w && x + a.w + PAD * s > b.x && y - PAD * s < b.y + b.h && y + a.h + PAD * s > b.y) || taken.some((b) => x - PAD * s < b.x + b.w + PAD * s && x + a.w + PAD * s > b.x - PAD * s && y - PAD * s < b.y + b.h + PAD * s && y + a.h + PAD * s > b.y - PAD * s);
+    for (const p of out) {
+      cur = p.loc;
+      if (hit(p, p.x, p.y)) {
+        let best: { x: number; y: number } | null = null;
+        search: for (let ring = 1; ring <= 7; ring++) {
+          for (let a = 0; a < 16; a++) {
+            const ang = (a / 16) * Math.PI * 2 + Math.PI / 2;
+            const x = p.x + Math.cos(ang) * (p.w * 0.6 + ring * T * s) * (ring > 2 ? 1.2 : 1);
+            const y = p.y + Math.sin(ang) * (p.h * 0.6 + ring * T * s * 0.8);
+            if (!hit(p, x, y)) { best = { x, y }; break search; }
+          }
+        }
+        if (best) { p.x = best.x; p.y = best.y; }
+      }
+      taken.push(p);
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, zb, ppu, detail]);
+
+  const facs = useMemo(() => Object.keys(facilityMap(game)).map((id) => {
+    const r = regionGeo.find((g) => g.id === id); if (!r || !RULES.regions[id]) return null;
+    const dmg = facilityDamage(game, id);
+    return { id, x: r.x, y: r.y, vp: RULES.regions[id]!.vp, owner: game.owners[id] as PowerId | "N", cap: hubCapacity(game, id), max: facilityMax(game, id), dmg };
+  }).filter(Boolean) as { id: string; x: number; y: number; vp: number; owner: PowerId | "N"; cap: number; max: number; dmg: number }[], [game.owners, game.facilities]);
+
+  return (
+    <g pointerEvents="none" className="ulayer">
+      <defs dangerouslySetInnerHTML={{ __html: PIECE_DEFS }} />
+      {facs.map((f) => {
+        const txt = f.dmg ? `${f.cap}/${f.max}` : String(f.max);
+        const w = 20 + txt.length * 6.2;
+        return (
+          <g key={"f" + f.id} transform={`translate(${f.x + ((k < 1.6 ? 6 : 9) + (f.vp ? (k < 1.6 ? 7.5 : 10.5) : 0) + 4 + w / 2) * s} ${f.y + 3 * s}) scale(${s})`}>
+            <title>{`Industrial facility: capacity ${f.cap} of ${f.max}${f.dmg ? ` (${f.dmg} damage)` : ""}`}</title>
+            <rect x={-w / 2} y={-8} width={w} height={16} rx={5} className={`fchip ${f.dmg ? "hurt" : ""}`} />
+            <g transform={`translate(${-w / 2 + 4} -6) scale(.75)`} className="fglyph"><path d="M0 16V6l5 3V6l5 3V2h5v14z" /><rect x="10.5" y="-2" width="2" height="4" /></g>
+            <text x={w / 2 - 5} y={3.6} className="fchip-t" textAnchor="end">{txt}</text>
+          </g>
+        );
+      })}
+      {placed.map((p) => {
+        const far = Math.hypot(p.x + p.w / 2 - p.ax, p.y + p.h / 2 - p.ay) > (T + 22) * s;
+        return (
+          <g key={p.loc}>
+            {far && <g><line x1={p.ax} y1={p.ay} x2={p.x + p.w / 2} y2={p.y + p.h / 2} className="uleader" strokeWidth={1 * s} /><circle cx={p.ax} cy={p.ay} r={2.2 * s} className="uleaderdot" /></g>}
+            <g transform={`translate(${p.x} ${p.y}) scale(${s})`}>
+              {p.items.map((it, i) => {
+                const sl = p.slots[i]!;
+                const c = color(it.owner);
+                const fg = darkGlyph(c) ? "#2a1d00" : "#fff";
+                const label = it.type ? `${NAME[it.type]} ×${it.n}` : `${it.n} units`;
+                return (
+                  <g key={i} transform={`translate(${sl.x} ${sl.y})`}>
+                    <title>{label}</title>
+                    {it.type ? (
+                      <g transform={`translate(${(sl.w - PIECE_W[it.type] * SC) / 2} 0) scale(${SC})`} color={c}><use href={`#pc-${it.type}`} /></g>
+                    ) : (
+                      <g color={c}>
+                        <ellipse cx={sl.w / 2 + 1} cy={T / 2 + 2.4} rx={sl.w / 2} ry={T / 2 - 1} fill="rgba(20,14,6,.32)" />
+                        <rect width={sl.w} height={T - 2} y={1} rx={(T - 2) / 2} fill="currentColor" className="utok" />
+                        <rect width={sl.w} height={T - 2} y={1} rx={(T - 2) / 2} fill="url(#pc-sheen)" />
+                        <text x={sl.w / 2} y={17.2} className="utot" fill={fg}>{it.n}</text>
+                      </g>
+                    )}
+                    {it.type && it.n > 1 && (
+                      <g transform={`translate(${sl.w - 2} 2)`}><circle r={7} className="ucnt" /><text y={3.8} className="ucnt-t">{it.n}</text></g>
+                    )}
+                    {it.type && it.cargo > 0 && (
+                      <g transform={`translate(1 ${T - 1})`}><title>{`Carrying ${it.cargo}`}</title><rect x={-1} y={-9} width={15 + (it.cargoBy.some((o) => o !== it.owner) ? 6 : 0)} height={10} rx={3} className="ucargo" /><text x={6.5} y={-1.4} className="ucargo-t">+{it.cargo}</text>{it.cargoBy.some((o) => o !== it.owner) && <circle cx={17} cy={-4} r={2.6} fill={color(it.cargoBy.find((o) => o !== it.owner)!)} stroke="#fff" strokeWidth={.6} />}</g>
+                    )}
+                    {it.dmg > 0 && <rect x={2} y={T - 1.6} width={sl.w - 4} height={2.4} rx={1.2} fill="#b3261e" stroke="#1b140a" strokeWidth={.5} />}
+                  </g>
+                );
+              })}
+            </g>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+export const UnitLayer = memo(UnitLayerBase);

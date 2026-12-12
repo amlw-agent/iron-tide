@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newGame, apply, botTurn, POWERS, incomeOf, vpOf, RULES, reachable, unitsAt } from "./index";
+import { newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -78,5 +78,128 @@ describe("battle calculator", () => {
     expect(a.attStart.infantry).toBe(2);
     const b = simulateBattle(s, "mekong_delta", 150, { attLandLast: true });
     expect(b.win).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("industrial facilities and retreat", () => {
+  it("builds a facility that deploys from next turn, and damage/repair change capacity", () => {
+    let s = newGame(3);
+    const p = s.active;
+    const id = Object.entries(RULES.regions).find(([rid, r]) => s.owners[rid] === p && r.income >= 2 && !hasFacility(s, rid))![0];
+    s.credits[p] = 40;
+    s.phase = "purchase";
+    const before = s.credits[p];
+    s = apply(s, { type: "buildFacility", at: id });
+    expect(hasFacility(s, id)).toBe(true);
+    expect(s.credits[p]).toBe(before - FACILITY_COST);
+    expect(() => apply({ ...s, phase: "deploy", reserve: { ...s.reserve, [p]: ["infantry"] } }, { type: "deploy", unit: "infantry", at: id })).toThrow();
+    // damage and repair
+    const hub = s.heldHubs[0]!;
+    const full = hubCapacity(s, hub);
+    s.facilities![hub]!.damage = 3;
+    expect(hubCapacity(s, hub)).toBe(Math.max(0, full - 3));
+    const c = s.credits[p];
+    s = apply(s, { type: "repair", at: hub, points: 2 });
+    expect(s.credits[p]).toBe(c - 2);
+    expect(s.facilities![hub]!.damage).toBe(1);
+  });
+
+  it("attackers retreat to a neighbouring friendly territory, but amphibious units cannot", () => {
+    const s0 = newGame(5);
+    const p = s0.active;
+    const team = RULES.factions[p].team;
+    const friendly = (o: string) => o !== "N" && RULES.factions[o as PowerId].team === team;
+    const y = Object.keys(RULES.regions).find((r) => friendly(s0.owners[r]!) && landNeighbors(r).some((n) => s0.owners[n] !== "N" && !friendly(s0.owners[n]!)))!;
+    const x = landNeighbors(y).find((n) => s0.owners[n] !== "N" && !friendly(s0.owners[n]!))!;
+    const mk = () => {
+      const s = structuredClone(s0);
+      s.units = s.units.filter((u) => u.loc !== x);
+      s.phase = "combat";
+      s.units.push({ id: "tA", type: "infantry", owner: p, loc: x, dmg: 0, moves: 0, from: y });
+      s.units.push({ id: "tD", type: "infantry", owner: s.owners[x] as PowerId, loc: x, dmg: 0, moves: 0, from: x });
+      s.battles[x] = { round: 1, done: false };
+      return s;
+    };
+    const out = apply(mk(), { type: "retreat", loc: x });
+    expect(out.units.find((u) => u.id === "tA")!.loc).toBe(y);
+    const amph = mk(); amph.units.find((u) => u.id === "tA")!.unloaded = true;
+    expect(() => apply(amph, { type: "retreat", loc: x })).toThrow();
+    const fresh = mk(); fresh.battles[x] = { round: 0, done: false };
+    expect(() => apply(fresh, { type: "retreat", loc: x })).toThrow();
+  });
+});
+
+describe("chat and research results", () => {
+  it("stores chat without touching the rules state and trims input", () => {
+    const s = newGame(2);
+    const a = apply(s, { type: "chat", from: "G", channel: "team", text: "  hello   there " });
+    expect(a.chat).toHaveLength(1);
+    expect(a.chat![0]).toMatchObject({ from: "G", channel: "team", text: "hello there" });
+    expect(a.phase).toBe(s.phase);
+    expect(() => apply(s, { type: "chat", from: "G", channel: "all", text: "   " })).toThrow();
+  });
+  it("records every research die", () => {
+    let s = newGame(4); s.credits.J = 50; s.phase = "research";
+    s = apply(s, { type: "research", attempts: 3 });
+    expect(s.lastResearch?.attempts).toHaveLength(3);
+    expect(s.lastResearch?.cost).toBe(15);
+    expect(s.lastResearch!.attempts.every((x) => (x.roll <= 2) === x.hit)).toBe(true);
+  });
+});
+
+describe("alliances and shared carriers", () => {
+  const put = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, moves = 3) => {
+    const id = `t${s.nextId++}`;
+    s.units.push({ id, type, owner, loc, dmg: 0, moves, from: loc });
+    return id;
+  };
+  const base = (active: any, phase: any) => { const s = newGame(1, { research: false }); s.units = []; s.active = active; s.phase = phase; return s; };
+
+  it("allies may pass through each other's land but can never attack it", () => {
+    const s = base("A", "combat_move");
+    const owner = s.owners["maple_reach"];
+    const id = put(s, "infantry", "A", "atl_seaboard", 2);
+    expect(RULES.factions[owner as "B"]?.team).toBe("Allies");
+    const reach = reachable(s, s.units.find((u) => u.id === id)!);
+    expect(reach.has("maple_reach")).toBe(true);
+    const next = apply(s, { type: "move", unitIds: [id], to: "maple_reach" });
+    expect(next.owners["maple_reach"]).toBe(owner);
+    expect(Object.keys(next.battles).length).toBe(0);
+  });
+
+  it("US units board a UK transport, it sails on the UK turn, and they unload only on a US turn", () => {
+    let s = base("A", "combat_move");
+    const trId = put(s, "transport", "B", "nw_atl", 2);
+    const inf = put(s, "infantry", "A", "atl_seaboard", 1);
+    s = apply(s, { type: "move", unitIds: [inf], to: "nw_atl" });
+    expect(s.units.find((u) => u.id === inf)!.loadedOn).toBe(trId);
+    // UK turn: the transport sails with the US cargo, but the cargo cannot act
+    s.active = "B"; s.phase = "noncombat";
+    s.units.forEach((u) => (u.moves = u.type === "transport" ? 2 : 1));
+    expect(reachable(s, s.units.find((u) => u.id === inf)!).size).toBe(0);
+    s = apply(s, { type: "move", unitIds: [trId], to: "c_atl" });
+    expect(s.units.find((u) => u.id === inf)!.loc).toBe("c_atl");
+    s = apply(s, { type: "move", unitIds: [trId], to: "nw_atl" });
+    // US turn: unloading is allowed
+    s.active = "A"; s.phase = "noncombat";
+    s.units.forEach((u) => (u.moves = 1));
+    expect(reachable(s, s.units.find((u) => u.id === inf)!).has("atl_seaboard")).toBe(true);
+    // and UK cannot unload American cargo on its own turn
+    s.active = "B";
+    expect(reachable(s, s.units.find((u) => u.id === inf)!).size).toBe(0);
+  });
+
+  it("allied fighters land on a carrier, two per carrier, and only on the owner's turn do they leave", () => {
+    let s = base("A", "noncombat");
+    const cv = put(s, "carrier", "B", "nw_atl", 2);
+    const f = [1, 2, 3].map(() => put(s, "fighter", "A", "atl_seaboard", 4));
+    s = apply(s, { type: "move", unitIds: [f[0]!], to: "nw_atl" });
+    s = apply(s, { type: "move", unitIds: [f[1]!], to: "nw_atl" });
+    expect(s.units.filter((u) => u.loadedOn === cv).length).toBe(2);
+    expect(reachable(s, s.units.find((u) => u.id === f[2])!).has("nw_atl")).toBe(false);
+    // UK moves the carrier with the American fighters aboard
+    s.active = "B"; s.units.forEach((u) => (u.moves = u.type === "carrier" ? 2 : 4));
+    s = apply(s, { type: "move", unitIds: [cv], to: "c_atl" });
+    expect(s.units.filter((u) => u.loadedOn === cv).every((u) => u.loc === "c_atl")).toBe(true);
   });
 });
