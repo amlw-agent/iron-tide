@@ -67,12 +67,12 @@ export const CanalLayer = memo(function CanalLayer({ game, color, sx, showText }
 });
 
 /** Impassable borders: a dashed ridge line with little peaks. Highlighted when one of its territories is selected. */
-export const BarrierLayer = memo(function BarrierLayer({ game, sx, selected }: { game: GameState; sx: number; selected: string | null }) {
+export const BarrierLayer = memo(function BarrierLayer({ game, sx }: { game: GameState; sx: number; selected?: string | null }) {
   if (game.toggles.impassable_borders === false) return null;
   return (
     <g pointerEvents="none" className="barrierlayer">
       {barrierGeo.map((b) => {
-        const hot = selected === b.a || selected === b.b;
+        const hot = false; // ridges stay brown whatever is selected
         return (
           <g key={b.id} className={hot ? "barrier hot" : "barrier"}>
             <title>{`${b.name}: impassable to land units. ${b.why} Aircraft may cross.`}</title>
