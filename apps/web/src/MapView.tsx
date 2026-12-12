@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPE } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPE } from "react";
 import { RULES, type GameState, type PowerId } from "@game/engine";
 import { buildSeaCells, regionGeo, seaAnchors, seaName, world, W, H } from "./geo";
 import { UnitLayer } from "./UnitLayer";
@@ -28,12 +28,78 @@ interface Props {
   focus?: { id: string; n: number } | null;
 }
 
+interface BaseProps { owners: GameState["owners"]; selected: string | null; targets: Set<string>; sources: Set<string>; battles: Set<string>; seaCells: ReturnType<typeof buildSeaCells>; click: (id: string) => void; hover: (id: string | null) => void; landAll: string }
+const BaseLayer = memo(function BaseLayer({ owners, selected, targets, sources, battles, seaCells, click, hover, landAll }: BaseProps) {
+  const world_ = world as unknown as { land: string; lakes: string; rivers: string; graticule: string; frame: string };
+  const [shoal, setShoal] = useState<string | null>(null);
+  // coastal shallows are baked once into a bitmap: three wide strokes of the whole coastline are far too
+  // expensive to re-rasterise every time the camera settles.
+  useEffect(() => {
+    const sc = 1.25, c = document.createElement("canvas"); c.width = Math.round(W * sc); c.height = Math.round(H * sc);
+    const g = c.getContext("2d"); if (!g) return;
+    const path = new Path2D(landAll); g.scale(sc, sc); g.lineJoin = "round"; g.strokeStyle = "#d6e6e4";
+    for (const [w, a] of [[28, 0.14], [14, 0.28], [6, 0.55]] as const) { g.lineWidth = w; g.globalAlpha = a; g.stroke(path); }
+    c.toBlob((b) => { if (b) setShoal(URL.createObjectURL(b)); });
+  }, [landAll]);
+  return (
+    <>
+        <clipPath id="landclip"><path d={landAll} /></clipPath>
+        <rect width={W} height={H} fill="url(#ocean)" />
+        <path d={world_.graticule} className="grat" />
+        {/* coastal shallows */}
+        {shoal && <image href={shoal} x={0} y={0} width={W} height={H} preserveAspectRatio="none" pointerEvents="none" />}
+        <path d={landAll} className="landshadow" transform="translate(1.2 2)" />
+        {/* sea zones */}
+        <g>{seaCells.map((c) => (
+          <path key={c.id} data-id={c.id} d={c.path} className={`cell sea ${selected === c.id ? "sel" : ""} ${targets.has(c.id) ? "tgt" : ""} ${sources.has(c.id) ? "src" : ""} ${battles.has(c.id) ? "bat" : ""}`}
+            onClick={() => click(c.id)} />
+        ))}</g>
+        {/* land */}
+        <path d={world_.land} className="wild" />
+        {regionGeo.map((r) => <path key={r.id} d={r.d} className={`parch t-${RULES.regions[r.id]!.terrain}`} pointerEvents="none" />)}
+        <image href={reliefUrl} x={0} y={0} width={W} height={H} preserveAspectRatio="none" className="relief" clipPath="url(#landclip)" pointerEvents="none" />
+        {regionGeo.map((r) => {
+          const o = owners[r.id] as PowerId | "N";
+          const isSel = selected === r.id, isT = targets.has(r.id), isS = sources.has(r.id), isB = battles.has(r.id);
+          return (
+            <g key={r.id} onClick={() => click(r.id)} onPointerEnter={() => hover(r.id)} onPointerLeave={() => hover(null)}>
+              {o !== "N" && <path d={r.d} className="tint" style={{ fill: powerColor(o) }} />}
+              <path d={r.d} className="rhit" />
+              {r.size < 9 && <circle cx={r.x} cy={r.y} r={12} className="rhit" />}
+              <path d={r.d} data-id={r.id} className={`rborder ${o === "N" ? "neutral" : ""} ${isSel ? "sel" : ""} ${isT ? "tgt" : ""} ${isS ? "src" : ""} ${isB ? "bat" : ""}`}
+                style={o === "N" ? undefined : { stroke: powerColor(o) }} />
+            </g>
+          );
+        })}
+        <path d={world_.lakes} className="lake" /><path d={world_.rivers} className="river" />
+        <rect width={W} height={H} filter="url(#paper)" pointerEvents="none" />
+    </>
+  );
+});
+
 function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows = [], costs, onHover, focus }: Props) {
   const seaCells = useMemo(() => buildSeaCells(), []);
-  const [t, setT] = useState({ k: 1, x: 0, y: 0 });
+  type T = { k: number; x: number; y: number };
+  const [t, setTState] = useState<T>({ k: 1, x: 0, y: 0 });
+  const tRef = useRef<T>(t);
+  const svgRef = useRef<SVGSVGElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
+  const raf = useRef(0), commit = useRef(0), fling = useRef(0);
+  /** Camera updates are imperative (GPU transform in one rAF per frame); React state, labels and tokens
+      only re-layout once the gesture settles, so panning and zooming never re-render the SVG tree. */
+  const setT = (v: T | ((p: T) => T)) => {
+    const next = typeof v === "function" ? v(tRef.current) : v;
+    tRef.current = next;
+    wrap.current?.classList.add("moving");
+    if (!raf.current) raf.current = requestAnimationFrame(() => {
+      raf.current = 0; const n = tRef.current;
+      if (svgRef.current) svgRef.current.style.transform = `translate3d(${n.x}px,${n.y}px,0) scale(${n.k})`;
+    });
+    clearTimeout(commit.current);
+    commit.current = window.setTimeout(() => { wrap.current?.classList.remove("moving"); setTState(tRef.current); }, 140);
+  };
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
-  const drag = useRef<{ moved: boolean; sx: number; sy: number; tx: number; ty: number; dist: number; k: number } | null>(null);
+  const drag = useRef<{ moved: boolean; sx: number; sy: number; tx: number; ty: number; dist: number; k: number; touch: boolean; lx: number; ly: number; lt: number; vx: number; vy: number } | null>(null);
 
   const [ppu, setPpu] = useState(0.8);
   useLayoutEffect(() => {
@@ -65,7 +131,9 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
   const down = (e: RPE) => {
     ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const pts = [...ptrs.current.values()];
-    drag.current = { moved: false, sx: e.clientX, sy: e.clientY, tx: t.x, ty: t.y, k: t.k,
+    cancelAnimationFrame(fling.current);
+    const tt = tRef.current;
+    drag.current = { moved: false, sx: e.clientX, sy: e.clientY, tx: tt.x, ty: tt.y, k: tt.k, touch: e.pointerType !== "mouse", lx: e.clientX, ly: e.clientY, lt: performance.now(), vx: 0, vy: 0,
       dist: pts.length === 2 ? Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y) : 0 };
   };
   const move = (e: RPE) => {
@@ -76,7 +144,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
     const d = drag.current;
     if (pts.length === 2) {
       const dist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
-      if (!d.dist) { d.dist = dist; d.k = t.k; }
+      if (!d.dist) { d.dist = dist; d.k = tRef.current.k; }
       d.moved = true;
       const k = d.k * (dist / d.dist);
       const mx = (pts[0]!.x + pts[1]!.x) / 2 - rect.left, my = (pts[0]!.y + pts[1]!.y) / 2 - rect.top;
@@ -84,21 +152,55 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
       return;
     }
     const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
-    if (!d.moved && Math.abs(dx) + Math.abs(dy) > 6) { d.moved = true; try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* */ } }
-    if (d.moved) setT((p) => clamp({ k: p.k, x: d.tx + dx, y: d.ty + dy }, rect));
+    if (!d.moved && Math.abs(dx) + Math.abs(dy) > (d.touch ? 10 : 5)) { d.moved = true; try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* */ } }
+    if (d.moved) {
+      const now = performance.now(), dt = Math.max(1, now - d.lt);
+      d.vx = 0.7 * d.vx + 0.3 * ((e.clientX - d.lx) / dt); d.vy = 0.7 * d.vy + 0.3 * ((e.clientY - d.ly) / dt);
+      d.lx = e.clientX; d.ly = e.clientY; d.lt = now;
+      setT((p) => clamp({ k: p.k, x: d.tx + dx, y: d.ty + dy }, rect));
+    }
   };
   const up = (e: RPE) => {
     ptrs.current.delete(e.pointerId);
+    const d = drag.current;
+    if (ptrs.current.size === 0 && d?.moved && performance.now() - d.lt < 80 && Math.hypot(d.vx, d.vy) > 0.25) {
+      let vx = d.vx, vy = d.vy, last = performance.now();
+      const rect = wrap.current!.getBoundingClientRect();
+      const step = () => {
+        const now = performance.now(), dt = Math.min(48, now - last); last = now;
+        setT((p) => clamp({ k: p.k, x: p.x + vx * dt, y: p.y + vy * dt }, rect));
+        const f = Math.pow(0.94, dt / 16); vx *= f; vy *= f;
+        if (Math.hypot(vx, vy) > 0.03) fling.current = requestAnimationFrame(step);
+      };
+      fling.current = requestAnimationFrame(step);
+    }
     if (ptrs.current.size === 0) setTimeout(() => { drag.current = null; }, 0);
   };
-  const clickCell = (id: string) => { if (!drag.current?.moved) onPick(id); };
+  const cb = useRef({ onPick, onHover });
+  cb.current = { onPick, onHover };
+  const click = useCallback((id: string) => { if (!drag.current?.moved) cb.current.onPick(id); }, []);
+  const hover = useCallback((id: string | null) => cb.current.onHover?.(id), []);
+
+  useEffect(() => {
+    const el = wrap.current; if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault(); cancelAnimationFrame(fling.current);
+      const r = el.getBoundingClientRect();
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY;
+      const f = Math.min(1.5, Math.max(1 / 1.5, Math.exp(-dy * (e.ctrlKey ? 0.012 : 0.0016))));
+      zoomAt(e.clientX - r.left, e.clientY - r.top, f);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => { el.removeEventListener("wheel", onWheel); clearTimeout(commit.current); cancelAnimationFrame(raf.current); cancelAnimationFrame(fling.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useLayoutEffect(() => {
     if (!focus) return;
     const el = wrap.current; if (!el) return;
     const r = el.getBoundingClientRect();
     const g = regionGeo.find((x) => x.id === focus.id); const a = g ? { x: g.x, y: g.y } : seaAnchors.find((x) => x.id === focus.id); if (!a) return;
-    const k = Math.max(2.6, t.k);
+    const k = Math.max(2.6, tRef.current.k);
     const bx = a.x * ppu + (r.width - W * ppu) / 2, by = a.y * ppu + (r.height - H * ppu) / 2;
     setT(clamp({ k, x: r.width / 2 - bx * k, y: r.height / 2 - by * k }, r));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -120,18 +222,21 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
     return { d: `M${p.x.toFixed(1)},${p.y.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`, mx: (p.x + 2 * cx + q.x) / 4, my: (p.y + 2 * cy + q.y) / 4 };
   };
   const zoom = t.k;
+  const sx = 1 / (ppu * t.k);
   const zb = Math.round(zoom * 4) / 4;
   const labels = useMemo(() => {
     const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
     const out = new Map<string, number>();
     for (const r of [...regionGeo].sort((a, b) => b.size - a.size)) {
       const name = RULES.regions[r.id]!.name;
-      const fs = Math.max(5, Math.min(15, (r.size * 1.8) / (name.length * 0.55)));
-      if (fs * zb * ppu < 7.2) continue; // too small to read at this zoom
-      const w = name.length * fs * 0.52, h = fs * 1.15;
-      const b = { x0: r.x - w / 2, x1: r.x + w / 2, y0: r.y - h - 3, y1: r.y + 6 };
+      const fsRaw = (r.size * 1.8) / (name.length * 0.55);
+      const px = Math.min(14, fsRaw * zb * ppu);
+      if (px < 7.2) continue; // too small to read at this zoom
+      const u = 1 / (zb * ppu), fs = px * u;
+      const w = name.length * fs * 0.52 + 4 * u, h = fs * 1.1;
+      const b = { x0: r.x - w / 2, x1: r.x + w / 2, y0: r.y - 9 * u - h, y1: r.y + 11 * u };
       if (placed.some((p) => b.x0 < p.x1 && b.x1 > p.x0 && b.y0 < p.y1 && b.y1 > p.y0)) continue;
-      placed.push(b); out.set(r.id, fs);
+      placed.push(b); out.set(r.id, px);
     }
     return out;
   }, [zb, ppu]);
@@ -139,8 +244,8 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
   return (
     <div className="map" ref={wrap}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-      onWheel={(e) => { const r = wrap.current!.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.15 : 1 / 1.15); }}>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="mapsvg" style={{ transform: `translate(${t.x}px,${t.y}px) scale(${t.k})` }}>
+>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="mapsvg" ref={svgRef} style={{ transform: `translate3d(${tRef.current.x}px,${tRef.current.y}px,0) scale(${tRef.current.k})` }}>
         <defs>
           <radialGradient id="ocean" cx="50%" cy="45%" r="75%"><stop offset="0%" stopColor="#bcd3d6" /><stop offset="100%" stopColor="#8fb1bb" /></radialGradient>
           <marker id="arr-done" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1b140a" /></marker>
@@ -152,34 +257,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
           <pattern id="p-for" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M3 9 l2-5 l2 5 z M9 5 l1.5-4 l1.5 4 z" fill="#4c7a4a" opacity=".35" /></pattern>
           <pattern id="p-tun" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M1 3 h3 M6 7 h3" stroke="#8aa0a8" strokeWidth=".8" opacity=".6" /></pattern>
         </defs>
-        <clipPath id="landclip"><path d={landAll} /></clipPath>
-        <rect width={W} height={H} fill="url(#ocean)" />
-        <path d={world_.graticule} className="grat" />
-        {/* coastal shallows */}
-        <path d={landAll} className="shoal3" /><path d={landAll} className="shoal2" /><path d={landAll} className="shoal1" />
-        <path d={landAll} className="landshadow" transform="translate(1.2 2)" />
-        {/* sea zones */}
-        <g>{seaCells.map((c) => (
-          <path key={c.id} data-id={c.id} d={c.path} className={`cell sea ${selected === c.id ? "sel" : ""} ${targets.has(c.id) ? "tgt" : ""} ${sources.has(c.id) ? "src" : ""} ${battles.has(c.id) ? "bat" : ""}`}
-            onClick={() => clickCell(c.id)} />
-        ))}</g>
-        {/* land */}
-        <path d={world_.land} className="wild" />
-        {regionGeo.map((r) => <path key={r.id} d={r.d} className={`parch t-${RULES.regions[r.id]!.terrain}`} pointerEvents="none" />)}
-        <image href={reliefUrl} x={0} y={0} width={W} height={H} preserveAspectRatio="none" className="relief" clipPath="url(#landclip)" pointerEvents="none" />
-        {regionGeo.map((r) => {
-          const o = game.owners[r.id] as PowerId | "N";
-          const isSel = selected === r.id, isT = targets.has(r.id), isS = sources.has(r.id), isB = battles.has(r.id);
-          return (
-            <g key={r.id} onClick={() => clickCell(r.id)} onPointerEnter={() => onHover?.(r.id)} onPointerLeave={() => onHover?.(null)}>
-              {o !== "N" && <path d={r.d} className="tint" style={{ fill: powerColor(o) }} />}
-              <path d={r.d} data-id={r.id} className={`rborder ${o === "N" ? "neutral" : ""} ${isSel ? "sel" : ""} ${isT ? "tgt" : ""} ${isS ? "src" : ""} ${isB ? "bat" : ""}`}
-                style={o === "N" ? undefined : { stroke: powerColor(o) }} />
-            </g>
-          );
-        })}
-        <path d={world_.lakes} className="lake" /><path d={world_.rivers} className="river" />
-        <rect width={W} height={H} filter="url(#paper)" pointerEvents="none" />
+        <BaseLayer owners={game.owners} selected={selected} targets={targets} sources={sources} battles={battles} seaCells={seaCells} click={click} hover={hover} landAll={landAll} />
         {/* labels */}
         <g pointerEvents="none">
           {seaAnchors.map((a) => <text key={a.id} x={a.x} y={a.y - 6} className="sname" fontSize={11}>{seaName(a.id)}</text>)}
@@ -187,7 +265,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
             const reg = RULES.regions[r.id]!;
             const fs = labels.get(r.id);
             if (!fs) return null;
-            return <text key={r.id} x={r.x} y={r.y - 3} className="rname" fontSize={fs}>{reg.name}</text>;
+            return <text key={r.id} x={r.x} y={r.y - 9 * sx} className="rname" fontSize={fs * sx} style={{ strokeWidth: 2.6 * sx }}>{reg.name}</text>;
           })}
         </g>
         <g pointerEvents="none" className="arrows">
@@ -205,29 +283,24 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         <g pointerEvents="none">
           {regionGeo.map((r) => {
             const reg = RULES.regions[r.id]!;
+            const rb = t.k < 1.6 ? 5 : 7, rowW = 2 * rb + (reg.vp ? 2 * rb + 3 : 0);
+            const o = game.owners[r.id] as PowerId | "N";
             return (
-              <g key={r.id} transform={`translate(${r.x} ${r.y})`}>
-                {r.size < 9 && <circle r={9} className="isle" style={{ fill: powerColor(game.owners[r.id] as PowerId | "N") }} />}
-                <g transform={`translate(0 ${r.size * zoom < 14 ? -14 : 4})`} className="prod">
-                  <circle cx={0} r={4.4} className="coin" /><text x={0} y={2.6} className="coin-t" fontSize={6.6}>{reg.income}</text>
-                </g>
+              <g key={r.id} transform={`translate(${r.x} ${r.y + 3 * sx}) scale(${sx})`}>
+                {r.size < 9 && <circle r={9} className="isle" style={{ fill: powerColor(o) }} />}
+                <circle cx={-rowW / 2 + rb} r={rb} className="coin" /><text x={-rowW / 2 + rb} y={rb * 0.38} className="coin-t" fontSize={rb * 1.3}>{reg.income}</text>
+                {reg.vp > 0 && (
+                  <g transform={`translate(${rowW / 2 - rb} 0) scale(${rb / 7.6})`} className="vpmed">
+                    <circle r={10} className="vphalo" />
+                    <circle r={7.6} className="vpdisc" style={{ stroke: powerColor(o) }} />
+                    <path className="vpstar5" d="M0,-5.2 L1.5,-1.6 L5.3,-1.5 L2.3,0.9 L3.3,4.6 L0,2.5 L-3.3,4.6 L-2.3,0.9 L-5.3,-1.5 L-1.5,-1.6 Z" />
+                  </g>
+                )}
               </g>
             );
           })}
         </g>
         <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k >= 1.6} />
-        <g pointerEvents="none">
-          {regionGeo.filter((r) => RULES.regions[r.id]!.vp > 0).map((r) => {
-            const sc = Math.min(3, Math.max(1, 1.5 / (t.k * ppu)));
-            return (
-              <g key={r.id} transform={`translate(${r.x} ${r.y - 9 * sc}) scale(${sc})`} className="vpmed">
-                <circle r={11} className="vphalo" />
-                <circle r={7.6} className="vpdisc" style={{ stroke: powerColor(game.owners[r.id] as PowerId | "N") }} />
-                <path className="vpstar5" d="M0,-5.2 L1.5,-1.6 L5.3,-1.5 L2.3,0.9 L3.3,4.6 L0,2.5 L-3.3,4.6 L-2.3,0.9 L-5.3,-1.5 L-1.5,-1.6 Z" />
-              </g>
-            );
-          })}
-        </g>
         {/* neatline + cartouche */}
         <rect x={4} y={4} width={W - 8} height={H - 8} className="neat" pointerEvents="none" />
         <rect x={9} y={9} width={W - 18} height={H - 18} className="neat2" pointerEvents="none" />

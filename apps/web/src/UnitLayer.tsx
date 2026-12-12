@@ -79,20 +79,26 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
         sl.x = x + (Math.max(...rowW) - rowW[row]!) / 2;
       });
       wmax = Math.max(...rowW);
-      const big = an.r * ppu * k > 34;
-      const dy = (big ? 12 : 8) * s;
+      const isLand = RULES.regions[loc] !== undefined;
+      const dy = (isLand ? 15 : 6) * s;
       out.push({ loc, ax: an.x, ay: an.y, x: an.x - (wmax / 2) * s, y: an.y + dy, w: wmax * s, h: (rows * (T + GAP) - GAP) * s, items, slots });
     }
     // resolve overlaps: biggest clusters first, then ring-search for a free spot
     out.sort((a, b) => b.w * b.h - a.w * a.h);
     const taken: Placed[] = [];
-    const hit = (a: Placed, x: number, y: number) => taken.some((b) => x - PAD * s < b.x + b.w + PAD * s && x + a.w + PAD * s > b.x - PAD * s && y - PAD * s < b.y + b.h + PAD * s && y + a.h + PAD * s > b.y - PAD * s);
+    const boxes: (Placed & { own: string })[] = (!detail ? [] : regionGeo).map((r) => {
+      const w = (RULES.regions[r.id]!.name.length * 7 + 10) * s;
+      return { own: r.id, loc: "", ax: 0, ay: 0, x: r.x - w / 2, y: r.y - 22 * s, w, h: 33 * s, items: [], slots: [] };
+    });
+    let cur = "";
+    const hit = (a: Placed, x: number, y: number) => boxes.some((b) => b.own !== cur && x - PAD * s < b.x + b.w && x + a.w + PAD * s > b.x && y - PAD * s < b.y + b.h && y + a.h + PAD * s > b.y) || taken.some((b) => x - PAD * s < b.x + b.w + PAD * s && x + a.w + PAD * s > b.x - PAD * s && y - PAD * s < b.y + b.h + PAD * s && y + a.h + PAD * s > b.y - PAD * s);
     for (const p of out) {
+      cur = p.loc;
       if (hit(p, p.x, p.y)) {
         let best: { x: number; y: number } | null = null;
-        search: for (let ring = 1; ring <= 5; ring++) {
-          for (let a = 0; a < 12; a++) {
-            const ang = (a / 12) * Math.PI * 2 + Math.PI / 2;
+        search: for (let ring = 1; ring <= 7; ring++) {
+          for (let a = 0; a < 16; a++) {
+            const ang = (a / 16) * Math.PI * 2 + Math.PI / 2;
             const x = p.x + Math.cos(ang) * (p.w * 0.6 + ring * T * s) * (ring > 2 ? 1.2 : 1);
             const y = p.y + Math.sin(ang) * (p.h * 0.6 + ring * T * s * 0.8);
             if (!hit(p, x, y)) { best = { x, y }; break search; }
@@ -109,8 +115,8 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
   const facs = useMemo(() => Object.keys(facilityMap(game)).map((id) => {
     const r = regionGeo.find((g) => g.id === id); if (!r || !RULES.regions[id]) return null;
     const dmg = facilityDamage(game, id);
-    return { id, x: r.x, y: r.y, owner: game.owners[id] as PowerId | "N", cap: hubCapacity(game, id), max: facilityMax(game, id), dmg };
-  }).filter(Boolean) as { id: string; x: number; y: number; owner: PowerId | "N"; cap: number; max: number; dmg: number }[], [game.owners, game.facilities]);
+    return { id, x: r.x, y: r.y, vp: RULES.regions[id]!.vp, owner: game.owners[id] as PowerId | "N", cap: hubCapacity(game, id), max: facilityMax(game, id), dmg };
+  }).filter(Boolean) as { id: string; x: number; y: number; vp: number; owner: PowerId | "N"; cap: number; max: number; dmg: number }[], [game.owners, game.facilities]);
 
   return (
     <g pointerEvents="none" className="ulayer">
@@ -118,7 +124,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
         const txt = f.dmg ? `${f.cap}/${f.max}` : String(f.max);
         const w = 20 + txt.length * 6.2;
         return (
-          <g key={"f" + f.id} transform={`translate(${f.x} ${f.y - 15 * s}) scale(${s})`}>
+          <g key={"f" + f.id} transform={`translate(${f.x + ((k < 1.6 ? 5 : 7) + (f.vp ? (k < 1.6 ? 6.5 : 8.5) : 0) + 4 + w / 2) * s} ${f.y + 3 * s}) scale(${s})`}>
             <title>{`Industrial facility: capacity ${f.cap} of ${f.max}${f.dmg ? ` (${f.dmg} damage)` : ""}`}</title>
             <rect x={-w / 2} y={-8} width={w} height={16} rx={5} className={`fchip ${f.dmg ? "hurt" : ""}`} />
             <g transform={`translate(${-w / 2 + 4} -6) scale(.75)`} className="fglyph"><path d="M0 16V6l5 3V6l5 3V2h5v14z" /><rect x="10.5" y="-2" width="2" height="4" /></g>
