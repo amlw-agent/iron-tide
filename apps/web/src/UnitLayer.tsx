@@ -82,7 +82,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
       const rowW: number[] = [];
       items.forEach((it, i) => {
         const row = Math.floor(i / cols); rows = Math.max(rows, row + 1);
-        const w = detail ? spriteSize(it.type!, mScale).w + 4 : Math.max(T, 12 + String(it.n).length * 7);
+        const w = detail ? Math.round(spriteSize(it.type!, mScale).w * (items.length > 3 ? 0.66 : items.length > 1 ? 0.84 : 1)) + 4 : Math.max(T, 12 + String(it.n).length * 7);
         rowW[row] = (rowW[row] ?? 0) + w + (i % cols ? GAP : 0);
         slots.push({ x: 0, w, y: row * (T + GAP) });
       });
@@ -153,15 +153,15 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
           <g key={p.loc}>
             {far && <g><line x1={p.ax} y1={p.ay} x2={p.x + p.w / 2} y2={p.y + p.h / 2} className="uleader" strokeWidth={1 * s} /><circle cx={p.ax} cy={p.ay} r={2.2 * s} className="uleaderdot" /></g>}
             <g transform={`translate(${p.x} ${p.y}) scale(${s})`}>
-              {p.items.map((it, i) => {
+              {[0, 1].flatMap((pass) => p.items.map((it, i) => {
                 const sl = p.slots[i]!;
                 const c = color(it.owner);
                 const fg = darkGlyph(c) ? "#2a1d00" : "#fff";
                 const label = it.type ? `${NAME[it.type]} ×${it.n}` : `${it.n} units`;
                 return (
-                  <g key={i} transform={`translate(${sl.x} ${sl.y})`}>
-                    <title>{label}</title>
-                    {it.type ? (
+                  <g key={`${pass}-${i}`} transform={`translate(${sl.x} ${sl.y})`}>
+                    {pass === 0 && <title>{label}</title>}
+                    {pass === 0 && (it.type ? (
                       <g>
                         {(() => { const z = spriteSize(it.type, mScale); return (<>
                           <ellipse cx={sl.w / 2} cy={T - 3} rx={z.w * 0.4} ry={2.6} fill="rgba(20,14,6,.3)" />
@@ -175,17 +175,17 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
                         <rect width={sl.w} height={T - 2} y={1} rx={(T - 2) / 2} fill="url(#pc-sheen)" />
                         <text x={sl.w / 2} y={17.2} className="utot" fill={fg}>{it.n}</text>
                       </g>
+                    ))}
+                    {pass === 1 && it.type && it.n > 1 && (
+                      <g transform={`translate(${(sl.w + spriteSize(it.type, mScale).w) / 2 - 3} 2)`}><circle r={7} className="ucnt" /><text y={3.8} className="ucnt-t">{it.n}</text></g>
                     )}
-                    {it.type && it.n > 1 && (
-                      <g transform={`translate(${sl.w - 2} 2)`}><circle r={7} className="ucnt" /><text y={3.8} className="ucnt-t">{it.n}</text></g>
-                    )}
-                    {it.type && it.cargo > 0 && (
+                    {pass === 1 && it.type && it.cargo > 0 && (
                       <g transform={`translate(1 ${T - 1})`}><title>{`Carrying ${it.cargo}`}</title><rect x={-1} y={-9} width={15 + (it.cargoBy.some((o) => o !== it.owner) ? 6 : 0)} height={10} rx={3} className="ucargo" /><text x={6.5} y={-1.4} className="ucargo-t">+{it.cargo}</text>{it.cargoBy.some((o) => o !== it.owner) && <circle cx={17} cy={-4} r={2.6} fill={color(it.cargoBy.find((o) => o !== it.owner)!)} stroke="#fff" strokeWidth={.6} />}</g>
                     )}
-                    {it.dmg > 0 && <rect x={2} y={T - 1.6} width={sl.w - 4} height={2.4} rx={1.2} fill="#b3261e" stroke="#1b140a" strokeWidth={.5} />}
+                    {pass === 1 && it.dmg > 0 && <rect x={2} y={T - 1.6} width={sl.w - 4} height={2.4} rx={1.2} fill="#b3261e" stroke="#1b140a" strokeWidth={.5} />}
                   </g>
                 );
-              })}
+              }))}
             </g>
           </g>
         );

@@ -249,3 +249,11 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .cell.src { stroke-width: calc(2.4px * var(--ik, 1)); }
 .cell.tgt { stroke-width: calc(2.4px * var(--ik, 1)); stroke-dasharray: calc(6px * var(--ik, 1)) calc(4px * var(--ik, 1)); }
 .cell.bat { stroke-width: calc(2.6px * var(--ik, 1)); }
+
+/* narrower desktops and tablets: the phase tracker gets its own row instead of being squeezed to nothing between the title and buttons */
+@media (min-width: 801px) and (max-width: 1250px) {
+  .top { gap: 8px 14px; }
+  .phases { order: 4; flex: none; width: 100%; padding-bottom: 2px; scrollbar-width: none; }
+  .phases::-webkit-scrollbar { display: none; }
+  .stats { margin-left: auto; }
+}
