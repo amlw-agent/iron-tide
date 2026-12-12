@@ -38,6 +38,7 @@ export interface RoundDetail {
   n: number; pre: PreEvent[]; attRolls: DieRoll[]; defRolls: DieRoll[]; attCas: Casualty[]; defCas: Casualty[];
   attLeft: UnitSnap[]; defLeft: UnitSnap[];
 }
+export type LossOrders = Record<string, Record<string, UnitType[]>>; // destination -> army origin -> unit types, first to die first
 export interface CasualtyPolicy { attLandLast: boolean; attOrder: "cheap" | "costly"; defOrder: "cheap" | "costly" }
 export interface BattleInfo {
   amphibFrom?: string; round: number; done: boolean; raidDone?: boolean;
@@ -74,6 +75,7 @@ export interface GameState {
   units: Unit[];
   nextId: number;
   tech: Record<PowerId, Breakthrough[]>;
+  lossOrders?: LossOrders;   // attacker casualty order per army (units that entered from the same origin)
   revealed?: Partial<Record<PowerId, Breakthrough[]>>; // breakthroughs other powers have seen in use
   heldHubs: string[];
   deployed: Record<string, number>;
@@ -102,7 +104,7 @@ export type Action =
   | { type: "research"; attempts: number }
   | { type: "buy"; unit: UnitType; n: number }
   | { type: "unbuy"; unit: UnitType; n: number }
-  | { type: "move"; unitIds: string[]; to: string; onto?: string }
+  | { type: "move"; unitIds: string[]; to: string; onto?: string; lossOrder?: UnitType[] }
   | { type: "fight"; loc: string; mode: "round" | "all" }
   | { type: "retreat"; loc: string; to?: string }
   | { type: "chat"; from: PowerId; channel: ChatChannel; text: string }
@@ -112,6 +114,7 @@ export type Action =
   | { type: "deploy"; unit: UnitType; at: string; sea?: string }
   | { type: "ukShip"; unitId: string; to: string }
   | { type: "policy"; policy: Partial<CasualtyPolicy> }
+  | { type: "lossOrder"; loc: string; from: string; order: UnitType[] }
   | { type: "endPhase" };
 
 export class EngineError extends Error {}

@@ -268,3 +268,16 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .tchip.secret { border-style: dashed; background: transparent; opacity: .9; }
 .tnone { opacity: .55; font-size: 12px; }
 .hint { display: block; font: 400 11px Inter, sans-serif; opacity: .6; margin-top: 2px; }
+
+/* per-army casualty order */
+.lossarmy{margin:6px 0 8px;padding:8px 10px;border:1px solid rgba(90,70,40,.35);border-radius:6px;background:rgba(255,248,230,.5)}
+.lossarmy>b{display:block;font-family:"Cormorant Garamond",serif;font-size:15px}
+.lossarmy>small{display:block;opacity:.7;margin-bottom:4px}
+.lossarmy ul{list-style:none;margin:0;padding:0}
+.lossarmy li{display:flex;align-items:center;gap:8px;padding:5px 4px;border-top:1px solid rgba(90,70,40,.18);touch-action:none}
+.lossarmy .grip{cursor:grab;touch-action:none;padding:4px 6px;letter-spacing:-2px;opacity:.6;user-select:none}
+.lossarmy .ln{width:18px;height:18px;border-radius:50%;background:#6b4f2a;color:#fff;font-size:11px;display:grid;place-items:center}
+.lossarmy .lt{flex:1}.lossarmy .lt em{opacity:.6;font-style:normal;margin-left:8px;font-size:12px}
+.lossarmy button{min-width:34px;min-height:34px;padding:0}
+.armies{margin:6px 0}
+.note.small{font-size:12px;opacity:.7}

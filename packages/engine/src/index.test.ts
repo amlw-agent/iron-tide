@@ -263,3 +263,46 @@ describe("hidden research breakthroughs", () => {
     expect(s.diary!.some((e) => e.kind === "intel" && /Heavy tanks/.test(e.text))).toBe(true);
   });
 });
+
+describe("per-army loss orders", () => {
+  const mk = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, from: string) => { const id = `t${s.nextId++}`; s.units.push({ id, type, owner, loc, dmg: 0, moves: 0, from }); return id; };
+  it("splits hits across armies by size and honours each army's own order", async () => {
+    const { armyPicker, armiesAt } = await import("./combat");
+    const s = newGame(2, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat";
+    const loc = "danube";
+    // army from rhineland: 2 infantry + 1 tank; army from boot: 1 infantry + 1 artillery
+    mk(s, "infantry", "G", loc, "rhineland"); mk(s, "infantry", "G", loc, "rhineland"); mk(s, "tank", "G", loc, "rhineland");
+    mk(s, "infantry", "G", loc, "boot"); mk(s, "artillery", "G", loc, "boot");
+    mk(s, "infantry", "B", loc, loc);
+    s.lossOrders = { [loc]: { rhineland: ["tank", "infantry"], boot: ["artillery", "infantry"] } };
+    expect(armiesAt(s, loc).map((a) => a.from)).toEqual(["rhineland", "boot"]);
+    const pool = s.units.filter((u) => u.owner === "G");
+    const p = armyPicker(s, loc);
+    const seq: string[] = [];
+    let left = pool.slice();
+    for (let i = 0; i < 5; i++) { const t = p.pick(left)!; seq.push(`${t.from}:${t.type}`); left = left.filter((u) => u !== t); }
+    // larger army first (tank), then boot (artillery), then the rest follow each army's order
+    expect(seq[0]).toBe("rhineland:tank");
+    expect(seq[1]).toBe("boot:artillery");
+    expect(seq.filter((x) => x.startsWith("rhineland")).slice(0, 2)).toEqual(["rhineland:tank", "rhineland:infantry"]);
+  });
+  it("keeps the last land unit alive until every other unit has died, across armies", async () => {
+    const { armyPicker } = await import("./combat");
+    const s = newGame(2, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat";
+    const a = mk(s, "infantry", "G", "danube", "rhineland"), b = mk(s, "tank", "G", "danube", "boot");
+    const p = armyPicker(s, "danube", a);
+    expect(p.pick(s.units.filter((u) => u.owner === "G"))!.id).toBe(b);
+  });
+  it("stores the order given with a move and applies it only to that army", () => {
+    let s = newGame(3, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat_move";
+    const t = `t${s.nextId++}`; s.units.push({ id: t, type: "tank", owner: "G", loc: "rhineland", dmg: 0, moves: 2, from: "rhineland", m0: 2 });
+    const i = `t${s.nextId++}`; s.units.push({ id: i, type: "infantry", owner: "G", loc: "rhineland", dmg: 0, moves: 1, from: "rhineland", m0: 1 });
+    s.units.push({ id: `t${s.nextId++}`, type: "infantry", owner: "B", loc: "vistula", dmg: 0, moves: 0, from: "vistula" });
+    s.owners["vistula"] = "B";
+    s = apply(s, { type: "move", unitIds: [t, i], to: "vistula", lossOrder: ["tank", "infantry"] });
+    expect(s.lossOrders!["vistula"]!["rhineland"]).toEqual(["tank", "infantry"]);
+  });
+});
