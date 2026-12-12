@@ -433,7 +433,11 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
       const m = movable(g);
       return <div key={i} className={`urow ${mine(u) ? "mine" : "other"}`}>
         <i style={{ background: powerColor(u.owner) }} />
-        <span className="un">{g.length}× {label(u.type)}{u.loadedOn ? " (aboard)" : ""}{u.dmg ? " (damaged)" : ""}</span>
+        <span className="un">{g.length}× {label(u.type)}{u.dmg ? " (damaged)" : ""}
+          {!mine(u) && <em className="own"> · {RULES.factions[u.owner as PowerId].name}</em>}
+          {(() => { const c = u.loadedOn ? game.units.find((x) => x.id === u.loadedOn) : null; return c ? <em className="own"> · aboard {c.owner === u.owner ? "own" : RULES.factions[c.owner as PowerId].name} {label(c.type).toLowerCase()}{mine(u) ? (game.phase === "combat" || game.phase === "noncombat" || game.phase === "combat_move" ? " · can disembark now" : "") : ` · stays aboard until ${RULES.factions[u.owner as PowerId].name}'s turn`}</em> : null; })()}
+          {(() => { const cg = (u.type === "transport" || u.type === "carrier") ? here.filter((x) => x.loadedOn === u.id && x.owner !== u.owner) : []; return cg.length ? <em className="own"> · carrying {cg.length} allied {cg.length > 1 ? "units" : "unit"} ({[...new Set(cg.map((x) => RULES.factions[x.owner as PowerId].name))].join(", ")})</em> : null; })()}
+        </span>
         <span className="st">{d.atk}/{d.def_}{mine(u) ? ` · move ${u.moves}/${maxMoves(game, u)}` : ` · range ${d.move}`}</span>
         {m ? <span className="step">
           <button onClick={() => bump(g, -1)} disabled={!sel}>−</button><b>{sel}</b><button onClick={() => bump(g, 1)} disabled={sel >= g.length}>+</button>

@@ -24,7 +24,7 @@ const NAME: Record<UnitType, string> = {
   submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport",
 };
 
-interface Item { owner: PowerId | "N"; type: UnitType | null; n: number; cargo: number; dmg: number }
+interface Item { owner: PowerId | "N"; type: UnitType | null; n: number; cargo: number; dmg: number; cargoBy: (PowerId | "N")[] }
 interface Placed { loc: string; ax: number; ay: number; x: number; y: number; w: number; h: number; items: Item[]; slots: { x: number; w: number; y: number }[] }
 
 interface Props { game: GameState; k: number; ppu: number; color: (p: PowerId | "N") => string; detail: boolean }
@@ -43,11 +43,11 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
       byLoc.set(u.loc, m);
       if (u.loadedOn) {
         const c = game.units.find((x) => x.id === u.loadedOn);
-        if (c && detail) { const it = m.get(c.owner + ":" + c.type); if (it) it.cargo++; }
+        if (c && detail) { const it = m.get(c.owner + ":" + c.type); if (it) { it.cargo++; it.cargoBy.push(u.owner); } }
         continue;
       }
       const key = detail ? u.owner + ":" + u.type : u.owner;
-      const it = m.get(key) ?? { owner: u.owner, type: detail ? u.type : null, n: 0, cargo: 0, dmg: 0 };
+      const it = m.get(key) ?? { owner: u.owner, type: detail ? u.type : null, n: 0, cargo: 0, dmg: 0, cargoBy: [] };
       it.n++; if (u.dmg > 0) it.dmg++;
       m.set(key, it);
     }
@@ -156,7 +156,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
                       <g transform={`translate(${sl.w - 1} 1)`}><circle r={7} className="ucnt" /><text y={3.8} className="ucnt-t">{it.n}</text></g>
                     )}
                     {it.type && it.cargo > 0 && (
-                      <g transform={`translate(1 ${T - 1})`}><rect x={-1} y={-9} width={15} height={10} rx={3} className="ucargo" /><text x={6.5} y={-1.4} className="ucargo-t">+{it.cargo}</text></g>
+                      <g transform={`translate(1 ${T - 1})`}><title>{`Carrying ${it.cargo}`}</title><rect x={-1} y={-9} width={15 + (it.cargoBy.some((o) => o !== it.owner) ? 6 : 0)} height={10} rx={3} className="ucargo" /><text x={6.5} y={-1.4} className="ucargo-t">+{it.cargo}</text>{it.cargoBy.some((o) => o !== it.owner) && <circle cx={17} cy={-4} r={2.6} fill={color(it.cargoBy.find((o) => o !== it.owner)!)} stroke="#fff" strokeWidth={.6} />}</g>
                     )}
                     {it.dmg > 0 && <rect x={0} y={T - 2.2} width={sl.w} height={2.2} rx={1} fill="#b3261e" />}
                   </g>

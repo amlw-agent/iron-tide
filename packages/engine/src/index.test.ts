@@ -146,3 +146,60 @@ describe("chat and research results", () => {
     expect(s.lastResearch!.attempts.every((x) => (x.roll <= 2) === x.hit)).toBe(true);
   });
 });
+
+describe("alliances and shared carriers", () => {
+  const put = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, moves = 3) => {
+    const id = `t${s.nextId++}`;
+    s.units.push({ id, type, owner, loc, dmg: 0, moves, from: loc });
+    return id;
+  };
+  const base = (active: any, phase: any) => { const s = newGame(1, { research: false }); s.units = []; s.active = active; s.phase = phase; return s; };
+
+  it("allies may pass through each other's land but can never attack it", () => {
+    const s = base("A", "combat_move");
+    const owner = s.owners["maple_reach"];
+    const id = put(s, "infantry", "A", "atl_seaboard", 2);
+    expect(RULES.factions[owner as "B"]?.team).toBe("Allies");
+    const reach = reachable(s, s.units.find((u) => u.id === id)!);
+    expect(reach.has("maple_reach")).toBe(true);
+    const next = apply(s, { type: "move", unitIds: [id], to: "maple_reach" });
+    expect(next.owners["maple_reach"]).toBe(owner);
+    expect(Object.keys(next.battles).length).toBe(0);
+  });
+
+  it("US units board a UK transport, it sails on the UK turn, and they unload only on a US turn", () => {
+    let s = base("A", "combat_move");
+    const trId = put(s, "transport", "B", "nw_atl", 2);
+    const inf = put(s, "infantry", "A", "atl_seaboard", 1);
+    s = apply(s, { type: "move", unitIds: [inf], to: "nw_atl" });
+    expect(s.units.find((u) => u.id === inf)!.loadedOn).toBe(trId);
+    // UK turn: the transport sails with the US cargo, but the cargo cannot act
+    s.active = "B"; s.phase = "noncombat";
+    s.units.forEach((u) => (u.moves = u.type === "transport" ? 2 : 1));
+    expect(reachable(s, s.units.find((u) => u.id === inf)!).size).toBe(0);
+    s = apply(s, { type: "move", unitIds: [trId], to: "c_atl" });
+    expect(s.units.find((u) => u.id === inf)!.loc).toBe("c_atl");
+    s = apply(s, { type: "move", unitIds: [trId], to: "nw_atl" });
+    // US turn: unloading is allowed
+    s.active = "A"; s.phase = "noncombat";
+    s.units.forEach((u) => (u.moves = 1));
+    expect(reachable(s, s.units.find((u) => u.id === inf)!).has("atl_seaboard")).toBe(true);
+    // and UK cannot unload American cargo on its own turn
+    s.active = "B";
+    expect(reachable(s, s.units.find((u) => u.id === inf)!).size).toBe(0);
+  });
+
+  it("allied fighters land on a carrier, two per carrier, and only on the owner's turn do they leave", () => {
+    let s = base("A", "noncombat");
+    const cv = put(s, "carrier", "B", "nw_atl", 2);
+    const f = [1, 2, 3].map(() => put(s, "fighter", "A", "atl_seaboard", 4));
+    s = apply(s, { type: "move", unitIds: [f[0]!], to: "nw_atl" });
+    s = apply(s, { type: "move", unitIds: [f[1]!], to: "nw_atl" });
+    expect(s.units.filter((u) => u.loadedOn === cv).length).toBe(2);
+    expect(reachable(s, s.units.find((u) => u.id === f[2])!).has("nw_atl")).toBe(false);
+    // UK moves the carrier with the American fighters aboard
+    s.active = "B"; s.units.forEach((u) => (u.moves = u.type === "carrier" ? 2 : 4));
+    s = apply(s, { type: "move", unitIds: [cv], to: "c_atl" });
+    expect(s.units.filter((u) => u.loadedOn === cv).every((u) => u.loc === "c_atl")).toBe(true);
+  });
+});

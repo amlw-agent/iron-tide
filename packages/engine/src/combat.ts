@@ -92,7 +92,7 @@ export function retreatFor(s: GameState, u: Unit, loc: string): string[] {
   }
   return out;
 }
-const unitsCarrier = (s: GameState, u: Unit, z: string) => s.units.some((c) => c.loc === z && c.owner === u.owner && c.type === "carrier");
+const unitsCarrier = (s: GameState, u: Unit, z: string) => s.units.some((c) => c.loc === z && unitTeam(c) === unitTeam(u) && c.type === "carrier");
 /** Union of destinations offered to the player for a retreat from `loc`. */
 export function retreatOptions(s: GameState, loc: string): string[] {
   const set = new Set<string>();

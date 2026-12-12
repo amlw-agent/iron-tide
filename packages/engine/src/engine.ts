@@ -142,7 +142,7 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string) {
     if (d.dom === "land" && isSea(to)) {
       // load
       const tr = (onto ? unitById(s, onto) : null) ??
-        unitsAt(s, to).find((x) => x.owner === u.owner && x.type === "transport" && freeSlot(s, x, "land"));
+        unitsAt(s, to).find((x) => unitTeam(x) === unitTeam(u) && x.type === "transport" && freeSlot(s, x, "land"));
       if (!tr || tr.loc !== to || !freeSlot(s, tr, "land")) fail("No room on a transport there");
       u.loc = to; u.loadedOn = tr!.id; u.moves = 0;
     } else if (d.dom === "land" && wasLoaded) {
@@ -174,7 +174,8 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string) {
 }
 
 function autoLoadAir(s: GameState, u: Unit) {
-  const c = unitsAt(s, u.loc).find((x) => x.owner === u.owner && x.type === "carrier" && freeSlot(s, x, "air"));
+  const mates = unitsAt(s, u.loc).filter((x) => unitTeam(x) === unitTeam(u) && x.type === "carrier" && freeSlot(s, x, "air"));
+  const c = mates.find((x) => x.owner === u.owner) ?? mates[0];
   if (c) u.loadedOn = c.id; else delete u.loadedOn;
 }
 

@@ -219,3 +219,4 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 @media (hover: hover) { .rhit:hover { fill: rgba(255,255,255,.13); } }
 @media (hover: none) { .cell.sea:hover { fill: transparent; } }
 .zoomctl button { min-width: 44px; min-height: 44px; }
+.own { opacity: .7; font-style: normal; font-size: 11px; display: block; }

@@ -100,7 +100,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
       if (!hostileAt(s, loc, team).length && regionTeam(s, loc) === team) {
         for (const sz of regionCoast(loc)) {
           if (hostileAt(s, sz, team).length) continue;
-          const t = unitsAt(s, sz).find((x) => x.owner === u.owner && x.type === "transport" && freeSlot(s, x, "land"));
+          const t = unitsAt(s, sz).find((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land"));
           if (t) offer(sz, c + 1, loc);
         }
       }
@@ -148,7 +148,7 @@ export function canLand(s: GameState, u: Unit, loc: string): boolean {
   if (hostileAt(s, loc, team).length) return false;
   if (!isSea(loc)) return regionTeam(s, loc) === team;
   return unitsAt(s, loc).some(
-    (c) => c.owner === u.owner && c.type === "carrier" && (cargoOf(s, c.id).some((x) => x.id === u.id) || freeSlot(s, c, "air")),
+    (c) => unitTeam(c) === team && c.type === "carrier" && (cargoOf(s, c.id).some((x) => x.id === u.id) || freeSlot(s, c, "air")),
   );
 }
 
