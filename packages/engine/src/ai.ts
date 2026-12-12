@@ -1,5 +1,4 @@
 import { RULES, landNeighbors, regionCoast, isSea, coastRegions, seaNeighbors } from "./data";
-import { landNeighbors } from "./data";
 import { apply } from "./engine";
 import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, cargoOf, freeSlot } from "./query";
 import type { Action, GameState, PowerId, Unit, UnitType } from "./types";
