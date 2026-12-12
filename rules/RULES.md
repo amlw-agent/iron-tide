@@ -16,7 +16,7 @@ Allies total 62 income, Axis 59. Neutral regions total 38. Teams win together bu
 ## 2. Map model
 - Graph: 61 **land regions**, 28 **sea zones**. Edges: `land_links`, `sea_links`, and each region's `coast` list. Moving one edge costs 1 move.
 - Region fields: `owner`, `income`, `vp`, `hub`, `terrain` (hook for terrain modifiers, none active in v0), `coast`.
-- 8 **hubs**: Atlantic Seaboard, Pacific Slope (US); British Isles, Raj Heartland (UK); Rhineland Core (Germany); Muscovy, Ural Belt (Russia); Rising Isles (Japan). Only hubs produce; capacity per turn = income of the hub region (US +2 with its ability).
+- 8 **hubs**: Eastern United States, Western United States (US); United Kingdom, India (UK); Germany (Germany); Moscow, Urals (Russia); Japan (Japan). Only hubs produce; capacity per turn = income of the hub region (US +2 with its ability).
 - **Neutrals:** 21 regions, each starts with a garrison of 1 to 3 infantry that never moves.
 - Island regions are reachable only by sea. **Canal toggle (on):** if a team owns the Isthmus, a sea link joins the Caribbean Sea and Eastern Pacific for that team's ships. Off means no link.
 
@@ -66,7 +66,7 @@ Async: a turn is one validated order submission. On timer expiry the engine subm
 Income = sum of owned regions' income, collected in phase 8. Credits carry over without limit. A hub captured stops producing for its old owner and cannot produce for the captor until held a full turn. A bomber raid cuts that hub's next-turn income by a d6 roll.
 
 ## 7. Victory (toggles)
-- **Standard (on):** a team wins by holding **9 of 13 victory points** at the end of one of its power's turns. VPs (see `vp` in the JSON): Atlantic Seaboard, Pacific Slope, British Isles, Raj Heartland, Rhineland Core, Muscovy, Rising Isles, Gaulmark, Nile Delta, Caucasian Spine, Treaty Coast, Inland Dynasty, Spice Archipelago.
+- **Standard (on):** a team wins by holding **9 of 13 victory points** at the end of one of its power's turns. VPs (see `vp` in the JSON): Eastern United States, Western United States, United Kingdom, India, Germany, Moscow, Japan, France, Egypt, Caucasus, Coastal China, Interior China, Indonesia.
 - **Elimination:** the other team holds no hub.
 - **Turn limit:** after round 16, higher total income wins.
 
@@ -91,4 +91,4 @@ Phase 2: pay 5 credits per attempt, up to 3 attempts, roll d10 per attempt, hit 
 Every link, coast and sea zone resolves; the map is connected; no isolated sea zones. Income: Axis 59, Allies 62.
 
 ## 13. Balance note (real-engine bots, v1)
-With the real engine (air, sea, amphibious) and greedy bots, the original setup gave Axis ~70% wins. Adding +3 infantry to the Atlantic Seaboard, Pacific Slope, British Isles, Raj Heartland and Muscovy hubs gives ~42% Axis over 60 bot games. Bots defend poorly, so treat as a rough baseline and retune against human play.
+With the real engine (air, sea, amphibious) and greedy bots, the original setup gave Axis ~70% wins. Adding +3 infantry to the Eastern United States, Western United States, United Kingdom, India and Moscow hubs gives ~42% Axis over 60 bot games. Bots defend poorly, so treat as a rough baseline and retune against human play.

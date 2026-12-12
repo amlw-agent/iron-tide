@@ -145,3 +145,24 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .rmeta.hurt { fill: #b3261e; }
 .fchip { fill: #1b140a; stroke: #f6ecd2; stroke-width: 1; } .fchip.hurt { fill: #7a1d17; }
 .fglyph path, .fglyph rect { fill: #f6ecd2; } .fchip-t { font: 700 9.5px Inter, system-ui, sans-serif; fill: #f6ecd2; }
+
+/* ===== Atlas map v2: muted terrain, real relief, quiet labels ===== */
+.parch { stroke: none; }
+.parch.t-plains, .parch.t-island { fill: #d6cba3; }
+.parch.t-forest { fill: #b4b88f; }
+.parch.t-jungle { fill: #9fae7c; }
+.parch.t-desert { fill: #dfcf9f; }
+.parch.t-mountain { fill: #c3b697; }
+.parch.t-tundra { fill: #d9dccd; }
+.wild { fill: #cbc2a3; stroke: #8b7a58; stroke-width: .4; opacity: 1; }
+.relief { mix-blend-mode: multiply; opacity: .95; }
+.landshadow { fill: #12303c; opacity: .28; pointer-events: none; }
+.tint { fill-opacity: .27; }
+.rborder { stroke-width: 1.15; stroke-opacity: .95; }
+.rborder.neutral { stroke: #5d4e33; stroke-width: .8; stroke-dasharray: 3 2.4; stroke-opacity: .8; }
+.rname { fill: #2a1f10; font-family: "Cormorant Garamond", "Palatino Linotype", serif; font-weight: 600; letter-spacing: .02em; text-transform: none; paint-order: stroke; stroke: #f1e6c6; stroke-opacity: .85; stroke-width: 2.6px; stroke-linejoin: round; }
+.coin { fill: #2a1f10; stroke: #f1e6c6; stroke-width: .9; }
+.coin-t { fill: #f6ecd2; font-family: Inter, system-ui, sans-serif; font-weight: 700; text-anchor: middle; }
+.vpstar { fill: #b9791a; stroke: #f1e6c6; stroke-width: .8; paint-order: stroke; text-anchor: middle; }
+.sname { fill: #2f5568; opacity: .8; }
+.neat { stroke: #3a3020; } 

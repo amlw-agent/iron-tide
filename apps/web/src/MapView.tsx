@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as 
 import { RULES, type GameState, type PowerId } from "@game/engine";
 import { buildSeaCells, regionGeo, seaAnchors, seaName, world, W, H } from "./geo";
 import { UnitLayer } from "./UnitLayer";
+import reliefUrl from "./data/relief.jpg";
 import "@fontsource/cinzel/500.css";
 import "@fontsource/cinzel/700.css";
 import "@fontsource/cormorant-garamond/500-italic.css";
@@ -125,16 +126,15 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
     const out = new Map<string, number>();
     for (const r of [...regionGeo].sort((a, b) => b.size - a.size)) {
       const name = RULES.regions[r.id]!.name;
-      const fs = Math.max(5, Math.min(15, (r.size * 1.9) / (name.length * 0.8)));
-      if (fs * zb < 5.5) continue; // too small to read at this zoom
-      const w = name.length * fs * 0.78, h = fs * 1.2;
+      const fs = Math.max(5, Math.min(15, (r.size * 1.8) / (name.length * 0.55)));
+      if (fs * zb * ppu < 7.2) continue; // too small to read at this zoom
+      const w = name.length * fs * 0.52, h = fs * 1.15;
       const b = { x0: r.x - w / 2, x1: r.x + w / 2, y0: r.y - h - 3, y1: r.y + 6 };
       if (placed.some((p) => b.x0 < p.x1 && b.x1 > p.x0 && b.y0 < p.y1 && b.y1 > p.y0)) continue;
       placed.push(b); out.set(r.id, fs);
     }
     return out;
-  }, [zb]);
-  const terrainPat: Record<string, string> = { mountain: "url(#p-mtn)", desert: "url(#p-des)", jungle: "url(#p-jun)", forest: "url(#p-for)", tundra: "url(#p-tun)" };
+  }, [zb, ppu]);
 
   return (
     <div className="map" ref={wrap}
@@ -152,10 +152,12 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
           <pattern id="p-for" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M3 9 l2-5 l2 5 z M9 5 l1.5-4 l1.5 4 z" fill="#4c7a4a" opacity=".35" /></pattern>
           <pattern id="p-tun" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M1 3 h3 M6 7 h3" stroke="#8aa0a8" strokeWidth=".8" opacity=".6" /></pattern>
         </defs>
+        <clipPath id="landclip"><path d={landAll} /></clipPath>
         <rect width={W} height={H} fill="url(#ocean)" />
         <path d={world_.graticule} className="grat" />
         {/* coastal shallows */}
         <path d={landAll} className="shoal3" /><path d={landAll} className="shoal2" /><path d={landAll} className="shoal1" />
+        <path d={landAll} className="landshadow" transform="translate(1.2 2)" />
         {/* sea zones */}
         <g>{seaCells.map((c) => (
           <path key={c.id} data-id={c.id} d={c.path} className={`cell sea ${selected === c.id ? "sel" : ""} ${targets.has(c.id) ? "tgt" : ""} ${sources.has(c.id) ? "src" : ""} ${battles.has(c.id) ? "bat" : ""}`}
@@ -163,15 +165,14 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         ))}</g>
         {/* land */}
         <path d={world_.land} className="wild" />
+        {regionGeo.map((r) => <path key={r.id} d={r.d} className={`parch t-${RULES.regions[r.id]!.terrain}`} pointerEvents="none" />)}
+        <image href={reliefUrl} x={0} y={0} width={W} height={H} preserveAspectRatio="none" className="relief" clipPath="url(#landclip)" pointerEvents="none" />
         {regionGeo.map((r) => {
           const o = game.owners[r.id] as PowerId | "N";
-          const terr = RULES.regions[r.id]!.terrain;
           const isSel = selected === r.id, isT = targets.has(r.id), isS = sources.has(r.id), isB = battles.has(r.id);
           return (
             <g key={r.id} onClick={() => clickCell(r.id)} onPointerEnter={() => onHover?.(r.id)} onPointerLeave={() => onHover?.(null)}>
-              <path d={r.d} className="parch" />
               {o !== "N" && <path d={r.d} className="tint" style={{ fill: powerColor(o) }} />}
-              {terrainPat[terr] && <path d={r.d} fill={terrainPat[terr]} pointerEvents="none" />}
               <path d={r.d} data-id={r.id} className={`rborder ${o === "N" ? "neutral" : ""} ${isSel ? "sel" : ""} ${isT ? "tgt" : ""} ${isS ? "src" : ""} ${isB ? "bat" : ""}`}
                 style={o === "N" ? undefined : { stroke: powerColor(o) }} />
             </g>
@@ -186,7 +187,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
             const reg = RULES.regions[r.id]!;
             const fs = labels.get(r.id);
             if (!fs) return null;
-            return <text key={r.id} x={r.x} y={r.y - 3} className="rname" fontSize={fs}>{reg.name.toUpperCase()}</text>;
+            return <text key={r.id} x={r.x} y={r.y - 3} className="rname" fontSize={fs}>{reg.name}</text>;
           })}
         </g>
         <g pointerEvents="none" className="arrows">
@@ -207,7 +208,10 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
             return (
               <g key={r.id} transform={`translate(${r.x} ${r.y})`}>
                 {r.size < 9 && <circle r={9} className="isle" style={{ fill: powerColor(game.owners[r.id] as PowerId | "N") }} />}
-                <text y={r.size * zoom < 14 ? -11 : 6.5} className="rmeta" fontSize={7.5}>{reg.income}{reg.vp ? " ★" : ""}</text>
+                <g transform={`translate(0 ${r.size * zoom < 14 ? -14 : 4})`} className="prod">
+                  <circle cx={reg.vp ? -4.5 : 0} r={4.4} className="coin" /><text x={reg.vp ? -4.5 : 0} y={2.6} className="coin-t" fontSize={6.6}>{reg.income}</text>
+                  {reg.vp > 0 && <text x={5.2} y={3} className="vpstar" fontSize={8.5}>★</text>}
+                </g>
               </g>
             );
           })}
