@@ -2,7 +2,8 @@ import type React from "react";
 import { memo, useMemo } from "react";
 import { facilityMap, facilityDamage, facilityMax, hubCapacity, RULES, type GameState, type PowerId, type UnitType } from "@game/engine";
 import { regionGeo, seaAnchors } from "./geo";
-import { PIECE_DEFS, PIECE_H, PIECE_W } from "./pieces";
+import { PIECE_DEFS } from "./pieces";
+import manifest from "../public/pieces/manifest.json";
 
 /** Original unit glyphs on a 16x16 grid, drawn with currentColor. */
 export const GLYPH: Record<UnitType, React.JSX.Element> = {
@@ -30,11 +31,17 @@ interface Placed { loc: string; ax: number; ay: number; x: number; y: number; w:
 
 interface Props { game: GameState; k: number; ppu: number; color: (p: PowerId | "N") => string; detail: boolean }
 
-const GAP = 5, SC = 1.3;
+const GAP = 5;
+/** Map size of each sculpted sprite (px at 1x zoom) relative to its 1x manifest size; small hand tweaks keep figures legible next to ships. */
+const BOOST: Partial<Record<UnitType, number>> = { infantry: 1.3, artillery: 1.1, tank: 1.1 };
+const SPR_F = 0.42;
+const spriteSize = (t: UnitType) => { const m = manifest[t]; const f = SPR_F * (BOOST[t] ?? 1); return { w: Math.round(m.w1 * f), h: Math.round(m.h1 * f) }; };
+const SPR_T = Math.max(...(Object.keys(manifest) as UnitType[]).map((t) => spriteSize(t).h));
+const spriteUrl = (o: string, t: UnitType) => `${import.meta.env.BASE_URL}pieces/${o}_${t}.png`;
 const darkGlyph = (c: string) => c.toLowerCase() === "#d4a017";
 
 function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
-  const T = detail ? Math.round(PIECE_H * SC) : 24;
+  const T = detail ? SPR_T : 24;
   const s = 1 / (ppu * k); // svg units per screen pixel
   const zb = Math.round(k * 4) / 4;
 
@@ -71,7 +78,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
       const rowW: number[] = [];
       items.forEach((it, i) => {
         const row = Math.floor(i / cols); rows = Math.max(rows, row + 1);
-        const w = detail ? Math.round(PIECE_W[it.type!] * SC) + 4 : Math.max(T, 12 + String(it.n).length * 7);
+        const w = detail ? spriteSize(it.type!).w + 4 : Math.max(T, 12 + String(it.n).length * 7);
         rowW[row] = (rowW[row] ?? 0) + w + (i % cols ? GAP : 0);
         slots.push({ x: 0, w, y: row * (T + GAP) });
       });
@@ -151,7 +158,12 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
                   <g key={i} transform={`translate(${sl.x} ${sl.y})`}>
                     <title>{label}</title>
                     {it.type ? (
-                      <g transform={`translate(${(sl.w - PIECE_W[it.type] * SC) / 2} 0) scale(${SC})`} color={c}><use href={`#pc-${it.type}`} /></g>
+                      <g>
+                        {(() => { const z = spriteSize(it.type); return (<>
+                          <ellipse cx={sl.w / 2} cy={T - 3} rx={z.w * 0.4} ry={2.6} fill="rgba(20,14,6,.3)" />
+                          <image href={spriteUrl(it.owner, it.type)} x={(sl.w - z.w) / 2} y={T - 2 - z.h} width={z.w} height={z.h} />
+                        </>); })()}
+                      </g>
                     ) : (
                       <g color={c}>
                         <ellipse cx={sl.w / 2 + 1} cy={T / 2 + 2.4} rx={sl.w / 2} ry={T / 2 - 1} fill="rgba(20,14,6,.32)" />
