@@ -281,3 +281,17 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .lossarmy button{min-width:34px;min-height:34px;padding:0}
 .armies{margin:6px 0}
 .note.small{font-size:12px;opacity:.7}
+
+/* turn flow: planned moves, aircraft, trace */
+.arrow.ghost{opacity:.3;stroke-dasharray:3 3}
+.landwarn circle{fill:#b3261e;stroke:#fff;stroke-width:1.4}.landwarn text{fill:#fff;text-anchor:middle;font-weight:700}
+.movelist,.aircraft{margin-top:10px}
+.movelist h5,.aircraft h5{margin:0 0 4px;display:flex;justify-content:space-between;align-items:center;font-size:12px;text-transform:uppercase;letter-spacing:.06em;opacity:.85}
+.aircraft h5 .warn{color:#e0574d;text-transform:none;letter-spacing:0}.aircraft h5 .okc{color:#6fbf73;text-transform:none;letter-spacing:0}
+.mrow,.acrow{display:flex;align-items:center;gap:8px;padding:6px 8px;margin:3px 0;border-radius:6px;background:rgba(255,255,255,.06);width:100%;text-align:left}
+.mrow .tx,.acrow .tx{flex:1;display:flex;flex-direction:column;font-size:13px}.mrow em,.acrow em{opacity:.65;font-style:normal;font-size:12px}
+.mrow button{min-width:32px;min-height:32px;padding:0;font-size:18px}
+.undo1{min-height:26px;padding:0 8px;font-size:12px;text-transform:none;letter-spacing:0}
+.acrow.bad{border:1px solid #b3261e;background:rgba(179,38,30,.18)}.acrow.bad .ic{color:#ff8a80}.acrow.good .ic{color:#6fbf73}
+.warnbtn{background:#b3261e!important;border-color:#b3261e!important;color:#fff!important}
+.trailtoggle{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;opacity:.85}

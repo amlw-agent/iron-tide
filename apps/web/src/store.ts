@@ -3,7 +3,7 @@ import { isCinematicBusy } from "./combat3d/busy";
 import { apply, botAction, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 
 export type Controller = "human" | "bot";
-export interface Session { game: GameState; history: GameState[]; controllers: Record<PowerId, Controller> }
+export interface Session { game: GameState; history: GameState[]; /** acts[i] is the action applied on history[i]; lets a single planned move be cancelled */ acts?: Action[]; controllers: Record<PowerId, Controller> }
 export interface NewGameConfig {
   seed: number; controllers: Record<PowerId, Controller>;
   toggles: { research: boolean; power_abilities: boolean; loot: boolean; neutral_penalty: boolean; panama_canal: boolean; suez_canal: boolean };
@@ -41,7 +41,7 @@ export function useGame() {
   ref.current = session;
 
   useEffect(() => {
-    if (session) { try { localStorage.setItem(KEY, JSON.stringify({ ...session, history: [], rev: SAVE_REV })); } catch { /* quota */ } }
+    if (session) { try { localStorage.setItem(KEY, JSON.stringify({ ...session, history: [], acts: [], rev: SAVE_REV })); } catch { /* quota */ } }
     else localStorage.removeItem(KEY);
   }, [session]);
 
@@ -53,7 +53,9 @@ export function useGame() {
     try {
       const game = apply(cur.game, a);
       const history = a.type === "chat" ? cur.history : NO_UNDO.has(a.type) ? [] : [...cur.history.slice(-80), cur.game];
-      const next = { ...cur, game, history: a.type === "endPhase" && game.active !== cur.game.active ? [] : history };
+      const finalHist = a.type === "endPhase" && game.active !== cur.game.active ? [] : history;
+      const acts = a.type === "chat" ? cur.acts ?? [] : finalHist.length ? [...(cur.acts ?? []), a].slice(-finalHist.length) : [];
+      const next = { ...cur, game, acts, history: finalHist };
       ref.current = next; setSession(next);
       return true;
     } catch (e) {
@@ -66,9 +68,25 @@ export function useGame() {
     const cur = ref.current;
     if (!cur || !cur.history.length) return;
     const game = { ...cur.history[cur.history.length - 1]!, chat: cur.game.chat }; // chat survives undo
-    const next = { ...cur, game, history: cur.history.slice(0, -1) };
+    const next = { ...cur, game, history: cur.history.slice(0, -1), acts: (cur.acts ?? []).slice(0, cur.history.length - 1) };
     ref.current = next; setSession(next);
   }, []);
+
+  /** Cancel one earlier action by replaying the later ones without it; refuses when a later action depends on it. */
+  const cancelAt = useCallback((i: number): boolean => {
+    const cur = ref.current;
+    const acts = cur?.acts ?? [];
+    if (!cur || acts.length !== cur.history.length || i < 0 || i >= acts.length) return false;
+    try {
+      let g = cur.history[i]!;
+      const hist = cur.history.slice(0, i), outActs = acts.slice(0, i);
+      for (let j = i + 1; j < acts.length; j++) { hist.push(g); outActs.push(acts[j]!); g = apply(g, acts[j]!); }
+      const game = { ...g, chat: cur.game.chat };
+      const next = { ...cur, game, history: hist, acts: outActs };
+      ref.current = next; setSession(next);
+      return true;
+    } catch { say("Later moves depend on that one. Cancel those first."); return false; }
+  }, [say]);
 
   const start = useCallback((cfg: NewGameConfig) => { staleSave = false; const s = create(cfg); ref.current = s; setSession(s); }, []);
   const quit = useCallback(() => { ref.current = null; setSession(null); }, []);
@@ -99,11 +117,11 @@ export function useGame() {
     return () => clearTimeout(t);
   }, [isBot, game, act]);
 
-  return { session, act, undo, start, quit, toast, say, setController, isBot };
+  return { session, act, undo, cancelAt, start, quit, toast, say, setController, isBot };
 }
 
 export interface RemoteInfo { mine: PowerId[]; names: Record<PowerId, string | null>; deadline: string | null; inviteCode?: string; onExit: () => void }
 export interface GameApi {
-  session: Session | null; act: (a: Action, quiet?: boolean) => boolean; undo: () => void; quit: () => void;
+  session: Session | null; act: (a: Action, quiet?: boolean) => boolean; undo: () => void; cancelAt?: (i: number) => boolean; quit: () => void;
   toast: string | null; say: (m: string) => void; setController: (p: PowerId, c: Controller) => void; isBot: boolean;
 }

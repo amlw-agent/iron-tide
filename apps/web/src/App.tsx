@@ -1,3 +1,4 @@
+import { AircraftList, FinishMoves, MoveList, unlandedAir } from "./TurnPanel";
 import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -48,7 +49,7 @@ function countdown(iso: string) {
 }
 
 export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
-  const { session: session0, act, undo, quit, toast, say, setController, isBot } = api;
+  const { session: session0, act, undo, cancelAt, quit, toast, say, setController, isBot } = api;
   const session = session0!;
   const [selected, setSelected] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -58,6 +59,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
   const [sideOff, setSideOff] = useState(false);
   const [sheet, setSheet] = useState<"panel" | "diary" | "report" | "chat" | "setup" | null>(null);
   const [plan, setPlan] = useState<string | null>(null);
+  const [trail, setTrail] = useState(false);
   const [battleLoc, setBattleLoc] = useState<string | null>(null);
   const [build, setBuild] = useState(false);
   const [chatAs, setChatAs] = useState<PowerId | null>(null);
@@ -140,13 +142,15 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
       if (u.owner !== game.active || u.from === u.loc) continue;
       const k = `${u.from}>${u.loc}`; m.set(k, (m.get(k) ?? 0) + 1);
     }
-    const out: { from: string; to: string; n: number; kind: "done" | "plan"; color: string }[] = [...m.entries()].map(([k, n]) => {
+    const live = game.phase === "combat_move" || game.phase === "combat" || game.phase === "noncombat";
+    const out: { from: string; to: string; n: number; kind: "done" | "plan" | "ghost"; color: string }[] = (live || trail ? [...m.entries()] : []).map(([k, n]) => {
       const [from, to] = k.split(">") as [string, string];
-      return { from, to, n, kind: "done" as const, color: powerColor(game.active) };
+      return { from, to, n, kind: (live ? "done" : "ghost") as "done" | "ghost", color: powerColor(game.active) };
     });
     if (plan) for (const src of new Set(pickedUnits.map((u) => u.loc))) out.push({ from: src, to: plan, n: pickedUnits.filter((u) => u.loc === src).length, kind: "plan", color: "#b9791a" });
     return out;
-  }, [game, plan, pickedUnits]);
+  }, [game, plan, pickedUnits, trail]);
+  const warn = useMemo(() => (game && human && game.phase === "noncombat" ? new Set(unlandedAir(game).map((u) => u.loc)) : new Set<string>()), [game, human]);
   const deployTargets = useMemo(() => {
     if (!game || game.phase !== "deploy" || !deployUnit) return new Set<string>();
     return new Set(game.heldHubs.filter((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h)));
@@ -222,7 +226,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
 
       <main className={`body ${sideOff ? "nopanel" : ""}`}>
         <MapView game={game} selected={selected} sources={new Set(pickedUnits.map((u) => u.loc))}
-          targets={mapTargets} battles={battles} onPick={onPick} arrows={arrows} costs={costs} focus={focus} />
+          targets={mapTargets} battles={battles} onPick={onPick} arrows={arrows} warn={warn} costs={costs} focus={focus} />
         <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
@@ -233,6 +237,9 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
                 <p>{hint ?? PHASE_HELP[game.phase]}</p>
                 {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} build={build} setBuild={setBuild} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
                   selected={selected} setSelected={setSelected} say={say} openBattle={setBattleLoc} />}
+                {human && (game.phase === "combat_move" || game.phase === "noncombat") && <MoveList session={session} game={game} cancelAt={cancelAt} undo={undo} />}
+                {human && game.phase === "noncombat" && <AircraftList game={game} onFocus={(id) => setFocus({ id, n: Date.now() })} />}
+                {human && game.phase === "deploy" && <label className="trailtoggle"><input type="checkbox" checked={trail} onChange={(e) => setTrail(e.target.checked)} /> Show this turn's moves on the map</label>}
               </section>
               {plan && picked.length > 0 && (
                 <PlanCard game={game} picked={picked} to={plan} act={act} done={() => { clearPick(); setSelected(plan); }} cancel={() => setPlan(null)} />
@@ -372,7 +379,7 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
       <button className="primary" onClick={endPhase}>End turn</button>
     </>;
   }
-  return <button className="primary" onClick={endPhase}>{game.phase === "combat_move" ? "Go to combat" : "Finish moves"}</button>;
+  return <FinishMoves game={game} endPhase={endPhase} label={game.phase === "combat_move" ? "Go to combat" : "Finish moves"} />;
   void say; void selected;
 }
 
