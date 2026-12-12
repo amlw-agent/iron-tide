@@ -1,3 +1,4 @@
+import type { CanalDef } from "./data";
 import { RULES, POWERS, teamOf, isSea, landNeighbors, seaNeighbors, coastRegions, regionCoast } from "./data";
 import type { GameState, Phase, PowerId, Team, Unit, UnitDef, UnitType } from "./types";
 
@@ -34,13 +35,18 @@ export function maxMoves(s: GameState, u: Unit): number {
 
 export interface Reach { cost: number; prev: string | null }
 
-export function canalOpen(s: GameState, team: Team) {
-  return s.toggles.panama_canal && regionTeam(s, RULES.canal.requires_owner_of) === team;
+/** A canal is open only to the team that owns its territory (and only while its toggle is on). */
+export function canalOpenFor(s: GameState, c: CanalDef, team: Team) {
+  return s.toggles[c.toggle] !== false && regionTeam(s, c.requires_owner_of) === team;
+}
+export function canalState(s: GameState, c: CanalDef): { enabled: boolean; team: Team } {
+  return { enabled: s.toggles[c.toggle] !== false, team: regionTeam(s, c.requires_owner_of) as Team };
 }
 function seaEdges(s: GameState, loc: string, team: Team): string[] {
   const out = [...seaNeighbors(loc)];
-  const [a, b] = RULES.canal.link;
-  if (canalOpen(s, team)) {
+  for (const c of RULES.canals) {
+    if (!canalOpenFor(s, c, team)) continue;
+    const [a, b] = c.link;
     if (loc === a) out.push(b);
     else if (loc === b) out.push(a);
   }

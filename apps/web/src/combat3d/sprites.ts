@@ -23,7 +23,7 @@ function plasticize(root: THREE.Object3D, owner: THREE.Color) {
     const src = m.material as THREE.MeshStandardMaterial; let mat = cache.get(src);
     if (!mat) {
       const l = (src.map ? 0.62 : lum(src.color ?? new THREE.Color(0.5))) ; const k = Math.min(1.15, Math.max(0.22, 0.28 + l * 1.05));
-      const glassy = (src.roughness ?? 1) < 0.15; const c = owner.clone().multiplyScalar(glassy ? 0.5 : k);
+      const glassy = (src.roughness ?? 1) < 0.15; const c = owner.clone().multiplyScalar((glassy ? 0.5 : k) * 0.8);
       mat = new THREE.MeshStandardMaterial({ color: c, roughness: 0.48, metalness: 0.0, normalMap: src.normalMap ?? null, normalScale: new THREE.Vector2(0.7, 0.7), envMapIntensity: 0.9, side: src.side });
       cache.set(src, mat);
     }

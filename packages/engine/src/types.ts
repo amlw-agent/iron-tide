@@ -17,7 +17,7 @@ export interface RegionDef {
 }
 export interface Toggles {
   research: boolean; power_abilities: boolean; loot: boolean; neutral_penalty: boolean;
-  panama_canal: boolean; victory_vp: number; turn_limit: number;
+  panama_canal: boolean; suez_canal: boolean; victory_vp: number; turn_limit: number;
 }
 
 export interface Unit {

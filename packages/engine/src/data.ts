@@ -2,6 +2,7 @@ import raw from "./data/ironTide.json";
 import type { PowerId, RegionDef, Team, Toggles, UnitDef, UnitType } from "./types";
 
 export interface FactionDef { name: string; team: Team; order: number; color: string }
+export interface CanalDef { id: string; name: string; toggle: "panama_canal" | "suez_canal"; link: [string, string]; requires_owner_of: string }
 export interface Ruleset {
   factions: Record<PowerId, FactionDef>;
   regions: Record<string, RegionDef>;
@@ -12,7 +13,7 @@ export interface Ruleset {
   setupLand: Record<string, Partial<Record<UnitType, number>>>;
   setupSea: Record<string, { owner: PowerId; unit: UnitType; n: number }[]>;
   toggles: Toggles;
-  canal: { link: [string, string]; requires_owner_of: string };
+  canals: CanalDef[];
 }
 
 const r = raw as any;
@@ -26,7 +27,7 @@ export const ironTide: Ruleset = {
   setupLand: r.setup_land,
   setupSea: r.setup_sea,
   toggles: r.toggles,
-  canal: r.canal,
+  canals: r.canals,
 };
 
 export const RULES = ironTide;

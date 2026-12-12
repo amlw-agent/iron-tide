@@ -4,7 +4,7 @@ import { replayFromReport } from "./replay";
 
 describe("replayFromReport", () => {
   it("depicts every roll of every real battle the AI fights", () => {
-    let g: GameState = newGame(12345, { research: true, power_abilities: true, loot: true, neutral_penalty: true, panama_canal: true });
+    let g: GameState = newGame(12345, { research: true, power_abilities: true, loot: true, neutral_penalty: true, panama_canal: true, suez_canal: true });
     let seen = 0, beats = 0;
     for (let i = 0; i < 4000 && !g.winner && seen < 25; i++) {
       const before = g.lastReport;

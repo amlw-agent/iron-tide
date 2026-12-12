@@ -203,3 +203,18 @@ describe("alliances and shared carriers", () => {
     expect(s.units.filter((u) => u.loadedOn === cv).every((u) => u.loc === "c_atl")).toBe(true);
   });
 });
+
+describe("canals", () => {
+  it("open only to the owning team and only while toggled on", async () => {
+    const { newGame, RULES, canalOpenFor } = await import("./index");
+    const s = newGame(1, {});
+    for (const c of RULES.canals) {
+      const owner = RULES.factions[s.owners[c.requires_owner_of] as "A"].team;
+      const other = owner === "Axis" ? "Allies" : "Axis";
+      expect(canalOpenFor(s, c, owner)).toBe(true);
+      expect(canalOpenFor(s, c, other)).toBe(false);
+    }
+    const off = newGame(1, { suez_canal: false });
+    expect(canalOpenFor(off, RULES.canals.find((c) => c.id === "suez")!, "Allies")).toBe(false);
+  });
+});
