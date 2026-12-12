@@ -231,10 +231,10 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
       const name = RULES.regions[r.id]!.name;
       const fsRaw = (r.size * 1.8) / (name.length * 0.55);
       const px = Math.min(14, fsRaw * zb * ppu);
-      if (px < 7.2) continue; // too small to read at this zoom
+      if (px < 8.4) continue; // too small to read at this zoom
       const u = 1 / (zb * ppu), fs = px * u;
-      const w = name.length * fs * 0.52 + 4 * u, h = fs * 1.1;
-      const b = { x0: r.x - w / 2, x1: r.x + w / 2, y0: r.y - 9 * u - h, y1: r.y + 11 * u };
+      const w = name.length * fs * 0.52 + 14 * u, h = fs * 1.1;
+      const b = { x0: r.x - w / 2, x1: r.x + w / 2, y0: r.y - 12 * u - h - 3 * u, y1: r.y + 16 * u };
       if (placed.some((p) => b.x0 < p.x1 && b.x1 > p.x0 && b.y0 < p.y1 && b.y1 > p.y0)) continue;
       placed.push(b); out.set(r.id, px);
     }
@@ -265,7 +265,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
             const reg = RULES.regions[r.id]!;
             const fs = labels.get(r.id);
             if (!fs) return null;
-            return <text key={r.id} x={r.x} y={r.y - 9 * sx} className="rname" fontSize={fs * sx} style={{ strokeWidth: 2.6 * sx }}>{reg.name}</text>;
+            return <text key={r.id} x={r.x} y={r.y - 12 * sx} className="rname" fontSize={fs * sx} style={{ strokeWidth: 2.6 * sx }}>{reg.name}</text>;
           })}
         </g>
         <g pointerEvents="none" className="arrows">
@@ -283,12 +283,12 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         <g pointerEvents="none">
           {regionGeo.map((r) => {
             const reg = RULES.regions[r.id]!;
-            const rb = t.k < 1.6 ? 6 : 9, rowW = 2 * rb + (reg.vp ? 2 * rb + 3 : 0);
+            const rb = t.k < 1.6 ? 6 : 9, showProd = t.k >= 1.25, rowW = (showProd ? 2 * rb : 0) + (reg.vp ? 2 * rb + (showProd ? 3 : 0) : 0);
             const o = game.owners[r.id] as PowerId | "N";
             return (
-              <g key={r.id} transform={`translate(${r.x} ${r.y + 3 * sx}) scale(${sx})`}>
+              <g key={r.id} transform={`translate(${r.x} ${r.y + 5 * sx}) scale(${sx})`}>
                 {r.size < 9 && <circle r={9} className="isle" style={{ fill: powerColor(o) }} />}
-                <g transform={`translate(${-rowW / 2 + rb} 0) scale(${rb / 7})`}><path className="prodhex" d="M0,-8 L7,-4 L7,4 L0,8 L-7,4 L-7,-4 Z" /><text y={3.4} className="prodnum" fontSize={10}>{reg.income}</text></g>
+                {showProd && <g transform={`translate(${-rowW / 2 + rb} 0) scale(${rb / 7})`}><path className="prodhex" d="M0,-8 L7,-4 L7,4 L0,8 L-7,4 L-7,-4 Z" /><text y={3.4} className="prodnum" fontSize={10}>{reg.income}</text></g>}
                 {reg.vp > 0 && (
                   <g transform={`translate(${rowW / 2 - rb} 0) scale(${rb / 7.6})`} className="vpmed">
                     <circle r={10} className="vphalo" />

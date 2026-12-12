@@ -4,11 +4,11 @@ import { facilityMap, facilityDamage, facilityMax, hubCapacity, RULES, type Game
 import { regionGeo, seaAnchors } from "./geo";
 
 /** Original unit glyphs on a 16x16 grid, drawn with currentColor. */
-const GLYPH: Record<UnitType, React.JSX.Element> = {
-  infantry: <><path d="M3.2 9.2a4.8 4.8 0 0 1 9.6 0z" /><rect x="1.8" y="10" width="12.4" height="1.7" rx=".6" /><rect x="7.4" y="3" width="1.2" height="2" /></>,
+export const GLYPH: Record<UnitType, React.JSX.Element> = {
+  infantry: <><circle cx="6.4" cy="3" r="1.7" /><path d="M4.6 2.7a1.9 1.9 0 0 1 3.6 0z" /><path d="M4.4 5.4h4l.9 4.3-1 .3.1 5H6.9L6.4 11 5.9 15H4.6l.3-5.2-.9-.3z" /><path d="M8.2 7.2 13.4 1.6l1 .9-4.4 6.2-1.4.2z" /><rect x="7.2" y="8.2" width="3.4" height="1.3" rx=".5" transform="rotate(-18 8 8.8)" /></>,
   artillery: <><circle cx="5" cy="11.2" r="2.7" /><path d="M5 9.6 12.6 4l1.2 1.9L7 11.4z" /><rect x="8.5" y="11.5" width="5.5" height="1.6" rx=".6" /></>,
   tank: <><path d="M1.6 10h12.8l-1.6 3.4H3.2z" /><rect x="4.6" y="6.6" width="5.6" height="3.2" rx=".8" /><rect x="10" y="7.5" width="5" height="1.3" /></>,
-  aa_gun: <><rect x="3.5" y="12.4" width="9" height="1.8" rx=".7" /><path d="M5.6 12.4 3.6 3.2l1.7-.4 2.7 9.6zM9 12.4l2.1-9.6 1.7.4-2 9.2z" /></>,
+  aa_gun: <><rect x="2.4" y="12.8" width="11.2" height="1.8" rx=".7" /><circle cx="8" cy="11.2" r="2.3" /><path d="M6.1 10 3.9 2.9l1.7-.5 2.7 7zM9.9 10l2.2-7.1 1.7.5-2.4 7z" /></>,
   fighter: <path d="M8 1l1.2 5 5.8 3.6v1.5l-5.8-1.6-.4 3.6 2 1.4v1L8 14.2l-2.8.3v-1l2-1.4-.4-3.6L1 11.1V9.6L6.8 6z" />,
   bomber: <><path d="M8 1l1.3 4 6.2 3.2v2l-6.2-1-.5 3 2.4 1.5v1.2L8 14.4l-3.2.5v-1.2l2.4-1.5-.5-3-6.2 1v-2L6.7 5z" /><circle cx="4.2" cy="8.6" r="1.1" /><circle cx="11.8" cy="8.6" r="1.1" /></>,
   submarine: <><ellipse cx="8" cy="10" rx="7" ry="2.7" /><rect x="5.8" y="5.8" width="3.8" height="3.4" rx=".8" /><rect x="9" y="3.8" width="1" height="2.4" /></>,
@@ -18,7 +18,7 @@ const GLYPH: Record<UnitType, React.JSX.Element> = {
   battleship: <><path d="M.6 10h14.8l-1.8 3.6H2.4z" /><rect x="2.6" y="7.4" width="3" height="2.6" rx=".5" /><rect x="10.4" y="7.4" width="3" height="2.6" rx=".5" /><rect x="6.4" y="3.6" width="3.2" height="6.4" rx=".6" /></>,
   transport: <><path d="M1.2 10.4h13.6l-2 3H3.2z" /><rect x="3.4" y="6.4" width="3.2" height="3.4" /><rect x="7.4" y="6.4" width="3.2" height="3.4" /><rect x="11.2" y="4.6" width="1.8" height="5.2" /></>,
 };
-const ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
+export const ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
 const NAME: Record<UnitType, string> = {
   infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "AA gun", fighter: "Fighter", bomber: "Bomber",
   submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport",
@@ -29,7 +29,7 @@ interface Placed { loc: string; ax: number; ay: number; x: number; y: number; w:
 
 interface Props { game: GameState; k: number; ppu: number; color: (p: PowerId | "N") => string; detail: boolean }
 
-const T = 22, GAP = 3, PAD = 2;
+const T = 22, GAP = 5;
 const darkGlyph = (c: string) => c.toLowerCase() === "#d4a017";
 
 function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
@@ -80,15 +80,16 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
       });
       wmax = Math.max(...rowW);
       const isLand = RULES.regions[loc] !== undefined;
-      const dy = (isLand ? 15 : 6) * s;
+      const dy = (isLand ? (detail ? 24 : 9) : 8) * s;
       out.push({ loc, ax: an.x, ay: an.y, x: an.x - (wmax / 2) * s, y: an.y + dy, w: wmax * s, h: (rows * (T + GAP) - GAP) * s, items, slots });
     }
     // resolve overlaps: biggest clusters first, then ring-search for a free spot
     out.sort((a, b) => b.w * b.h - a.w * a.h);
+    const PAD = detail ? 7 : 3;
     const taken: Placed[] = [];
     const boxes: (Placed & { own: string })[] = (!detail ? [] : regionGeo).map((r) => {
       const w = (RULES.regions[r.id]!.name.length * 7 + 10) * s;
-      return { own: r.id, loc: "", ax: 0, ay: 0, x: r.x - w / 2, y: r.y - 22 * s, w, h: 33 * s, items: [], slots: [] };
+      return { own: r.id, loc: "", ax: 0, ay: 0, x: r.x - w / 2 - 4 * s, y: r.y - 26 * s, w: w + 8 * s, h: 42 * s, items: [], slots: [] };
     });
     let cur = "";
     const hit = (a: Placed, x: number, y: number) => boxes.some((b) => b.own !== cur && x - PAD * s < b.x + b.w && x + a.w + PAD * s > b.x && y - PAD * s < b.y + b.h && y + a.h + PAD * s > b.y) || taken.some((b) => x - PAD * s < b.x + b.w + PAD * s && x + a.w + PAD * s > b.x - PAD * s && y - PAD * s < b.y + b.h + PAD * s && y + a.h + PAD * s > b.y - PAD * s);
@@ -133,7 +134,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
         );
       })}
       {placed.map((p) => {
-        const far = Math.hypot(p.x + p.w / 2 - p.ax, p.y + p.h / 2 - p.ay) > (T + 10) * s;
+        const far = Math.hypot(p.x + p.w / 2 - p.ax, p.y + p.h / 2 - p.ay) > (T + 22) * s;
         return (
           <g key={p.loc}>
             {far && <g><line x1={p.ax} y1={p.ay} x2={p.x + p.w / 2} y2={p.y + p.h / 2} className="uleader" strokeWidth={1 * s} /><circle cx={p.ax} cy={p.ay} r={2.2 * s} className="uleaderdot" /></g>}
