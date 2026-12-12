@@ -53,7 +53,7 @@ export const CanalLayer = memo(function CanalLayer({ game, color, sx, showText }
             <path d="M-2.2 -5 Q0 -2.5 -2.2 0 T-2.2 5 M2.2 -5 Q4.4 -2.5 2.2 0 T2.2 5" fill="none" stroke="#3f7f9a" strokeWidth={1.1} transform="translate(-1.1 0)" />
             {!st.enabled && <path d="M-8 -8 L8 8 M-8 8 L8 -8" stroke="#8c1d18" strokeWidth={2.2} strokeLinecap="round" />}
             {showText && (
-              <g transform="translate(0 20)">
+              <g transform="translate(0 -26)">
                 <rect x={-w / 2} y={-8.5} width={w} height={22} rx={4} className="canalplate" style={{ stroke: col }} />
                 <text y={1.5} className="canal-t1">{line1}</text>
                 <text y={10.5} className="canal-t2" fill={st.enabled ? "#2a1f10" : "#8c1d18"}>{line2}</text>

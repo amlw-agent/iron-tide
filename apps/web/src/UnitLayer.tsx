@@ -3,7 +3,7 @@ import { memo, useMemo } from "react";
 import { facilityMap, facilityDamage, facilityMax, hubCapacity, RULES, type GameState, type PowerId, type UnitType } from "@game/engine";
 import { regionGeo, seaAnchors, W } from "./geo";
 import { PIECE_DEFS } from "./pieces";
-import manifest from "../public/pieces/manifest.json";
+import glyphs from "../public/glyphs/manifest.json";
 
 /** Original unit glyphs on a 16x16 grid, drawn with currentColor. */
 export const GLYPH: Record<UnitType, React.JSX.Element> = {
@@ -31,23 +31,21 @@ interface Placed { loc: string; ax: number; ay: number; x: number; y: number; w:
 
 interface Props { game: GameState; k: number; ppu: number; color: (p: PowerId | "N") => string; detail: boolean }
 
-const GAP = 5;
-/** Map size of each sculpted sprite (px at 1x zoom) relative to its 1x manifest size; small hand tweaks keep figures legible next to ships. */
-const BOOST: Partial<Record<UnitType, number>> = { infantry: 1.3, artillery: 1.1, tank: 1.1 };
-const SPR_F = 0.38;
-/** Reference map-pane width (CSS px) the sprite sizes were tuned on; smaller panes (tablets, phones) shrink pieces to match. */
+const GAP = 3;
+/** Reference map-pane width (CSS px) the chip sizes were tuned on; smaller panes (tablets, phones) shrink chips to match. */
 const REF_PANE = 1080;
-const spriteSize = (t: UnitType, m = 1) => { const e = manifest[t]; const f = SPR_F * (BOOST[t] ?? 1) * m; return { w: Math.round(e.w1 * f), h: Math.round(e.h1 * f) }; };
-const maxSpriteH = (m: number) => Math.max(...(Object.keys(manifest) as UnitType[]).map((t) => spriteSize(t, m).h));
-const spriteUrl = (o: string, t: UnitType) => `${import.meta.env.BASE_URL}pieces/${o}_${t}.png`;
+const CHIP_W = 40, CHIP_H = 25;
+const glyphUrl = (t: UnitType) => `${import.meta.env.BASE_URL}glyphs/${t}.png`;
 const darkGlyph = (c: string) => c.toLowerCase() === "#d4a017";
 
 function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
   const s = 1 / (ppu * k); // svg units per screen pixel
   const zb = Math.round(k * 4) / 4;
-  // piece scale follows the pane size and (gently) the zoom, so a tablet map is never swamped by pieces
+  // chip scale follows the pane size and (gently) the zoom, so a tablet map is never swamped
   const mScale = Math.min(1, Math.max(0.42, Math.pow((ppu * W) / REF_PANE, 1.15) * Math.pow(zb / 1.6, 0.22)));
-  const T = detail ? maxSpriteH(mScale) : 24;
+  const chip = 0.72 + 0.28 * mScale;
+  const CW = Math.round(CHIP_W * chip), CH = Math.round(CHIP_H * chip);
+  const T = detail ? CH : 24;
 
   const groups = useMemo(() => {
     const byLoc = new Map<string, Map<string, Item>>();
@@ -76,13 +74,13 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
       const an = anchors.get(loc); if (!an) continue;
       const items = [...m.values()].sort((a, b) => a.owner.localeCompare(b.owner) || ORDER.indexOf(a.type ?? "infantry") - ORDER.indexOf(b.type ?? "infantry"));
       if (!items.length) continue;
-      const cols = detail ? Math.min(items.length, items.length > 8 ? 5 : 4) : Math.min(items.length, 5);
+      const cols = detail ? Math.min(items.length, items.length > 6 ? 4 : 3) : Math.min(items.length, 5);
       const slots: Placed["slots"] = [];
       let wmax = 0, rows = 0;
       const rowW: number[] = [];
       items.forEach((it, i) => {
         const row = Math.floor(i / cols); rows = Math.max(rows, row + 1);
-        const w = detail ? Math.round(spriteSize(it.type!, mScale).w * (items.length > 3 ? 0.66 : items.length > 1 ? 0.84 : 1)) + 4 : Math.max(T, 12 + String(it.n).length * 7);
+        const w = detail ? CW : Math.max(T, 12 + String(it.n).length * 7);
         rowW[row] = (rowW[row] ?? 0) + w + (i % cols ? GAP : 0);
         slots.push({ x: 0, w, y: row * (T + GAP) });
       });
@@ -110,9 +108,9 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
       cur = p.loc;
       if (hit(p, p.x, p.y)) {
         let best: { x: number; y: number } | null = null;
-        search: for (let ring = 1; ring <= 4; ring++) {
-          for (let a = 0; a < 16; a++) {
-            const ang = (a / 16) * Math.PI * 2 + Math.PI / 2;
+        search: for (let ring = 1; ring <= 5; ring++) {
+          for (let a = 0; a < 24; a++) {
+            const ang = (a / 24) * Math.PI * 2 + Math.PI / 2;
             const x = p.x + Math.cos(ang) * (p.w * 0.5 + ring * T * s * 0.75) * (ring > 2 ? 1.2 : 1);
             const y = p.y + Math.sin(ang) * (p.h * 0.5 + ring * T * s * 0.6);
             if (!hit(p, x, y)) { best = { x, y }; break search; }
@@ -162,10 +160,12 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
                   <g key={`${pass}-${i}`} transform={`translate(${sl.x} ${sl.y})`}>
                     {pass === 0 && <title>{label}</title>}
                     {pass === 0 && (it.type ? (
-                      <g>
-                        {(() => { const z = spriteSize(it.type, mScale); return (<>
-                          <ellipse cx={sl.w / 2} cy={T - 3} rx={z.w * 0.4} ry={2.6} fill="rgba(20,14,6,.3)" />
-                          <image href={spriteUrl(it.owner, it.type)} x={(sl.w - z.w) / 2} y={T - 2 - z.h} width={z.w} height={z.h} />
+                      <g color={c}>
+                        {(() => { const gd = glyphs[it.type]; const gs = Math.min((CW - 5) / (gd.w / 3), (CH - 5) / (gd.h / 3)); const gw = (gd.w / 3) * gs, gh = (gd.h / 3) * gs; return (<>
+                          <rect x={1} y={2.2} width={sl.w} height={CH - 2} rx={5} fill="rgba(20,14,6,.34)" />
+                          <rect x={.5} y={.5} width={sl.w - 1} height={CH - 2} rx={5} fill="currentColor" className="utok" />
+                          <rect x={.5} y={.5} width={sl.w - 1} height={CH - 2} rx={5} fill="url(#pc-sheen)" />
+                          <image href={glyphUrl(it.type)} x={(sl.w - gw) / 2} y={(CH - 2 - gh) / 2} width={gw} height={gh} />
                         </>); })()}
                       </g>
                     ) : (
@@ -177,7 +177,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
                       </g>
                     ))}
                     {pass === 1 && it.type && it.n > 1 && (
-                      <g transform={`translate(${(sl.w + spriteSize(it.type, mScale).w) / 2 - 3} 2)`}><circle r={7} className="ucnt" /><text y={3.8} className="ucnt-t">{it.n}</text></g>
+                      <g transform={`translate(${sl.w - 3} 3)`}><circle r={7.5} className="ucnt" /><text y={3.8} className="ucnt-t">{it.n}</text></g>
                     )}
                     {pass === 1 && it.type && it.cargo > 0 && (
                       <g transform={`translate(1 ${T - 1})`}><title>{`Carrying ${it.cargo}`}</title><rect x={-1} y={-9} width={15 + (it.cargoBy.some((o) => o !== it.owner) ? 6 : 0)} height={10} rx={3} className="ucargo" /><text x={6.5} y={-1.4} className="ucargo-t">+{it.cargo}</text>{it.cargoBy.some((o) => o !== it.owner) && <circle cx={17} cy={-4} r={2.6} fill={color(it.cargoBy.find((o) => o !== it.owner)!)} stroke="#fff" strokeWidth={.6} />}</g>

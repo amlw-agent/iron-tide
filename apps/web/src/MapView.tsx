@@ -84,6 +84,11 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
   const [t, setTState] = useState<T>({ k: 1, x: 0, y: 0 });
   const tRef = useRef<T>(t);
   const svgRef = useRef<SVGSVGElement>(null);
+  /** Scale the SVG is laid out at. At rest the camera zoom is baked into the SVG's size so it is rasterised sharply at
+      device resolution (a CSS-scaled layer stays blurry on high-DPR WebKit); while moving only a GPU transform relative to it is used. */
+  const kb = useRef(0);
+  if (!kb.current) kb.current = t.k;
+  const camStyle = (n: T, moving: boolean): React.CSSProperties => ({ width: `${kb.current * 100}%`, height: `${kb.current * 100}%`, transform: moving ? `translate3d(${n.x}px,${n.y}px,0) scale(${n.k / kb.current})` : `translate(${n.x}px,${n.y}px)`, ["--ik" as string]: kb.current / n.k });
   const wrap = useRef<HTMLDivElement>(null);
   const raf = useRef(0), commit = useRef(0), fling = useRef(0);
   /** Camera updates are imperative (GPU transform in one rAF per frame); React state, labels and tokens
@@ -94,10 +99,15 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
     wrap.current?.classList.add("moving");
     if (!raf.current) raf.current = requestAnimationFrame(() => {
       raf.current = 0; const n = tRef.current;
-      if (svgRef.current) { svgRef.current.style.transform = `translate3d(${n.x}px,${n.y}px,0) scale(${n.k})`; svgRef.current.style.setProperty("--ik", String(1 / n.k)); }
+      if (svgRef.current) { const sv = svgRef.current; sv.style.transform = `translate3d(${n.x}px,${n.y}px,0) scale(${n.k / kb.current})`; sv.style.setProperty("--ik", String(kb.current / n.k)); }
     });
     clearTimeout(commit.current);
-    commit.current = window.setTimeout(() => { wrap.current?.classList.remove("moving"); setTState(tRef.current); }, 140);
+    commit.current = window.setTimeout(() => {
+      const n = tRef.current, sv = svgRef.current;
+      kb.current = n.k;
+      if (sv) { sv.style.width = sv.style.height = `${n.k * 100}%`; sv.style.transform = `translate(${n.x}px,${n.y}px)`; sv.style.setProperty("--ik", "1"); }
+      wrap.current?.classList.remove("moving"); setTState(n);
+    }, 140);
   };
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef<{ moved: boolean; sx: number; sy: number; tx: number; ty: number; dist: number; k: number; touch: boolean; lx: number; ly: number; lt: number; vx: number; vy: number } | null>(null);
@@ -246,7 +256,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
     <div className="map" ref={wrap}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
 >
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="mapsvg" ref={svgRef} style={{ transform: `translate3d(${tRef.current.x}px,${tRef.current.y}px,0) scale(${tRef.current.k})`, ["--ik" as string]: 1 / tRef.current.k }}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="mapsvg" ref={svgRef} style={camStyle(tRef.current, wrap.current?.classList.contains("moving") ?? false)}>
         <defs>
           <radialGradient id="ocean" cx="50%" cy="45%" r="75%"><stop offset="0%" stopColor="#bcd3d6" /><stop offset="100%" stopColor="#8fb1bb" /></radialGradient>
           <marker id="arr-done" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1b140a" /></marker>
@@ -302,7 +312,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
           })}
         </g>
         <ControlLayer game={game} color={powerColor} sx={sx} detail={t.k >= 1.6} />
-        <CanalLayer game={game} color={powerColor} sx={sx} showText={t.k >= 1.25} />
+        <CanalLayer game={game} color={powerColor} sx={sx} showText={t.k >= 4.5} />
         <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k * Math.min(1, (ppu * W) / 1080) >= 1.6} />
         {/* neatline + cartouche */}
         <rect x={4} y={4} width={W - 8} height={H - 8} className="neat" pointerEvents="none" />
