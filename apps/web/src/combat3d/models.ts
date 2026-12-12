@@ -10,8 +10,8 @@ import { disposeTextures } from "./tex";
 export type { Model };
 export const CHAR = CHARRED;
 export const accentOf = (hex: string) => parseInt(hex.replace("#", ""), 16) || 0x999999;
-export function buildModel(type: UnitType, accent: number, allies: boolean, owner: string, q: Quality): Model {
-  const ctx = { q, accent, allies, owner };
+export function buildModel(type: UnitType, accent: number, allies: boolean, owner: string, q: Quality, single = false): Model {
+  const ctx = { q, accent, allies, owner, single };
   switch (type) {
     case "infantry": return infantry(ctx);
     case "tank": return tank(ctx);

@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { Parts, V3, clothMat, decal, decalFor, decalMat, extrude, lathe, paintMat, solid, trackMat, woodMat, type Model } from "./mb";
 import type { Quality } from "./gfx";
 
-export interface Ctx { q: Quality; accent: number; allies: boolean; owner: string }
+export interface Ctx { q: Quality; accent: number; allies: boolean; owner: string; single?: boolean }
 const barrelGeo = (len: number, r0: number, r1: number) => { const g = new THREE.CylinderGeometry(r1, r0, len, 14); g.rotateZ(-Math.PI / 2); g.translate(len / 2, 0, 0); return g; };
 
 function limb(P: Parts, mat: THREE.Material, a: [number, number, number], b: [number, number, number], r0: number, r1 = r0) {
-  const A = V3(...a), B = V3(...b); const len = A.distanceTo(B); const mid = A.clone().add(B).multiplyScalar(0.5);
+  r0 *= 1.25; r1 *= 1.25; const A = V3(...a), B = V3(...b); const len = A.distanceTo(B); const mid = A.clone().add(B).multiplyScalar(0.5);
   const q = new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), B.clone().sub(A).normalize()); const e = new THREE.Euler().setFromQuaternion(q);
   P.add(new THREE.CylinderGeometry(r1, r0, len, 8), mat, mid.x, mid.y, mid.z, e.x, e.y, e.z); P.sph(r0, mat, A.x, A.y, A.z, 1, 1, 1, 8, 6); P.sph(r1, mat, B.x, B.y, B.z, 1, 1, 1, 8, 6);
 }
@@ -18,7 +18,7 @@ function soldierParts(ctx: Ctx, variant: number) {
   limb(P, trou, [0.12, 0.98, 0.0], [0.17, 0.5, -0.14], 0.105, 0.085); limb(P, trou, [0.17, 0.5, -0.14], [0.2, 0.1, -0.26], 0.085, 0.07);
   P.box(0.15, 0.1, 0.3, leather, -0.2, 0.05, 0.36, 0.04); P.box(0.15, 0.1, 0.3, leather, 0.2, 0.05, -0.2, 0.04);
   // torso leaning into the weapon, belt, webbing, pack, bedroll
-  P.box(0.46, 0.62, 0.28, uni, 0.0, 1.28, 0.04, 0.1, 0.18, 0, 0); P.box(0.4, 0.09, 0.3, leather, 0, 0.99, 0.0, 0.03, 0.1, 0, 0); P.box(0.32, 0.2, 0.08, webbing, 0.02, 1.08, 0.2, 0.03); P.box(0.36, 0.46, 0.2, webbing, 0, 1.3, -0.2, 0.06, 0.18, 0, 0); P.cyl(0.085, 0.085, 0.5, uni, 0, 1.58, -0.24, 0, 0, Math.PI / 2, 10); P.cyl(0.05, 0.05, 0.14, steel, 0.24, 1.0, -0.02, 0, 0, 0, 8);
+  P.box(0.54, 0.64, 0.34, uni, 0.0, 1.28, 0.04, 0.1, 0.18, 0, 0); P.box(0.4, 0.09, 0.3, leather, 0, 0.99, 0.0, 0.03, 0.1, 0, 0); P.box(0.32, 0.2, 0.08, webbing, 0.02, 1.08, 0.2, 0.03); P.box(0.36, 0.46, 0.2, webbing, 0, 1.3, -0.2, 0.06, 0.18, 0, 0); P.cyl(0.085, 0.085, 0.5, uni, 0, 1.58, -0.24, 0, 0, Math.PI / 2, 10); P.cyl(0.05, 0.05, 0.14, steel, 0.24, 1.0, -0.02, 0, 0, 0, 8);
   // arms: right to trigger, left to fore-grip
   limb(P, uni, [0.22, 1.52, 0.06], [0.3, 1.3, 0.3], 0.07, 0.06); limb(P, uni, [0.3, 1.3, 0.3], [0.13, 1.42, 0.58], 0.06, 0.05); P.sph(0.055, skin, 0.13, 1.42, 0.6);
   limb(P, uni, [-0.2, 1.52, 0.06], [-0.26, 1.28, 0.36], 0.07, 0.06); limb(P, uni, [-0.26, 1.28, 0.36], [0.06, 1.44, 0.85], 0.06, 0.05); P.sph(0.055, skin, 0.07, 1.45, 0.86);
@@ -31,7 +31,7 @@ function soldierParts(ctx: Ctx, variant: number) {
 }
 export function infantry(ctx: Ctx): Model {
   const group = new THREE.Group(); const soldiers: THREE.Object3D[] = [];
-  [[0, -0.5], [-1.9, 1.5], [1.9, 1.7]].forEach(([x, z], i) => {
+  (ctx.single ? [[0, 0]] : [[0, -0.5], [-1.9, 1.5], [1.9, 1.7]]).forEach(([x, z], i) => {
     const s = soldierParts(ctx, i).build(); s.position.set(x!, 0, z!); s.rotation.y = (Math.random() - 0.5) * 0.4; s.scale.setScalar(1.45); group.add(s); soldiers.push(s);
   });
   const muzzle = new THREE.Object3D(); muzzle.position.set(0.5, 2.1, 2.9); group.add(muzzle);

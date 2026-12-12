@@ -33,3 +33,6 @@ Skip is always available (button, Esc, Space); the result card closes itself aft
 
 ## Camera
 `Stage.schedule()` stages each round as: an establishing wide shot, then a handful of featured exchanges (kills first, alternating sides, closer pairs preferred), each cut to a framed two-shot found by `Stage.plan()`: it tries both sides and several angles, pulls back until the shooter, target and their full bodies fit the safe area, and rejects spots that put another unit or the ground in the way. Impact on a kill pushes in on the casualty with a short slow-motion. Everything else in the round fires as background action around those scenes.
+
+## Map piece sprites (same models as the battles)
+`sprites.ts` + `sprites3d.html` re-skin every unit model (built by the same `buildModel()` the battles use) as one satin-plastic material in the owner's colour, render it with an orthographic camera, and crop it to a transparent PNG with a dark rim, facing right, 2x oversampled. Run `pnpm dev --port 5199` then `pnpm sprites` to regenerate `public/pieces/<power>_<type>.png` (powers J, B, G, A, R, plus N for neutral) and `public/pieces/manifest.json` (`w`,`h` in file pixels, `w1`,`h1` at 1x). Change a model and re-run; the map pieces follow.
