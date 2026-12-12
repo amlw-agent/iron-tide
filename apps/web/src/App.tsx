@@ -1,7 +1,7 @@
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, POWERS, apply, def, reachable, pendingBattles, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
+  RULES, POWERS, apply, def, reachable, moveTargets, attackMoveBlock, pendingBattles, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
   isSea, battleSides, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
@@ -23,7 +23,7 @@ const PHASE_LABEL: Record<Phase, string> = {
 const PHASE_HELP: Record<Phase, string> = {
   research: "Spend credits hunting for a breakthrough (hit on 1–2). Optional.",
   purchase: "Buy units, repair bombed facilities (1 credit per point) or build a new facility. Units wait in reserve until the deploy phase.",
-  combat_move: "Pick units, then tap a highlighted destination. Moving into enemy or neutral land starts a battle.",
+  combat_move: "Only units that fight may move now: pick units and tap an enemy or neutral destination (or load transports and place battleships and cruisers beside the coast they will shell). Everything else moves in the support move.",
   combat: "Open each battle, check the odds, then begin it and watch it play out.",
   noncombat: "Reposition. Aircraft must finish on friendly land or a carrier or they are lost.",
   deploy: "Place purchased units at industrial facilities you've held since the turn began. Ships go to a sea zone beside the facility.",
@@ -107,7 +107,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
     if (mode === "uk") {
       return new Set(Object.keys(RULES.regions).filter((r) => game.owners[r] === "B" && r !== pickedUnits[0]!.loc && regionCoast(r).length > 0));
     }
-    const sets = pickedUnits.map((u) => new Set<string>(reachable(game, u).keys()));
+    const sets = pickedUnits.map((u) => new Set<string>(moveTargets(game, u).keys()));
     const first = sets[0]!;
     return new Set<string>([...first].filter((k) => sets.every((s) => s.has(k))));
   }, [game, human, pickedUnits, mode]);
@@ -127,7 +127,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
     if (!game || !human || !pickedUnits.length || mode === "uk") return m;
     for (const loc of targets) {
       let c = 0;
-      for (const u of pickedUnits) c = Math.max(c, reachable(game, u).get(loc)?.cost ?? 0);
+      for (const u of pickedUnits) c = Math.max(c, moveTargets(game, u).get(loc)?.cost ?? 0);
       m.set(loc, c);
     }
     return m;
@@ -182,6 +182,10 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
         : act({ type: "move", unitIds: picked, to: id });
       if (ok) { clearPick(); setSelected(id); }
       return;
+    }
+    if (picked.length && game.phase === "combat_move" && !targets.has(id)) {
+      const why = pickedUnits.map((u) => (reachable(game, u).has(id) ? attackMoveBlock(game, u, id) : null)).find(Boolean);
+      if (why) { say(why); return; }
     }
     setSelected(id); clearPick();
   };

@@ -1,4 +1,5 @@
 import { RULES, landNeighbors, seaNeighbors, isSea, teamOf } from "./data";
+import { regionCoast } from "./data";
 import { roll } from "./rng";
 import { revealTech } from "./reveal";
 import { def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility } from "./query";
@@ -115,6 +116,7 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
   const dOrder = makeOrder(pol.defOrder);
   const detail: RoundDetail = { n: info.round + 1, pre: [], attRolls: [], defRolls: [], attCas: [], defCas: [], attLeft: [], defLeft: [] };
 
+  if (sea) for (const u of atk) u.navalFought = true; // a ship that fights at sea cannot also shell the shore this turn
   if (first && !sea) {
     // anti-air volley (one per region)
     const gun = dfn.find((u) => u.type === "aa_gun");
@@ -133,11 +135,12 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
         detail.pre.push({ kind: "aa", label: "Anti-air fire", side: "defender", rolls, casualties: cas });
       }
     }
-    if (info.amphibFrom) {
-      const ships = s.units.filter((u) => u.loc === info.amphibFrom && !u.loadedOn && unitTeam(u) === team && (u.type === "cruiser" || u.type === "battleship"));
+    if (isAmphibious(s, loc)) {
+      const ships = bombardShips(s, loc);
       const rolls: DieRoll[] = [];
       for (const sh of ships) {
         const shots = u2shots(sh);
+        sh.bombarded = true;
         for (let k = 0; k < shots; k++) { const r = roll(s); const need = def(sh.type).atk; rolls.push({ unitId: sh.id, type: sh.type, owner: sh.owner, need, roll: r, hit: r <= need }); }
       }
       if (ships.length) {
@@ -146,7 +149,7 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
         const tg: string[] = [];
         const n = applyHits(s, dfn, hits, false, cas, dOrder, tg);
         assign(rolls, tg, dfn);
-        lines.push(`Bombardment: ${hits} hits, ${n} defenders lost`);
+        lines.push(`Bombardment by ${ships.map((x) => x.type).join(", ")}: ${rolls.length} shot${rolls.length === 1 ? "" : "s"}, ${hits} hit${hits === 1 ? "" : "s"}, ${n} defender${n === 1 ? "" : "s"} lost`);
         detail.pre.push({ kind: "bombard", label: "Naval bombardment", side: "attacker", rolls, casualties: cas });
       }
     }
@@ -203,6 +206,24 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
   (info.history ??= []).push(detail);
   return { lines, detail };
 }
+/** Is the attack on this land territory an amphibious landing (some attackers came off a transport)? */
+export function isAmphibious(s: GameState, loc: string): boolean {
+  if (isSea(loc)) return false;
+  return battleSides(s, loc).atk.some((u) => u.unloaded && def(u.type).dom === "land");
+}
+/**
+ * Shore bombardment: the active side's cruisers and battleships in a sea zone next to the landing
+ * (clear of enemy units) that did not fight a naval battle this turn and have not bombarded yet.
+ * Each fires once before round one at its attack value (cruiser 1 shot, battleship 2); hits kill defenders.
+ */
+export function bombardShips(s: GameState, loc: string): Unit[] {
+  if (isSea(loc) || !isAmphibious(s, loc)) return [];
+  const team = powerTeam(s.active);
+  return regionCoast(loc).flatMap((z) => {
+    if (hostileAt(s, z, team).length) return [];
+    return s.units.filter((u) => u.loc === z && !u.loadedOn && u.owner === s.active && (u.type === "cruiser" || u.type === "battleship") && !u.bombarded && !u.navalFought);
+  });
+}
 function u2shots(u: Unit) { return u.type === "battleship" ? 2 : 1; }
 
 /** After a round: is the battle over? */
@@ -241,6 +262,7 @@ export function previewBattle(s: GameState, loc: string) {
     att: atk.map((u) => row(u, true, dfn)),
     def: dfn.map((u) => row(u, false, atk)),
     round, amphib: !!info?.amphibFrom, sea,
+    bombard: round === 0 ? bombardShips(s, loc).map((u) => ({ id: u.id, type: u.type, owner: u.owner, shots: u2shots(u), need: def(u.type).atk })) : [],
     aa: !sea && round === 0 && dfn.some((u) => u.type === "aa_gun") && atk.some((u) => def(u.type).dom === "air"),
   };
 }

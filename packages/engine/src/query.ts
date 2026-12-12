@@ -148,6 +148,36 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
   return out;
 }
 
+export const ATTACK_MOVE_MSG = "Attack moves must end in an enemy or neutral territory or sea zone (or load/ferry for an amphibious landing). Other repositioning waits for the support move.";
+/**
+ * Attack-move limit: during the attack-move phase only units that engage in combat may move.
+ * Allowed: ending in a hostile territory/sea zone (enemy-held, neutral or occupied by enemy units);
+ * land units loading onto a transport; transports carrying cargo; battleships/cruisers moving
+ * next to an enemy or neutral coast to shell a landing. Returns null when allowed, otherwise the reason.
+ */
+export function attackMoveBlock(s: GameState, u: Unit, to: string): string | null {
+  if (s.phase !== "combat_move") return null;
+  const team = unitTeam(u) as Team;
+  const d = def(u.type);
+  const hostileHere = hostileAt(s, to, team).length > 0;
+  if (isSea(to)) {
+    if (hostileHere) return null;
+    if (d.dom === "land") return null; // boarding a transport
+    if (u.type === "transport" && cargoOf(s, u.id).length) return null;
+    if (d.dom === "sea" && (u.type === "cruiser" || u.type === "battleship") && coastRegions(to).some((r) => regionTeam(s, r) !== team)) return null;
+    return ATTACK_MOVE_MSG;
+  }
+  if (hostileHere || regionTeam(s, to) !== team) return null;
+  return ATTACK_MOVE_MSG;
+}
+/** Destinations a unit may pick right now, honouring the attack-move limit. */
+export function moveTargets(s: GameState, u: Unit): Map<string, Reach> {
+  const out = reachable(s, u);
+  if (s.phase !== "combat_move") return out;
+  for (const k of [...out.keys()]) if (attackMoveBlock(s, u, k)) out.delete(k);
+  return out;
+}
+
 /** Could this aircraft safely end its turn at `loc` (carrier slots counted)? */
 export function canLand(s: GameState, u: Unit, loc: string): boolean {
   const team = unitTeam(u) as Team;
