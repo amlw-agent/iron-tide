@@ -5,7 +5,7 @@ import { regionGeo, seaAnchors } from "./geo";
 
 /** Original unit glyphs on a 16x16 grid, drawn with currentColor. */
 export const GLYPH: Record<UnitType, React.JSX.Element> = {
-  infantry: <><circle cx="6.4" cy="3" r="1.7" /><path d="M4.6 2.7a1.9 1.9 0 0 1 3.6 0z" /><path d="M4.4 5.4h4l.9 4.3-1 .3.1 5H6.9L6.4 11 5.9 15H4.6l.3-5.2-.9-.3z" /><path d="M8.2 7.2 13.4 1.6l1 .9-4.4 6.2-1.4.2z" /><rect x="7.2" y="8.2" width="3.4" height="1.3" rx=".5" transform="rotate(-18 8 8.8)" /></>,
+  infantry: <><circle cx="9.8" cy="3.1" r="1.6" /><path d="M8.1 2.8a1.9 1.9 0 0 1 3.8 0z" /><path d="M8.3 5.1h3.4l.9 5.3-1.2.2.2 4.4H9.9L9.3 11.8 8.2 15H6.8l.6-4.5z" /><rect x="0.8" y="6.2" width="10.4" height="1.25" rx=".4" /><path d="M9.4 5.7h2.4l.4 2.9H9.7z" /><path d="M4.6 7.4 8.6 6.3l.5 1.5-4.2 1.3z" /><rect x="0.8" y="5.6" width="1.1" height="0.9" /></>,
   artillery: <><circle cx="5" cy="11.2" r="2.7" /><path d="M5 9.6 12.6 4l1.2 1.9L7 11.4z" /><rect x="8.5" y="11.5" width="5.5" height="1.6" rx=".6" /></>,
   tank: <><path d="M1.6 10h12.8l-1.6 3.4H3.2z" /><rect x="4.6" y="6.6" width="5.6" height="3.2" rx=".8" /><rect x="10" y="7.5" width="5" height="1.3" /></>,
   aa_gun: <><rect x="2.4" y="12.8" width="11.2" height="1.8" rx=".7" /><circle cx="8" cy="11.2" r="2.3" /><path d="M6.1 10 3.9 2.9l1.7-.5 2.7 7zM9.9 10l2.2-7.1 1.7.5-2.4 7z" /></>,
