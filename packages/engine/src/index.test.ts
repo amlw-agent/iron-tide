@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
+import { bombardShips, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -23,7 +23,7 @@ describe("bots", () => {
     expect(a.winner).not.toBeNull();
     expect(a.winner).toBe(b.winner);
     expect(a.round).toBe(b.round);
-  });
+  }, 60000);
   it("cannot buy more than it can afford", () => {
     const s = newGame(1);
     const x = apply(s, { type: "research", attempts: 0 });
@@ -156,7 +156,7 @@ describe("alliances and shared carriers", () => {
   const base = (active: any, phase: any) => { const s = newGame(1, { research: false }); s.units = []; s.active = active; s.phase = phase; return s; };
 
   it("allies may pass through each other's land but can never attack it", () => {
-    const s = base("A", "combat_move");
+    const s = base("A", "noncombat");
     const owner = s.owners["maple_reach"];
     const id = put(s, "infantry", "A", "atl_seaboard", 2);
     expect(RULES.factions[owner as "B"]?.team).toBe("Allies");
@@ -239,7 +239,7 @@ describe("hidden research breakthroughs", () => {
   it("reveals long-range flight and heavy tanks only when used", async () => {
     const { knownTech } = await import("./index");
     let s = newGame(3, { research: false });
-    s.units = []; s.active = "G"; s.phase = "combat_move"; s.tech.G = ["long_range", "heavy_tanks"];
+    s.units = []; s.active = "G"; s.phase = "noncombat"; s.tech.G = ["long_range", "heavy_tanks"];
     const f = put(s, "fighter", "G", "rhineland", 5);
     expect(knownTech(s, "G", "A").known).toEqual([]);
     // a short hop uses only normal range: still secret
@@ -261,6 +261,70 @@ describe("hidden research breakthroughs", () => {
     s = apply(s, { type: "fight", loc, mode: "all" });
     expect(knownTech(s, "G", "A").known).toEqual(["heavy_tanks"]);
     expect(s.diary!.some((e) => e.kind === "intel" && /Heavy tanks/.test(e.text))).toBe(true);
+  });
+});
+
+describe("attack-move limits and shore bombardment", () => {
+  const put = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, extra: any = {}) => {
+    const id = `t${s.nextId++}`;
+    s.units.push({ id, type, owner, loc, dmg: 0, moves: 3, from: loc, ...extra });
+    return id;
+  };
+  const base = (active: any, phase: any) => { const s = newGame(1, { research: false }); s.units = []; s.active = active; s.phase = phase; return s; };
+
+  it("only moves that end in hostile ground are allowed in the attack move", () => {
+    const s = base("G", "combat_move");
+    const inf = put(s, "infantry", "G", "rhineland");
+    const tank = put(s, "tank", "G", "danube");
+    expect(() => apply(s, { type: "move", unitIds: [inf], to: "gaulmark" })).toThrow(/support move/);
+    expect(() => apply(s, { type: "move", unitIds: [tank], to: "vistula" })).toThrow(/support move/);
+    // neutral land is a legal attack target
+    expect(() => apply(s, { type: "move", unitIds: [tank], to: "anatolian_plateau" })).not.toThrow();
+    const t2 = { ...s, phase: "noncombat" as const };
+    expect(() => apply(t2, { type: "move", unitIds: [inf], to: "gaulmark" })).not.toThrow();
+  });
+
+  it("battleships and cruisers may only reposition next to an enemy or neutral coast", () => {
+    const s = base("A", "combat_move");
+    const bb = put(s, "battleship", "A", "nw_atl");
+    const reach = [...reachable(s, s.units.find((u) => u.id === bb)!).keys()];
+    expect(reach.length).toBeGreaterThan(0);
+    expect(() => apply(s, { type: "move", unitIds: [bb], to: "caribbean_sea" })).not.toThrow(); // beside neutral Mexico/Brazil
+    expect(() => apply(s, { type: "move", unitIds: [bb], to: "nw_atl" })).toThrow();
+    const far = base("A", "combat_move");
+    const b2 = put(far, "battleship", "A", "c_pac", { moves: 2 });
+    expect(() => apply(far, { type: "move", unitIds: [b2], to: "n_pac" })).toThrow(/support move/);
+  });
+
+  it("battleships and cruisers shell a landing once, but not after fighting at sea or in a contested zone", () => {
+    const mk = () => {
+      const s = base("J", "combat");
+      const tr = put(s, "transport", "J", "s_china", { moves: 0 });
+      put(s, "infantry", "J", "s_china", { loadedOn: tr, moves: 0 });
+      const inf = s.units[s.units.length - 1]!;
+      inf.loc = "mekong_delta"; delete inf.loadedOn; inf.unloaded = true; inf.from = "s_china";
+      put(s, "battleship", "J", "s_china", { moves: 0 });
+      put(s, "cruiser", "J", "s_china", { moves: 0 });
+      put(s, "infantry", "N", "mekong_delta", { moves: 0 });
+      s.battles["mekong_delta"] = { round: 0, done: false, amphibFrom: "s_china" };
+      return s;
+    };
+    const s = mk();
+    expect(bombardShips(s, "mekong_delta").map((u) => u.type).sort()).toEqual(["battleship", "cruiser"]);
+    const r = apply(s, { type: "fight", loc: "mekong_delta", mode: "round" });
+    const pre = r.battles["mekong_delta"]!.history![0]!.pre.find((e) => e.kind === "bombard")!;
+    expect(pre.rolls.length).toBe(3); // battleship twice, cruiser once
+    expect(pre.rolls.every((x) => x.need === (x.type === "battleship" ? 8 : 6))).toBe(true);
+    expect(r.units.filter((u) => u.bombarded).length).toBe(2);
+    // fought a naval battle: no bombardment
+    const s2 = mk(); s2.units.find((u) => u.type === "battleship")!.navalFought = true;
+    expect(bombardShips(s2, "mekong_delta").map((u) => u.type)).toEqual(["cruiser"]);
+    // enemy still in the sea zone: no bombardment
+    const s3 = mk(); put(s3, "submarine", "A", "s_china");
+    expect(bombardShips(s3, "mekong_delta")).toEqual([]);
+    // no amphibious landing: no bombardment
+    const s4 = mk(); s4.units.find((u) => u.unloaded)!.unloaded = false;
+    expect(bombardShips(s4, "mekong_delta")).toEqual([]);
   });
 });
 

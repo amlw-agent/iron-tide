@@ -3,9 +3,9 @@ import { roll } from "./rng";
 import {
   def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, unitById, reachable, maxMoves, canLand, freeSlot,
   incomeOf, vpOf, grossTeamIncome, hubCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
-  hasFacility, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST,
+  hasFacility, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock,
 } from "./query";
-import { fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor } from "./combat";
+import { bombardShips, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor } from "./combat";
 import { revealTech } from "./reveal";
 import { EngineError } from "./types";
 import type { Action, DiaryKind, DiaryEntry, ResearchResult, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
@@ -67,7 +67,7 @@ function beginTurn(s: GameState) {
   s.deployed = {}; s.lossOrders = {}; s.neutralPaid = []; s.battles = {}; s.ukSeaUsed = false; s.researchTried = false;
   for (const u of s.units) {
     if (u.owner !== p) continue;
-    u.dmg = 0; u.raiding = false; u.unloaded = false; u.from = u.loc;
+    u.dmg = 0; u.raiding = false; u.unloaded = false; u.bombarded = false; u.navalFought = false; u.from = u.loc;
     u.moves = maxMoves(s, u);
     if (def(u.type).dom === "land" && has(s, p, "logistics") && s.owners[u.loc] === p) u.moves += 1;
     u.m0 = u.moves;
@@ -119,6 +119,8 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
   const plans = movers.map((u) => {
     const r = reachable(s, u).get(to);
     if (!r) fail(`${def(u.type).dom === "air" ? "Aircraft" : "Unit"} can't reach ${RULES.regions[to]?.name ?? to}`);
+    const why = attackMoveBlock(s, u, to);
+    if (why) fail(why);
     return { u, r: r!, used: ((u.m0 ?? u.moves) - u.moves) + r!.cost };
   });
   // loaded cargo moves with its carrier, so skip carried units when their carrier is also moving
@@ -225,8 +227,10 @@ function runBattle(s: GameState, loc: string, all: boolean) {
   if (st !== "ongoing") {
     const { atk, dfn: dem } = battleSides(s, loc);
     const aL = (info.start?.att.length ?? atk.length) - atk.length, dL = (info.start?.def.length ?? dem.length) - dem.length;
+    const bomb = info.history?.[0]?.pre.find((e) => e.kind === "bombard");
+    const bombTxt = bomb ? ` Naval bombardment: ${bomb.rolls.length} shot${bomb.rolls.length === 1 ? "" : "s"}, ${bomb.rolls.filter((r) => r.hit).length} hit${bomb.rolls.filter((r) => r.hit).length === 1 ? "" : "s"}, ${bomb.casualties.filter((c) => c.fate === "destroyed").length} defenders destroyed.` : "";
     const verb = st === "attacker_won" ? "won" : st === "draw" ? "ended in mutual destruction" : "was repulsed";
-    note(s, "battle", `${isSea(loc) ? "Naval battle" : "Attack"} at ${nm(loc)} ${verb} after ${info.round} round${info.round === 1 ? "" : "s"}. Attacker lost ${aL}, defender lost ${dL}.`, { loc, result: st === "attacker_won" ? "won" : st === "draw" ? "draw" : "lost" });
+    note(s, "battle", `${isSea(loc) ? "Naval battle" : "Attack"} at ${nm(loc)} ${verb} after ${info.round} round${info.round === 1 ? "" : "s"}. Attacker lost ${aL}, defender lost ${dL}.${bombTxt}`, { loc, result: st === "attacker_won" ? "won" : st === "draw" ? "draw" : "lost" });
   }
   s.lastReport = { loc, attacker: s.active, rounds: info.round, outcome: outcome as any, lines, start: info.start, history: info.history, amphib: !!info.amphibFrom };
   s.log.push(...lines.map((l) => `[${nm(loc)}] ${l}`));
@@ -321,7 +325,7 @@ function endTurn(s: GameState) {
   s.log.push(`${RULES.factions[p].name} collects ${inc} credits.`);
   // victory
   const t = powerTeam(p);
-  if (vpOf(s, t) >= s.toggles.victory_vp) { s.winner = t; s.winReason = `holds ${vpOf(s, t)} victory points`; return; }
+  if (s.round >= 4 && vpOf(s, t) >= s.toggles.victory_vp) { s.winner = t; s.winReason = `holds ${vpOf(s, t)} victory points`; return; }
   const other: Team = t === "Axis" ? "Allies" : "Axis";
   const hubsOf = (tm: Team) => Object.keys(facilityMap(s)).filter((id) => s.owners[id] !== "N" && powerTeam(s.owners[id] as PowerId) === tm).length;
   if (hubsOf(other) === 0) { s.winner = t; s.winReason = "eliminated the enemy's hubs"; return; }
@@ -511,13 +515,16 @@ export interface SimResult {
   attStart: Partial<Record<UnitType, number>>; defStart: Partial<Record<UnitType, number>>;
   attSurv: Partial<Record<UnitType, number>>; defSurv: Partial<Record<UnitType, number>>;
   attLossCost: number; defLossCost: number;
+  /** Ships that would shell the coast before round one, and the average defenders they destroy. */
+  bombard: { ships: Partial<Record<UnitType, number>>; kills: number };
 }
 /** Monte-Carlo the battle at `loc` with the units currently there (the attacker is the active power). */
 export function simulateBattle(prev: GameState, loc: string, trials = 200, policy?: Partial<GameState["policy"]>): SimResult {
   const base = structuredClone(prev) as GameState;
   base.phase = "combat";
   if (policy) base.policy = { ...base.policy, ...policy };
-  const r: SimResult = { trials, win: 0, lose: 0, draw: 0, rounds: 0, attStart: {}, defStart: {}, attSurv: {}, defSurv: {}, attLossCost: 0, defLossCost: 0 };
+  const r: SimResult = { trials, win: 0, lose: 0, draw: 0, rounds: 0, attStart: {}, defStart: {}, attSurv: {}, defSurv: {}, attLossCost: 0, defLossCost: 0, bombard: { ships: {}, kills: 0 } };
+  for (const sh of bombardShips(base, loc)) r.bombard.ships[sh.type] = (r.bombard.ships[sh.type] ?? 0) + 1;
   const sides0 = battleSides(base, loc);
   const cost = (us: Unit[]) => us.reduce((a, u) => a + def(u.type).cost, 0);
   for (const u of sides0.atk) r.attStart[u.type] = (r.attStart[u.type] ?? 0) + 1;
@@ -531,6 +538,7 @@ export function simulateBattle(prev: GameState, loc: string, trials = 200, polic
     const out = g.lastReport?.outcome;
     if (out === "attacker_won") r.win++; else if (out === "defender_won") r.lose++; else r.draw++;
     r.rounds += g.lastReport?.rounds ?? 0;
+    r.bombard.kills += (g.lastReport?.history?.[0]?.pre.find((e) => e.kind === "bombard")?.casualties.filter((c) => c.fate === "destroyed").length ?? 0) / trials;
     const end = battleSides(g, loc);
     // units may have retreated; count only those still in the fight location
     for (const u of end.atk) r.attSurv[u.type] = (r.attSurv[u.type] ?? 0) + 1 / trials;
