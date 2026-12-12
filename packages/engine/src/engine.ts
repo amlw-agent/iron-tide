@@ -398,8 +398,9 @@ function doDeploy(s: GameState, unit: UnitType, at: string, sea?: string) {
   if ((s.deployed[at] ?? 0) >= hubCapacity(s, at)) fail(hubCapacity(s, at) === 0 ? "That facility is too damaged to produce" : "That facility is at capacity this turn");
   let loc = at;
   if (def(unit).dom === "sea") {
-    if (!sea || !regionCoast(at).includes(sea)) fail("Ships deploy to a sea zone beside the hub");
-    if (hostileAt(s, sea!, team(s)).length) fail("Enemy ships block that sea zone");
+    if (!sea) fail(`Pick a sea zone beside ${nm(at)} for the ${unit}`);
+    if (!regionCoast(at).includes(sea!)) fail(`${nm(sea!)} doesn't border ${nm(at)}. Ships deploy to a sea zone beside the facility (${regionCoast(at).map(nm).join(", ") || "none: it is landlocked"}).`);
+    if (hostileAt(s, sea!, team(s)).length) fail(`Enemy ships in ${nm(sea!)} block that sea zone`);
     loc = sea!;
   }
   s.reserve[p].splice(i, 1);

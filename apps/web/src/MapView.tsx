@@ -23,7 +23,9 @@ interface Props {
   targets: Set<string>;
   battles: Set<string>;
   onPick: (id: string) => void;
-  arrows?: { from: string; to: string; n: number; kind: "done" | "plan"; color: string }[];
+  arrows?: { from: string; to: string; n: number; kind: "done" | "plan" | "ghost"; color: string }[];
+  /** locations holding aircraft that still need a safe landing */
+  warn?: Set<string>;
   costs?: Map<string, number>;
   onHover?: (id: string | null) => void;
   focus?: { id: string; n: number } | null;
@@ -78,7 +80,7 @@ const BaseLayer = memo(function BaseLayer({ owners, selected, targets, sources, 
   );
 });
 
-function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows = [], costs, onHover, focus }: Props) {
+function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows = [], warn, costs, onHover, focus }: Props) {
   const seaCells = useMemo(() => buildSeaCells(), []);
   type T = { k: number; x: number; y: number };
   const [t, setTState] = useState<T>({ k: 1, x: 0, y: 0 });
@@ -287,11 +289,12 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
             const { d, mx, my } = arc(a.from, a.to, i);
             return (
               <g key={`${a.from}-${a.to}-${a.kind}`}>
-                <path d={d} className={`arrow ${a.kind}`} style={{ stroke: a.kind === "done" ? a.color : undefined }} markerEnd={`url(#arr-${a.kind === "plan" ? "plan" : "done"})`} />
+                <path d={d} className={`arrow ${a.kind}`} style={{ stroke: a.kind !== "plan" ? a.color : undefined }} markerEnd={`url(#arr-${a.kind === "plan" ? "plan" : "done"})`} />
                 <g transform={`translate(${mx} ${my})`}><circle r={6.5} className="abadge" /><text className="atext" y={2.6} fontSize={7.5}>{a.n}</text></g>
               </g>
             );
           })}
+          {warn && [...warn].map((id) => { const p = anchor(id); return <g key={"w" + id} transform={`translate(${p.x - 12} ${p.y - 14})`} className="landwarn"><circle r={8} /><text y={3.5} fontSize={11}>✈!</text></g>; })}
           {costs && [...costs.entries()].map(([id, c]) => { const p = anchor(id); return <g key={id} transform={`translate(${p.x + 11} ${p.y - 12})`}><rect x={-7} y={-7} width={14} height={14} rx={3} className="costbadge" /><text className="costtext" y={3} fontSize={8}>{c}</text></g>; })}
         </g>
         <g pointerEvents="none">
@@ -319,8 +322,6 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         <CanalLayer game={game} color={powerColor} sx={sx} showText={t.k >= 4.5} />
         <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k * Math.min(1, (ppu * W) / 1080) >= 2.2} />
         {/* neatline + cartouche */}
-        <rect x={4} y={4} width={W - 8} height={H - 8} className="neat" pointerEvents="none" />
-        <rect x={9} y={9} width={W - 18} height={H - 18} className="neat2" pointerEvents="none" />
         <g transform={`translate(${W - 330} ${H - 70})`} pointerEvents="none">
           <rect width={310} height={52} rx={3} className="cart" />
           <text x={155} y={24} className="cart-t" fontSize={19}>THE IRON TIDE</text>

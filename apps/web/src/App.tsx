@@ -1,8 +1,9 @@
+import { AircraftList, FinishMoves, MoveList, unlandedAir } from "./TurnPanel";
 import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, POWERS, apply, def, reachable, moveTargets, attackMoveBlock, pendingBattles, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
+  RULES, POWERS, apply, def, reachable, moveTargets, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
   isSea, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
@@ -48,7 +49,7 @@ function countdown(iso: string) {
 }
 
 export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
-  const { session: session0, act, undo, quit, toast, say, setController, isBot } = api;
+  const { session: session0, act, undo, cancelAt, quit, toast, say, setController, isBot } = api;
   const session = session0!;
   const [selected, setSelected] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -58,6 +59,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
   const [sideOff, setSideOff] = useState(false);
   const [sheet, setSheet] = useState<"panel" | "diary" | "report" | "chat" | "setup" | null>(null);
   const [plan, setPlan] = useState<string | null>(null);
+  const [trail, setTrail] = useState(false);
   const [battleLoc, setBattleLoc] = useState<string | null>(null);
   const [build, setBuild] = useState(false);
   const [chatAs, setChatAs] = useState<PowerId | null>(null);
@@ -140,13 +142,15 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
       if (u.owner !== game.active || u.from === u.loc) continue;
       const k = `${u.from}>${u.loc}`; m.set(k, (m.get(k) ?? 0) + 1);
     }
-    const out: { from: string; to: string; n: number; kind: "done" | "plan"; color: string }[] = [...m.entries()].map(([k, n]) => {
+    const live = game.phase === "combat_move" || game.phase === "combat" || game.phase === "noncombat";
+    const out: { from: string; to: string; n: number; kind: "done" | "plan" | "ghost"; color: string }[] = (live || trail ? [...m.entries()] : []).map(([k, n]) => {
       const [from, to] = k.split(">") as [string, string];
-      return { from, to, n, kind: "done" as const, color: powerColor(game.active) };
+      return { from, to, n, kind: (live ? "done" : "ghost") as "done" | "ghost", color: powerColor(game.active) };
     });
     if (plan) for (const src of new Set(pickedUnits.map((u) => u.loc))) out.push({ from: src, to: plan, n: pickedUnits.filter((u) => u.loc === src).length, kind: "plan", color: "#b9791a" });
     return out;
-  }, [game, plan, pickedUnits]);
+  }, [game, plan, pickedUnits, trail]);
+  const warn = useMemo(() => (game && human && game.phase === "noncombat" ? new Set(unlandedAir(game).map((u) => u.loc)) : new Set<string>()), [game, human]);
   const deployTargets = useMemo(() => {
     if (!game || game.phase !== "deploy" || !deployUnit) return new Set<string>();
     return new Set(game.heldHubs.filter((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h)));
@@ -165,13 +169,25 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
       setBuild(false); setSelected(id); return;
     }
     if (game.phase === "deploy" && deployUnit) {
-      if (!deployTargets.has(id)) { setSelected(id); return; }
-      if (def(deployUnit).dom === "sea") { setDeployHub(id); setSelected(id); return; }
+      const ship = def(deployUnit).dom === "sea";
+      if (ship && isSea(id)) {
+        // a sea zone was tapped: use the chosen facility, or the only facility that borders it
+        const hubs = hubsBesideSea(game, id);
+        const hub = deployHub && hubs.includes(deployHub) ? deployHub : hubs.length === 1 ? hubs[0]! : null;
+        if (hub) { if (act({ type: "deploy", unit: deployUnit, at: hub, sea: id })) { setDeployHub(null); setSelected(id); } return; }
+        if (hubs.length > 1) { say(`Several of your facilities border ${seaName(id)}. Tap the facility you want to deploy from first.`); return; }
+        say(deployHub ? `${seaName(id)} doesn't border ${nmr(deployHub)}. Tap one of the highlighted sea zones.` : `None of your facilities with capacity left borders ${seaName(id)}.`);
+        return;
+      }
+      if (!deployTargets.has(id)) {
+        say(game.heldHubs.includes(id) ? `${nmr(id)} has no capacity left this turn.` : hasFacility(game, id) ? `${nmr(id)} isn't usable: it wasn't held at the start of your turn.` : "Units deploy only at your industrial facilities (highlighted).");
+        setSelected(id); return;
+      }
+      if (ship) {
+        if (!regionCoast(id).length) { say(`${nmr(id)} is landlocked, so ships can't be placed there.`); return; }
+        setDeployHub(id); setSelected(id); return;
+      }
       if (act({ type: "deploy", unit: deployUnit, at: id })) setSelected(id);
-      return;
-    }
-    if (deployHub && isSea(id) && deployUnit) {
-      if (act({ type: "deploy", unit: deployUnit, at: deployHub, sea: id })) setDeployHub(null);
       return;
     }
     if (plan) { if (id !== plan) { setPlan(null); } else return; }
@@ -185,17 +201,31 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
       return;
     }
     if (picked.length && game.phase === "combat_move" && !targets.has(id)) {
-      const why = pickedUnits.map((u) => (reachable(game, u).has(id) ? attackMoveBlock(game, u, id) : null)).find(Boolean);
+      const why = pickedUnits.map((u) => whyCantMove(game, u, id)).find(Boolean);
       if (why) { say(why); return; }
     }
     setSelected(id); clearPick();
   };
-  const endPhase = () => { clearPick(); setDeployUnit(null); setDeployHub(null); act({ type: "endPhase" }); };
+  const endWarnAt = useRef(0);
+  const nmr = (id?: string) => (id && RULES.regions[id]?.name) || "that territory";
+  const endPhase = () => {
+    if (game.phase === "deploy" && human && game.reserve[game.active].length) {
+      const left = game.reserve[game.active].length;
+      const room = game.heldHubs.some((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h));
+      if (Date.now() - endWarnAt.current > 8000) {
+        endWarnAt.current = Date.now();
+        say(`${left} purchased unit${left > 1 ? "s are" : " is"} still undeployed${room ? "" : " (your facilities are full)"}. They wait in reserve for your next turn. Press End turn again to confirm.`);
+        return;
+      }
+    }
+    clearPick(); setDeployUnit(null); setDeployHub(null); act({ type: "endPhase" }); };
 
   const f = RULES.factions[game.active];
   const axis = vpOf(game, "Axis"), allies = vpOf(game, "Allies");
   const hint = deployHub ? "Now tap a sea zone beside the facility (highlighted)." : build ? "Tap a highlighted territory to build a facility there (ready next turn)." : null;
-  const seaOpts = deployHub ? new Set(regionCoast(deployHub)) : new Set<string>();
+  const seaOpts = game.phase === "deploy" && deployUnit && def(deployUnit).dom === "sea"
+    ? new Set(deployHub ? regionCoast(deployHub) : game.heldHubs.filter((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h)).flatMap((h) => regionCoast(h)).filter((z) => hubsBesideSea(game, z).length))
+    : new Set<string>();
   const mapTargets = new Set([...targets, ...deployTargets, ...seaOpts, ...buildTargets]);
 
   return (
@@ -226,7 +256,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
 
       <main className={`body ${sideOff ? "nopanel" : ""}`}>
         <MapView game={game} selected={selected} sources={new Set(pickedUnits.map((u) => u.loc))}
-          targets={mapTargets} battles={battles} onPick={onPick} arrows={arrows} costs={costs} focus={focus} />
+          targets={mapTargets} battles={battles} onPick={onPick} arrows={arrows} warn={warn} costs={costs} focus={focus} />
         <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
@@ -237,6 +267,9 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
                 <p>{hint ?? PHASE_HELP[game.phase]}</p>
                 {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} build={build} setBuild={setBuild} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
                   selected={selected} setSelected={setSelected} say={say} openBattle={setBattleLoc} />}
+                {human && (game.phase === "combat_move" || game.phase === "noncombat") && <MoveList session={session} game={game} cancelAt={cancelAt} undo={undo} />}
+                {human && game.phase === "noncombat" && <AircraftList game={game} onFocus={(id) => setFocus({ id, n: Date.now() })} />}
+                {human && game.phase === "deploy" && <label className="trailtoggle"><input type="checkbox" checked={trail} onChange={(e) => setTrail(e.target.checked)} /> Show this turn's moves on the map</label>}
               </section>
               {plan && picked.length > 0 && (
                 <PlanCard game={game} picked={picked} to={plan} act={act} done={() => { clearPick(); setSelected(plan); }} cancel={() => setPlan(null)} />
@@ -371,12 +404,12 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
           {label(t)} ×{game.reserve[p].filter((x) => x === t).length}
         </button>
       ))}</div>
-      {deployUnit && <div className="note">Tap a highlighted facility to place a {label(deployUnit)}.</div>}
+      {deployUnit && <div className="note">{def(deployUnit).dom === "sea" ? `Tap a highlighted sea zone beside one of your facilities to place the ${label(deployUnit)}. If several facilities border it, tap the facility first.` : `Tap a highlighted facility to place a ${label(deployUnit)}.`}</div>}
       {types.length > 0 && <div className="industry"><h5>Capacity left</h5>{game.heldHubs.map((h) => <div key={h} className="facrow"><span>{nm(h)}</span><span className="cap">{Math.max(0, hubCapacity(game, h) - (game.deployed[h] ?? 0))} of {hubCapacity(game, h)}</span><span /></div>)}</div>}
       <button className="primary" onClick={endPhase}>End turn</button>
     </>;
   }
-  return <button className="primary" onClick={endPhase}>{game.phase === "combat_move" ? "Go to combat" : "Finish moves"}</button>;
+  return <FinishMoves game={game} endPhase={endPhase} label={game.phase === "combat_move" ? "Go to combat" : "Finish moves"} />;
   void say; void selected;
 }
 

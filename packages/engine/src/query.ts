@@ -125,7 +125,8 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
       // loading onto a friendly transport
       if (!hostileAt(s, loc, team).length && regionTeam(s, loc) === team) {
         for (const sz of regionCoast(loc)) {
-          if (hostileAt(s, sz, team).length) continue;
+          // an enemy ship in the zone only starts a sea battle; boarding is fine during attack moves
+          if (!cm && hostileAt(s, sz, team).length) continue;
           const t = unitsAt(s, sz).find((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land"));
           if (t) offer(sz, c + 1, loc);
         }
@@ -265,3 +266,29 @@ export function pendingBattles(s: GameState): string[] {
   return [...locs].filter((l) => hostileAt(s, l, team).length > 0 && !s.battles[l]?.done);
 }
 export const strongestDefense = (s: GameState, loc: string) => hostileAt(s, loc, powerTeam(s.active));
+
+/** Plain-language reason a unit cannot go to `to` right now (null when it can). Used so refusals always explain themselves. */
+export function whyCantMove(s: GameState, u: Unit, to: string): string | null {
+  const nm = (id: string) => RULES.regions[id]?.name ?? id;
+  const team = unitTeam(u) as Team;
+  const d = def(u.type);
+  if (u.owner !== s.active) return "That unit isn't yours to move this turn.";
+  if (moveTargets(s, u).has(to)) return null;
+  const r = reachable(s, u);
+  if (r.has(to)) return attackMoveBlock(s, u, to);
+  if (s.phase !== "combat_move" && s.phase !== "noncombat") return "Units move only during the attack-move and support-move phases.";
+  if (d.dom === "land" && isSea(to)) {
+    if (!regionCoast(u.loc).includes(to)) return `${nm(u.loc)} doesn't border ${nm(to)}, so troops can't board there.`;
+    if (u.moves < 1) return "That unit has no movement left to board.";
+    if (hostileAt(s, u.loc, team).length || regionTeam(s, u.loc) !== team) return "Troops can only board from territory you hold with no enemy units in it.";
+    if (!unitsAt(s, to).some((x) => unitTeam(x) === team && x.type === "transport")) return `There is no friendly transport in ${nm(to)} to board.`;
+    return `Every transport in ${nm(to)} is full.`;
+  }
+  if (u.moves < 1) return "That unit has no movement left this phase.";
+  return `${nm(to)} is out of reach for that unit this phase (distance, closed borders, or blocked terrain).`;
+}
+
+/** Held facilities with capacity left that border sea zone `sea` (where a purchased ship could be placed). */
+export function hubsBesideSea(s: GameState, sea: string): string[] {
+  return s.heldHubs.filter((h) => s.owners[h] === s.active && regionCoast(h).includes(sea) && (s.deployed[h] ?? 0) < hubCapacity(s, h));
+}

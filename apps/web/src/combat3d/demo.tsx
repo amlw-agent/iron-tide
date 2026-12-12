@@ -3,26 +3,29 @@
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { CombatCinematic } from "./CombatCinematic";
-import { apply, botAction, newGame, type GameState } from "@game/engine";
+import { apply, botAction, newGame, RULES, type GameState } from "@game/engine";
+import { navyBattle } from "./navyDemo";
 import { replayFromReport, type Beat, type RUnit, type Replay } from "./replay";
 
 function mulberry(a: number) { return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const NEED: Record<string, [number, number]> = { infantry: [3, 4], artillery: [4, 4], tank: [5, 5], aa_gun: [0, 4], fighter: [6, 7], bomber: [7, 3], submarine: [6, 3], destroyer: [5, 5], cruiser: [7, 7], battleship: [8, 8], carrier: [0, 3], transport: [0, 1] };
 
 /** A real battle fought by the engine's AI, replayed through the exact production path. */
-function realBattle(seed: number, nth: number): Replay {
+function realBattle(seed: number, nth: number, seaOnly = false): Replay {
   let g: GameState = newGame(seed, {}); let seen = 0;
   for (let i = 0; i < 6000 && !g.winner; i++) {
     const before = g.lastReport;
     try { g = apply(g, botAction(g)); } catch { try { g = apply(g, { type: "endPhase" }); } catch { break; } }
     const r = g.lastReport;
-    if (r && r !== before && r.history?.length && r.outcome !== "retreated" && ++seen >= nth) return replayFromReport(r, 0)!;
+    if (r && r !== before && r.history?.length && r.outcome !== "retreated" && (!seaOnly || (RULES.seaZones as readonly string[]).includes(r.loc)) && ++seen >= nth) return replayFromReport(r, 0)!;
   }
   throw new Error("no battle found");
 }
 
 export function demo(kind: string, seed: number) {
   if (kind === "real") return realBattle(seed, 3);
+  if (kind === "navy") return replayFromReport(navyBattle(seed).lastReport!, 0)!;
+  if (kind === "realsea") return realBattle(seed >> 3, (seed % 8) + 1, true);
   const r = mulberry(seed); let id = 0;
   const mk = (type: string, owner: string, side: "atk" | "def", n: number): RUnit[] => Array.from({ length: n }, () => ({ id: `u${id++}`, type: type as any, owner: owner as any, side, dmg: 0 }));
   let units: RUnit[]; let sea = false, terrain = "plains", name = "Kharkov", amphib = false;
