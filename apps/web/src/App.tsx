@@ -4,7 +4,7 @@ import {
   RULES, POWERS, apply, def, reachable, pendingBattles, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
   isSea, battleSides, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
 } from "@game/engine";
-import { useGame, defaultConfig, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
+import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
 import { MapView, powerColor, unitAbbr } from "./MapView";
 import { BattleModal } from "./BattleModal";
 import { Combat3DHost, watch3dKey, watching3d } from "./combat3d/Combat3DHost";
@@ -215,7 +215,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
           <button onClick={() => setSheet(sheet === "diary" ? null : "diary")}>Diary</button>
           <button onClick={() => setSheet(sheet === "report" ? null : "report")}>Report</button>
           <button onClick={() => setSheet(sheet === "chat" ? null : "chat")}>Chat{unread > 0 && sheet !== "chat" ? <span className="badge">{unread}</span> : null}</button>
-          <button onClick={() => setSheet(sheet === "setup" ? null : "setup")}>⚙</button>
+          <button onClick={() => setSheet(sheet === "setup" ? null : "setup")} aria-label="Settings and new game" title="Settings / New game">⚙</button>
         </div>
       </header>
 
@@ -325,7 +325,7 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
         const d = def(t), cost = unitCost(game, p, t);
         return <div key={t} className="shoprow">
           <span className="un">{label(t)}</span>
-          <span className="st">{cost}¢ · {d.atk}/{d.def_} · mv {d.move}{d.hp > 1 ? " · 2hp" : ""}</span>
+          <span className="st">{cost}¢ · {d.atk}/{d.def_} · mv {d.move}{d.hp > 1 ? " · 2hp" : ""}{cost > game.credits[p] ? ` · need ${cost - game.credits[p]} more` : ""}</span>
           <button disabled={!counts(t)} onClick={() => act({ type: "unbuy", unit: t, n: 1 })}>−</button>
           <b>{counts(t)}</b>
           <button disabled={cost > game.credits[p]} onClick={() => act({ type: "buy", unit: t, n: 1 })}>+</button>
@@ -468,6 +468,7 @@ function Setup({ cfg, setCfg, onStart }: { cfg: NewGameConfig; setCfg: (c: NewGa
   );
   return <div className="setup">
     <h1>IRON TIDE</h1>
+    {staleSave && <div className="note" style={{ border: "1px solid #c9a227", padding: 10, borderRadius: 6, margin: "8px 0" }}><b>Your saved game is from an older version.</b> Rules and starting fleets have changed (new carriers, map and unit updates), so it can't be resumed. Start a new game with the latest rules below.</div>}
     <p className="sub">Five powers. One world. Hold nine of thirteen victory points to win.</p>
     <div className="players">{POWERS.map((p) => (
       <div key={p} className="prow">

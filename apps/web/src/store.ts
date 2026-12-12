@@ -9,13 +9,18 @@ export interface NewGameConfig {
   toggles: { research: boolean; power_abilities: boolean; loot: boolean; neutral_penalty: boolean; panama_canal: boolean; suez_canal: boolean };
 }
 const KEY = "ironTide.save.v1";
+/** Bump whenever starting setup or rules change so older saves prompt for a new game. */
+export const SAVE_REV = 3;
+export let staleSave = false;
 
 export function load(): Session | null {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
-    const s = JSON.parse(raw) as Session;
-    return s.game?.version === 1 ? s : null;
+    const s = JSON.parse(raw) as Session & { rev?: number };
+    if (s.game?.version !== 1) return null;
+    if (s.rev !== SAVE_REV) { staleSave = true; return null; }
+    return s;
   } catch { return null; }
 }
 export function create(cfg: NewGameConfig): Session {
@@ -36,7 +41,7 @@ export function useGame() {
   ref.current = session;
 
   useEffect(() => {
-    if (session) { try { localStorage.setItem(KEY, JSON.stringify({ ...session, history: [] })); } catch { /* quota */ } }
+    if (session) { try { localStorage.setItem(KEY, JSON.stringify({ ...session, history: [], rev: SAVE_REV })); } catch { /* quota */ } }
     else localStorage.removeItem(KEY);
   }, [session]);
 
@@ -65,7 +70,7 @@ export function useGame() {
     ref.current = next; setSession(next);
   }, []);
 
-  const start = useCallback((cfg: NewGameConfig) => { const s = create(cfg); ref.current = s; setSession(s); }, []);
+  const start = useCallback((cfg: NewGameConfig) => { staleSave = false; const s = create(cfg); ref.current = s; setSession(s); }, []);
   const quit = useCallback(() => { ref.current = null; setSession(null); }, []);
   const setController = useCallback((p: PowerId, c: Controller) => {
     const cur = ref.current; if (!cur) return;
