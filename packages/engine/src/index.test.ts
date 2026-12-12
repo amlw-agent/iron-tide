@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bombardShips, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
+import { bombardShips, hubsBesideSea, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -443,5 +443,49 @@ describe("per-army loss orders", () => {
     s.owners["vistula"] = "B";
     s = apply(s, { type: "move", unitIds: [t, i], to: "vistula", lossOrder: ["tank", "infantry"] });
     expect(s.lossOrders!["vistula"]!["rhineland"]).toEqual(["tank", "infantry"]);
+  });
+});
+
+describe("ship deploy and transport loading (regressions)", () => {
+  const toPhase = (s: ReturnType<typeof newGame>, ph: string) => { let g = 0; while (s.phase !== ph && g++ < 12) s = apply(s, { type: "endPhase" } as any); return s; };
+  const ukTurn = () => { let s = newGame(3, { research: false }); let g = 0; while (s.active !== "B" && g++ < 40) s = apply(s, { type: "endPhase" } as any); return s; };
+
+  it("UK can place a purchased destroyer in the Arabian Sea from India", () => {
+    let s = ukTurn();
+    s = apply(s, { type: "buy", unit: "destroyer", n: 1 } as any);
+    s = toPhase(s, "deploy");
+    expect(s.heldHubs).toContain("raj");
+    expect(hubsBesideSea(s, "arabian")).toEqual(["raj"]);
+    expect(() => apply(s, { type: "deploy", unit: "destroyer", at: "raj" } as any)).toThrow(/sea zone/);
+    expect(() => apply(s, { type: "deploy", unit: "destroyer", at: "raj", sea: "med_e" } as any)).toThrow(/doesn't border/);
+    s = apply(s, { type: "deploy", unit: "destroyer", at: "raj", sea: "arabian" } as any);
+    expect(unitsAt(s, "arabian").some((u) => u.type === "destroyer" && u.owner === "B")).toBe(true);
+    expect(s.reserve.B.length).toBe(0);
+  });
+
+  it("undeployed units stay in reserve after the turn ends", () => {
+    let s = ukTurn();
+    s = apply(s, { type: "buy", unit: "destroyer", n: 1 } as any);
+    s = toPhase(s, "deploy");
+    s = apply(s, { type: "endPhase" } as any);
+    expect(s.reserve.B).toContain("destroyer");
+  });
+
+  it("Egyptian infantry can board the transport in the Eastern Mediterranean even with an enemy sub there", () => {
+    let s = ukTurn();
+    s = toPhase(s, "combat_move");
+    const inf = unitsAt(s, "nile_delta").find((u) => u.type === "infantry")!;
+    expect(unitsAt(s, "med_e").some((u) => u.owner === "G")).toBe(true);
+    expect(moveTargets(s, inf).has("med_e")).toBe(true);
+    s = apply(s, { type: "move", unitIds: [inf.id], to: "med_e" } as any);
+    expect(s.units.find((u) => u.id === inf.id)!.loadedOn).toBeTruthy();
+  });
+
+  it("explains why boarding is refused", () => {
+    let s = ukTurn();
+    s = toPhase(s, "combat_move");
+    const inf = unitsAt(s, "raj").find((u) => u.type === "infantry")!;
+    expect(whyCantMove(s, inf, "med_e")).toMatch(/doesn't border/);
+    expect(whyCantMove(s, inf, "arabian")).toMatch(/no friendly transport/);
   });
 });
