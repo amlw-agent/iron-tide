@@ -2,7 +2,7 @@ import { RULES, landNeighbors, seaNeighbors, isSea, teamOf } from "./data";
 import { regionCoast } from "./data";
 import { roll } from "./rng";
 import { revealTech } from "./reveal";
-import { def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility } from "./query";
+import { def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors } from "./query";
 import type { UnitType, CasualtyPolicy, Casualty, DieRoll, GameState, PowerId, PreEvent, RoundDetail, Team, Unit, UnitSnap } from "./types";
 
 export function removeUnit(s: GameState, id: string) {
@@ -127,7 +127,7 @@ export function retreatFor(s: GameState, u: Unit, loc: string): string[] {
   const team = powerTeam(s.active);
   const d = def(u.type).dom;
   const out: string[] = [];
-  if (d !== "sea" && !isSea(loc)) for (const r of landNeighbors(loc)) {
+  if (d !== "sea" && !isSea(loc)) for (const r of walkNeighbors(s, loc)) {
     if (s.owners[r] === "N" || teamOf(s.owners[r] as PowerId) !== team) continue;
     if (!hostileAt(s, r, team).length) out.push(r);
   }
@@ -281,7 +281,7 @@ export function battleStatus(s: GameState, loc: string): "ongoing" | "attacker_w
 }
 
 export function neutralNeighborsBoost(s: GameState, region: string) {
-  for (const n of landNeighbors(region)) {
+  for (const n of walkNeighbors(s, region)) {
     if (s.owners[n] === "N" && n !== region) {
       s.units.push({ id: `u${s.nextId++}`, type: "infantry", owner: "N", loc: n, dmg: 0, moves: 0, from: n });
     }

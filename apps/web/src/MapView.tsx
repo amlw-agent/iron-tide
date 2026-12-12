@@ -1,8 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPE } from "react";
-import { RULES, type GameState, type PowerId } from "@game/engine";
+import { RULES, arcticFrozen, type GameState, type PowerId } from "@game/engine";
 import { buildSeaCells, regionGeo, seaAnchors, seaName, world, W, H } from "./geo";
 import { UnitLayer } from "./UnitLayer";
-import { CanalLayer, ControlLayer } from "./MapMarkers";
+import { BarrierLayer, CanalLayer, ControlLayer } from "./MapMarkers";
 import reliefUrl from "./data/relief.jpg";
 import "@fontsource/cinzel/500.css";
 import "@fontsource/cinzel/700.css";
@@ -31,8 +31,8 @@ interface Props {
   focus?: { id: string; n: number } | null;
 }
 
-interface BaseProps { owners: GameState["owners"]; selected: string | null; targets: Set<string>; sources: Set<string>; battles: Set<string>; seaCells: ReturnType<typeof buildSeaCells>; click: (id: string) => void; hover: (id: string | null) => void; landAll: string }
-const BaseLayer = memo(function BaseLayer({ owners, selected, targets, sources, battles, seaCells, click, hover, landAll }: BaseProps) {
+interface BaseProps { owners: GameState["owners"]; selected: string | null; targets: Set<string>; sources: Set<string>; battles: Set<string>; frozen: boolean; seaCells: ReturnType<typeof buildSeaCells>; click: (id: string) => void; hover: (id: string | null) => void; landAll: string }
+const BaseLayer = memo(function BaseLayer({ owners, selected, targets, sources, battles, frozen, seaCells, click, hover, landAll }: BaseProps) {
   const world_ = world as unknown as { land: string; lakes: string; rivers: string; graticule: string; frame: string };
   const [shoal, setShoal] = useState<string | null>(null);
   // coastal shallows are baked once into a bitmap: three wide strokes of the whole coastline are far too
@@ -54,7 +54,7 @@ const BaseLayer = memo(function BaseLayer({ owners, selected, targets, sources, 
         <path d={landAll} className="landshadow" transform="translate(1.2 2)" />
         {/* sea zones */}
         <g>{seaCells.map((c) => (
-          <path key={c.id} data-id={c.id} d={c.path} className={`cell sea ${selected === c.id ? "sel" : ""} ${targets.has(c.id) ? "tgt" : ""} ${sources.has(c.id) ? "src" : ""} ${battles.has(c.id) ? "bat" : ""}`}
+          <path key={c.id} data-id={c.id} d={c.path} className={`cell sea ${selected === c.id ? "sel" : ""} ${targets.has(c.id) ? "tgt" : ""} ${sources.has(c.id) ? "src" : ""} ${battles.has(c.id) ? "bat" : ""} ${frozen && c.id === "arctic" ? "frozen" : ""}`}
             onClick={() => click(c.id)} />
         ))}</g>
         {/* land */}
@@ -273,7 +273,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
           <pattern id="p-for" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M3 9 l2-5 l2 5 z M9 5 l1.5-4 l1.5 4 z" fill="#4c7a4a" opacity=".35" /></pattern>
           <pattern id="p-tun" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M1 3 h3 M6 7 h3" stroke="#8aa0a8" strokeWidth=".8" opacity=".6" /></pattern>
         </defs>
-        <BaseLayer owners={game.owners} selected={selected} targets={targets} sources={sources} battles={battles} seaCells={seaCells} click={click} hover={hover} landAll={landAll} />
+        <BaseLayer owners={game.owners} selected={selected} targets={targets} sources={sources} battles={battles} frozen={arcticFrozen(game)} seaCells={seaCells} click={click} hover={hover} landAll={landAll} />
         {/* labels */}
         <g pointerEvents="none">
           {seaAnchors.map((a) => <text key={a.id} x={a.x} y={a.y - 6} className="sname" fontSize={11}>{seaName(a.id)}</text>)}
@@ -318,6 +318,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
           })}
         </g>
         <ControlLayer game={game} color={powerColor} sx={sx} detail={t.k >= 1.6} />
+        <BarrierLayer game={game} sx={sx} selected={selected} />
         <CanalLayer game={game} color={powerColor} sx={sx} showText={t.k >= 4.5} />
         <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k * Math.min(1, (ppu * W) / 1080) >= 2.2} />
         {/* neatline + cartouche */}
@@ -330,7 +331,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         </g>
         <text x={20} y={H - 16} className="credit" fontSize={8} pointerEvents="none">Coastlines and borders: Natural Earth (public domain)</text>
       </svg>
-      <div className="maplegend"><span className="vpmini">★</span> Victory point territory <span className="hexmini">3</span> Industrial production<span className="tokmini">4</span> Units in territory</div>
+      <div className="maplegend"><span className="vpmini">★</span> Victory point territory <span className="hexmini">3</span> Industrial production<span className="tokmini">4</span> Units in territory<span className="mtnmini">▲▲</span> Impassable to armies</div>
       <div className="zoomctl">
         <button aria-label="zoom in" onClick={() => { const r = wrap.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.4); }}>+</button>
         <button aria-label="zoom out" onClick={() => { const r = wrap.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.4); }}>−</button>

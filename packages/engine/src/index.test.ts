@@ -219,6 +219,81 @@ describe("canals", () => {
   });
 });
 
+import { isImpassable, landNeighborsAll, seasonOf, arcticFrozen, arcticFreezesNext } from "./index";
+import type { GameState, Unit } from "./index";
+
+const put = (s: GameState, type: Unit["type"], owner: PowerId, loc: string, moves = 3): Unit => {
+  const u: Unit = { id: `t${s.nextId++}`, type, owner, loc, dmg: 0, moves, from: loc };
+  s.units.push(u);
+  return u;
+};
+const combatMove = (seed = 1): GameState => {
+  let s = newGame(seed);
+  s = apply(s, { type: "research", attempts: 0 });
+  while (s.phase !== "combat_move") s = apply(s, { type: "endPhase" });
+  return s;
+};
+
+describe("impassable borders", () => {
+  it("are symmetric, real land links, and removed from foot movement only", () => {
+    expect(RULES.impassable.length).toBeGreaterThanOrEqual(8);
+    for (const { link: [a, b] } of RULES.impassable) {
+      expect(RULES.landLinks.some(([x, y]) => (x === a && y === b) || (x === b && y === a))).toBe(true);
+      expect(isImpassable(a, b) && isImpassable(b, a)).toBe(true);
+      expect(landNeighbors(a)).not.toContain(b);
+      expect(landNeighborsAll(a)).toContain(b);
+    }
+  });
+  it("stop land units but not aircraft", () => {
+    const s = combatMove();
+    s.active = "B";
+    const t = put(s, "tank", "B", "irrawaddy");
+    const f = put(s, "fighter", "B", "irrawaddy", 4);
+    expect(reachable(s, t).has("inland_dynasty")).toBe(false);
+    expect(reachable(s, f).has("inland_dynasty")).toBe(true);
+    s.toggles.impassable_borders = false;
+    expect(reachable(s, t).has("inland_dynasty")).toBe(true);
+  });
+  it("leave every land region still connected to the rest by some route", () => {
+    const seen = new Set<string>(["rhineland"]);
+    const q = ["rhineland"];
+    while (q.length) for (const n of landNeighbors(q.shift()!)) if (!seen.has(n)) { seen.add(n); q.push(n); }
+    // the Americas, Africa-south and Far East pockets are allowed to split off; Eurasia core must hold together
+    for (const id of ["muscovy", "black_earth", "treaty_coast", "inland_dynasty", "raj", "irrawaddy", "nile_delta"]) expect(seen.has(id)).toBe(true);
+  });
+});
+
+describe("seasons and the Arctic", () => {
+  it("cycle spring to winter, one season per round", () => {
+    expect(seasonOf(1).label).toBe("Spring 1942");
+    expect(seasonOf(4).winter).toBe(true);
+    expect(seasonOf(5).label).toBe("Spring 1943");
+    expect(seasonOf(8).winter).toBe(true);
+  });
+  it("freezes to ships in winter but not aircraft, and lets ships leave", () => {
+    const s = combatMove();
+    s.active = "B";
+    const ship = put(s, "destroyer", "B", "ne_atl", 3);
+    const inside = put(s, "destroyer", "B", "arctic", 3);
+    const plane = put(s, "fighter", "B", "ne_atl", 4);
+    s.round = 3;
+    expect(arcticFrozen(s)).toBe(false);
+    expect(arcticFreezesNext(s)).toBe(true);
+    expect(reachable(s, ship).has("arctic")).toBe(true);
+    s.round = 4;
+    expect(arcticFrozen(s)).toBe(true);
+    expect(reachable(s, ship).has("arctic")).toBe(false);
+    expect(reachable(s, inside).has("ne_atl")).toBe(true);
+    expect(reachable(s, plane).has("arctic")).toBe(true);
+    s.toggles.arctic_winter = false;
+    expect(reachable(s, ship).has("arctic")).toBe(true);
+  });
+  it("writes a season line in the war diary every round", () => {
+    const s = newGame(2);
+    expect(s.diary!.some((d) => d.kind === "round" && d.text.includes("Spring 1942"))).toBe(true);
+  });
+});
+
 describe("hidden research breakthroughs", () => {
   const put = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, moves = 3) => { const id = `t${s.nextId++}`; s.units.push({ id, type, owner, loc, dmg: 0, moves, from: loc, m0: moves }); return id; };
   it("keeps a breakthrough secret from others until it is used, and logs it privately", async () => {

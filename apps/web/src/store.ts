@@ -6,7 +6,7 @@ export type Controller = "human" | "bot";
 export interface Session { game: GameState; history: GameState[]; /** acts[i] is the action applied on history[i]; lets a single planned move be cancelled */ acts?: Action[]; controllers: Record<PowerId, Controller> }
 export interface NewGameConfig {
   seed: number; controllers: Record<PowerId, Controller>;
-  toggles: { research: boolean; power_abilities: boolean; loot: boolean; neutral_penalty: boolean; panama_canal: boolean; suez_canal: boolean };
+  toggles: { research: boolean; power_abilities: boolean; loot: boolean; neutral_penalty: boolean; panama_canal: boolean; suez_canal: boolean; impassable_borders?: boolean; arctic_winter?: boolean };
 }
 const KEY = "ironTide.save.v1";
 /** Bump whenever starting setup or rules change so older saves prompt for a new game. */
@@ -29,7 +29,7 @@ export function create(cfg: NewGameConfig): Session {
 export const defaultConfig = (): NewGameConfig => ({
   seed: Math.floor(Math.random() * 1e9),
   controllers: Object.fromEntries(POWERS.map((p) => [p, "human"])) as Record<PowerId, Controller>,
-  toggles: { research: true, power_abilities: true, loot: true, neutral_penalty: true, panama_canal: true, suez_canal: true },
+  toggles: { research: true, power_abilities: true, loot: true, neutral_penalty: true, panama_canal: true, suez_canal: true, impassable_borders: true, arctic_winter: true },
 });
 
 const NO_UNDO = new Set(["fight", "retreat", "raid", "research"]);

@@ -258,6 +258,16 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
   .stats { margin-left: auto; }
 }
 
+/* impassable borders and seasons */
+.barrier-line { fill: none; stroke: #7a4a2a; stroke-dasharray: 5 3; stroke-linecap: round; opacity: .85; }
+.barrier-peak { fill: #8a6a44; stroke: #4a3318; stroke-width: .9; opacity: .9; }
+.barrier.hot .barrier-line { stroke: #b3261e; opacity: 1; }
+.barrier.hot .barrier-peak { fill: #c8705a; stroke: #6d1a14; }
+.cell.sea.frozen { fill: rgba(235, 244, 250, .78); stroke: #fff; stroke-width: 1.2; }
+.season { font-weight: 700; }
+.season.winter { color: #2d6f95; }
+.barriernote { color: #6d1a14; }
+.maplegend .mtnmini { color: #8a6a44; font-size: 9px; letter-spacing: -1px; margin: 0 2px 0 10px; }
 /* breakthroughs on the war report */
 .techlist { display: grid; gap: 8px; }
 .techrow { display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: start; font-size: 13px; }

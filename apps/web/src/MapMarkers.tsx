@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import { RULES, canalState, type GameState, type PowerId } from "@game/engine";
-import { project, regionGeo } from "./geo";
+import { barrierGeo, project, regionGeo } from "./geo";
 
 type Color = (p: PowerId | "N") => string;
 const ABBR: Record<string, string> = { J: "JP", B: "UK", G: "DE", A: "US", R: "SU" };
@@ -59,6 +59,27 @@ export const CanalLayer = memo(function CanalLayer({ game, color, sx, showText }
                 <text y={10.5} className="canal-t2" fill={st.enabled ? "#2a1f10" : "#8c1d18"}>{line2}</text>
               </g>
             )}
+          </g>
+        );
+      })}
+    </g>
+  );
+});
+
+/** Impassable borders: a dashed ridge line with little peaks. Highlighted when one of its territories is selected. */
+export const BarrierLayer = memo(function BarrierLayer({ game, sx, selected }: { game: GameState; sx: number; selected: string | null }) {
+  if (game.toggles.impassable_borders === false) return null;
+  return (
+    <g pointerEvents="none" className="barrierlayer">
+      {barrierGeo.map((b) => {
+        const hot = selected === b.a || selected === b.b;
+        return (
+          <g key={b.id} className={hot ? "barrier hot" : "barrier"}>
+            <title>{`${b.name}: impassable to land units. ${b.why} Aircraft may cross.`}</title>
+            <path d={b.line} className="barrier-line" style={{ strokeWidth: (hot ? 3.2 : 2.2) * sx * 1.2 }} />
+            {b.marks.map(([x, y], i) => (
+              <path key={i} transform={`translate(${x} ${y}) scale(${sx * (hot ? 1.5 : 1.15)})`} d="M-5 3 L-1.5 -4 L1 0 L3 -2.5 L6 3 Z" className="barrier-peak" />
+            ))}
           </g>
         );
       })}
