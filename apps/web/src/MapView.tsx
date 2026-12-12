@@ -321,8 +321,6 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         <CanalLayer game={game} color={powerColor} sx={sx} showText={t.k >= 4.5} />
         <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k * Math.min(1, (ppu * W) / 1080) >= 2.2} />
         {/* neatline + cartouche */}
-        <rect x={4} y={4} width={W - 8} height={H - 8} className="neat" pointerEvents="none" />
-        <rect x={9} y={9} width={W - 18} height={H - 18} className="neat2" pointerEvents="none" />
         <g transform={`translate(${W - 330} ${H - 70})`} pointerEvents="none">
           <rect width={310} height={52} rx={3} className="cart" />
           <text x={155} y={24} className="cart-t" fontSize={19}>THE IRON TIDE</text>
