@@ -4,6 +4,7 @@ import { Bloom, BrightnessContrast, ChromaticAberration, DepthOfField, EffectCom
 import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import { preloadScans } from "./tex";
+import { Board, boardReduce, emptyBoard, type BoardState } from "./Board";
 import { POWERS, RULES } from "@game/engine";
 import { QUALITY, type Quality } from "./gfx";
 import { Stage } from "./stage";
@@ -24,13 +25,16 @@ export interface CombatCinematicFailProps { onFail?: (e: unknown) => void }
 interface Hud { round: number; total: number; atk: number; def: number; banner: string; done: boolean }
 
 const focus = new THREE.Vector3(); const dofRef: { current: any } = { current: null };
-function Driver({ replay, quality, speed, setHud, stageRef, onError }: { onError: (e: unknown) => void; replay: Replay; quality: Quality; speed: React.RefObject<number>; setHud: (f: (h: Hud) => Hud) => void; stageRef: React.RefObject<Stage | null> }) {
+function Driver({ replay, quality, speed, setHud, stageRef, onError, setBoard }: { onError: (e: unknown) => void; setBoard: React.Dispatch<React.SetStateAction<BoardState>>; replay: Replay; quality: Quality; speed: React.RefObject<number>; setHud: (f: (h: Hud) => Hud) => void; stageRef: React.RefObject<Stage | null> }) {
   const { gl, camera, scene, size } = useThree();
   const colors = useMemo(() => Object.fromEntries([...POWERS.map((p) => [p, RULES.factions[p].color]), ["N", "#8a8f94"]]) as Record<string, string>, []);
   const allies = useMemo(() => ({ ...Object.fromEntries(POWERS.map((p) => [p, RULES.factions[p].team === "Allies"])), N: false }) as Record<string, boolean>, []);
   useEffect(() => {
     let stage: Stage; try { stage = new Stage(replay, gl, camera as THREE.PerspectiveCamera, quality, colors, allies, {
-      onRound: (n, total) => setHud((h) => ({ ...h, round: n, total })),
+      onRound: (n, total) => { setHud((h) => ({ ...h, round: n, total })); setBoard((b) => boardReduce.round(b, n)); },
+      onRoll: (b) => setBoard((x) => boardReduce.roll(x, b)),
+      onFire: (b) => setBoard((x) => boardReduce.fire(x, b)),
+      onDeath: (id) => setBoard((x) => boardReduce.death(x, id)),
       onCounts: (atk, def) => setHud((h) => ({ ...h, atk, def })),
       onBanner: (banner) => setHud((h) => ({ ...h, banner })),
       onDone: () => setHud((h) => ({ ...h, done: true })),
@@ -38,7 +42,7 @@ function Driver({ replay, quality, speed, setHud, stageRef, onError }: { onError
     stageRef.current = stage;
     if (import.meta.env.DEV) { const w = window as any; w.__c3d = stage; w.__c3dStep = (sec: number, fps = 30) => { stage.paused = true; for (let i = 0; i < sec * fps; i++) stage.update(1 / fps, 1, true); }; }
     return () => { stage.dispose(); stageRef.current = null; };
-  }, [replay, quality, gl, camera, scene, colors, allies, setHud, stageRef, onError]);
+  }, [replay, quality, gl, camera, scene, colors, allies, setHud, stageRef, onError, setBoard]);
   useEffect(() => { gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[quality].dpr)); }, [gl, quality, size]);
   useFrame((_, dt) => { const s = stageRef.current; if (s) { try { s.update(dt, speed.current ?? 1); focus.copy(s.cam.look); const e = dofRef.current; if (e?.circleOfConfusionMaterial) { const d = s.cam.pos.distanceTo(s.cam.look); e.circleOfConfusionMaterial.worldFocusDistance = d; e.circleOfConfusionMaterial.worldFocusRange = Math.max(45, d * 1.1); } } catch (e) { stageRef.current = null; onError(e); } } }, -1);
   return null;
@@ -46,6 +50,9 @@ function Driver({ replay, quality, speed, setHud, stageRef, onError }: { onError
 
 export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicProps) {
   const [fatal, setFatal] = useState<unknown>(null); if (fatal) throw fatal; // the host's guard catches this and falls back to the 2D result
+  const [board, setBoard] = useState<BoardState>(emptyBoard);
+  const [showBoard, setShowBoard] = useState(() => { try { return localStorage.getItem("ironTide.board3d") !== "0"; } catch { return true; } });
+  useEffect(() => { try { localStorage.setItem("ironTide.board3d", showBoard ? "1" : "0"); } catch { /* ignore */ } }, [showBoard]);
   const [quality, setQuality] = useState<Quality>(defaultQuality);
   const [speedUi, setSpeedUi] = useState(1);
   const [sound, setSound] = useState(() => { try { return localStorage.getItem(SKEY) === "1"; } catch { return false; } });
@@ -75,7 +82,7 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
         gl={{ antialias: quality !== "low", powerPreference: "high-performance", toneMapping: Q.post ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping, preserveDrawingBuffer: true }}
         camera={{ fov: 45, near: 0.5, far: 2600, position: [0, 40, 90] }}
       >
-        <Driver onError={setFatal} replay={replay} quality={quality} speed={speed} setHud={setHud} stageRef={stageRef} />
+        <Driver onError={setFatal} setBoard={setBoard} replay={replay} quality={quality} speed={speed} setHud={setHud} stageRef={stageRef} />
         {Q.post && (
           <EffectComposer multisampling={0}>
             {quality === "high" ? <DepthOfField ref={dofRef} worldFocusDistance={60} worldFocusRange={90} bokehScale={1.6} height={540} /> : <></>}
@@ -97,7 +104,9 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
         </div>
         <div className="c3d-round">{hud.round > 0 ? `Round ${hud.round}${hud.total > 1 ? ` of ${hud.total}` : ""}` : hud.banner ? "" : "Opening fire"}</div>
       </header>
+      {showBoard && <Board replay={replay} st={board} atk={{ name: atkName, color: atkCol }} def={{ name: defName, color: defCol }} />}
       <div className="c3d-controls">
+        <button onClick={() => setShowBoard((v) => !v)} title="Battle board" aria-pressed={showBoard}>📋</button>
         <button onClick={() => setSpeedUi((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))} title="Playback speed">{speedUi}×</button>
         <button onClick={() => setSound((s) => !s)} title="Sound">{sound ? "🔊" : "🔇"}</button>
         <select value={quality} onChange={(e) => setQuality(e.target.value as Quality)} title="Graphics quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>

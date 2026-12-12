@@ -14,7 +14,7 @@ const AIR = new Set<UnitType>(["fighter", "bomber"]);
 const SEA = new Set<UnitType>(["submarine", "destroyer", "cruiser", "battleship", "carrier", "transport"]);
 
 interface Unit {
-  ru: RUnit; model: Model; side: Side; alive: boolean; dmg: number; hp: number;
+  deferred?: () => void; ru: RUnit; model: Model; side: Side; alive: boolean; dmg: number; hp: number;
   pos: THREE.Vector3; yaw: number; home: THREE.Vector3;
   orbit?: { cx: number; cz: number; r: number; alt: number; w: number; a: number; dir: number };
   burn: number; smoke: number; fall?: { v: THREE.Vector3; spin: THREE.Vector3; t: number };
@@ -22,11 +22,11 @@ interface Unit {
   offshore?: boolean; bob: number;
 }
 interface Proj { kind: "shell" | "tracer" | "bomb" | "torpedo" | "flak"; p: THREE.Vector3; v: THREE.Vector3; g: number; t: number; max: number; mesh?: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; arc: number; side: Side; land: () => void; trail: number }
-export interface StageCallbacks { onRound(n: number, total: number): void; onCounts(atk: number, def: number): void; onDone(): void; onBanner?(txt: string): void }
+export interface StageCallbacks { onRound(n: number, total: number): void; onCounts(atk: number, def: number): void; onDone(): void; onBanner?(txt: string): void; onRoll?(b: Beat): void; onFire?(b: Beat): void; onDeath?(id: string): void }
 type Ev = { t: number; fn: () => void };
 
 export class Stage {
-  scene: THREE.Scene; world: World; units = new Map<string, Unit>(); projs: Proj[] = []; later: Ev[] = []; timeline: Ev[] = []; cursor = 0; head = 0;
+  scene: THREE.Scene; world: World; units = new Map<string, Unit>(); projs: Proj[] = []; later: Ev[] = []; pend = new Map<string, number>(); fired = 0; scheduled = 0; deaths = 0; timeline: Ev[] = []; cursor = 0; head = 0;
   fire!: Particles; smoke!: Particles; debris!: Debris; rings!: Rings; decals!: Decals; dice!: DiceHud; lights: THREE.PointLight[] = []; lightT: number[] = [];
   center = V(); S = 1; ts = 1; slow = 0; done = false; finished = false; trauma = 0; clock = 0; paused = false;
   cam = { pos: V(0, 40, 90), look: V(), tpos: V(0, 40, 90), tlook: V(), drift: V(), ease: 3, fov: 45, tfov: 45, follow: undefined as undefined | (() => THREE.Vector3) };
@@ -137,6 +137,8 @@ export class Stage {
     rounds.forEach((rd) => {
       const ri = rd.round > 0 ? rn++ : 0, pace = 1 + Math.min(1.4, 0.35 * ri);
       const beats = rd.beats; if (!beats.length) return;
+      this.scheduled += beats.filter((x) => x.targetId).length;
+      for (const b of beats) this.pend.set(b.shooterId, (this.pend.get(b.shooterId) ?? 0) + 1); // fire is simultaneous: a unit that dies this round still shoots first
       // 1. establishing wide shot while the round's volleys begin
       add(t, () => { if (rd.round > 0) this.cb.onRound(rd.round, this.total); this.dice.clear(); this.setShot(this.wideShot(ri + (rd.round ? 0 : 1))); this.ts = 1; });
       t += 1.5 / pace;
@@ -153,10 +155,10 @@ export class Stage {
       const t0 = t; let tc = t;
       const slots = feat.map((b) => ((b.hit && b.destroyed ? 3.9 : b.hit ? 2.8 : 2.2) + (["bombard"].includes(b.kind) ? 0.6 : 0)) / pace);
       const total = slots.reduce((a, c) => a + c, 0) || 1.5;
-      bg.forEach((b, i) => { const tf = t0 + 0.4 + ((i + this.rand() * 0.8) / Math.max(1, bg.length)) * Math.max(1.2, total - 0.4); add(tf - 0.5, () => this.dice.roll(b.shooterSide, b.roll, b.need, b.hit, 0)); add(tf, () => this.fireBeat(b, false)); });
+      bg.forEach((b, i) => { const tf = t0 + 0.4 + ((i + this.rand() * 0.8) / Math.max(1, bg.length)) * Math.max(1.2, total - 0.4); add(tf - 0.5, () => this.rollDie(b)); add(tf, () => this.fireBeat(b, false)); });
       feat.forEach((b, i) => {
         add(tc, () => this.frameBeat(b));
-        add(tc + 0.15, () => this.dice.roll(b.shooterSide, b.roll, b.need, b.hit, 0));
+        add(tc + 0.15, () => this.rollDie(b));
         add(tc + 0.95 / pace, () => this.fireBeat(b, true));
         tc += slots[i]!;
       });
@@ -320,8 +322,14 @@ export class Stage {
   }
 
   // ---------- firing a beat ----------
+  /** The die for a beat appears in 3D and on the battle board at the same instant. */
+  private rollDie(b: Beat) { this.dice.roll(b.shooterSide, b.roll, b.need, b.hit, 0); this.cb.onRoll?.(b); }
   private fireBeat(b: Beat, hero: boolean) {
+    this.cb.onFire?.(b);
     const sh = this.units.get(b.shooterId), tg = this.units.get(b.targetId);
+    this.fired++;
+    const left = (this.pend.get(b.shooterId) ?? 1) - 1; this.pend.set(b.shooterId, left);
+    if (left <= 0 && sh?.deferred) { const k = sh.deferred; sh.deferred = undefined; this.later.push({ t: this.head + 1.1, fn: k }); } // its return fire has gone out: now it dies
     if (!sh || !tg) return;
     // dice resolve instantly in the scene (they already rolled); the shot follows
     if (!sh.alive && !(b.kind === "aa")) { if (!sh.fall && !sh.sink) return; }
@@ -408,7 +416,8 @@ export class Stage {
     }
   }
   private destroy(u: Unit, p: THREE.Vector3, hero: boolean) {
-    u.alive = false; const t = u.ru.type; const size = sizeOf(t); this.cb.onCounts(this.count("atk"), this.count("def"));
+    if ((this.pend.get(u.ru.id) ?? 0) > 0 && !u.deferred) { u.deferred = () => this.destroy(u, u.pos.clone().add(V(0, u.model.height * 0.5, 0)), hero); u.smoke = 1; this.explode(p, sizeOf(u.ru.type) * 0.8, AIR.has(u.ru.type) ? "air" : SEA.has(u.ru.type) ? "ship" : "ground", false); return; }
+    u.alive = false; this.deaths++; this.cb.onDeath?.(u.ru.id); const t = u.ru.type; const size = sizeOf(t); this.cb.onCounts(this.count("atk"), this.count("def"));
     if (!hero) this.trauma = Math.min(1, this.trauma + 0.15);
     if (AIR.has(t)) {
       this.explode(u.pos.clone(), 1.2, "air", hero); u.fall = { v: V(rnd(-6, 6), 2, rnd(-6, 6)).add(V(Math.cos(u.yaw), 0, -Math.sin(u.yaw)).multiplyScalar(22)), spin: V(rnd(2, 4) * (Math.random() < 0.5 ? -1 : 1), rnd(-1, 1), rnd(-2, 2)), t: 0 }; u.burn = 1; return;
