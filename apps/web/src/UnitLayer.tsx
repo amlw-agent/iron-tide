@@ -2,6 +2,7 @@ import type React from "react";
 import { memo, useMemo } from "react";
 import { facilityMap, facilityDamage, facilityMax, hubCapacity, RULES, type GameState, type PowerId, type UnitType } from "@game/engine";
 import { regionGeo, seaAnchors } from "./geo";
+import { PIECE_DEFS, PIECE_H, PIECE_W } from "./pieces";
 
 /** Original unit glyphs on a 16x16 grid, drawn with currentColor. */
 export const GLYPH: Record<UnitType, React.JSX.Element> = {
@@ -29,10 +30,11 @@ interface Placed { loc: string; ax: number; ay: number; x: number; y: number; w:
 
 interface Props { game: GameState; k: number; ppu: number; color: (p: PowerId | "N") => string; detail: boolean }
 
-const T = 22, GAP = 5;
+const GAP = 5, SC = 1.3;
 const darkGlyph = (c: string) => c.toLowerCase() === "#d4a017";
 
 function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
+  const T = detail ? Math.round(PIECE_H * SC) : 24;
   const s = 1 / (ppu * k); // svg units per screen pixel
   const zb = Math.round(k * 4) / 4;
 
@@ -69,7 +71,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
       const rowW: number[] = [];
       items.forEach((it, i) => {
         const row = Math.floor(i / cols); rows = Math.max(rows, row + 1);
-        const w = detail ? T : Math.max(T + 3, 10 + String(it.n).length * 7);
+        const w = detail ? Math.round(PIECE_W[it.type!] * SC) + 4 : Math.max(T, 12 + String(it.n).length * 7);
         rowW[row] = (rowW[row] ?? 0) + w + (i % cols ? GAP : 0);
         slots.push({ x: 0, w, y: row * (T + GAP) });
       });
@@ -80,7 +82,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
       });
       wmax = Math.max(...rowW);
       const isLand = RULES.regions[loc] !== undefined;
-      const dy = (isLand ? (detail ? 24 : 9) : 8) * s;
+      const dy = (isLand ? (detail ? 26 : 9) : 8) * s;
       out.push({ loc, ax: an.x, ay: an.y, x: an.x - (wmax / 2) * s, y: an.y + dy, w: wmax * s, h: (rows * (T + GAP) - GAP) * s, items, slots });
     }
     // resolve overlaps: biggest clusters first, then ring-search for a free spot
@@ -121,6 +123,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
 
   return (
     <g pointerEvents="none" className="ulayer">
+      <defs dangerouslySetInnerHTML={{ __html: PIECE_DEFS }} />
       {facs.map((f) => {
         const txt = f.dmg ? `${f.cap}/${f.max}` : String(f.max);
         const w = 20 + txt.length * 6.2;
@@ -147,19 +150,23 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
                 return (
                   <g key={i} transform={`translate(${sl.x} ${sl.y})`}>
                     <title>{label}</title>
-                    <rect width={sl.w} height={T} rx={4} fill={c} className="utok" />
                     {it.type ? (
-                      <g transform={`translate(${(T - 17) / 2} ${(T - 17) / 2}) scale(${17 / 16})`} fill={fg} color={fg}>{GLYPH[it.type]}</g>
+                      <g transform={`translate(${(sl.w - PIECE_W[it.type] * SC) / 2} 0) scale(${SC})`} color={c}><use href={`#pc-${it.type}`} /></g>
                     ) : (
-                      <text x={sl.w / 2} y={15} className="utot" fill={fg}>{it.n}</text>
+                      <g color={c}>
+                        <ellipse cx={sl.w / 2 + 1} cy={T / 2 + 2.4} rx={sl.w / 2} ry={T / 2 - 1} fill="rgba(20,14,6,.32)" />
+                        <rect width={sl.w} height={T - 2} y={1} rx={(T - 2) / 2} fill="currentColor" className="utok" />
+                        <rect width={sl.w} height={T - 2} y={1} rx={(T - 2) / 2} fill="url(#pc-sheen)" />
+                        <text x={sl.w / 2} y={17.2} className="utot" fill={fg}>{it.n}</text>
+                      </g>
                     )}
                     {it.type && it.n > 1 && (
-                      <g transform={`translate(${sl.w - 1} 1)`}><circle r={7} className="ucnt" /><text y={3.8} className="ucnt-t">{it.n}</text></g>
+                      <g transform={`translate(${sl.w - 2} 2)`}><circle r={7} className="ucnt" /><text y={3.8} className="ucnt-t">{it.n}</text></g>
                     )}
                     {it.type && it.cargo > 0 && (
                       <g transform={`translate(1 ${T - 1})`}><title>{`Carrying ${it.cargo}`}</title><rect x={-1} y={-9} width={15 + (it.cargoBy.some((o) => o !== it.owner) ? 6 : 0)} height={10} rx={3} className="ucargo" /><text x={6.5} y={-1.4} className="ucargo-t">+{it.cargo}</text>{it.cargoBy.some((o) => o !== it.owner) && <circle cx={17} cy={-4} r={2.6} fill={color(it.cargoBy.find((o) => o !== it.owner)!)} stroke="#fff" strokeWidth={.6} />}</g>
                     )}
-                    {it.dmg > 0 && <rect x={0} y={T - 2.2} width={sl.w} height={2.2} rx={1} fill="#b3261e" />}
+                    {it.dmg > 0 && <rect x={2} y={T - 1.6} width={sl.w - 4} height={2.4} rx={1.2} fill="#b3261e" stroke="#1b140a" strokeWidth={.5} />}
                   </g>
                 );
               })}
