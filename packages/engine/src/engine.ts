@@ -7,7 +7,7 @@ import {
 } from "./query";
 import { fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor } from "./combat";
 import { EngineError } from "./types";
-import type { Action, DiaryKind, DiaryEntry, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
+import type { Action, DiaryKind, DiaryEntry, ResearchResult, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
 
 const BREAKTHROUGHS: Breakthrough[] = ["long_range", "heavy_tanks", "radar", "logistics", "sonar", "fortified_hubs"];
 const PHASE_ORDER: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
@@ -343,16 +343,23 @@ function doResearch(s: GameState, attempts: number) {
   if (attempts * cost > s.credits[p]) fail("Not enough credits");
   s.credits[p] -= attempts * cost;
   s.researchTried = true;
+  const result: ResearchResult = { id: (s.lastResearch?.id ?? 0) + 1, round: s.round, power: p, cost: attempts * cost, attempts: [] };
   for (let i = 0; i < attempts; i++) {
     const r = roll(s);
     const left = BREAKTHROUGHS.filter((b) => !s.tech[p].includes(b));
     if (r <= 2 && left.length) {
       const b = left[Math.floor(((roll(s) - 1) / 10) * left.length)]!;
       s.tech[p].push(b);
-      note(s, "research", `Research breakthrough: ${b.replace("_", " ")}.`);
+      result.attempts.push({ roll: r, hit: true, tech: b });
+      note(s, "research", `Research attempt ${i + 1}: rolled ${r}. Breakthrough: ${b.replace("_", " ")}!`);
       s.log.push(`${RULES.factions[p].name} research breakthrough: ${b.replace("_", " ")}!`);
-    } else { note(s, "research", "Research attempt failed."); s.log.push(`${RULES.factions[p].name} research attempt fails (rolled ${r}).`); }
+    } else {
+      result.attempts.push({ roll: r, hit: false });
+      note(s, "research", `Research attempt ${i + 1}: rolled ${r} (needed 2 or less). No breakthrough.`);
+      s.log.push(`${RULES.factions[p].name} research attempt fails (rolled ${r}).`);
+    }
   }
+  if (attempts > 0) s.lastResearch = result;
   s.phase = "purchase";
 }
 
@@ -374,7 +381,21 @@ function doDeploy(s: GameState, unit: UnitType, at: string, sea?: string) {
   s.units.push({ id: `u${s.nextId++}`, type: unit, owner: p, loc, dmg: 0, moves: 0, from: loc });
 }
 
+export const CHAT_MAX = 280;
+/** Chat is out-of-band: allowed from any power at any time, never touches the rules state. */
+function applyChat(prev: GameState, a: Extract<Action, { type: "chat" }>): GameState {
+  const text = String(a.text ?? "").replace(/\s+/g, " ").trim().slice(0, CHAT_MAX);
+  if (!text) throw new EngineError("Write a message first");
+  if (!RULES.factions[a.from]) throw new EngineError("Unknown sender");
+  if (a.channel !== "all" && a.channel !== "team") throw new EngineError("Unknown channel");
+  const chat = [...(prev.chat ?? [])];
+  const id = (chat[chat.length - 1]?.id ?? 0) + 1;
+  chat.push({ id, round: prev.round, from: a.from, channel: a.channel, text, at: Date.now() });
+  return { ...prev, chat: chat.slice(-400) };
+}
+
 export function apply(prev: GameState, a: Action): GameState {
+  if (a.type === "chat") return applyChat(prev, a);
   if (prev.winner) throw new EngineError("The game is over");
   const s = structuredClone(prev) as GameState;
   const p = s.active;

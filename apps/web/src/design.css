@@ -166,3 +166,29 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .vpstar { fill: #b9791a; stroke: #f1e6c6; stroke-width: .8; paint-order: stroke; text-anchor: middle; }
 .sname { fill: #2f5568; opacity: .8; }
 .neat { stroke: #3a3020; } 
+
+/* chat */
+.chat { display: flex; flex-direction: column; gap: 10px; min-height: 380px; }
+.chatlist { flex: 1; min-height: 260px; max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px; }
+.cmsg { display: grid; grid-template-columns: 10px 1fr; gap: 10px; align-items: start; }
+.cmsg > i { width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; }
+.cmsg b { font-size: 12.5px; } .cmsg small { margin-left: 8px; color: var(--dim); font-size: 11px; }
+.cmsg p { margin: 2px 0 0; font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.cmsg.own p { color: var(--text); } .cmsg:not(.own) p { color: #ddd2b8; }
+.chatform .row { display: flex; gap: 8px; } .chatform input { flex: 1; }
+.aslbl { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); margin-bottom: 8px; }
+.chatnote { display: block; margin-top: 6px; color: var(--dim); font-size: 11px; }
+.badge { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 6px; border-radius: 99px; background: var(--brass); color: #1b140a; font: 700 10.5px Inter, sans-serif; line-height: 16px; text-align: center; }
+
+/* research outcome */
+.rmodal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(8, 6, 3, .62); backdrop-filter: blur(3px); animation: rise .25s var(--ease); }
+.rbox { width: min(440px, calc(100vw - 32px)); background: var(--ink-2); border: 1px solid var(--line); border-radius: 16px; padding: 22px; box-shadow: 0 40px 100px -20px #000; display: flex; flex-direction: column; gap: 14px; }
+.rbox.win { border-color: #6fcf8a66; } .rbox.lose { border-color: #b3261e66; }
+.rbadge { font: 600 11px var(--caps); letter-spacing: .16em; text-transform: uppercase; color: var(--brass); } .rbox.lose .rbadge { color: #e07a72; } .rbox.win .rbadge { color: #6fcf8a; }
+.rhead h3 { margin: 6px 0 0; font: 600 22px "Cormorant Garamond", serif; }
+.rdice { display: flex; gap: 12px; }
+.rdie { text-align: center; } .rdie .dv { width: 54px; height: 54px; border-radius: 12px; display: grid; place-items: center; font: 700 24px Inter, sans-serif; border: 2px solid; animation: rise .35s var(--ease) both; }
+.rdie.hit .dv { background: #1f4a2d; border-color: #6fcf8a; color: #d6f5df; } .rdie.miss .dv { background: #3a1d1b; border-color: #b3261e; color: #f3cfcb; }
+.rdie small { display: block; margin-top: 4px; font-size: 11px; color: var(--dim); }
+.rnote { margin: 0; font-size: 12.5px; color: var(--dim); line-height: 1.5; }
+.rtech { border-left: 3px solid; padding: 8px 12px; background: var(--ink-3); border-radius: 6px; display: flex; flex-direction: column; gap: 2px; } .rtech b { font-size: 14px; } .rtech span { font-size: 12.5px; color: var(--dim); }

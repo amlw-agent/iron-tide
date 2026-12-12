@@ -47,7 +47,7 @@ export function useGame() {
     if (!cur) return false;
     try {
       const game = apply(cur.game, a);
-      const history = NO_UNDO.has(a.type) ? [] : [...cur.history.slice(-80), cur.game];
+      const history = a.type === "chat" ? cur.history : NO_UNDO.has(a.type) ? [] : [...cur.history.slice(-80), cur.game];
       const next = { ...cur, game, history: a.type === "endPhase" && game.active !== cur.game.active ? [] : history };
       ref.current = next; setSession(next);
       return true;
@@ -60,7 +60,7 @@ export function useGame() {
   const undo = useCallback(() => {
     const cur = ref.current;
     if (!cur || !cur.history.length) return;
-    const game = cur.history[cur.history.length - 1]!;
+    const game = { ...cur.history[cur.history.length - 1]!, chat: cur.game.chat }; // chat survives undo
     const next = { ...cur, game, history: cur.history.slice(0, -1) };
     ref.current = next; setSession(next);
   }, []);

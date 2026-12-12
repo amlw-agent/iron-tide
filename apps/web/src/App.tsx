@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RULES, POWERS, apply, def, reachable, pendingBattles, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
-  isSea, battleSides, regionCoast, hostileAt, powerTeam, type Action, type GameState, type PowerId, type Unit, type UnitType, type Phase,
+  isSea, battleSides, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
 } from "@game/engine";
 import { useGame, defaultConfig, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
 import { MapView, powerColor, unitAbbr } from "./MapView";
@@ -10,6 +10,8 @@ import { Combat3DHost, watch3dKey, watching3d } from "./combat3d/Combat3DHost";
 import { BattleCalc, useSim } from "./BattleCalc";
 import { Diary } from "./Diary";
 import { Report as WarReport } from "./Report";
+import { Chat, visibleChat, teamOfPower } from "./Chat";
+import { ResearchModal } from "./Research";
 
 const PHASES: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
 const PHASE_LABEL: Record<Phase, string> = {
@@ -49,15 +51,49 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
   const [mode, setMode] = useState<"move" | "uk">("move");
   const [deployUnit, setDeployUnit] = useState<UnitType | null>(null);
   const [deployHub, setDeployHub] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<"panel" | "diary" | "report" | "setup" | null>(null);
+  const [sheet, setSheet] = useState<"panel" | "diary" | "report" | "chat" | "setup" | null>(null);
   const [plan, setPlan] = useState<string | null>(null);
   const [battleLoc, setBattleLoc] = useState<string | null>(null);
   const [build, setBuild] = useState(false);
+  const [chatAs, setChatAs] = useState<PowerId | null>(null);
+  const [chatSeen, setChatSeen] = useState(0);
+  const [researchShow, setResearchShow] = useState<ResearchResult | null>(null);
+  const researchSeen = useRef(session.game.lastResearch?.id ?? 0);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const jump = (loc: string) => { setFocus((f) => ({ id: loc, n: (f?.n ?? 0) + 1 })); setSelected(loc); if (window.innerWidth < 720) setSheet(null); };
 
   const game = session.game;
   const human = !game.winner && (remote ? remote.mine.includes(game.active) : !isBot);
+  const speakers: PowerId[] = remote ? remote.mine : POWERS.filter((p) => session.controllers[p] === "human");
+  const defaultAs: PowerId | null = speakers.includes(game.active) ? game.active : speakers[0] ?? null;
+  const asPower = chatAs && speakers.includes(chatAs) ? chatAs : defaultAs;
+  const chatVisible = asPower ? visibleChat(game, teamOfPower(asPower)) : (game.chat ?? []).filter((m) => m.channel === "all");
+  const unread = chatVisible.filter((m) => m.id > chatSeen && !speakers.includes(m.from)).length;
+
+  // Research outcome: show it to the player who rolled it
+  useEffect(() => {
+    const lr = game.lastResearch;
+    if (!lr || lr.id <= researchSeen.current) return;
+    researchSeen.current = lr.id;
+    if (speakers.includes(lr.power)) setResearchShow(lr);
+  }, [game.lastResearch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Bots speak up now and then (local games only)
+  const prevActive = useRef<{ p: PowerId; round: number }>({ p: game.active, round: game.round });
+  useEffect(() => {
+    const prev = prevActive.current;
+    if (prev.p === game.active && prev.round === game.round) return;
+    prevActive.current = { p: game.active, round: game.round };
+    if (remote || session.controllers[prev.p] !== "bot" || (prev.round + prev.p.charCodeAt(0)) % 2) return;
+    const mine = (game.diary ?? []).filter((e) => e.round === prev.round && e.power === prev.p);
+    const F = RULES.factions[prev.p].name, nmr = (id?: string) => (id && RULES.regions[id]?.name) || "the front";
+    const cap = mine.find((e) => e.kind === "capture" && !/liberated/.test(e.text));
+    const res = mine.find((e) => e.kind === "research" && /Breakthrough/.test(e.text));
+    const lost = mine.find((e) => e.kind === "battle" && e.result === "lost");
+    if (cap) act({ type: "chat", from: prev.p, channel: "all", text: `${nmr(cap.loc)} has fallen to ${F}. Let that be a lesson.` }, true);
+    else if (res) act({ type: "chat", from: prev.p, channel: "team", text: `Our scientists report a breakthrough: ${res.text.replace(/^.*Breakthrough: /, "").replace(/!$/, "")}.` }, true);
+    else if (lost) act({ type: "chat", from: prev.p, channel: "team", text: `We were thrown back at ${nmr(lost.loc)}. We need support there.` }, true);
+  }, [game.active, game.round]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const unitMap = useMemo(() => new Map((game?.units ?? []).map((u) => [u.id, u])), [game]);
   const pickedUnits = picked.map((id) => unitMap.get(id)).filter(Boolean) as Unit[];
@@ -176,6 +212,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
           <button onClick={undo} disabled={!session.history.length || !human}>↶ Undo</button>
           <button onClick={() => setSheet(sheet === "diary" ? null : "diary")}>Diary</button>
           <button onClick={() => setSheet(sheet === "report" ? null : "report")}>Report</button>
+          <button onClick={() => setSheet(sheet === "chat" ? null : "chat")}>Chat{unread > 0 && sheet !== "chat" ? <span className="badge">{unread}</span> : null}</button>
           <button onClick={() => setSheet(sheet === "setup" ? null : "setup")}>⚙</button>
         </div>
       </header>
@@ -208,6 +245,9 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
       {sheet === "diary" && <Drawer title="War diary" wide onClose={() => setSheet(null)}>
         <Diary game={game} mine={remote ? remote.mine[0] ?? null : (human ? game.active : null)} onJump={jump} />
       </Drawer>}
+      {sheet === "chat" && asPower && <Drawer title="Chat" wide onClose={() => setSheet(null)}>
+        <Chat game={game} speakers={speakers} as={asPower} setAs={setChatAs} act={act} seen={(id) => setChatSeen((s) => Math.max(s, id))} />
+      </Drawer>}
       {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}><WarReport game={game} /></Drawer>}
       {sheet === "setup" && remote && <Drawer title="Game" onClose={() => setSheet(null)}>
         <div className="players">{POWERS.map((p) => (
@@ -239,6 +279,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
           onClose={() => setBattleLoc(null)} onNext={() => { const p = pendingBattles(game).filter((l) => l !== battleLoc); setBattleLoc(p[0] ?? null); }} />
       )}
       <Combat3DHost game={game} controllers={session.controllers} />
+      {researchShow && <ResearchModal r={researchShow} onClose={() => setResearchShow(null)} />}
       {toast && <div className="toast">{toast}</div>}
       <button className="fab" onClick={() => setSheet(sheet === "panel" ? null : "panel")}>{sheet === "panel" ? "Map" : "Panel"}</button>
     </div>

@@ -26,6 +26,13 @@ async function loadSeats(db: Pool | Db, gameId: string): Promise<SeatRow[]> {
 }
 type Pool = pg.Pool;
 
+/** Alliance chat is only sent to players on that side (spectators see the world channel only). */
+function filterChat<T extends { chat?: { from: PowerId; channel: string }[] } | null>(state: T, mine: PowerId[]): T {
+  if (!state || !state.chat) return state;
+  const teams = new Set(mine.map((p) => RULES.factions[p].team));
+  return { ...state, chat: state.chat.filter((m) => m.channel === "all" || teams.has(RULES.factions[m.from].team)) };
+}
+
 function view(g: GameRow, seats: SeatRow[], me: User) {
   const mine = seats.filter((s) => s.user_id === me.id).map((s) => s.power);
   return {
@@ -33,7 +40,7 @@ function view(g: GameRow, seats: SeatRow[], me: User) {
     inviteCode: mine.length || g.host_id === me.id ? g.invite_code : undefined, hostId: g.host_id,
     deadline: g.turn_deadline, mine,
     seats: seats.map((s) => ({ power: s.power, kind: s.kind, userName: s.name })),
-    state: publicState(g.state),
+    state: filterChat(publicState(g.state), mine),
     canUndo: g.history.length > 0,
   };
 }
@@ -280,10 +287,17 @@ export function registerRoutes(app: FastifyInstance) {
     return withGame(req.params.id, async (db, g, seats) => {
       if (g.status !== "active" || !g.state) throw httpError(409, "The game isn't running");
       if (req.body.version !== undefined && req.body.version !== g.version) throw httpError(409, "The game has moved on; refreshing");
-      const seat = seats.find((s) => s.power === g.state!.active);
-      if (seat?.user_id !== u.id) throw httpError(403, "It isn't your turn");
       const a = req.body.action;
       if (!a || typeof a !== "object") throw httpError(400, "Missing action");
+      if (a.type === "chat") {
+        // chat is allowed any time, from any seat the user holds; it never advances the game
+        if (seats.find((s) => s.power === a.from)?.user_id !== u.id) throw httpError(403, "You can only speak as your own power");
+        const nextState = apply(g.state, a);
+        const { rows } = await db.query("update games set state=$2, version=version+1, updated_at=now() where id=$1 returning *", [g.id, JSON.stringify(nextState)]);
+        return view(rows[0], seats, u);
+      }
+      const seat = seats.find((s) => s.power === g.state!.active);
+      if (seat?.user_id !== u.id) throw httpError(403, "It isn't your turn");
       const next = apply(g.state, a);
       const history = NO_UNDO.has(a.type) ? [] : [...g.history.slice(-60), g.state];
       const ng = await advance(db, g, seats, next, history, a.type, u.id);
@@ -297,7 +311,7 @@ export function registerRoutes(app: FastifyInstance) {
       const seat = seats.find((s) => s.power === g.state?.active);
       if (g.status !== "active" || seat?.user_id !== u.id) throw httpError(403, "It isn't your turn");
       if (!g.history.length) throw httpError(409, "Nothing to undo");
-      const prev = g.history[g.history.length - 1]!;
+      const prev = { ...g.history[g.history.length - 1]!, chat: g.state?.chat }; // keep chat across undo
       const { rows } = await db.query("update games set state=$2, history=$3, version=version+1, updated_at=now() where id=$1 returning *", [g.id, JSON.stringify(prev), JSON.stringify(g.history.slice(0, -1))]);
       return view(rows[0], seats, u);
     });

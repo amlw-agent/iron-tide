@@ -128,3 +128,21 @@ describe("industrial facilities and retreat", () => {
     expect(() => apply(fresh, { type: "retreat", loc: x })).toThrow();
   });
 });
+
+describe("chat and research results", () => {
+  it("stores chat without touching the rules state and trims input", () => {
+    const s = newGame(2);
+    const a = apply(s, { type: "chat", from: "G", channel: "team", text: "  hello   there " });
+    expect(a.chat).toHaveLength(1);
+    expect(a.chat![0]).toMatchObject({ from: "G", channel: "team", text: "hello there" });
+    expect(a.phase).toBe(s.phase);
+    expect(() => apply(s, { type: "chat", from: "G", channel: "all", text: "   " })).toThrow();
+  });
+  it("records every research die", () => {
+    let s = newGame(4); s.credits.J = 50; s.phase = "research";
+    s = apply(s, { type: "research", attempts: 3 });
+    expect(s.lastResearch?.attempts).toHaveLength(3);
+    expect(s.lastResearch?.cost).toBe(15);
+    expect(s.lastResearch!.attempts.every((x) => (x.roll <= 2) === x.hit)).toBe(true);
+  });
+});
