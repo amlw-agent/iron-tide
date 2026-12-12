@@ -54,6 +54,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
   const [mode, setMode] = useState<"move" | "uk">("move");
   const [deployUnit, setDeployUnit] = useState<UnitType | null>(null);
   const [deployHub, setDeployHub] = useState<string | null>(null);
+  const [sideOff, setSideOff] = useState(false);
   const [sheet, setSheet] = useState<"panel" | "diary" | "report" | "chat" | "setup" | null>(null);
   const [plan, setPlan] = useState<string | null>(null);
   const [battleLoc, setBattleLoc] = useState<string | null>(null);
@@ -218,9 +219,10 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
         </div>
       </header>
 
-      <main className="body">
+      <main className={`body ${sideOff ? "nopanel" : ""}`}>
         <MapView game={game} selected={selected} sources={new Set(pickedUnits.map((u) => u.loc))}
           targets={mapTargets} battles={battles} onPick={onPick} arrows={arrows} costs={costs} focus={focus} />
+        <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
           {game.winner ? <Winner game={game} onNew={quit} /> : (

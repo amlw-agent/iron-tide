@@ -37,7 +37,7 @@ button.danger { border-color: #7a2d2d; color: #ff9b9b; }
 .tint { fill-opacity: .42; pointer-events: none; mix-blend-mode: multiply; }
 .rborder { fill: none; stroke-width: 1.1; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: all; }
 .rborder.neutral { stroke: #6a5636; stroke-width: 1; stroke-dasharray: 5 3; }
-.rborder.sel { stroke: #fff !important; stroke-width: 3.4; stroke-dasharray: none; filter: drop-shadow(0 0 3px #000); }
+.rborder.sel { stroke: #fff !important; stroke-width: 3.4; stroke-dasharray: none; }
 .rborder.src { stroke: #1f9c58 !important; stroke-width: 3.4; }
 .rborder.tgt { stroke: #d98a12 !important; stroke-width: 3.6; stroke-dasharray: 7 4; animation: dash 1s linear infinite; }
 .rborder.bat { stroke: #c0392b !important; stroke-width: 3.6; stroke-dasharray: none; }
@@ -137,3 +137,19 @@ button.danger { border-color: #7a2d2d; color: #ff9b9b; }
 .calcwrap summary { cursor: pointer; font-weight: 600; margin: 6px 0; }
 .plan { background: #f3e8c8; border: 2px solid #b9791a; border-radius: 10px; padding: 8px 10px; color: #2a1d0a; } .plan h3 { border-color: #b9791a; }
 @media (max-width: 800px) { .sides, .twocol { grid-template-columns: 1fr; } .stage { height: 170px; } }
+
+/* tablet: narrower side panel that can be tucked away to give the map the whole screen */
+.sidetoggle { display: none; }
+@media (min-width: 801px) {
+  .body { position: relative; }
+  .sidetoggle { display: grid; place-items: center; position: absolute; top: 10px; right: 360px; width: 30px; height: 44px; padding: 0; z-index: 12; border-radius: 10px 0 0 10px; background: #15110ce6; border: 1px solid var(--line); border-right: 0; font-size: 13px; }
+  .body.nopanel { grid-template-columns: 1fr 0; }
+  .body.nopanel .panel { display: none; }
+  .body.nopanel .sidetoggle { right: 0; }
+}
+@media (min-width: 801px) and (max-width: 1250px) {
+  .body { grid-template-columns: 1fr 300px; }
+  .body.nopanel { grid-template-columns: 1fr 0; }
+  .sidetoggle { right: 300px; }
+  .panel { padding: 10px; }
+}

@@ -1,7 +1,7 @@
 import type React from "react";
 import { memo, useMemo } from "react";
 import { facilityMap, facilityDamage, facilityMax, hubCapacity, RULES, type GameState, type PowerId, type UnitType } from "@game/engine";
-import { regionGeo, seaAnchors } from "./geo";
+import { regionGeo, seaAnchors, W } from "./geo";
 import { PIECE_DEFS } from "./pieces";
 import manifest from "../public/pieces/manifest.json";
 
@@ -34,16 +34,20 @@ interface Props { game: GameState; k: number; ppu: number; color: (p: PowerId | 
 const GAP = 5;
 /** Map size of each sculpted sprite (px at 1x zoom) relative to its 1x manifest size; small hand tweaks keep figures legible next to ships. */
 const BOOST: Partial<Record<UnitType, number>> = { infantry: 1.3, artillery: 1.1, tank: 1.1 };
-const SPR_F = 0.42;
-const spriteSize = (t: UnitType) => { const m = manifest[t]; const f = SPR_F * (BOOST[t] ?? 1); return { w: Math.round(m.w1 * f), h: Math.round(m.h1 * f) }; };
-const SPR_T = Math.max(...(Object.keys(manifest) as UnitType[]).map((t) => spriteSize(t).h));
+const SPR_F = 0.38;
+/** Reference map-pane width (CSS px) the sprite sizes were tuned on; smaller panes (tablets, phones) shrink pieces to match. */
+const REF_PANE = 1080;
+const spriteSize = (t: UnitType, m = 1) => { const e = manifest[t]; const f = SPR_F * (BOOST[t] ?? 1) * m; return { w: Math.round(e.w1 * f), h: Math.round(e.h1 * f) }; };
+const maxSpriteH = (m: number) => Math.max(...(Object.keys(manifest) as UnitType[]).map((t) => spriteSize(t, m).h));
 const spriteUrl = (o: string, t: UnitType) => `${import.meta.env.BASE_URL}pieces/${o}_${t}.png`;
 const darkGlyph = (c: string) => c.toLowerCase() === "#d4a017";
 
 function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
-  const T = detail ? SPR_T : 24;
   const s = 1 / (ppu * k); // svg units per screen pixel
   const zb = Math.round(k * 4) / 4;
+  // piece scale follows the pane size and (gently) the zoom, so a tablet map is never swamped by pieces
+  const mScale = Math.min(1, Math.max(0.42, Math.pow((ppu * W) / REF_PANE, 1.15) * Math.pow(zb / 1.6, 0.22)));
+  const T = detail ? maxSpriteH(mScale) : 24;
 
   const groups = useMemo(() => {
     const byLoc = new Map<string, Map<string, Item>>();
@@ -78,7 +82,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
       const rowW: number[] = [];
       items.forEach((it, i) => {
         const row = Math.floor(i / cols); rows = Math.max(rows, row + 1);
-        const w = detail ? spriteSize(it.type!).w + 4 : Math.max(T, 12 + String(it.n).length * 7);
+        const w = detail ? spriteSize(it.type!, mScale).w + 4 : Math.max(T, 12 + String(it.n).length * 7);
         rowW[row] = (rowW[row] ?? 0) + w + (i % cols ? GAP : 0);
         slots.push({ x: 0, w, y: row * (T + GAP) });
       });
@@ -106,11 +110,11 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
       cur = p.loc;
       if (hit(p, p.x, p.y)) {
         let best: { x: number; y: number } | null = null;
-        search: for (let ring = 1; ring <= 7; ring++) {
+        search: for (let ring = 1; ring <= 4; ring++) {
           for (let a = 0; a < 16; a++) {
             const ang = (a / 16) * Math.PI * 2 + Math.PI / 2;
-            const x = p.x + Math.cos(ang) * (p.w * 0.6 + ring * T * s) * (ring > 2 ? 1.2 : 1);
-            const y = p.y + Math.sin(ang) * (p.h * 0.6 + ring * T * s * 0.8);
+            const x = p.x + Math.cos(ang) * (p.w * 0.5 + ring * T * s * 0.75) * (ring > 2 ? 1.2 : 1);
+            const y = p.y + Math.sin(ang) * (p.h * 0.5 + ring * T * s * 0.6);
             if (!hit(p, x, y)) { best = { x, y }; break search; }
           }
         }
@@ -120,7 +124,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, zb, ppu, detail]);
+  }, [groups, zb, ppu, detail, mScale]);
 
   const facs = useMemo(() => Object.keys(facilityMap(game)).map((id) => {
     const r = regionGeo.find((g) => g.id === id); if (!r || !RULES.regions[id]) return null;
@@ -159,7 +163,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
                     <title>{label}</title>
                     {it.type ? (
                       <g>
-                        {(() => { const z = spriteSize(it.type); return (<>
+                        {(() => { const z = spriteSize(it.type, mScale); return (<>
                           <ellipse cx={sl.w / 2} cy={T - 3} rx={z.w * 0.4} ry={2.6} fill="rgba(20,14,6,.3)" />
                           <image href={spriteUrl(it.owner, it.type)} x={(sl.w - z.w) / 2} y={T - 2 - z.h} width={z.w} height={z.h} />
                         </>); })()}

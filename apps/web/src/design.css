@@ -99,7 +99,7 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .ucnt-t { font: 700 9.5px Inter, system-ui, sans-serif; fill: #f6ecd2; text-anchor: middle; }
 .ucargo { fill: #f6ecd2; stroke: #1b140a; stroke-width: .8; }
 .ucargo-t { font: 700 7px Inter, system-ui, sans-serif; fill: #1b140a; text-anchor: middle; }
-.uleader { stroke: #1b140a; opacity: .55; }
+.uleader { stroke: #1b140a; opacity: .4; }
 .uleaderdot { fill: #1b140a; }
 
 /* war diary + war report */
@@ -196,7 +196,7 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 
 /* victory points */
 .vphalo { fill: rgba(240,196,80,.38); }
-.vpdisc { fill: #fff3c4; stroke-width: 1.6; filter: drop-shadow(0 .5px 1px rgba(0,0,0,.5)); }
+.vpdisc { fill: #fff3c4; stroke-width: 1.6; }
 .vpstar5 { fill: #8a5a0c; stroke: #5a3a06; stroke-width: .5; }
 .maplegend { position: absolute; left: 70px; bottom: 12px; background: rgba(247,239,216,.92); border: 1px solid #b59b62; border-radius: 6px; padding: 4px 9px; font: 600 11px Inter, system-ui, sans-serif; color: #3a2c14; display: flex; align-items: center; gap: 6px; pointer-events: none; }
 .vpmini { width: 16px; height: 16px; border-radius: 50%; background: #fff3c4; border: 1.5px solid #8a5a0c; color: #8a5a0c; display: inline-grid; place-items: center; font-size: 10px; box-shadow: 0 0 0 3px rgba(240,196,80,.4); margin: 0 2px 0 3px; }
@@ -223,15 +223,29 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .own { opacity: .7; font-style: normal; font-size: 11px; display: block; }
 
 /* production = brass hexagon with serif numeral; unit counts stay dark owner tokens with sans numerals */
-.prodhex { fill: #d9b04c; stroke: #5a3d0a; stroke-width: 1.1; stroke-linejoin: round; filter: drop-shadow(0 .5px .8px rgba(0,0,0,.45)); }
+.prodhex { fill: #d9b04c; stroke: #5a3d0a; stroke-width: 1.1; stroke-linejoin: round; }
 .prodnum { fill: #2e1f05; font-family: "Cormorant Garamond", Georgia, serif; font-weight: 700; text-anchor: middle; }
 .hexmini { width: 17px; height: 17px; display: inline-grid; place-items: center; background: #d9b04c; color: #2e1f05; font: 700 11px "Cormorant Garamond", Georgia, serif; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); margin: 0 2px 0 10px; }
 .maplegend .tokmini { width: 18px; height: 14px; border-radius: 4px; background: #4a5d73; color: #fff; display: inline-grid; place-items: center; font: 700 10px Inter, sans-serif; margin: 0 2px 0 10px; }
 
 /* control flags + canals */
 .flagpole { stroke: #1b140a; stroke-width: 1.6; stroke-linecap: round; }
-.flagcloth { stroke: #1b140a; stroke-width: 1.1; stroke-linejoin: round; filter: drop-shadow(0 .5px .8px rgba(0,0,0,.4)); }
+.flagcloth { stroke: #1b140a; stroke-width: 1.1; stroke-linejoin: round; }
 .flagtxt { font: 800 7px Inter, system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; letter-spacing: .02em; }
 .canalplate { fill: #f6ecd2; fill-opacity: .94; stroke-width: 1.4; }
 .canal-t1 { font: 600 9.5px "Cormorant Garamond", serif; text-anchor: middle; fill: #2a1f10; }
 .canal-t2 { font: 800 6.4px Inter, system-ui, sans-serif; text-anchor: middle; letter-spacing: .08em; }
+
+/* Strokes with vector-effect: non-scaling-stroke are measured before the camera's CSS scale, so they would grow with zoom
+   (thick blobby borders and selection outlines at high zoom). --ik (= 1 / zoom) keeps them a constant screen width. */
+.rborder { stroke-width: calc(1.5px * var(--ik, 1)); }
+.rborder.neutral { stroke-width: calc(.9px * var(--ik, 1)); stroke-dasharray: calc(4px * var(--ik, 1)) calc(3px * var(--ik, 1)); }
+.rborder.sel { stroke-width: calc(3px * var(--ik, 1)); }
+.rborder.src { stroke-width: calc(3px * var(--ik, 1)); }
+.rborder.tgt { stroke-width: calc(3.2px * var(--ik, 1)); stroke-dasharray: calc(7px * var(--ik, 1)) calc(4px * var(--ik, 1)); }
+.rborder.bat { stroke-width: calc(3.2px * var(--ik, 1)); }
+.cell { stroke-width: calc(.8px * var(--ik, 1)); stroke-dasharray: calc(2px * var(--ik, 1)) calc(5px * var(--ik, 1)); }
+.cell.sel { stroke-width: calc(2px * var(--ik, 1)); }
+.cell.src { stroke-width: calc(2.4px * var(--ik, 1)); }
+.cell.tgt { stroke-width: calc(2.4px * var(--ik, 1)); stroke-dasharray: calc(6px * var(--ik, 1)) calc(4px * var(--ik, 1)); }
+.cell.bat { stroke-width: calc(2.6px * var(--ik, 1)); }

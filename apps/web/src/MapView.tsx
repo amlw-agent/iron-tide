@@ -94,7 +94,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
     wrap.current?.classList.add("moving");
     if (!raf.current) raf.current = requestAnimationFrame(() => {
       raf.current = 0; const n = tRef.current;
-      if (svgRef.current) svgRef.current.style.transform = `translate3d(${n.x}px,${n.y}px,0) scale(${n.k})`;
+      if (svgRef.current) { svgRef.current.style.transform = `translate3d(${n.x}px,${n.y}px,0) scale(${n.k})`; svgRef.current.style.setProperty("--ik", String(1 / n.k)); }
     });
     clearTimeout(commit.current);
     commit.current = window.setTimeout(() => { wrap.current?.classList.remove("moving"); setTState(tRef.current); }, 140);
@@ -246,7 +246,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
     <div className="map" ref={wrap}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
 >
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="mapsvg" ref={svgRef} style={{ transform: `translate3d(${tRef.current.x}px,${tRef.current.y}px,0) scale(${tRef.current.k})` }}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="mapsvg" ref={svgRef} style={{ transform: `translate3d(${tRef.current.x}px,${tRef.current.y}px,0) scale(${tRef.current.k})`, ["--ik" as string]: 1 / tRef.current.k }}>
         <defs>
           <radialGradient id="ocean" cx="50%" cy="45%" r="75%"><stop offset="0%" stopColor="#bcd3d6" /><stop offset="100%" stopColor="#8fb1bb" /></radialGradient>
           <marker id="arr-done" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1b140a" /></marker>
@@ -303,7 +303,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         </g>
         <ControlLayer game={game} color={powerColor} sx={sx} detail={t.k >= 1.6} />
         <CanalLayer game={game} color={powerColor} sx={sx} showText={t.k >= 1.25} />
-        <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k >= 1.6} />
+        <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k * Math.min(1, (ppu * W) / 1080) >= 1.6} />
         {/* neatline + cartouche */}
         <rect x={4} y={4} width={W - 8} height={H - 8} className="neat" pointerEvents="none" />
         <rect x={9} y={9} width={W - 18} height={H - 18} className="neat2" pointerEvents="none" />
