@@ -43,7 +43,9 @@ export function seasonOf(round: number): SeasonInfo {
 export const arcticFrozen = (s: GameState) => s.toggles.arctic_winter !== false && seasonOf(s.round).winter;
 /** Will it freeze next round (a warning for planners)? */
 export const arcticFreezesNext = (s: GameState) => s.toggles.arctic_winter !== false && seasonOf(s.round + 1).winter;
-export const ARCTIC = "arctic";
+/** Arctic waters that freeze in winter (ships may leave but not enter or cross). */
+export const ICE_ZONES = new Set(["arctic", "arctic_e", "arctic_w"]);
+export const isIceZone = (z: string) => ICE_ZONES.has(z);
 
 export function maxMoves(s: GameState, u: Unit): number {
   const d = def(u.type);
@@ -63,7 +65,7 @@ export function canalState(s: GameState, c: CanalDef): { enabled: boolean; team:
 }
 function seaEdges(s: GameState, loc: string, team: Team, air = false): string[] {
   // Winter ice: ships may sail out of the Arctic but never into or within it. Aircraft ignore the ice.
-  const out = [...seaNeighbors(loc)].filter((n) => air || n !== ARCTIC || !arcticFrozen(s));
+  const out = [...seaNeighbors(loc)].filter((n) => air || !ICE_ZONES.has(n) || !arcticFrozen(s));
   for (const c of RULES.canals) {
     if (!canalOpenFor(s, c, team)) continue;
     const [a, b] = c.link;

@@ -1,7 +1,10 @@
 // Builds src/data/seazones.json: every sea zone as a water-only polygon.
 // Water pixels are labelled by geodesic (over-water) distance to each zone's anchor, so a zone can never
 // leap across a continent; labels are then vectorised with d3-contour. Needs a Chromium for rasterising.
-// Usage: node scripts/build-sea.mjs   (also prints an audit of sea links and region coasts)
+// The map is the source of truth for the sea graph: which zones touch (sea_links) and which zones each region borders
+// (coast) are derived from the labelled raster and written into the ruleset JSON (packages/engine/src/data/ironTide.json
+// and rules/ruleset-v0.json). seaextras.json lists straits that must be sailable even where the raster pinches shut.
+// Usage: node scripts/build-sea.mjs
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { contours } from "d3-contour";
@@ -12,7 +15,8 @@ const { chromium } = require(process.env.PW ?? "/opt/node22/lib/node_modules/pla
 
 const rd = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), "utf8"));
 const world = rd("../src/data/world.json"), proj = rd("../src/data/projection.json"), SEA = rd("../src/data/seaanchors.json");
-const game = rd("../../../packages/engine/src/data/ironTide.json");
+const origGame = fs.readFileSync(new URL("../../../packages/engine/src/data/ironTide.json", import.meta.url), "utf8");
+const game = JSON.parse(origGame);
 const S = 0.5, GW = Math.round(world.w * S), GH = Math.round(world.h * S);
 const P = geoNaturalEarth1().rotate(proj.rotate).scale(proj.scale).translate(proj.translate);
 
@@ -54,81 +58,11 @@ function geodesic(L, gw, gh, sc, T) {
     for (const [dx, dy, w] of nb) { let xx = x + dx; const yy = y + dy; if (yy < 0 || yy >= gh) continue; if (xx < 0) xx += gw; else if (xx >= gw) xx -= gw; const j = yy * gw + xx; if (!wat(j)) continue; const nd = d + w; if (nd < dist[j]) { dist[j] = nd; lab[j] = lab[i]; push(nd, j); } } }
   return { lab, snapped };
 }
-// coast requirements from the rules: each region must touch every zone its `coast` names (within ~6 map units)
-const regIdx = regions.map(([id]) => id);
-function coastMissing(lab, rids, gw, gh, sc) {
-  const R = Math.max(1, Math.round(6 * sc)), have = regIdx.map(() => new Set());
-  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const r = rids[y * gw + x]; if (r < 0) continue;
-    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { let xx = x + dx; const yy = y + dy; if (yy < 0 || yy >= gh) continue; if (xx < 0) xx += gw; else if (xx >= gw) xx -= gw; const l = lab[yy * gw + xx]; if (l >= 0) have[r].add(ids[l]); } }
-  const miss = []; regIdx.forEach((id, k) => { for (const z of game.regions[id].coast ?? []) if (!have[k].has(z)) miss.push([id, z]); });
-  return miss;
-}
-const STRAITS = new Set(["n_sea-baltic", "c_atl-med_w", "med_e-black"]); // pass through channels too narrow to resolve
-function linkMissing(lab, gw, gh) {
-  const t = new Set();
-  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const a = lab[y * gw + x]; if (a < 0) continue; for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { let xx = x + dx; const yy = y + dy; if (yy < 0 || yy >= gh) continue; if (xx >= gw) xx -= gw; const b = lab[yy * gw + xx]; if (b >= 0 && b !== a) t.add(Math.min(a, b) + "," + Math.max(a, b)); } }
-  return game.sea_links.filter(([a, b]) => !STRAITS.has(a + "-" + b) && !t.has(Math.min(ids.indexOf(a), ids.indexOf(b)) + "," + Math.max(ids.indexOf(a), ids.indexOf(b))));
-}
-if (process.env.OPT) {
-  const f = Number(process.env.F ?? 2), gw = Math.floor(GW / f), gh = Math.floor(GH / f), sc = S / f;
-  const L2 = new Uint8Array(gw * gh), R2 = new Int16Array(gw * gh);
-  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { L2[y * gw + x] = land[y * f * GW + x * f]; R2[y * gw + x] = rid[(y * f) * GW + x * f]; }
-  const score = (T) => { const g = geodesic(L2, gw, gh, sc, T); const m = coastMissing(g.lab, R2, gw, gh, sc).concat(linkMissing(g.lab, gw, gh).map((l) => l)); let pen = 0; for (const id of ids) { const t = T[id]; if (t) pen += (Math.abs(t.dx) + Math.abs(t.dy)) * 0.02 + Math.abs(t.w) * 0.01; } const cnt = new Map(); for (let i = 0; i < g.lab.length; i++) if (g.lab[i] >= 0) cnt.set(g.lab[i], (cnt.get(g.lab[i]) ?? 0) + 1); const tiny = ids.filter((_, k) => (cnt.get(k) ?? 0) < 400 * (S / sc) * 0 + 150).length; return { s: m.length * 10 + pen + tiny * 50, m }; };
-  let best = score(tune); console.log("start missing:", best.m.length);
-  let seed = 12345; const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
-  const iters = Number(process.env.OPT);
-  for (let it = 0; it < iters; it++) {
-    // focus perturbations on zones named in missing pairs
-    const zs = best.m.length ? best.m.map(([, z]) => z) : ids; const z = zs[Math.floor(rnd() * zs.length)];
-    const T = JSON.parse(JSON.stringify(tune)); const t = T[z] ?? (T[z] = { dx: 0, dy: 0, w: 0 });
-    const r = rnd(); if (r < 0.5) { t.dx += (rnd() - 0.5) * 80; t.dy += (rnd() - 0.5) * 80; } else t.w += (rnd() - 0.4) * 120;
-    const sc2 = score(T); if (sc2.s <= best.s) { best = sc2; tune = T; if (it % 10 === 0) console.log(it, "missing", best.m.length, "score", best.s.toFixed(1)); }
-  }
-  fs.writeFileSync(tuneF, JSON.stringify(tune, (k, v) => typeof v === "number" ? Math.round(v * 10) / 10 : v, 1));
-  console.log("best missing:", best.m.length, best.m.map((m) => m.join(":")).join(" "));
-}
 const geo = geodesic(land, GW, GH, S, tune);
 const label = geo.lab, snapped = geo.snapped;
-// 2b. corridors: any island/coast the rules attach to a zone the labelling didn't reach gets a narrow sea lane of that zone
-{
-  const miss = coastMissing(label, rid, GW, GH, S); console.log("missing before corridors:", miss.length, miss.map((m) => m.join(":")).join(" "));
-  const R = Math.round(6 * S);
-  for (const [rId, z] of miss) {
-    const zk = ids.indexOf(z), rk = regIdx.indexOf(rId);
-    const d = new Int32Array(N).fill(1e9), par = new Int32Array(N).fill(-1), q = [];
-    for (let i = 0; i < N; i++) if (label[i] === zk) { d[i] = 0; q.push([0, i]); }
-    q.sort((a, b) => a[0] - b[0]);
-    // simple Dijkstra with a bucket queue (costs are 10/14)
-    const buckets = new Map(); const add = (c, i) => { (buckets.get(c) ?? buckets.set(c, []).get(c)).push(i); };
-    q.forEach(([c, i]) => add(c, i)); let cur = 0, maxc = 0;
-    while (cur <= 4000) { const b = buckets.get(cur); if (!b) { cur++; continue; } buckets.delete(cur);
-      for (const i of b) { if (d[i] < cur) continue; const x = i % GW, y = (i / GW) | 0; for (const [dx, dy, w] of nb) { let xx = x + dx; const yy = y + dy; if (yy < 0 || yy >= GH) continue; if (xx < 0) xx += GW; else if (xx >= GW) xx -= GW; const j = yy * GW + xx; if (land[j]) continue; const nd = cur + w; if (nd < d[j]) { d[j] = nd; par[j] = i; add(nd, j); } } } cur++; }
-    // water pixel near the region with smallest distance to zone z
-    let bi = -1, bd = 1e9;
-    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { if (rid[y * GW + x] !== rk) continue; for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { let xx = x + dx; const yy = y + dy; if (yy < 0 || yy >= GH) continue; if (xx < 0) xx += GW; else if (xx >= GW) xx -= GW; const j = yy * GW + xx; if (!land[j] && d[j] < bd) { bd = d[j]; bi = j; } } }
-    if (bi < 0 || bd >= 1e9) { console.log("no corridor possible for", rId, z); continue; }
-    let i = bi, steps = 0; const W2 = 2;
-    while (i >= 0 && label[i] !== zk) { const x = i % GW, y = (i / GW) | 0; for (let dy = -W2; dy <= W2; dy++) for (let dx = -W2; dx <= W2; dx++) { let xx = x + dx; const yy = y + dy; if (yy < 0 || yy >= GH) continue; if (xx < 0) xx += GW; else if (xx >= GW) xx -= GW; const j = yy * GW + xx; if (!land[j] && dx * dx + dy * dy <= W2 * W2 + 1) label[j] = zk; } i = par[i]; steps++; }
-    // and a small pool of the zone around the island coast
-    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { if (rid[y * GW + x] !== rk) continue; for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { let xx = x + dx; const yy = y + dy; if (yy < 0 || yy >= GH) continue; if (xx < 0) xx += GW; else if (xx >= GW) xx -= GW; const j = yy * GW + xx; if (!land[j] && (label[j] === label[bi] || label[j] === zk || true) && dx * dx + dy * dy <= 4 && d[j] < 1e9) label[j] = zk; } }
-    console.log("corridor", rId, "->", z, "length px", steps);
-  }
-}
-// 2c. sea lanes: links the rules declare must be sailable, so zones that ended up separated get a narrow shared lane
-{
-  for (const [za, zb] of linkMissing(label, GW, GH)) {
-    const ka = ids.indexOf(za), kb = ids.indexOf(zb);
-    const d = new Int32Array(N).fill(1e9), par = new Int32Array(N).fill(-1); const buckets = new Map(); const add = (c, i) => { (buckets.get(c) ?? buckets.set(c, []).get(c)).push(i); };
-    for (let i = 0; i < N; i++) if (label[i] === kb) { d[i] = 0; add(0, i); }
-    let cur = 0; while (cur <= 6000) { const b = buckets.get(cur); if (!b) { cur++; continue; } buckets.delete(cur);
-      for (const i of b) { if (d[i] < cur) continue; const x = i % GW, y = (i / GW) | 0; for (const [dx, dy, w] of nb) { let xx = x + dx; const yy = y + dy; if (yy < 0 || yy >= GH) continue; if (xx < 0) xx += GW; else if (xx >= GW) xx -= GW; const j = yy * GW + xx; if (land[j]) continue; const nd = cur + w; if (nd < d[j]) { d[j] = nd; par[j] = i; add(nd, j); } } } cur++; }
-    let bi = -1, bd = 1e9; for (let i = 0; i < N; i++) if (label[i] === ka && d[i] < bd) { bd = d[i]; bi = i; }
-    if (bi < 0) { console.log("no lane possible for", za, zb); continue; }
-    const path = []; for (let i = bi; i >= 0 && label[i] !== kb; i = par[i]) path.push(i);
-    const W2 = 2; path.forEach((i, n) => { const k = n < path.length / 2 ? ka : kb; const x = i % GW, y = (i / GW) | 0; for (let dy = -W2; dy <= W2; dy++) for (let dx = -W2; dx <= W2; dx++) { let xx = x + dx; const yy = y + dy; if (yy < 0 || yy >= GH) continue; if (xx < 0) xx += GW; else if (xx >= GW) xx -= GW; const j = yy * GW + xx; if (!land[j] && dx * dx + dy * dy <= W2 * W2 + 1) label[j] = k; } });
-    console.log("lane", za, "-", zb, "length px", path.length);
-  }
-}
+// 2b. straits listed in seaextras.json are links even where the raster pinches the channel shut
+const EXTRAS = rd("../src/data/seaextras.json");
+const touchPairs = () => { const t = new Map(); for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const a = label[y * GW + x]; if (a < 0) continue; for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { let xx = x + dx; const yy = y + dy; if (yy < 0 || yy >= GH) continue; if (xx >= GW) xx -= GW; const b = label[yy * GW + xx]; if (b >= 0 && b !== a) { const k = Math.min(a, b) + "," + Math.max(a, b); t.set(k, (t.get(k) ?? 0) + 1); } } } return t; };
 const orphan = []; for (let i = 0; i < N; i++) if (water(i) && label[i] < 0) orphan.push(i);
 console.log("water pixels unreachable from any anchor:", orphan.length);
 console.log("labelled");
@@ -155,12 +89,28 @@ ids.forEach((id, k) => {
 fs.writeFileSync(new URL("../src/data/seazones.json", import.meta.url), JSON.stringify({ zones: out, anchors: anchorsOut }));
 console.log("wrote seazones.json", (JSON.stringify(out).length / 1024).toFixed(0) + "KB");
 
-// 6. audit: which zones actually touch each other / each region
-const touch = new Set(); for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const i = y * GW + x, a = label[i]; if (a < 0) continue; for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { const xx = x + dx, yy = y + dy; if (xx >= GW || yy < 0 || yy >= GH) continue; const b = label[yy * GW + xx]; if (b >= 0 && b !== a) touch.add([Math.min(a, b), Math.max(a, b)].join()); } }
-const key = (a, b) => [Math.min(ids.indexOf(a), ids.indexOf(b)), Math.max(ids.indexOf(a), ids.indexOf(b))].join();
-const links = new Set(game.sea_links.map(([a, b]) => key(a, b)));
-console.log("LINKS IN RULES BUT NOT TOUCHING:", game.sea_links.filter(([a, b]) => !touch.has(key(a, b))).map((l) => l.join("-")).join("  "));
-console.log("TOUCHING BUT NOT LINKED:", [...touch].filter((t) => !links.has(t)).map((t) => t.split(",").map((n) => ids[n]).join("-")).join("  "));
-const coast = regions.map(() => new Set());
-for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const i = y * GW + x; const r = rid[i]; if (r < 0) continue; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue; const l = label[yy * GW + xx]; if (l >= 0) coast[r].add(ids[l]); } }
-regions.forEach(([id], k) => { const want = game.regions[id].coast ?? []; const miss = want.filter((z) => !coast[k].has(z)), extra = [...coast[k]].filter((z) => !want.includes(z)); if (miss.length || extra.length) console.log("COAST", id, "rules-only:", miss.join(",") || "-", "map-only:", extra.join(",") || "-"); });
+// 6. derive the sea graph from the map and write it into the rulesets
+const MINTOUCH = 4; // diagonal-only slivers of fewer pixels do not make two zones neighbours
+const tp = touchPairs();
+const linkSet = new Set(); for (const [k, n] of tp) if (n >= MINTOUCH) linkSet.add(k);
+for (const [za, zb] of EXTRAS.straits) linkSet.add(Math.min(ids.indexOf(za), ids.indexOf(zb)) + "," + Math.max(ids.indexOf(za), ids.indexOf(zb)));
+const canalPairs = new Set((EXTRAS.canals ?? []).map(([a, b]) => Math.min(ids.indexOf(a), ids.indexOf(b)) + "," + Math.max(ids.indexOf(a), ids.indexOf(b))));
+const seaLinks = [...linkSet].filter((k) => !canalPairs.has(k)).map((k) => k.split(",").map((n) => ids[n])).sort((p, q) => ids.indexOf(p[0]) - ids.indexOf(q[0]) || ids.indexOf(p[1]) - ids.indexOf(q[1]));
+const RC = 3; // a region borders every zone with a real stretch of shore within 3 raster px (6 map units); landlocked regions stay landlocked
+const coast = regions.map(() => new Map());
+for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const r = rid[y * GW + x]; if (r < 0) continue; for (let dy = -RC; dy <= RC; dy++) for (let dx = -RC; dx <= RC; dx++) { let xx = x + dx; const yy = y + dy; if (yy < 0 || yy >= GH) continue; if (xx < 0) xx += GW; else if (xx >= GW) xx -= GW; const l = label[yy * GW + xx]; if (l >= 0) { const m = coast[r]; m.set(l, (m.get(l) ?? 0) + 1); } } }
+regions.forEach(([id], k) => {
+  if (!(game.regions[id].coast ?? []).length) return; // inland by design
+  const m = coast[k]; if (!m.size) { // islet far from any water pixel at this resolution: nearest zone by ring search
+    const pts = []; for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (rid[y * GW + x] === k) pts.push([x, y]);
+    const [cx, cy] = pts[Math.floor(pts.length / 2)]; for (let r = RC; r < 80 && !m.size; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const xx = (cx + dx + GW) % GW, yy = cy + dy; if (yy < 0 || yy >= GH) continue; const l = label[yy * GW + xx]; if (l >= 0) m.set(l, 1); }
+  }
+  const tot = [...m.values()].reduce((a, b) => a + b, 0), mx = Math.max(...m.values());
+  const zs = [...m.entries()].filter(([, n]) => n === mx || (n >= 0.1 * tot && n >= 40)).map(([l]) => l);
+  const add = (EXTRAS.coastAdd ?? {})[id] ?? [];
+  game.regions[id].coast = [...new Set([...zs.map((l) => ids[l]), ...add])].sort((a, b) => ids.indexOf(a) - ids.indexOf(b));
+});
+const coastOut = {}; regions.forEach(([id]) => { coastOut[id] = game.regions[id].coast; });
+fs.writeFileSync(process.env.GRAPH ?? "/tmp/seagraph.json", JSON.stringify({ sea_zones: ids, sea_links: seaLinks, coast: coastOut, canals: EXTRAS.canals }));
+console.log("zones", ids.length, "links", seaLinks.length);
+regions.forEach(([id]) => { const o = (JSON.parse(origGame).regions[id].coast ?? []).join(","); console.log("COAST", id, o, "=>", game.regions[id].coast.join(",")); });

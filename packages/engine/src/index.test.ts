@@ -177,8 +177,8 @@ describe("alliances and shared carriers", () => {
     s.active = "B"; s.phase = "noncombat";
     s.units.forEach((u) => (u.moves = u.type === "transport" ? 2 : 1));
     expect(reachable(s, s.units.find((u) => u.id === inf)!).size).toBe(0);
-    s = apply(s, { type: "move", unitIds: [trId], to: "c_atl" });
-    expect(s.units.find((u) => u.id === inf)!.loc).toBe("c_atl");
+    s = apply(s, { type: "move", unitIds: [trId], to: "grand_banks" });
+    expect(s.units.find((u) => u.id === inf)!.loc).toBe("grand_banks");
     s = apply(s, { type: "move", unitIds: [trId], to: "nw_atl" });
     // US turn: unloading is allowed
     s.active = "A"; s.phase = "noncombat";
@@ -199,8 +199,8 @@ describe("alliances and shared carriers", () => {
     expect(reachable(s, s.units.find((u) => u.id === f[2])!).has("nw_atl")).toBe(false);
     // UK moves the carrier with the American fighters aboard
     s.active = "B"; s.units.forEach((u) => (u.moves = u.type === "carrier" ? 2 : 4));
-    s = apply(s, { type: "move", unitIds: [cv], to: "c_atl" });
-    expect(s.units.filter((u) => u.loadedOn === cv).every((u) => u.loc === "c_atl")).toBe(true);
+    s = apply(s, { type: "move", unitIds: [cv], to: "grand_banks" });
+    expect(s.units.filter((u) => u.loadedOn === cv).every((u) => u.loc === "grand_banks")).toBe(true);
   });
 });
 
@@ -371,7 +371,7 @@ describe("attack-move limits and shore bombardment", () => {
     expect(() => apply(s, { type: "move", unitIds: [bb], to: "nw_atl" })).toThrow();
     const far = base("A", "combat_move");
     const b2 = put(far, "battleship", "A", "c_pac", { moves: 2 });
-    expect(() => apply(far, { type: "move", unitIds: [b2], to: "n_pac" })).toThrow(/support move/);
+    expect(() => apply(far, { type: "move", unitIds: [b2], to: "wake" })).toThrow(/support move/);
   });
 
   it("battleships and cruisers shell a landing once, but not after fighting at sea or in a contested zone", () => {
@@ -490,5 +490,45 @@ describe("ship deploy and transport loading (regressions)", () => {
     const inf = unitsAt(s, "raj").find((u) => u.type === "infantry")!;
     expect(whyCantMove(s, inf, "med_e")).toMatch(/doesn't border/);
     expect(whyCantMove(s, inf, "arabian")).toMatch(/no friendly transport/);
+  });
+});
+
+describe("ocean scale", () => {
+  const adj = new Map<string, Set<string>>();
+  for (const z of RULES.seaZones) adj.set(z, new Set());
+  for (const [a, b] of RULES.seaLinks) { adj.get(a)!.add(b); adj.get(b)!.add(a); }
+  /** Fewest sea moves from any zone beside region A to any zone beside region B. */
+  const crossing = (a: string, b: string) => {
+    const dist = new Map<string, number>(RULES.regions[a]!.coast.map((z) => [z, 0] as [string, number]));
+    const q = [...dist.keys()];
+    while (q.length) { const c = q.shift()!; for (const n of adj.get(c)!) if (!dist.has(n)) { dist.set(n, dist.get(c)! + 1); q.push(n); } }
+    return Math.min(...RULES.regions[b]!.coast.map((z) => dist.get(z) ?? 99));
+  };
+  it("is one connected sea with finer zones than the original 28", () => {
+    expect(RULES.seaZones.length).toBeGreaterThanOrEqual(60);
+    const seen = new Set<string>([RULES.seaZones[0]!]); const q = [RULES.seaZones[0]!];
+    while (q.length) { const c = q.shift()!; for (const n of adj.get(c)!) if (!seen.has(n)) { seen.add(n); q.push(n); } }
+    expect(seen.size).toBe(RULES.seaZones.length);
+    for (const [a, b] of RULES.seaLinks) { expect(adj.has(a)).toBe(true); expect(adj.has(b)).toBe(true); }
+    for (const r of Object.values(RULES.regions)) for (const z of r.coast) expect(adj.has(z)).toBe(true);
+    for (const z of Object.keys(RULES.setupSea)) expect(adj.has(z)).toBe(true);
+    for (const c of RULES.canals) for (const z of c.link) expect(adj.has(z)).toBe(true);
+  });
+  it("makes oceans take real time to cross", () => {
+    expect(crossing("atl_seaboard", "brit_isles")).toBeGreaterThanOrEqual(3);  // US to Britain: 2 turns for 2-move ships
+    expect(crossing("atl_seaboard", "brit_isles")).toBeLessThanOrEqual(4);
+    expect(crossing("pacific_slope", "rising_isles")).toBeGreaterThanOrEqual(5); // US west coast to Japan: 3 turns
+    expect(crossing("pacific_slope", "rising_isles")).toBeLessThanOrEqual(7);
+    expect(crossing("sunward_isles", "rising_isles")).toBeGreaterThanOrEqual(4);  // Hawaii to Japan
+    expect(crossing("gaulmark", "cape_colony")).toBeGreaterThanOrEqual(4);
+  });
+  it("freezes every Arctic zone in winter", () => {
+    const s = newGame(1); s.round = 4; s.active = "R"; s.phase = "noncombat"; // winter
+    for (const z of ["arctic", "arctic_e", "arctic_w"]) {
+      const from = [...adj.get(z)!].find((n) => !["arctic", "arctic_e", "arctic_w"].includes(n))!;
+      const ship = put(s, "destroyer", "R", from);
+      expect(reachable(s, ship).has(z)).toBe(false);
+      s.round = 1; expect(reachable(s, ship).has(z)).toBe(true); s.round = 4;
+    }
   });
 });

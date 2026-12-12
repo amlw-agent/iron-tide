@@ -1,0 +1,59 @@
+{
+ "straits": [
+  [
+   "n_sea",
+   "baltic"
+  ],
+  [
+   "c_atl",
+   "med_w"
+  ],
+  [
+   "med_e",
+   "black"
+  ],
+  [
+   "arctic",
+   "arctic_e"
+  ],
+  [
+   "arctic_e",
+   "bering"
+  ],
+  [
+   "hudson",
+   "labrador"
+  ]
+ ],
+ "canals": [
+  [
+   "caribbean_sea",
+   "pan_pac",
+   "panama"
+  ],
+  [
+   "med_e",
+   "red_sea",
+   "suez"
+  ]
+ ],
+ "coastAdd": {
+  "maple_reach": [
+   "nw_atl",
+   "grand_banks",
+   "gulf_alaska"
+  ],
+  "sahara": [
+   "c_atl"
+  ],
+  "northlands": [
+   "arctic"
+  ],
+  "kamchatka": [
+   "n_pac"
+  ],
+  "brit_isles": [
+   "ne_atl"
+  ]
+ }
+}

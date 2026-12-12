@@ -76,10 +76,4 @@ export const coastRegions = (sea: string) => adj.coast.get(sea) ?? [];
 export const regionCoast = (id: string) => RULES.regions[id]?.coast ?? [];
 export const ALL_LOCS = [...Object.keys(RULES.regions), ...RULES.seaZones];
 
-export const SEA_NAMES: Record<string, string> = {
-  arctic: "Arctic Ocean", ne_atl: "North Atlantic", nw_atl: "Western Atlantic", n_sea: "North Sea", baltic: "Baltic", c_atl: "Central Atlantic",
-  caribbean_sea: "Caribbean Sea", s_atl_w: "South Atlantic West", s_atl_e: "Gulf of Guinea", med_w: "Western Mediterranean", med_e: "Eastern Mediterranean",
-  black: "Black Sea", cape: "Southern Ocean", indian_w: "Western Indian Ocean", arabian: "Arabian Sea", indian_e: "Eastern Indian Ocean", bengal: "Bay of Bengal",
-  s_china: "South China Sea", e_china: "East China Sea", japan_sea: "Sea of Japan", nw_pac: "Philippine Sea", n_pac: "North Pacific", c_pac: "Central Pacific",
-  e_pac: "Eastern Pacific", s_pac_w: "Coral Sea South", s_pac_e: "South Pacific", coral: "Coral Sea", tasman: "Tasman Sea",
-};
+export const SEA_NAMES: Record<string, string> = r.sea_names ?? {};

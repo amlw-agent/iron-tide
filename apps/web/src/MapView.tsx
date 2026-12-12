@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPE } from "react";
-import { RULES, arcticFrozen, type GameState, type PowerId } from "@game/engine";
+import { RULES, arcticFrozen, isIceZone, type GameState, type PowerId } from "@game/engine";
 import { buildSeaCells, regionGeo, seaAnchors, seaName, world, W, H } from "./geo";
 import { UnitLayer } from "./UnitLayer";
 import { BarrierLayer, CanalLayer, ControlLayer } from "./MapMarkers";
@@ -54,7 +54,7 @@ const BaseLayer = memo(function BaseLayer({ owners, selected, targets, sources, 
         <path d={landAll} className="landshadow" transform="translate(1.2 2)" />
         {/* sea zones */}
         <g>{seaCells.map((c) => (
-          <path key={c.id} data-id={c.id} d={c.path} className={`cell sea ${selected === c.id ? "sel" : ""} ${targets.has(c.id) ? "tgt" : ""} ${sources.has(c.id) ? "src" : ""} ${battles.has(c.id) ? "bat" : ""} ${frozen && c.id === "arctic" ? "frozen" : ""}`}
+          <path key={c.id} data-id={c.id} d={c.path} className={`cell sea ${selected === c.id ? "sel" : ""} ${targets.has(c.id) ? "tgt" : ""} ${sources.has(c.id) ? "src" : ""} ${battles.has(c.id) ? "bat" : ""} ${frozen && isIceZone(c.id) ? "frozen" : ""}`}
             onClick={() => click(c.id)} />
         ))}</g>
         {/* land */}
