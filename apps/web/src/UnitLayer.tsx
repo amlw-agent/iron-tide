@@ -3,7 +3,7 @@ import { memo, useMemo } from "react";
 import { facilityMap, facilityDamage, facilityMax, hubCapacity, RULES, type GameState, type PowerId, type UnitType } from "@game/engine";
 import { regionGeo, seaAnchors, W } from "./geo";
 import { PIECE_DEFS } from "./pieces";
-import glyphs from "../public/glyphs/manifest.json";
+import { CHIP_GLYPH, CHIP_GLYPH_STYLE } from "./chipGlyphs";
 
 /** Original unit glyphs on a 16x16 grid, drawn with currentColor. */
 export const GLYPH: Record<UnitType, React.JSX.Element> = {
@@ -194,12 +194,12 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
                     {pass === 0 && <title>{label}</title>}
                     {pass === 0 && (it.type ? (
                       <g color={c}>
-                        {(() => { const gd = glyphs[it.type]; const gs = Math.min((CW - 5) / (gd.w / 3), (CH - 5) / (gd.h / 3)); const gw = (gd.w / 3) * gs, gh = (gd.h / 3) * gs; return (<>
+                        <>
                           <rect x={1} y={2.2} width={sl.w} height={CH - 2} rx={5} fill="rgba(20,14,6,.34)" />
                           <rect x={.5} y={.5} width={sl.w - 1} height={CH - 2} rx={5} fill="currentColor" className="utok" />
                           <rect x={.5} y={.5} width={sl.w - 1} height={CH - 2} rx={5} fill="url(#pc-sheen)" />
-                          <image href={glyphUrl(it.type)} x={(sl.w - gw) / 2} y={(CH - 2 - gh) / 2} width={gw} height={gh} />
-                        </>); })()}
+                          <svg x={2.5} y={1.5} width={sl.w - 5} height={CH - 5} viewBox="0 0 40 22" preserveAspectRatio="xMidYMid meet"><g dangerouslySetInnerHTML={{ __html: `<g ${CHIP_GLYPH_STYLE}>${CHIP_GLYPH[it.type]}</g>` }} /></svg>
+                        </>
                       </g>
                     ) : (
                       <g color={c}>
