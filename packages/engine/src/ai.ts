@@ -1,4 +1,5 @@
 import { RULES, landNeighbors, regionCoast, isSea, coastRegions, seaNeighbors } from "./data";
+import { landNeighbors as landNbrs } from "./data";
 import { apply } from "./engine";
 import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, cargoOf, freeSlot } from "./query";
 import type { Action, GameState, PowerId, Unit, UnitType } from "./types";
@@ -115,7 +116,7 @@ export function botAction(s: GameState): Action {
           const r = RULES.regions[u.loc]!;
           if (!(r.vp > 0 || hasFacility(s, u.loc))) return true;
           // keep a garrison on victory-point and industrial territories, bigger when an enemy stack sits next door
-          const threat = landNeighbors(u.loc).reduce((a, n) => a + (regionTeam(s, n) !== t ? hostileAt(s, n, t).length : 0), 0);
+          const threat = landNbrs(u.loc).reduce((a, n) => a + (regionTeam(s, n) !== t ? hostileAt(s, n, t).length : 0), 0);
           const guard = threat >= 6 ? 4 : threat >= 3 ? 3 : 2;
           const here = unitsAt(s, u.loc).filter((x) => x.owner === p && def(x.type).dom === "land").length;
           return here > guard;
