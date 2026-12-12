@@ -20,30 +20,32 @@ export function defaultQuality(): Quality {
   return mobile ? "low" : "medium";
 }
 
+export interface CombatCinematicFailProps { onFail?: (e: unknown) => void }
 interface Hud { round: number; total: number; atk: number; def: number; banner: string; done: boolean }
 
 const focus = new THREE.Vector3(); const dofRef: { current: any } = { current: null };
-function Driver({ replay, quality, speed, setHud, stageRef }: { replay: Replay; quality: Quality; speed: React.RefObject<number>; setHud: (f: (h: Hud) => Hud) => void; stageRef: React.RefObject<Stage | null> }) {
+function Driver({ replay, quality, speed, setHud, stageRef, onError }: { onError: (e: unknown) => void; replay: Replay; quality: Quality; speed: React.RefObject<number>; setHud: (f: (h: Hud) => Hud) => void; stageRef: React.RefObject<Stage | null> }) {
   const { gl, camera, scene, size } = useThree();
   const colors = useMemo(() => Object.fromEntries([...POWERS.map((p) => [p, RULES.factions[p].color]), ["N", "#8a8f94"]]) as Record<string, string>, []);
   const allies = useMemo(() => ({ ...Object.fromEntries(POWERS.map((p) => [p, RULES.factions[p].team === "Allies"])), N: false }) as Record<string, boolean>, []);
   useEffect(() => {
-    const stage = new Stage(replay, gl, camera as THREE.PerspectiveCamera, quality, colors, allies, {
+    let stage: Stage; try { stage = new Stage(replay, gl, camera as THREE.PerspectiveCamera, quality, colors, allies, {
       onRound: (n, total) => setHud((h) => ({ ...h, round: n, total })),
       onCounts: (atk, def) => setHud((h) => ({ ...h, atk, def })),
       onBanner: (banner) => setHud((h) => ({ ...h, banner })),
       onDone: () => setHud((h) => ({ ...h, done: true })),
-    }, scene);
+    }, scene); } catch (e) { onError(e); return; }
     stageRef.current = stage;
     if (import.meta.env.DEV) { const w = window as any; w.__c3d = stage; w.__c3dStep = (sec: number, fps = 30) => { stage.paused = true; for (let i = 0; i < sec * fps; i++) stage.update(1 / fps, 1, true); }; }
     return () => { stage.dispose(); stageRef.current = null; };
-  }, [replay, quality, gl, camera, scene, colors, allies, setHud, stageRef]);
+  }, [replay, quality, gl, camera, scene, colors, allies, setHud, stageRef, onError]);
   useEffect(() => { gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[quality].dpr)); }, [gl, quality, size]);
-  useFrame((_, dt) => { const s = stageRef.current; if (s) { s.update(dt, speed.current ?? 1); focus.copy(s.cam.look); const e = dofRef.current; if (e?.circleOfConfusionMaterial) { const d = s.cam.pos.distanceTo(s.cam.look); e.circleOfConfusionMaterial.worldFocusDistance = d; e.circleOfConfusionMaterial.worldFocusRange = Math.max(45, d * 1.1); } } }, -1);
+  useFrame((_, dt) => { const s = stageRef.current; if (s) { try { s.update(dt, speed.current ?? 1); focus.copy(s.cam.look); const e = dofRef.current; if (e?.circleOfConfusionMaterial) { const d = s.cam.pos.distanceTo(s.cam.look); e.circleOfConfusionMaterial.worldFocusDistance = d; e.circleOfConfusionMaterial.worldFocusRange = Math.max(45, d * 1.1); } } catch (e) { stageRef.current = null; onError(e); } } }, -1);
   return null;
 }
 
 export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicProps) {
+  const [fatal, setFatal] = useState<unknown>(null); if (fatal) throw fatal; // the host's guard catches this and falls back to the 2D result
   const [quality, setQuality] = useState<Quality>(defaultQuality);
   const [speedUi, setSpeedUi] = useState(1);
   const [sound, setSound] = useState(() => { try { return localStorage.getItem(SKEY) === "1"; } catch { return false; } });
@@ -57,6 +59,7 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
   const [scansFor, setScansFor] = useState<Quality | null>(null);
   useEffect(() => { let live = true; preloadScans(quality).then(() => { if (live) setScansFor(quality); }); return () => { live = false; }; }, [quality]);
   const ready = scansFor === quality;
+  useEffect(() => { if (ready) return; const t = setTimeout(() => setFatal(new Error("3D textures did not load in time")), 15000); return () => clearTimeout(t); }, [ready]);
   const Q = QUALITY[quality];
   const atkName = replay.attackerOwner === "N" ? "Neutral" : RULES.factions[replay.attackerOwner].name;
   const defName = replay.defenderOwner === "N" ? "Neutral" : RULES.factions[replay.defenderOwner].name;
@@ -72,7 +75,7 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
         gl={{ antialias: quality !== "low", powerPreference: "high-performance", toneMapping: Q.post ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping, preserveDrawingBuffer: true }}
         camera={{ fov: 45, near: 0.5, far: 2600, position: [0, 40, 90] }}
       >
-        <Driver replay={replay} quality={quality} speed={speed} setHud={setHud} stageRef={stageRef} />
+        <Driver onError={setFatal} replay={replay} quality={quality} speed={speed} setHud={setHud} stageRef={stageRef} />
         {Q.post && (
           <EffectComposer multisampling={0}>
             {quality === "high" ? <DepthOfField ref={dofRef} worldFocusDistance={60} worldFocusRange={90} bokehScale={1.6} height={540} /> : <></>}
