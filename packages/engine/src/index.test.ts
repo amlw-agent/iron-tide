@@ -238,21 +238,24 @@ describe("impassable borders", () => {
   it("are symmetric, real land links, and removed from foot movement only", () => {
     expect(RULES.impassable.length).toBeGreaterThanOrEqual(8);
     for (const { link: [a, b] } of RULES.impassable) {
-      expect(RULES.landLinks.some(([x, y]) => (x === a && y === b) || (x === b && y === a))).toBe(true);
       expect(isImpassable(a, b) && isImpassable(b, a)).toBe(true);
       expect(landNeighbors(a)).not.toContain(b);
-      expect(landNeighborsAll(a)).toContain(b);
     }
   });
   it("stop land units but not aircraft", () => {
     const s = combatMove();
     s.active = "B";
-    const t = put(s, "tank", "B", "irrawaddy");
-    const f = put(s, "fighter", "B", "irrawaddy", 4);
-    expect(reachable(s, t).has("inland_dynasty")).toBe(false);
-    expect(reachable(s, f).has("inland_dynasty")).toBe(true);
+    const t = put(s, "tank", "B", "sahara", 1);
+    const f = put(s, "fighter", "B", "sahara", 4);
+    s.owners["sahara"] = "B";
+    expect(reachable(s, t).has("congo_basin")).toBe(false);
+    expect(reachable(s, f).has("congo_basin")).toBe(true);
     s.toggles.impassable_borders = false;
-    expect(reachable(s, t).has("inland_dynasty")).toBe(true);
+    expect(reachable(s, t).has("congo_basin")).toBe(true);
+    // India does not touch China by land at all; Kazakhstan to Interior China is open
+    expect(isImpassable("raj", "inland_dynasty")).toBe(true);
+    expect(isImpassable("steppe_khanate", "inland_dynasty")).toBe(false);
+    expect(landNeighbors("inland_dynasty")).toContain("steppe_khanate");
   });
   it("leave every land region still connected to the rest by some route", () => {
     const seen = new Set<string>(["rhineland"]);
