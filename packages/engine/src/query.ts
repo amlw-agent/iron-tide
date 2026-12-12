@@ -1,5 +1,5 @@
 import type { CanalDef } from "./data";
-import { RULES, POWERS, teamOf, isSea, landNeighbors, seaNeighbors, coastRegions, regionCoast } from "./data";
+import { RULES, POWERS, teamOf, isSea, landNeighbors, landNeighborsAll, seaNeighbors, coastRegions, regionCoast } from "./data";
 import type { GameState, Phase, PowerId, Team, Unit, UnitDef, UnitType } from "./types";
 
 export const def = (t: UnitType): UnitDef => RULES.units[t];
@@ -26,6 +26,25 @@ export function freeSlot(s: GameState, c: Unit, kind: "land" | "air") {
   return cargoOf(s, c.id).length < carrierCap(s, c);
 }
 
+/** Borders armies may cross right now (impassable terrain removed unless the toggle is off). */
+export const walkNeighbors = (s: GameState, loc: string) =>
+  s.toggles.impassable_borders === false ? landNeighborsAll(loc) : landNeighbors(loc);
+
+// ---- Seasons: every round is one season, starting in spring 1942. ----
+export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"] as const;
+export interface SeasonInfo { name: (typeof SEASONS)[number]; year: number; winter: boolean; label: string }
+export function seasonOf(round: number): SeasonInfo {
+  const r = Math.max(1, round) - 1;
+  const name = SEASONS[r % 4]!;
+  const year = 1942 + Math.floor(r / 4);
+  return { name, year, winter: name === "Winter", label: `${name} ${year}` };
+}
+/** Is the Arctic Ocean frozen to ships this round? */
+export const arcticFrozen = (s: GameState) => s.toggles.arctic_winter !== false && seasonOf(s.round).winter;
+/** Will it freeze next round (a warning for planners)? */
+export const arcticFreezesNext = (s: GameState) => s.toggles.arctic_winter !== false && seasonOf(s.round + 1).winter;
+export const ARCTIC = "arctic";
+
 export function maxMoves(s: GameState, u: Unit): number {
   const d = def(u.type);
   let m = d.move;
@@ -42,8 +61,9 @@ export function canalOpenFor(s: GameState, c: CanalDef, team: Team) {
 export function canalState(s: GameState, c: CanalDef): { enabled: boolean; team: Team } {
   return { enabled: s.toggles[c.toggle] !== false, team: regionTeam(s, c.requires_owner_of) as Team };
 }
-function seaEdges(s: GameState, loc: string, team: Team): string[] {
-  const out = [...seaNeighbors(loc)];
+function seaEdges(s: GameState, loc: string, team: Team, air = false): string[] {
+  // Winter ice: ships may sail out of the Arctic but never into or within it. Aircraft ignore the ice.
+  const out = [...seaNeighbors(loc)].filter((n) => air || n !== ARCTIC || !arcticFrozen(s));
   for (const c of RULES.canals) {
     if (!canalOpenFor(s, c, team)) continue;
     const [a, b] = c.link;
@@ -88,7 +108,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
     while (queue.length) {
       const [loc, c] = queue.shift()!;
       if (c >= u.moves) continue;
-      for (const n of landNeighbors(loc)) {
+      for (const n of walkNeighbors(s, loc)) {
         const hostile = hostileAt(s, n, team).length > 0;
         const ownerTeam = regionTeam(s, n);
         const friendly = ownerTeam === team && !hostile;
@@ -134,8 +154,8 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
     const [loc, c] = queue.shift()!;
     if (c >= u.moves) continue;
     const ns = isSea(loc)
-      ? [...seaEdges(s, loc, team), ...coastRegions(loc)]
-      : [...landNeighbors(loc), ...regionCoast(loc)];
+      ? [...seaEdges(s, loc, team, true), ...coastRegions(loc)]
+      : [...landNeighborsAll(loc), ...regionCoast(loc)];
     for (const n of ns) {
       if (seen.has(n)) continue;
       seen.set(n, c + 1);

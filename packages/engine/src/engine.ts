@@ -3,7 +3,7 @@ import { roll } from "./rng";
 import {
   def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, unitById, reachable, maxMoves, canLand, freeSlot,
   incomeOf, vpOf, grossTeamIncome, hubCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
-  hasFacility, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST,
+  hasFacility, seasonOf, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST,
 } from "./query";
 import { fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor } from "./combat";
 import { EngineError } from "./types";
@@ -40,10 +40,18 @@ export function newGame(seed = 1, toggles: Partial<GameState["toggles"]> = {}): 
   for (const p of POWERS) recordStats(s, p);
   beginTurn(s);
   note(s, "note", "The war begins. Japan moves first.");
+  seasonNote(s);
   s.log.push("Game begins. Japan moves first.");
   return s;
 }
 
+/** Diary line at the start of each round: the season and the state of the Arctic ice. */
+export function seasonNote(s: GameState) {
+  const se = seasonOf(s.round);
+  if (s.toggles.arctic_winter === false) { note(s, "round", `Round ${s.round}: ${se.label}.`); return; }
+  const ice = se.winter ? "The Arctic Ocean is frozen: ships cannot enter it until spring." : arcticFreezesNext(s) ? "Ice is forming: the Arctic Ocean closes to ships next round." : "The Arctic Ocean is open to shipping.";
+  note(s, "round", `Round ${s.round}: ${se.label}. ${ice}`);
+}
 export function note(s: GameState, kind: DiaryKind, text: string, extra: Partial<DiaryEntry> = {}) {
   (s.diary ??= []).push({ round: s.round, power: s.active, kind, text, ...extra });
   if (s.diary.length > 2500) s.diary = s.diary.slice(-2000);
@@ -333,6 +341,7 @@ function endTurn(s: GameState) {
     s.log.push(`— Round ${s.round} —`);
   }
   s.active = POWERS[ni]!;
+  if (ni <= idx) seasonNote(s);
   beginTurn(s);
 }
 

@@ -30,3 +30,22 @@ export interface RegionGeo { id: string; d: string; x: number; y: number; size: 
 export const regionGeo: RegionGeo[] = Object.entries(world.regions as Record<string, { d: string; lx: number; ly: number; size: number }>)
   .filter(([id]) => RULES.regions[id])
   .map(([id, r]) => ({ id, d: r.d, x: r.lx, y: r.ly, size: r.size }));
+
+/** Shared border of each impassable pair, found by matching coastline vertices of the two regions. */
+export interface BarrierGeo { id: string; name: string; why: string; a: string; b: string; line: string; marks: [number, number][] }
+const nums = (d: string) => [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [parseFloat(m[1]!), parseFloat(m[2]!)] as [number, number]);
+export const barrierGeo: BarrierGeo[] = RULES.impassable.map((imp) => {
+  const [a, b] = imp.link;
+  const A = nums(regionGeo.find((r) => r.id === a)?.d ?? ""), B = nums(regionGeo.find((r) => r.id === b)?.d ?? "");
+  const eps2 = 4.5 * 4.5;
+  const near = A.filter((p) => B.some((q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 < eps2));
+  let line = "", last: [number, number] | null = null;
+  const marks: [number, number][] = [];
+  for (const p of near) {
+    const gap = last ? Math.hypot(p[0] - last[0], p[1] - last[1]) : 99;
+    line += gap < 14 ? `L${p[0]},${p[1]}` : `M${p[0]},${p[1]}`;
+    if (!marks.length || marks.every((m) => Math.hypot(m[0] - p[0], m[1] - p[1]) > 9)) marks.push(p);
+    last = p;
+  }
+  return { id: `${a}|${b}`, name: imp.name, why: imp.why, a, b, line, marks };
+});

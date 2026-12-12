@@ -17,7 +17,11 @@ export interface RegionDef {
 }
 export interface Toggles {
   research: boolean; power_abilities: boolean; loot: boolean; neutral_penalty: boolean;
-  panama_canal: boolean; suez_canal: boolean; victory_vp: number; turn_limit: number;
+  panama_canal: boolean; suez_canal: boolean;
+  /** Closed land borders (mountains, desert, jungle). Missing in old saves = on. */
+  impassable_borders?: boolean;
+  /** The Arctic Ocean freezes every fourth round. Missing in old saves = on. */
+  arctic_winter?: boolean; victory_vp: number; turn_limit: number;
 }
 
 export interface Unit {
