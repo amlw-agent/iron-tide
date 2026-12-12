@@ -93,7 +93,7 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
 /* on-map unit tokens */
-.utok { stroke: #1b140a; stroke-width: 1.2; filter: drop-shadow(0 1px 1px rgba(27,20,10,.45)); }
+.utok { stroke: #1b140a; stroke-width: 1.1; }
 .utot { font: 700 13px Inter, system-ui, sans-serif; text-anchor: middle; }
 .ucnt { fill: #1b140a; stroke: #f6ecd2; stroke-width: 1; }
 .ucnt-t { font: 700 9.5px Inter, system-ui, sans-serif; fill: #f6ecd2; text-anchor: middle; }
