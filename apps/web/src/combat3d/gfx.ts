@@ -5,7 +5,7 @@ import * as THREE from "three";
 export type Quality = "low" | "medium" | "high";
 export const QUALITY = {
   low: { particles: 600, shadows: false, post: false, dpr: 1, lights: 0, trees: 60, shadowMap: 0, segs: 48 },
-  medium: { particles: 1600, shadows: true, post: false, dpr: 1.5, lights: 2, trees: 160, shadowMap: 1024, segs: 96 },
+  medium: { particles: 1600, shadows: true, post: true, dpr: 1.5, lights: 2, trees: 160, shadowMap: 1024, segs: 96 },
   high: { particles: 3600, shadows: true, post: true, dpr: 2, lights: 3, trees: 320, shadowMap: 2048, segs: 160 },
 } as const;
 
@@ -87,7 +87,7 @@ export class Particles {
 export class Debris {
   mesh: THREE.InstancedMesh; private d: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; s: THREE.Vector3; on: boolean; rest: boolean }[]; private cur = 0; private m = new THREE.Matrix4(); private q = new THREE.Quaternion();
   constructor(private cap: number, private groundY: (x: number, z: number) => number) {
-    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x2a2724, roughness: 0.9, metalness: 0.3 }), cap);
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x4a4038, roughness: 0.95, metalness: 0.2 }), cap);
     this.mesh.frustumCulled = false; this.mesh.castShadow = true;
     this.d = Array.from({ length: cap }, () => ({ p: new THREE.Vector3(0, -999, 0), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), s: new THREE.Vector3(0, 0, 0), on: false, rest: false }));
     this.m.makeScale(0, 0, 0); for (let i = 0; i < cap; i++) this.mesh.setMatrixAt(i, this.m);
@@ -98,7 +98,7 @@ export class Debris {
       const a = rnd(0, Math.PI * 2), up = rnd(0.5, 1.4);
       d.p.set(x, y, z); d.v.set(Math.cos(a) * rnd(0.3, 1) * power, up * power, Math.sin(a) * rnd(0.3, 1) * power);
       d.w.set(rnd(-9, 9), rnd(-9, 9), rnd(-9, 9)); d.r.set(rnd(0, 6), rnd(0, 6), rnd(0, 6));
-      const s = rnd(0.2, 0.7) * size; d.s.set(s * rnd(0.6, 1.6), s * rnd(0.3, 1), s * rnd(0.6, 1.4)); d.on = true; d.rest = false;
+      const s = rnd(0.15, 0.5) * size; d.s.set(s * rnd(0.6, 1.6), s * rnd(0.3, 1), s * rnd(0.6, 1.4)); d.on = true; d.rest = false;
     }
   }
   update(dt: number) {
@@ -137,7 +137,7 @@ export class Rings {
       if (!it.on) continue; it.t += dt; const k = it.t / it.max;
       if (k >= 1) { it.on = false; it.m.visible = false; continue; }
       const s = Math.max(0.01, it.r * (1 - (1 - k) ** 2.2)); it.m.scale.set(s, 1, s);
-      (it.m.material as THREE.MeshBasicMaterial).opacity = 0.3 * (1 - k) ** 1.5;
+      (it.m.material as THREE.MeshBasicMaterial).opacity = 0.16 * (1 - k) ** 1.6;
     }
   }
 }

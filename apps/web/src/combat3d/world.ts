@@ -1,6 +1,9 @@
 // The battlefield itself: sky, light, terrain or ocean, scenery. All procedural.
 import * as THREE from "three";
 import { QUALITY, clamp, rnd, type Quality } from "./gfx";
+import { groundTex, waterTex, type GroundKind } from "./tex";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { puffTex } from "./gfx";
 
 export interface Mood { name: string; skyTop: number; skyHorizon: number; fog: number; fogDensity: number; sun: number; sunIntensity: number; sunDir: [number, number, number]; hemiSky: number; hemiGround: number; exposure: number }
 export const MOODS: Mood[] = [
@@ -53,11 +56,24 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
         float sd=max(dot(d,sunDir),0.); c+=sunCol*(pow(sd,64.)*1.4+pow(sd,6.)*0.28); gl_FragColor=vec4(c,1.); }`,
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 16), skyMat); sky.renderOrder = -10; group.add(sky); disposables.push(sky.geometry, skyMat);
-  scene.fog = new THREE.FogExp2(mood.fog, mood.fogDensity); scene.background = new THREE.Color(mood.skyHorizon);
+  // image-based lighting: bake the procedural sky into an environment map so metal and paint reflect it
+  let envRT: THREE.WebGLRenderTarget | null = null;
+  if (quality !== "low") {
+    const pm = new THREE.PMREMGenerator(renderer); const es = new THREE.Scene();
+    const eSky = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), skyMat); es.add(eSky);
+    const eGround = new THREE.Mesh(new THREE.CircleGeometry(48, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(mood.hemiGround).multiplyScalar(1.8) })); eGround.position.y = -0.5; es.add(eGround);
+    envRT = pm.fromScene(es, 0.02); pm.dispose(); scene.environment = envRT.texture; (scene as any).environmentIntensity = 0.9; eGround.geometry.dispose();
+  }
+  scene.fog = new THREE.FogExp2(mood.fog, mood.fogDensity * (sea ? 0.38 : 1)); scene.background = new THREE.Color(mood.skyHorizon);
   renderer.toneMappingExposure = mood.exposure;
 
+  // drifting cloud banks
+  const cloudTex = puffTex(); const cloudMat = new THREE.SpriteMaterial({ map: cloudTex, color: new THREE.Color(mood.skyHorizon).lerp(new THREE.Color(0xffffff), 0.55), transparent: true, opacity: mood.name === "overcast" ? 0.85 : 0.55, depthWrite: false, fog: false });
+  const clouds: THREE.Sprite[] = []; { let a = seed ^ 0x5bd1e995; const rr = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const n = quality === "low" ? 10 : 22; for (let i = 0; i < n; i++) { const s = new THREE.Sprite(cloudMat); const ang = rr() * Math.PI * 2, d = 500 + rr() * 300; s.position.set(Math.cos(ang) * d, 110 + rr() * 140, Math.sin(ang) * d); s.scale.set(240 + rr() * 260, 70 + rr() * 60, 1); s.renderOrder = -5; group.add(s); clouds.push(s); } }
+  disposables.push(cloudTex, cloudMat);
   // lights
-  const boost = Q.post ? 1.7 : 1; // the filmic tone-map in High quality needs a brighter input
+  const boost = Q.post ? 2.0 : 1; // the filmic tone-map in High quality needs a brighter input
   const hemi = new THREE.HemisphereLight(mood.hemiSky, mood.hemiGround, 1.0 * boost); group.add(hemi);
   const sun = new THREE.DirectionalLight(mood.sun, mood.sunIntensity * boost); sun.position.set(...mood.sunDir).multiplyScalar(160);
   if (Q.shadows) { sun.castShadow = true; sun.shadow.mapSize.set(Q.shadowMap, Q.shadowMap); const c = sun.shadow.camera; c.left = c.bottom = -(sea ? 160 : 80); c.right = c.top = sea ? 160 : 80; c.near = 10; c.far = 420; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4; }
@@ -78,24 +94,27 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
   if (!sea) {
     const N = Q.segs, SZ = 760; const g = new THREE.PlaneGeometry(SZ, SZ, N, N); g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position!; const col = new Float32Array(pos.count * 3); const c1 = new THREE.Color(biome.ground), c2 = new THREE.Color(biome.ground2), cr = new THREE.Color(0x6d675d), cs = new THREE.Color(0xe9eef0), sand = new THREE.Color(0xcdbb8c);
-    const tmp = new THREE.Color();
+    const tmp = new THREE.Color(); const WHITE = new THREE.Color(1, 1, 1);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), y = groundY(x, z); pos.setY(i, y);
-      const n = fbm(x * 0.05, z * 0.05, s + 5) * 0.7 + noise(x * 0.35, z * 0.35, s + 9) * 0.3; tmp.copy(c1).lerp(c2, n * 1.15 - 0.1); const patch = noise(x * 0.018, z * 0.018, s + 21); tmp.multiplyScalar(0.82 + patch * 0.36);
+      const n = fbm(x * 0.05, z * 0.05, s + 5) * 0.7 + noise(x * 0.35, z * 0.35, s + 9) * 0.3; tmp.copy(c1).lerp(c2, n * 1.15 - 0.1); const patch = noise(x * 0.018, z * 0.018, s + 21); tmp.multiplyScalar(0.82 + patch * 0.36); tmp.lerp(WHITE, terrain === "mountain" ? 0.88 : 0.55); // vertex colour is only a tint: the albedo comes from the texture
       if (y > 9) tmp.lerp(cr, clamp((y - 9) / 8, 0, 0.9)); if (y > 16 && terrain === "mountain") tmp.lerp(cs, clamp((y - 16) / 6, 0, 1));
       if (coastX !== null && x < coastX + 14) tmp.lerp(sand, clamp((coastX + 14 - x) / 10, 0, 1));
       if (terrain === "island" && Math.hypot(x, z * 0.8) > 62) tmp.lerp(sand, 0.8);
       col.set([tmp.r, tmp.g, tmp.b], i * 3);
     }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
-    const land = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 })); land.receiveShadow = true; group.add(land); disposables.push(g, land.material as THREE.Material);
+    const gk: GroundKind = (["plains", "forest", "jungle", "desert", "tundra", "mountain", "island"].includes(terrain) ? terrain : "plains") as GroundKind;
+    const gt = groundTex(gk, quality); for (const t of [gt.map, gt.normalMap, gt.orm]) t.repeat.set(64, 64);
+    const land = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: gt.map, normalMap: gt.normalMap, normalScale: new THREE.Vector2(1.1, 1.1), roughnessMap: gt.orm, roughness: 1, metalness: 0 })); land.receiveShadow = true; group.add(land); disposables.push(g, land.material as THREE.Material);
   }
 
   // water (open sea, coasts, islands)
   let water: THREE.Mesh | undefined;
   if (sea || coast || terrain === "island") {
     const WN = quality === "low" ? 40 : 72; const g = new THREE.PlaneGeometry(1500, 1500, WN, WN); g.rotateX(-Math.PI / 2);
-    const m = new THREE.MeshStandardMaterial({ color: sea ? 0x0f3a52 : 0x1f5568, roughness: 0.3, metalness: 0.15, transparent: false });
+    const wt = waterTex(quality); wt.normalMap.repeat.set(70, 70); wt.normalMap.wrapS = wt.normalMap.wrapT = THREE.RepeatWrapping;
+    const m = new THREE.MeshStandardMaterial({ color: sea ? 0x0f4058 : 0x1f5a6c, roughness: 0.14, metalness: 0.25, normalMap: wt.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 1.6 });
     water = new THREE.Mesh(g, m); water.receiveShadow = true; water.position.y = sea ? 0 : -0.8; group.add(water); disposables.push(g, m);
     (water.userData as any).base = Float32Array.from(g.attributes.position!.array);
   }
@@ -112,6 +131,7 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
         place(m, x, y, z, rng()); for (const im of ims) im.setMatrixAt(k, m); k++;
       }
       for (const im of ims) im.count = k;
+      return ims;
     };
     const T = biome.trees; const nT = T === "none" ? 0 : Math.round(Q.trees * (T === "dense" ? 2.4 : T === "oak" ? 0.7 : 1.4));
     const q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
@@ -122,7 +142,19 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
       const cm = new THREE.MeshStandardMaterial({ color: kind === "pine" ? (biome.snow ? 0xe3eaee : 0x264a33) : kind === "palm" ? 0x3f7d2c : 0x3d5f2a, roughness: 0.9, flatShading: true });
       const tm = new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 1 });
       const placer = (m: THREE.Matrix4, x: number, y: number, z: number, r: number) => { const s1 = 0.7 + r * 1.0; e.set(kind === "palm" ? (r - 0.5) * 0.3 : 0, r * 6, 0); q.setFromEuler(e); sc.set(s1, s1 * (0.9 + r * 0.3), s1); p.set(x, y - 0.2, z); m.compose(p, q, sc); };
-      scatter(nT, [[crown, cm], [trunk, tm]], placer, 62);
+      const treeIms = scatter(nT, [[crown, cm], [trunk, tm]], placer, 62); const tc = new THREE.Color();
+      for (let i = 0; i < treeIms[0]!.count; i++) { tc.setHSL(0.25 + rng() * 0.08 - 0.04, 0.35 + rng() * 0.2, 0.75 + rng() * 0.45); treeIms[0]!.setColorAt(i, tc); }
+    }
+    // grass tufts scattered across the playing field give the ground real scale
+    if (!["desert", "mountain"].includes(terrain) || terrain === "desert") {
+      const cnv = document.createElement("canvas"); cnv.width = 128; cnv.height = 128; const cx = cnv.getContext("2d")!;
+      for (let i = 0; i < 26; i++) { const x = 8 + Math.random() * 112, h = 40 + Math.random() * 78, lean = (Math.random() - 0.5) * 26; cx.strokeStyle = biome.snow ? `hsl(${40 + Math.random() * 15}, 25%, ${50 + Math.random() * 20}%)` : `hsl(${terrain === "desert" ? 42 : 70 + Math.random() * 28}, ${terrain === "desert" ? 35 : 38}%, ${22 + Math.random() * 22}%)`; cx.lineWidth = 2.2 + Math.random() * 2; cx.beginPath(); cx.moveTo(x, 128); cx.quadraticCurveTo(x + lean * 0.3, 128 - h * 0.55, x + lean, 128 - h); cx.stroke(); }
+      const ttex = new THREE.CanvasTexture(cnv); ttex.colorSpace = THREE.SRGBColorSpace; const tg: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 3; i++) { const pg = new THREE.PlaneGeometry(1.9, 1.9).translate(0, 0.95, 0); pg.rotateY((i * Math.PI) / 3); tg.push(pg); }
+      const merged = mergeGeometries(tg)!; const tm2 = new THREE.MeshStandardMaterial({ map: ttex, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1, color: 0xffffff });
+      const cnt = Q.trees * (terrain === "desert" ? 1.5 : 7); const im = new THREE.InstancedMesh(merged, tm2, cnt); const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), pp = new THREE.Vector3(), ss = new THREE.Vector3(), cc = new THREE.Color(); let kk = 0;
+      for (let i = 0; i < cnt * 2 && kk < cnt; i++) { const a = rng() * Math.PI * 2, d = 6 + Math.pow(rng(), 0.7) * 150, x = Math.cos(a) * d * 1.15, z = Math.sin(a) * d; const y = groundY(x, z); if (y < 0.1) continue; ee.set(0, rng() * 6, 0); qq.setFromEuler(ee); const sc2 = 0.35 + rng() * 0.6; ss.set(sc2, sc2 * (0.7 + rng() * 0.7), sc2); pp.set(x, y - 0.05, z); m4.compose(pp, qq, ss); im.setMatrixAt(kk, m4); cc.setHSL(0.18 + rng() * 0.1, 0.3 + rng() * 0.25, 0.5 + rng() * 0.35); im.setColorAt(kk, cc); kk++; }
+      im.count = kk; im.receiveShadow = true; group.add(im); disposables.push(merged, tm2, ttex);
     }
     const nR = Math.round(Q.trees * biome.rocks * 2);
     if (nR) scatter(nR, [[new THREE.DodecahedronGeometry(2, 0), new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 1, flatShading: true })]], (m, x, y, z, r) => { e.set(r * 3, r * 9, 0); q.setFromEuler(e); const k = 0.6 + r * 2.4; sc.set(k * 1.4, k, k * 1.1); p.set(x, y, z); m.compose(p, q, sc); }, 46);
@@ -141,14 +173,15 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
     group, groundY, mood, sun, water, coastX,
     update(t, center) {
       sun.position.copy(center).add(tmpV.set(...mood.sunDir).normalize().multiplyScalar(180)); sun.target.position.copy(center); sun.target.updateMatrixWorld();
-      skyMat.uniforms.sunDir!.value.set(...mood.sunDir).normalize();
+      skyMat.uniforms.sunDir!.value.set(...mood.sunDir).normalize(); for (const c of clouds) c.position.x += 0.6 * 0.016;
       if (water) {
+        const nm = (water.material as THREE.MeshStandardMaterial).normalMap; if (nm) { nm.offset.set(t * 0.012, t * 0.007); }
         const pos = (water.geometry as THREE.PlaneGeometry).attributes.position!; const base = (water.userData as any).base as Float32Array; const amp = sea ? 1.0 : 0.5;
         for (let i = 0; i < pos.count; i++) { const x = base[i * 3]!, z = base[i * 3 + 2]!; pos.setY(i, (Math.sin(x * 0.035 + t * 0.9) * 0.9 + Math.sin(z * 0.05 + t * 1.2) * 0.6 + Math.sin((x + z) * 0.11 + t * 1.9) * 0.3) * amp); }
         pos.needsUpdate = true; if (quality !== "low") water.geometry.computeVertexNormals();
       }
     },
-    dispose() { scene.remove(group); for (const d of disposables) d.dispose(); scene.fog = null; },
+    dispose() { scene.remove(group); for (const d of disposables) d.dispose(); scene.fog = null; scene.environment = null; envRT?.dispose(); },
   };
 }
 export { rnd };
