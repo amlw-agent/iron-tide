@@ -3,7 +3,7 @@ import { regionCoast } from "./data";
 import { roll } from "./rng";
 import { revealTech } from "./reveal";
 import { def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility } from "./query";
-import type { CasualtyPolicy, Casualty, DieRoll, GameState, PowerId, PreEvent, RoundDetail, Team, Unit, UnitSnap } from "./types";
+import type { UnitType, CasualtyPolicy, Casualty, DieRoll, GameState, PowerId, PreEvent, RoundDetail, Team, Unit, UnitSnap } from "./types";
 
 export function removeUnit(s: GameState, id: string) {
   const dead = new Set<string>([id]);
@@ -39,6 +39,52 @@ const makeOrder = (kind: "cheap" | "costly", keep?: string) => (a: Unit, b: Unit
 };
 /** The attacker's land unit that should die last (cheapest land unit), if the policy asks for it. */
 const keeper = (p: CasualtyPolicy, atk: Unit[]) => (p.attLandLast ? atk.filter((u) => def(u.type).dom === "land" && u.type !== "aa_gun").sort((a, b) => def(a.type).cost - def(b.type).cost)[0]?.id : undefined);
+/** Default loss order (first to die first): unarmed units, then by cost per the policy. */
+export function defaultLossOrder(policy: CasualtyPolicy | undefined): UnitType[] {
+  const types = Object.keys(RULES.units) as UnitType[];
+  const armed = (t: UnitType) => (def(t).atk > 0 || t === "aa_gun" ? 1 : 0);
+  const dir = policy?.attOrder === "costly" ? -1 : 1;
+  return types.sort((a, b) => armed(a) - armed(b) || dir * (def(a).cost - def(b).cost));
+}
+/** Complete a (possibly partial) chosen order with every unit type so each has a rank. */
+export function effectiveLossOrder(s: GameState, loc: string, from: string): UnitType[] {
+  const chosen = s.lossOrders?.[loc]?.[from] ?? [];
+  const rest = defaultLossOrder(s.policy).filter((t) => !chosen.includes(t));
+  return [...chosen, ...rest];
+}
+/** An attacking army = the units that came into `loc` from the same origin (units already there form their own). */
+export function armiesAt(s: GameState, loc: string): { from: string; units: Unit[]; order: UnitType[]; chosen: boolean }[] {
+  const by = new Map<string, Unit[]>();
+  for (const u of battleSides(s, loc).atk) (by.get(u.from) ?? by.set(u.from, []).get(u.from)!).push(u);
+  return [...by.entries()].map(([from, units]) => ({ from, units, order: effectiveLossOrder(s, loc, from), chosen: !!s.lossOrders?.[loc]?.[from] }))
+    .sort((a, b) => b.units.length - a.units.length || a.from.localeCompare(b.from));
+}
+/**
+ * Casualty picker for the attacker. Every hit is dealt to one army, then taken from that army by its own loss order.
+ * Hits are split in proportion to army size (the next hit goes to the army that has absorbed the fewest hits
+ * relative to its size; ties go to the larger army, then by origin id). The kept land unit (if any) is the very
+ * last casualty of the whole attack: armies that still hold other units always absorb hits first.
+ */
+export function armyPicker(s: GameState, loc: string, keepId?: string) {
+  const taken = new Map<string, number>(), size0 = new Map<string, number>();
+  return {
+    pick(pool: Unit[]): Unit | undefined {
+      const by = new Map<string, Unit[]>();
+      for (const u of pool) (by.get(u.from) ?? by.set(u.from, []).get(u.from)!).push(u);
+      for (const [k, us] of by) if (!size0.has(k)) size0.set(k, us.length);
+      let cands = [...by.entries()].filter(([, us]) => us.some((u) => u.id !== keepId));
+      if (!cands.length) cands = [...by.entries()];
+      if (!cands.length) return undefined;
+      cands.sort(([ka], [kb]) => ((taken.get(ka) ?? 0) + 1) / size0.get(ka)! - ((taken.get(kb) ?? 0) + 1) / size0.get(kb)! || size0.get(kb)! - size0.get(ka)! || ka.localeCompare(kb));
+      const [key, us] = cands[0]!;
+      const order = effectiveLossOrder(s, loc, key);
+      us.sort((a, b) => (a.id === keepId ? 1 : 0) - (b.id === keepId ? 1 : 0) || order.indexOf(a.type) - order.indexOf(b.type) || (b.dmg > 0 ? 1 : 0) - (a.dmg > 0 ? 1 : 0) || a.id.localeCompare(b.id));
+      taken.set(key, (taken.get(key) ?? 0) + 1);
+      return us[0];
+    },
+  };
+}
+type Order = ((a: Unit, b: Unit) => number) | { pick: (pool: Unit[]) => Unit | undefined };
 /** Give every die a target: hits get the unit they struck (in order), misses get a unit the shot went wide of. */
 function assign(rolls: DieRoll[], hitTargets: string[], enemies: Unit[], subFirst = false) {
   const hits = rolls.filter((r) => r.hit);
@@ -51,11 +97,11 @@ function assign(rolls: DieRoll[], hitTargets: string[], enemies: Unit[], subFirs
 }
 const snap = (u: Unit): UnitSnap => ({ id: u.id, type: u.type, owner: u.owner, dmg: u.dmg });
 export const snapshot = (us: Unit[]) => us.map(snap);
-function applyHits(s: GameState, side: Unit[], hits: number, noAir: boolean, log: Casualty[] | undefined, order: (a: Unit, b: Unit) => number, targets?: string[]): number {
+function applyHits(s: GameState, side: Unit[], hits: number, noAir: boolean, log: Casualty[] | undefined, order: Order, targets?: string[]): number {
   let applied = 0;
   for (let i = 0; i < hits; i++) {
-    const pool = side.filter((u) => s.units.includes(u) && (!noAir || def(u.type).dom !== "air")).sort(order);
-    const t = pool[0];
+    const pool = side.filter((u) => s.units.includes(u) && (!noAir || def(u.type).dom !== "air"));
+    const t = typeof order === "function" ? pool.sort(order)[0] : order.pick(pool);
     if (!t) break;
     applied++;
     targets?.push(t.id);
@@ -112,7 +158,7 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
   const team = powerTeam(s.active);
   if (first) info.start = { att: snapshot(atk), def: snapshot(dfn) };
   const pol = s.policy ?? { attLandLast: false, attOrder: "cheap", defOrder: "cheap" };
-  const aOrder = makeOrder(pol.attOrder, keeper(pol, atk));
+  const aOrder = armyPicker(s, loc, keeper(pol, atk));
   const dOrder = makeOrder(pol.defOrder);
   const detail: RoundDetail = { n: info.round + 1, pre: [], attRolls: [], defRolls: [], attCas: [], defCas: [], attLeft: [], defLeft: [] };
 

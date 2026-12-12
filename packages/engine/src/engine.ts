@@ -64,7 +64,7 @@ const countText = (types: string[]) => {
 function beginTurn(s: GameState) {
   const p = s.active;
   s.heldHubs = Object.keys(facilityMap(s)).filter((id) => s.owners[id] === p);
-  s.deployed = {}; s.neutralPaid = []; s.battles = {}; s.ukSeaUsed = false; s.researchTried = false;
+  s.deployed = {}; s.lossOrders = {}; s.neutralPaid = []; s.battles = {}; s.ukSeaUsed = false; s.researchTried = false;
   for (const u of s.units) {
     if (u.owner !== p) continue;
     u.dmg = 0; u.raiding = false; u.unloaded = false; u.bombarded = false; u.navalFought = false; u.from = u.loc;
@@ -111,7 +111,7 @@ function applyNeutralPenalty(s: GameState, region: string) {
   s.log.push(`Attacking neutral ${RULES.regions[region]!.name}: -${pay} credits; neighbouring neutrals reinforce.`);
 }
 
-function doMove(s: GameState, unitIds: string[], to: string, onto?: string) {
+function doMove(s: GameState, unitIds: string[], to: string, onto?: string, lossOrder?: UnitType[]) {
   if (s.phase !== "combat_move" && s.phase !== "noncombat" && s.phase !== "combat") fail("You can't move in this phase");
   if (!unitIds.length) fail("No units selected");
   const t = team(s);
@@ -176,6 +176,11 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string) {
     if (wasCargo.has(u.id) && d.dom === "land") continue;
     if (d.dom === "air" && spent > d.move) revealTech(s, u.owner, "long_range", "aircraft flew beyond their normal range", u.loc);
     if (d.dom === "land" && spent > d.move) revealTech(s, u.owner, "logistics", "troops covered extra ground", u.loc);
+  }
+  if (lossOrder?.length && hostileDest) {
+    const valid = [...new Set(lossOrder)].filter((t) => t in RULES.units);
+    const lo = ((s.lossOrders ??= {})[to] ??= {});
+    for (const { u } of plans) lo[u.from] = valid;
   }
   // land units that arrive in an empty hostile-owned region capture it
   if (!isSea(to) && hostileAt(s, to, t).length === 0 && regionTeam(s, to) !== t) {
@@ -433,7 +438,7 @@ export function apply(prev: GameState, a: Action): GameState {
     }
     case "move": {
       const movers = a.unitIds.map((id) => prev.units.find((u) => u.id === id)).filter((u): u is Unit => !!u);
-      doMove(s, a.unitIds, a.to, a.onto);
+      doMove(s, a.unitIds, a.to, a.onto, a.lossOrder);
       if (movers.length) note(s, "move", `${s.phase === "combat_move" ? "Advanced" : "Moved"} ${countText(movers.map((u) => u.type))} from ${nm(movers[0]!.loc)} to ${nm(a.to)}.`, { loc: movers[0]!.loc, to: a.to });
       break;
     }
@@ -452,6 +457,13 @@ export function apply(prev: GameState, a: Action): GameState {
     case "ukShip": doUkShip(s, a.unitId, a.to); break;
     case "deploy": doDeploy(s, a.unit, a.at, a.sea); break;
     case "policy": s.policy = { ...s.policy, ...a.policy }; break;
+    case "lossOrder": {
+      if (s.phase !== "combat_move" && s.phase !== "combat") fail("Loss orders are set before the battle");
+      if ((s.battles[a.loc]?.round ?? 0) > 0) fail("The battle has already begun");
+      if (!Array.isArray(a.order) || a.order.some((t) => !(t in RULES.units))) fail("Unknown unit type in loss order");
+      ((s.lossOrders ??= {})[a.loc] ??= {})[a.from] = [...new Set(a.order)];
+      break;
+    }
     case "endPhase": endPhase(s); break;
   }
   if (s.log.length > 400) s.log = s.log.slice(-300);
