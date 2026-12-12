@@ -63,7 +63,7 @@ export class Stage {
   private layout() {
     const r = this.replay, sea = r.sea, S = this.S; const sides: Record<Side, RUnit[]> = { atk: [], def: [] };
     for (const u of r.units) sides[u.side].push(u);
-    const gap = sea ? 150 : 50;
+    const gap = sea ? 120 : 34;
     const colorOf = (o: string) => accentOf(this.colors[o] ?? "#999999");
     const place = (side: Side) => {
       const sgn = side === "atk" ? -1 : 1; const list = sides[side];
@@ -104,7 +104,7 @@ export class Stage {
     for (const u of this.units.values()) this.syncUnit(u, 0);
   }
   private addUnit(ru: RUnit, home: THREE.Vector3, side: Side, accent: number, air: boolean) {
-    const model = buildModel(ru.type, accent, !!this.allies[ru.owner]);
+    const model = buildModel(ru.type, accent, !!this.allies[ru.owner], ru.owner, this.quality);
     const gy = SEA.has(ru.type) ? (ru.type === "submarine" ? -1.6 : -0.8) : this.world.groundY(home.x, home.z);
     if (!air) home.y = gy;
     const u: Unit = { ru, model, side, alive: true, dmg: ru.dmg, hp: 0, pos: home.clone(), yaw: side === "atk" ? 0 : Math.PI, home, burn: 0, smoke: 0, recoilT: model.recoil.map(() => 0), bob: Math.random() * 6 };
@@ -118,37 +118,54 @@ export class Stage {
     if (u.orbit && u.alive) {
       const o = u.orbit; o.a += o.w * o.dir * dt; const x = o.cx + Math.cos(o.a) * o.r * 1.25, z = o.cz + Math.sin(o.a) * o.r * 0.8;
       const nx = o.cx + Math.cos(o.a + 0.01 * o.dir) * o.r * 1.25, nz = o.cz + Math.sin(o.a + 0.01 * o.dir) * o.r * 0.8;
-      u.pos.set(x, o.alt + Math.sin(o.a * 3 + u.bob) * 1.2, z); g.position.copy(u.pos);
+      u.pos.set(x, o.alt + Math.sin(o.a * 3 + u.bob) * 1.2, z);
+      const dc = u.pos.distanceTo(this.camera.position); if (!this.focusIds.has(u.ru.id) && dc < 38 * this.S) { u.pos.y += (38 * this.S - dc) * 1.2 + 8; } // never let a bystander aircraft fly through the lens
+      g.position.copy(u.pos);
       const yaw = Math.atan2(-(nz - z), nx - x); g.rotation.set(0, yaw, -0.35 * o.dir, "YXZ"); u.yaw = yaw;
     }
-    if (u.model.prop && !u.fall) u.model.prop.rotation.x += dt * 40;
+    if (u.model.props && !u.fall) for (const p of u.model.props) p.rotation.x += dt * 45;
     if (SEA.has(u.ru.type) && u.alive && !u.sink) { u.bob += dt; g.position.y = u.home.y + Math.sin(u.bob * 0.9) * 0.35; g.rotation.z = Math.sin(u.bob * 0.7) * 0.025; g.rotation.x = Math.sin(u.bob * 0.55 + 1) * 0.02; u.pos.copy(g.position); }
   }
 
   // ---------- scheduling ----------
   private schedule() {
     const rounds = this.replay.rounds; this.total = rounds.filter((r) => r.round > 0).length;
-    let t = 1.2; const rr = this.replay;
+    let t = 1.6; const rr = this.replay;
     const add = (at: number, fn: () => void) => this.timeline.push({ t: at, fn });
-    add(0.1, () => { this.setShot(this.wideShot(0)); this.cb.onBanner?.(`${rr.name}`); });
-    rounds.forEach((rd, ri) => {
-      const speedUp = 1 + Math.min(2, 0.4 * Math.max(0, ri - 1));
-      const n = rd.beats.length;
-      if (rd.round > 0) { const t0 = t; add(t0, () => { this.cb.onRound(rd.round, this.total); this.dice.clear(); this.setShot(this.wideShot(ri)); this.ts = 1; }); t += 0.6 / speedUp; }
-      const span = clamp(1.8 + 0.2 * n, 2.4, 7.5) / speedUp; const t1 = t;
-      const order = [...rd.beats.keys()].sort((a, b) => ((a * 0.37 + (rd.beats[a]!.shooterSide === "atk" ? 0 : 0.5)) % 1) - ((b * 0.37 + (rd.beats[b]!.shooterSide === "atk" ? 0 : 0.5)) % 1));
-      let last = t1; let heroes = 0;
-      order.forEach((bi, k) => {
-        const b = rd.beats[bi]!; const tf = t1 + 0.55 + (k / Math.max(1, n)) * span + this.rand() * 0.12; last = Math.max(last, tf);
-        add(tf - 0.55 / speedUp, () => this.dice.roll(b.shooterSide, b.roll, b.need, b.hit, 0));
-        const hero = b.hit && b.destroyed && heroes < 4 && (this.rand() < 0.55 || ["tank", "battleship", "cruiser", "bomber", "fighter", "carrier"].includes(b.targetType)) && tf - this.lastCut > 1.8;
-        if (hero) { heroes++; this.lastCut = tf; }
-        add(tf, () => this.fireBeat(b, hero));
+    add(0.05, () => { this.setShot(this.wideShot(0)); this.cb.onBanner?.(`${rr.name}`); });
+    let rn = 0;
+    rounds.forEach((rd) => {
+      const ri = rd.round > 0 ? rn++ : 0, pace = 1 + Math.min(1.4, 0.35 * ri);
+      const beats = rd.beats; if (!beats.length) return;
+      // 1. establishing wide shot while the round's volleys begin
+      add(t, () => { if (rd.round > 0) this.cb.onRound(rd.round, this.total); this.dice.clear(); this.setShot(this.wideShot(ri + (rd.round ? 0 : 1))); this.ts = 1; });
+      t += 1.5 / pace;
+      // 2. pick the exchanges worth a close look: kills first, then hits, alternating sides so both are seen
+      const maxF = rd.round === 0 ? 3 : clamp(Math.round(6 - ri * 1.3), 2, 6);
+      const score = (b: Beat) => (b.hit ? 2 : 0) + (b.destroyed ? 4 : 0) + (["tank", "battleship", "cruiser", "carrier", "bomber", "fighter", "submarine"].includes(b.targetType) ? 1 : 0) + this.rand() * 1.5 - this.pairDist(b) / (35 * this.S);
+      const ranked = [...beats].filter((b) => b.targetId).sort((x, y) => score(y) - score(x));
+      const feat: Beat[] = []; const want = { atk: Math.ceil(maxF / 2), def: Math.ceil(maxF / 2) };
+      for (const b of ranked) { if (feat.length >= maxF) break; if (want[b.shooterSide] > 0) { feat.push(b); want[b.shooterSide]--; } }
+      for (const b of ranked) { if (feat.length >= maxF) break; if (!feat.includes(b)) feat.push(b); }
+      feat.sort((x, y) => beats.indexOf(x) - beats.indexOf(y));
+      const bg = beats.filter((b) => !feat.includes(b));
+      // 3. play each featured exchange as its own framed scene; background fire rattles on around them
+      const t0 = t; let tc = t;
+      const slots = feat.map((b) => ((b.hit && b.destroyed ? 3.9 : b.hit ? 2.8 : 2.2) + (["bombard"].includes(b.kind) ? 0.6 : 0)) / pace);
+      const total = slots.reduce((a, c) => a + c, 0) || 1.5;
+      bg.forEach((b, i) => { const tf = t0 + 0.4 + ((i + this.rand() * 0.8) / Math.max(1, bg.length)) * Math.max(1.2, total - 0.4); add(tf - 0.5, () => this.dice.roll(b.shooterSide, b.roll, b.need, b.hit, 0)); add(tf, () => this.fireBeat(b, false)); });
+      feat.forEach((b, i) => {
+        add(tc, () => this.frameBeat(b));
+        add(tc + 0.15, () => this.dice.roll(b.shooterSide, b.roll, b.need, b.hit, 0));
+        add(tc + 0.95 / pace, () => this.fireBeat(b, true));
+        tc += slots[i]!;
       });
-      t = last + 2.6 / speedUp; this.roundEnd = t;
+      t = Math.max(tc, t0 + 1.5) + 0.3;
+      add(t, () => this.setShot(this.wideShot(ri + 2))); t += 1.4 / pace;
     });
-    add(t + 0.2, () => { this.setShot(this.wideShot(rounds.length)); this.cb.onBanner?.(""); });
-    add(t + 2.4, () => { this.done = true; this.cb.onDone(); });
+    add(t + 0.2, () => { this.setShot(this.wideShot(rounds.length + 1)); this.cb.onBanner?.(""); });
+    add(t + 2.6, () => { this.done = true; this.cb.onDone(); });
+    this.timeline.sort((a, b) => a.t - b.t);
   }
 
   // ---------- camera ----------
@@ -178,14 +195,50 @@ export class Stage {
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
     this.dice.setView(this.camera.aspect, c.fov);
   }
-  private followShot(shooter: Unit, target: THREE.Vector3, kind: "shoulder" | "side" | "high") {
-    const S = this.S; const sp = shooter.pos.clone(); const dir = target.clone().sub(sp).setY(0).normalize(); if (dir.lengthSq() < 0.01) dir.set(1, 0, 0);
-    const side = V(-dir.z, 0, dir.x); const sgn = this.rand() < 0.5 ? 1 : -1;
-    const pos = kind === "shoulder" ? sp.clone().addScaledVector(dir, -12 * S).addScaledVector(side, 5 * S * sgn).setY(Math.max(sp.y + 5 * S, 5 * S))
-      : kind === "side" ? sp.clone().lerp(target, 0.5).addScaledVector(side, 38 * S * sgn).setY(7 * S + Math.max(0, sp.y * 0.5))
-      : sp.clone().addScaledVector(dir, -22 * S).setY(sp.y + 26 * S);
-    const look = sp.clone().lerp(target, kind === "shoulder" ? 0.75 : 0.5);
-    return { pos, look, drift: dir.clone().multiplyScalar(2.2 * S), fov: kind === "shoulder" ? 38 : 44, ease: 4 };
+  focusIds = new Set<string>();
+  private tmpCam = new THREE.PerspectiveCamera(40, 1.6, 0.5, 3000); private lastSide = 1;
+  /** Frame the shooter and target together, from a side that nothing blocks, as close as still shows both. */
+  private plan(A: THREE.Vector3, B: THREE.Vector3, preferHigh = false) {
+    const S = this.S; const M = A.clone().lerp(B, 0.5); const dir = B.clone().sub(A).setY(0); const D = dir.length() || 1; dir.normalize(); if (D < 0.5) dir.set(1, 0, 0);
+    const perp = V(-dir.z, 0, dir.x); const cam = this.tmpCam; cam.fov = 40; cam.aspect = this.camera.aspect || 1.6; cam.updateProjectionMatrix();
+    const others = [...this.units.values()].filter((u) => u.alive && !u.offshore && u.pos.distanceTo(A) > 1 && u.pos.distanceTo(B) > 1);
+    const ra = (this.nearestUnit(A)?.model.radius ?? 3) * 0.8, rb = (this.nearestUnit(B)?.model.radius ?? 3) * 0.8;
+    const around = (p: THREE.Vector3, r: number) => [V(r, 0, 0), V(-r, 0, 0), V(0, 0, r), V(0, 0, -r), V(0, r * 0.5, 0), V(0, -r * 0.4, 0)].map((o) => p.clone().add(o));
+    const pts = [A, B, ...around(A, ra), ...around(B, rb)];
+    let best: { pos: THREE.Vector3; score: number; look: THREE.Vector3 } | null = null;
+    const look = M.clone(); look.y = Math.max(look.y, 2.2 * S) ;
+    for (const sgn of [1, -1]) for (const back of [-0.55, -0.2, 0.25]) for (const el of preferHigh ? [0.42, 0.62] : [0.16, 0.3, 0.5]) {
+      const hd = perp.clone().multiplyScalar(sgn).addScaledVector(dir, back).normalize();
+      let k = Math.max(16 * S, D * 0.55), fits = false, pos = V();
+      for (let i = 0; i < 26; i++, k *= 1.13) {
+        pos.copy(M).addScaledVector(hd, k); pos.y = M.y + k * el + 2 * S;
+        const gy = this.world.groundY(pos.x, pos.z); if (pos.y < Math.max(gy, 0) + 2.6) pos.y = Math.max(gy, 0) + 2.6;
+        cam.position.copy(pos); cam.lookAt(look); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+        fits = pts.every((p) => { const q = p.clone().project(cam); return q.z < 1 && Math.abs(q.x) < 0.8 && q.y > -0.5 && q.y < 0.62; });
+        if (fits) break;
+      }
+      if (!fits) continue;
+      let score = k / S + (sgn === this.lastSide ? 3 : 0) + Math.abs(back) * 6;
+      for (const u of others) { const c = u.pos.clone().add(V(0, u.model.height * 0.5, 0)); for (const e of [A, B, M]) { const seg = e.clone().sub(pos); const L = seg.length(); seg.normalize(); const tt = clamp(c.clone().sub(pos).dot(seg), 0, L); const d = pos.clone().addScaledVector(seg, tt).distanceTo(c); if (d < u.model.radius * 0.8 + 1 && tt < L - 2) score += 30; } if (u.pos.distanceTo(pos) < u.model.radius + 3 * S) score += 80; }
+      if (!best || score < best.score) best = { pos: pos.clone(), score, look: look.clone() };
+    }
+    const pos = best?.pos ?? M.clone().add(V(0, 40 * S, 70 * S));
+    return { pos, look: best?.look ?? look, drift: look.clone().sub(pos).normalize().multiplyScalar(1.3 * S), fov: 40, ease: 6 };
+  }
+  private pairDist(b: Beat) { const a = this.units.get(b.shooterId), c = this.units.get(b.targetId); return a && c ? a.pos.distanceTo(c.pos) : 99; }
+  private nearestUnit(p: THREE.Vector3) { let best: Unit | undefined, bd = 1e9; for (const u of this.units.values()) { const d = u.pos.distanceTo(p); if (d < bd) { bd = d; best = u; } } return best; }
+  private unitFocus(u: Unit) { return u.pos.clone().add(V(0, u.model.height * 0.5, 0)); }
+  /** Cut to a framed two-shot of an exchange: who fires, and what they fire at. */
+  private frameBeat(b: Beat) {
+    const sh = this.units.get(b.shooterId), tg = this.units.get(b.targetId); if (!sh || !tg) return;
+    this.focusIds = new Set([sh.ru.id, tg.ru.id]); const s = this.plan(this.unitFocus(sh), this.unitFocus(tg), AIR.has(sh.ru.type) || AIR.has(tg.ru.type));
+    this.lastSide = Math.sign(s.pos.clone().sub(sh.pos).cross(tg.pos.clone().sub(sh.pos)).y) || 1; this.setShot(s, true); this.ts = 1;
+  }
+  /** After a kill: ease in toward the casualty so the loss is unmistakable. */
+  private pushIn(tg: Unit) {
+    const f = this.unitFocus(tg); const c = this.cam; const d = c.tpos.clone().sub(f); const L = d.length(); const want = Math.max(18 * this.S, L * 0.55);
+    c.tpos.copy(f).addScaledVector(d.normalize(), want); const gy = this.world.groundY(c.tpos.x, c.tpos.z); c.tpos.y = Math.max(c.tpos.y, Math.max(gy, 0) + 3);
+    c.tlook.copy(f); c.ease = 1.6; c.tfov = 36; c.drift.set(0, 0, 0); c.follow = undefined;
   }
 
   // ---------- effects ----------
@@ -276,10 +329,8 @@ export class Stage {
     const S = this.S, tp = () => tg.pos.clone().add(V(0, tg.model.height * 0.5, 0));
     const muz = (sh.model.muzzles && sh.model.muzzles.length ? sh.model.muzzles[Math.floor(this.rand() * sh.model.muzzles.length)]! : sh.model.muzzle);
     const target = tp(); this.aimAt(sh, target);
-    if (hero) { this.setShot(this.followShot(sh, target, this.rand() < 0.5 ? "shoulder" : "side"), true); this.ts = 1; }
-    else if (this.clock - this.lastCutT > 3.2 && this.rand() < 0.3) this.setShot(this.followShot(sh, target, this.rand() < 0.5 ? "side" : "high"), true);
     const doLand = (hitPos: THREE.Vector3, size: number, landKind: "ground" | "water" | "air" | "ship") => {
-      if (b.hit) this.onHit(b, tg, hitPos, size, landKind, hero);
+      if (b.hit) { this.onHit(b, tg, hitPos, size, landKind, hero && b.destroyed); if (hero && b.destroyed) this.later.push({ t: this.head + 0.12, fn: () => this.pushIn(tg) }); }
       else this.onMiss(b, tg, hitPos, landKind);
     };
     const water = this.replay.sea || SEA.has(tg.ru.type);
@@ -297,7 +348,7 @@ export class Stage {
       const arc = sh.ru.type === "artillery" ? sh.pos.distanceTo(to) * 0.35 : sh.ru.type === "tank" ? 1.5 : sh.pos.distanceTo(to) * 0.12;
       const from = muz.getWorldPosition(V()); if (!b.hit) to.y = water ? 0 : to.y;
       this.spawn("shell", from, b.hit ? target : to, t, arc, b.shooterSide, () => doLand(b.hit ? target : to, sizeOf(tg.ru.type), water ? (tg.ru.type === "submarine" ? "water" : "ship") : "ground"));
-      if (hero) this.heroImpact(t);
+      if (hero && b.hit && b.destroyed) this.heroImpact(t);
     } else if (kind === "tracerBurst" || kind === "aaBurst") {
       const aa = kind === "aaBurst"; const n = aa ? 9 : sh.ru.type === "infantry" ? 7 : 8; const from = muz.getWorldPosition(V());
       sfx.rattle(aa ? 1.2 : 0.6, this.camera.position.distanceTo(sh.pos) / S);
@@ -316,12 +367,12 @@ export class Stage {
     } else if (kind === "bomb") {
       const from = sh.pos.clone().add(V(0, -2, 0)); const to = land(water ? "ship" : "ground"); const t = clamp((from.y - to.y) / 20 + 0.5, 1.0, 2.6);
       sfx.whistle(); this.spawn("bomb", from, b.hit ? target : to, t, 0, b.shooterSide, () => doLand(b.hit ? target : to, sizeOf(tg.ru.type) * 1.15, water ? "ship" : "ground"));
-      if (hero) this.heroImpact(t);
+      if (hero && b.hit && b.destroyed) this.heroImpact(t);
     } else if (kind === "torpedo") {
       const from = muz.getWorldPosition(V()); from.y = -1; const to = b.hit ? V(tg.pos.x, -1, tg.pos.z) : land("water").setY(-1); sfx.cannon(0.6, 20);
       const dist = from.distanceTo(to); const t = clamp(dist / 30, 1.4, 5.5);
       this.spawn("torpedo", from, to, t, 0, b.shooterSide, () => doLand(V(to.x, 0.5, to.z), sizeOf(tg.ru.type) * 1.1, "water"));
-      if (hero) { this.setShot({ pos: from.clone().add(V(-6 * S, 8 * S, 12 * S)), look: from.clone().lerp(to, 0.3), drift: V(), fov: 40, ease: 3 }, true); this.heroImpact(t); }
+      if (hero && b.hit && b.destroyed) this.heroImpact(t);
     }
   }
   private volleyKind(sh: Unit, tg: Unit, b: Beat): "shell" | "tracerBurst" | "aaBurst" | "strafe" | "bomb" | "torpedo" {

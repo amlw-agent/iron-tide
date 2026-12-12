@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { RULES, type GameState, type PowerId } from "@game/engine";
 import { buildSeaCells, regionGeo, seaAnchors, seaName, world, W, H } from "./geo";
 import { UnitLayer } from "./UnitLayer";
+import { CanalLayer, ControlLayer } from "./MapMarkers";
 import reliefUrl from "./data/relief.jpg";
 import "@fontsource/cinzel/500.css";
 import "@fontsource/cinzel/700.css";
@@ -300,6 +301,8 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
             );
           })}
         </g>
+        <ControlLayer game={game} color={powerColor} sx={sx} detail={t.k >= 1.6} />
+        <CanalLayer game={game} color={powerColor} sx={sx} showText={t.k >= 1.25} />
         <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k >= 1.6} />
         {/* neatline + cartouche */}
         <rect x={4} y={4} width={W - 8} height={H - 8} className="neat" pointerEvents="none" />
@@ -311,7 +314,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         </g>
         <text x={20} y={H - 16} className="credit" fontSize={8} pointerEvents="none">Coastlines and borders: Natural Earth (public domain)</text>
       </svg>
-      <div className="maplegend"><span className="vpmini">★</span> Victory point territory <span className="hexmini">3</span> Industrial production <span className="tokmini">4</span> Units in territory</div>
+      <div className="maplegend"><span className="vpmini">★</span> Victory point territory <span className="hexmini">3</span> Industrial production<span className="tokmini">4</span> Units in territory</div>
       <div className="zoomctl">
         <button aria-label="zoom in" onClick={() => { const r = wrap.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.4); }}>+</button>
         <button aria-label="zoom out" onClick={() => { const r = wrap.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.4); }}>−</button>

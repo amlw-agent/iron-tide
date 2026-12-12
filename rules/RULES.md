@@ -18,7 +18,7 @@ Allies total 62 income, Axis 59. Neutral regions total 38. Teams win together bu
 - Region fields: `owner`, `income`, `vp`, `hub`, `terrain` (hook for terrain modifiers, none active in v0), `coast`.
 - 8 **hubs**: Eastern United States, Western United States (US); United Kingdom, India (UK); Germany (Germany); Moscow, Urals (Russia); Japan (Japan). Only hubs produce; capacity per turn = income of the hub region (US +2 with its ability).
 - **Neutrals:** 21 regions, each starts with a garrison of 1 to 3 infantry that never moves.
-- Island regions are reachable only by sea. **Canal toggle (on):** if a team owns the Isthmus, a sea link joins the Caribbean Sea and Eastern Pacific for that team's ships. Off means no link.
+- Island regions are reachable only by sea. **Canal toggle (on):** if a team owns the Isthmus, a sea link joins the Caribbean Sea and Eastern Pacific for that team's ships. Off means no link. **Suez toggle (on):** likewise, if a team owns Egypt, a sea link joins the Eastern Mediterranean and the Arabian Sea for that team's ships. Only the owning team may pass; the other team's ships must sail around.
 
 ## 3. Units (d10)
 A unit **hits** when its roll is at or below its attack (attacking) or defense (defending).

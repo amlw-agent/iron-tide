@@ -18,10 +18,21 @@ per-round detail the engine already produced (`BattleReport.history` → `RoundD
 `CombatCinematic.tsx` React shell (HUD, skip, 1×/2×/4×, sound, quality).
 
 ## Assets and licences
-There are **no third-party assets**. Every model, texture (canvas-drawn), sound (WebAudio synthesis) and effect is generated in code,
-and the visual design is original. Runtime libraries (all MIT): three, @react-three/fiber, @react-three/postprocessing, postprocessing.
+Geometry (all unit models, trees, rocks, ships) is original and procedural. **Surface textures use real CC0 scans from [Poly Haven](https://polyhaven.com)** (public domain); each asset, author and URL is listed in [`apps/web/public/tex/LICENSE.md`](../../public/tex/LICENSE.md). No trademarked or game-ripped assets are used.
+
+- **Scans** (`public/tex/<id>/{diff,nor,arm}.jpg`, 1024 px, about 6 MB total, fetched only when a battle opens): ground for each biome (grass, forest floor, sand, snow, rock, mud), deck planking, tank track rubber. Painted metal and cloth blend a scan's grain, wear and normals into the procedural paint/camo/colour, so faction colours still work. `preloadScans(quality)` decodes them at 1024/512/256 px for High/Medium/Low; if a file fails to load, each recipe falls back to its procedural version.
+- **Procedural** (`tex.ts`): camo, panels, rivets, water ripples, and the fallback for everything above.
+- **Lighting**: the procedural sky is baked into an environment map (PMREM) so paint and steel reflect it.
+- To add a scan: `python3 fetch` the `Diffuse`, `nor_gl` and `arm` maps from `api.polyhaven.com/files/<id>`, put them in `public/tex/<id>/`, add the id to `SCAN_IDS` in `tex.ts`, and list it in `LICENSE.md`.
 
 ## Quality
-`low` (default on phones/coarse pointers): no shadows, no post, 1× pixel ratio, ~600 particles.
-`medium` (default on desktop): shadows, ~1.6k particles. `high`: adds bloom, vignette, filmic tone mapping, 3.6k particles.
+`low` (default on phones/coarse pointers): 256 px textures, no shadows, no environment map, no post, 1× pixel ratio, ~600 particles.
+`medium` (default on desktop): 512 px textures, shadows, reflections, bloom + grade + vignette, ~1.6k particles.
+`high`: 1024 px textures, depth of field, chromatic aberration, film grain, 3.6k particles.
 Skip is always available (button, Esc, Space); the result card closes itself after a few seconds.
+
+## Camera
+`Stage.schedule()` stages each round as: an establishing wide shot, then a handful of featured exchanges (kills first, alternating sides, closer pairs preferred), each cut to a framed two-shot found by `Stage.plan()`: it tries both sides and several angles, pulls back until the shooter, target and their full bodies fit the safe area, and rejects spots that put another unit or the ground in the way. Impact on a kill pushes in on the casualty with a short slow-motion. Everything else in the round fires as background action around those scenes.
+
+## Map piece sprites (same models as the battles)
+`sprites.ts` + `sprites3d.html` re-skin every unit model (built by the same `buildModel()` the battles use) as one satin-plastic material in the owner's colour, render it with an orthographic camera, and crop it to a transparent PNG with a dark rim, facing right, 2x oversampled. Run `pnpm dev --port 5199` then `pnpm sprites` to regenerate `public/pieces/<power>_<type>.png` (powers J, B, G, A, R, plus N for neutral) and `public/pieces/manifest.json` (`w`,`h` in file pixels, `w1`,`h1` at 1x). Change a model and re-run; the map pieces follow.
