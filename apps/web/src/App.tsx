@@ -475,7 +475,7 @@ function Setup({ cfg, setCfg, onStart }: { cfg: NewGameConfig; setCfg: (c: NewGa
         </select>
       </div>))}</div>
     <div className="toggles">
-      {tg("research", "Research breakthroughs")}{tg("power_abilities", "Power abilities")}{tg("loot", "Hub loot")}{tg("neutral_penalty", "Neutral attack penalty")}{tg("panama_canal", "Isthmus canal")}
+      {tg("research", "Research breakthroughs")}{tg("power_abilities", "Power abilities")}{tg("loot", "Hub loot")}{tg("neutral_penalty", "Neutral attack penalty")}{tg("panama_canal", "Panama canal")}{tg("suez_canal", "Suez canal")}
     </div>
     <div className="row">
       <button className="primary big" onClick={onStart}>Start game</button>
