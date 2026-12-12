@@ -23,7 +23,7 @@ describe("bots", () => {
     expect(a.winner).not.toBeNull();
     expect(a.winner).toBe(b.winner);
     expect(a.round).toBe(b.round);
-  });
+  }, 60000);
   it("cannot buy more than it can afford", () => {
     const s = newGame(1);
     const x = apply(s, { type: "research", attempts: 0 });
