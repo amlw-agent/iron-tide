@@ -27,7 +27,7 @@ const NAME: Record<UnitType, string> = {
 };
 
 interface Item { owner: PowerId | "N"; type: UnitType | null; n: number; cargo: number; dmg: number; cargoBy: (PowerId | "N")[] }
-interface Placed { loc: string; ax: number; ay: number; x: number; y: number; w: number; h: number; items: Item[]; slots: { x: number; w: number; y: number }[] }
+interface Placed { sc: number; loc: string; ax: number; ay: number; x: number; y: number; w: number; h: number; items: Item[]; slots: { x: number; w: number; y: number }[] }
 
 interface Props { game: GameState; k: number; ppu: number; color: (p: PowerId | "N") => string; detail: boolean }
 
@@ -45,7 +45,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
   const mScale = Math.min(1, Math.max(0.42, Math.pow((ppu * W) / REF_PANE, 1.15) * Math.pow(zb / 1.6, 0.22)));
   const chip = 0.72 + 0.28 * mScale;
   const CW = Math.round(CHIP_W * chip), CH = Math.round(CHIP_H * chip);
-  const T = detail ? CH : 24;
+  const T = detail ? CH : 19;
 
   const groups = useMemo(() => {
     const byLoc = new Map<string, Map<string, Item>>();
@@ -74,13 +74,17 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
       const an = anchors.get(loc); if (!an) continue;
       const items = [...m.values()].sort((a, b) => a.owner.localeCompare(b.owner) || ORDER.indexOf(a.type ?? "infantry") - ORDER.indexOf(b.type ?? "infantry"));
       if (!items.length) continue;
-      const cols = detail ? Math.min(items.length, items.length > 6 ? 4 : 3) : Math.min(items.length, 5);
+      const isLand = RULES.regions[loc] !== undefined;
+      // land stacks must stay inside their own territory: fewer columns when it is narrow, then shrink to fit
+      const avail = isLand ? an.r * 2.3 * ppu * zb : Infinity;
+      let cols = detail ? Math.min(items.length, items.length > 6 ? 4 : 3) : Math.min(items.length, 4);
+      if (detail && isLand) while (cols > 1 && cols * (CW + GAP) > avail * 1.2) cols--;
       const slots: Placed["slots"] = [];
       let wmax = 0, rows = 0;
       const rowW: number[] = [];
       items.forEach((it, i) => {
         const row = Math.floor(i / cols); rows = Math.max(rows, row + 1);
-        const w = detail ? CW : Math.max(T, 12 + String(it.n).length * 7);
+        const w = detail ? CW : Math.max(T, 9 + String(it.n).length * 6.5);
         rowW[row] = (rowW[row] ?? 0) + w + (i % cols ? GAP : 0);
         slots.push({ x: 0, w, y: row * (T + GAP) });
       });
@@ -90,25 +94,30 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
         sl.x = x + (Math.max(...rowW) - rowW[row]!) / 2;
       });
       wmax = Math.max(...rowW);
-      const isLand = RULES.regions[loc] !== undefined;
-      const dy = (isLand ? (detail ? 26 : 9) : 8) * s;
-      out.push({ loc, ax: an.x, ay: an.y, x: an.x - (wmax / 2) * s, y: an.y + dy, w: wmax * s, h: (rows * (T + GAP) - GAP) * s, items, slots });
+      const sc = detail && isLand ? Math.min(1, Math.max(0.6, (avail * 1.2) / wmax)) : 1;
+      const dy = (isLand ? (detail ? 26 : 14) : 8) * s;
+      out.push({ sc, loc, ax: an.x, ay: an.y, x: an.x - (wmax * sc / 2) * s, y: an.y + dy, w: wmax * sc * s, h: (rows * (T + GAP) - GAP) * sc * s, items, slots });
     }
     // resolve overlaps: biggest clusters first, then ring-search for a free spot
     out.sort((a, b) => b.w * b.h - a.w * a.h);
     const PAD = detail ? 7 : 3;
     const taken: Placed[] = [];
-    const boxes: (Placed & { own: string })[] = (!detail ? [] : regionGeo).map((r) => {
+    const facIds = new Set(Object.keys(facilityMap(game)));
+    const boxes: (Placed & { own: string })[] = regionGeo.map((r) => {
+      if (!detail) { // production / star / facility markers sit in a row on the anchor; totals keep clear of it
+        const wide = facIds.has(r.id) || RULES.regions[r.id]!.vp > 0;
+        return { sc: 1, own: r.id, loc: "", ax: 0, ay: 0, x: r.x - 11 * s, y: r.y - 9 * s, w: (wide ? 78 : 30) * s, h: 22 * s, items: [], slots: [] };
+      }
       const w = (RULES.regions[r.id]!.name.length * 7 + 10) * s;
-      return { own: r.id, loc: "", ax: 0, ay: 0, x: r.x - w / 2 - 4 * s, y: r.y - 26 * s, w: w + 8 * s, h: 42 * s, items: [], slots: [] };
+      return { sc: 1, own: r.id, loc: "", ax: 0, ay: 0, x: r.x - w / 2 - 4 * s, y: r.y - 26 * s, w: w + 8 * s, h: 42 * s, items: [], slots: [] };
     });
     let cur = "";
     const hit = (a: Placed, x: number, y: number) => boxes.some((b) => b.own !== cur && x - PAD * s < b.x + b.w && x + a.w + PAD * s > b.x && y - PAD * s < b.y + b.h && y + a.h + PAD * s > b.y) || taken.some((b) => x - PAD * s < b.x + b.w + PAD * s && x + a.w + PAD * s > b.x - PAD * s && y - PAD * s < b.y + b.h + PAD * s && y + a.h + PAD * s > b.y - PAD * s);
     for (const p of out) {
       cur = p.loc;
-      if (hit(p, p.x, p.y)) {
+      if (hit(p, p.x, p.y) && !(detail && RULES.regions[p.loc] !== undefined)) {
         let best: { x: number; y: number } | null = null;
-        search: for (let ring = 1; ring <= 5; ring++) {
+        search: for (let ring = 1; ring <= (RULES.regions[p.loc] !== undefined && !detail ? 2 : 5); ring++) {
           for (let a = 0; a < 24; a++) {
             const ang = (a / 24) * Math.PI * 2 + Math.PI / 2;
             const x = p.x + Math.cos(ang) * (p.w * 0.5 + ring * T * s * 0.75) * (ring > 2 ? 1.2 : 1);
@@ -122,7 +131,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, zb, ppu, detail, mScale]);
+  }, [groups, zb, ppu, detail, mScale, game.facilities]);
 
   const facs = useMemo(() => Object.keys(facilityMap(game)).map((id) => {
     const r = regionGeo.find((g) => g.id === id); if (!r || !RULES.regions[id]) return null;
@@ -146,11 +155,11 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
         );
       })}
       {placed.map((p) => {
-        const far = Math.hypot(p.x + p.w / 2 - p.ax, p.y + p.h / 2 - p.ay) > (T + 22) * s;
+        const far = detail && Math.hypot(p.x + p.w / 2 - p.ax, p.y + p.h / 2 - p.ay) > (T + 22) * s;
         return (
           <g key={p.loc}>
             {far && <g><line x1={p.ax} y1={p.ay} x2={p.x + p.w / 2} y2={p.y + p.h / 2} className="uleader" strokeWidth={1 * s} /><circle cx={p.ax} cy={p.ay} r={2.2 * s} className="uleaderdot" /></g>}
-            <g transform={`translate(${p.x} ${p.y}) scale(${s})`}>
+            <g transform={`translate(${p.x} ${p.y}) scale(${s * p.sc})`}>
               {[0, 1].flatMap((pass) => p.items.map((it, i) => {
                 const sl = p.slots[i]!;
                 const c = color(it.owner);
@@ -173,7 +182,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
                         <ellipse cx={sl.w / 2 + 1} cy={T / 2 + 2.4} rx={sl.w / 2} ry={T / 2 - 1} fill="rgba(20,14,6,.32)" />
                         <rect width={sl.w} height={T - 2} y={1} rx={(T - 2) / 2} fill="currentColor" className="utok" />
                         <rect width={sl.w} height={T - 2} y={1} rx={(T - 2) / 2} fill="url(#pc-sheen)" />
-                        <text x={sl.w / 2} y={17.2} className="utot" fill={fg}>{it.n}</text>
+                        <text x={sl.w / 2} y={T / 2 + 4} className="utot" fill={fg}>{it.n}</text>
                       </g>
                     ))}
                     {pass === 1 && it.type && it.n > 1 && (

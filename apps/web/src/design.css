@@ -94,7 +94,7 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 
 /* on-map unit tokens */
 .utok { stroke: #1b140a; stroke-width: 1.1; }
-.utot { font: 700 13px Inter, system-ui, sans-serif; text-anchor: middle; }
+.utot { font: 700 11.5px Inter, system-ui, sans-serif; text-anchor: middle; }
 .ucnt { fill: #1b140a; stroke: #f6ecd2; stroke-width: 1; }
 .ucnt-t { font: 700 9.5px Inter, system-ui, sans-serif; fill: #f6ecd2; text-anchor: middle; }
 .ucargo { fill: #f6ecd2; stroke: #1b140a; stroke-width: .8; }

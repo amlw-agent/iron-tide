@@ -93,7 +93,9 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
   const raf = useRef(0), commit = useRef(0), fling = useRef(0);
   /** Camera updates are imperative (GPU transform in one rAF per frame); React state, labels and tokens
       only re-layout once the gesture settles, so panning and zooming never re-render the SVG tree. */
-  const setT = (v: T | ((p: T) => T)) => {
+  const autoFit = useRef(true); // true until the player pans or zooms; the initial world fit then follows pane resizes
+  const setT = (v: T | ((p: T) => T), auto = false) => {
+    if (!auto) autoFit.current = false;
     const next = typeof v === "function" ? v(tRef.current) : v;
     tRef.current = next;
     wrap.current?.classList.add("moving");
@@ -115,13 +117,13 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
   const [ppu, setPpu] = useState(0.8);
   useLayoutEffect(() => {
     const el = wrap.current; if (!el) return;
-    const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); if (r.width) setPpu(Math.min(r.width / W, r.height / H)); });
-    ro.observe(el);
+    const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); if (r.width) { setPpu(Math.min(r.width / W, r.height / H)); if (autoFit.current) fit(); } });
     const fit = () => {
       const r = el.getBoundingClientRect();
       const k = Math.max(1, r.height / ((r.width * H) / W));
-      if (r.width / r.height < 1.1 && k > 1.05) setT({ k, x: (r.width / 2) * (1 - k), y: (r.height / 2) * (1 - k) });
+      setT(r.width / r.height < 1.1 && k > 1.05 ? { k, x: (r.width / 2) * (1 - k), y: (r.height / 2) * (1 - k) } : { k: 1, x: 0, y: 0 }, true);
     };
+    ro.observe(el);
     fit();
     return () => ro.disconnect();
   }, []);
@@ -257,6 +259,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
 >
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="mapsvg" ref={svgRef} style={camStyle(tRef.current, wrap.current?.classList.contains("moving") ?? false)}>
+        <rect x={-W} y={-H} width={3 * W} height={3 * H} fill="#98b7bf" pointerEvents="none" />
         <defs>
           <radialGradient id="ocean" cx="50%" cy="45%" r="75%"><stop offset="0%" stopColor="#bcd3d6" /><stop offset="100%" stopColor="#8fb1bb" /></radialGradient>
           <marker id="arr-done" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1b140a" /></marker>
@@ -313,7 +316,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         </g>
         <ControlLayer game={game} color={powerColor} sx={sx} detail={t.k >= 1.6} />
         <CanalLayer game={game} color={powerColor} sx={sx} showText={t.k >= 4.5} />
-        <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k * Math.min(1, (ppu * W) / 1080) >= 1.6} />
+        <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k * Math.min(1, (ppu * W) / 1080) >= 2.2} />
         {/* neatline + cartouche */}
         <rect x={4} y={4} width={W - 8} height={H - 8} className="neat" pointerEvents="none" />
         <rect x={9} y={9} width={W - 18} height={H - 18} className="neat2" pointerEvents="none" />
