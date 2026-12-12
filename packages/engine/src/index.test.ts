@@ -218,3 +218,48 @@ describe("canals", () => {
     expect(canalOpenFor(off, RULES.canals.find((c) => c.id === "suez")!, "Allies")).toBe(false);
   });
 });
+
+describe("hidden research breakthroughs", () => {
+  const put = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, moves = 3) => { const id = `t${s.nextId++}`; s.units.push({ id, type, owner, loc, dmg: 0, moves, from: loc, m0: moves }); return id; };
+  it("keeps a breakthrough secret from others until it is used, and logs it privately", async () => {
+    const { knownTech } = await import("./index");
+    let s = newGame(11);
+    s.active = "J"; s.phase = "research"; s.credits.J = 30;
+    s.tech.J = ["heavy_tanks"];
+    expect(knownTech(s, "J", "J").secret).toEqual(["heavy_tanks"]);
+    expect(knownTech(s, "J", "A").known).toEqual([]);
+    expect(knownTech(s, "J", "A").secret).toEqual([]);
+    s = apply(s, { type: "research", attempts: 3 });
+    // research diary entries that name a result are private to the researcher
+    const entries = s.diary!.filter((e) => e.kind === "research");
+    expect(entries.some((e) => !e.only)).toBe(true);
+    expect(entries.filter((e) => !e.only).every((e) => !/Breakthrough|rolled/i.test(e.text))).toBe(true);
+    expect(s.log.join(" ")).not.toMatch(/breakthrough/i);
+  });
+  it("reveals long-range flight and heavy tanks only when used", async () => {
+    const { knownTech } = await import("./index");
+    let s = newGame(3, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat_move"; s.tech.G = ["long_range", "heavy_tanks"];
+    const f = put(s, "fighter", "G", "rhineland", 5);
+    expect(knownTech(s, "G", "A").known).toEqual([]);
+    // a short hop uses only normal range: still secret
+    s = apply(s, { type: "move", unitIds: [f], to: "gaulmark" });
+    expect(knownTech(s, "G", "A").known).toEqual([]);
+    s.units.find((u) => u.id === f)!.moves = 5; s.units.find((u) => u.id === f)!.m0 = 5;
+    const far = [...reachable(s, s.units.find((u) => u.id === f)!).entries()].find(([, r]) => r.cost > 4);
+    if (far) { s = apply(s, { type: "move", unitIds: [f], to: far[0] }); expect(knownTech(s, "G", "A").known).toContain("long_range"); expect(s.diary!.some((e) => e.kind === "intel")).toBe(true); }
+    expect(knownTech(s, "G", "A").known).not.toContain("heavy_tanks");
+  });
+  it("heavy tanks become known the first time they attack with the bonus", async () => {
+    const { knownTech } = await import("./index");
+    let s = newGame(5, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat"; s.tech.G = ["heavy_tanks"];
+    const loc = "danube";
+    const tk = put(s, "tank", "G", loc, 0); s.units.find((u) => u.id === tk)!.from = "rhineland"; put(s, "infantry", "B", loc, 0);
+    s.battles[loc] = { round: 0, done: false };
+    expect(knownTech(s, "G", "A").known).toEqual([]);
+    s = apply(s, { type: "fight", loc, mode: "all" });
+    expect(knownTech(s, "G", "A").known).toEqual(["heavy_tanks"]);
+    expect(s.diary!.some((e) => e.kind === "intel" && /Heavy tanks/.test(e.text))).toBe(true);
+  });
+});

@@ -251,7 +251,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
       {sheet === "chat" && asPower && <Drawer title="Chat" wide onClose={() => setSheet(null)}>
         <Chat game={game} speakers={speakers} as={asPower} setAs={setChatAs} act={act} seen={(id) => setChatSeen((s) => Math.max(s, id))} />
       </Drawer>}
-      {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}><WarReport game={game} /></Drawer>}
+      {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}><WarReport game={game} viewer={remote ? remote.mine[0] ?? null : human ? game.active : null} /></Drawer>}
       {sheet === "setup" && remote && <Drawer title="Game" onClose={() => setSheet(null)}>
         <div className="players">{POWERS.map((p) => (
           <div key={p} className="prow"><i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}</span><small>{remote.names[p] ?? "Bot"}{remote.mine.includes(p) ? " (you)" : ""}</small></div>

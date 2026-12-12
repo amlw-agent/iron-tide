@@ -2,11 +2,11 @@ import { useMemo, useState } from "react";
 import { RULES, POWERS, type DiaryEntry, type GameState, type PowerId } from "@game/engine";
 import { powerColor } from "./MapView";
 
-const ICON: Record<string, string> = { round: "◆", income: "¤", research: "✦", purchase: "⚒", move: "➤", battle: "⚔", capture: "⚑", raid: "✈", deploy: "⛯", note: "•", industry: "⚙" };
+const ICON: Record<string, string> = { round: "◆", income: "¤", research: "✦", purchase: "⚒", move: "➤", battle: "⚔", capture: "⚑", raid: "✈", deploy: "⛯", note: "•", industry: "⚙", intel: "◉" };
 
 /** Per-turn chronicle built from the engine's structured event log. */
 export function Diary({ game, mine, onJump }: { game: GameState; mine: PowerId | null; onJump: (loc: string) => void }) {
-  const all = game.diary ?? [];
+  const all = (game.diary ?? []).filter((e) => !e.only || e.only === mine); // private notes stay with their owner
   const [who, setWho] = useState<PowerId | "all">("all");
   const [since, setSince] = useState<"recent" | "all">("recent");
   const [kinds, setKinds] = useState<"key" | "everything">("key");

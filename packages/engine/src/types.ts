@@ -24,6 +24,7 @@ export interface Unit {
   id: string; type: UnitType; owner: Owner; loc: string;
   dmg: number;            // damage taken (two-HP units)
   moves: number;          // movement left this turn
+  m0?: number;            // movement allowance at the start of this turn
   from: string;           // where it started this turn (retreat target)
   loadedOn?: string;      // transport / carrier id
   raiding?: boolean;
@@ -47,10 +48,11 @@ export interface BattleReport {
   lines: string[];
   start?: { att: UnitSnap[]; def: UnitSnap[] }; history?: RoundDetail[]; amphib?: boolean;
 }
-export type DiaryKind = "round" | "income" | "research" | "purchase" | "move" | "battle" | "capture" | "raid" | "industry" | "deploy" | "note";
+export type DiaryKind = "round" | "income" | "research" | "purchase" | "move" | "battle" | "capture" | "raid" | "industry" | "deploy" | "intel" | "note";
 export interface DiaryEntry {
   round: number; power: PowerId; kind: DiaryKind; text: string;
   loc?: string; to?: string;
+  only?: PowerId;         // private note: only this power may read it
   result?: "won" | "lost" | "draw" | "retreated" | "ongoing";
 }
 /** Snapshot taken at the end of each power's turn (for trends). */
@@ -72,6 +74,7 @@ export interface GameState {
   units: Unit[];
   nextId: number;
   tech: Record<PowerId, Breakthrough[]>;
+  revealed?: Partial<Record<PowerId, Breakthrough[]>>; // breakthroughs other powers have seen in use
   heldHubs: string[];
   deployed: Record<string, number>;
   incomeDamage: Record<string, number>;

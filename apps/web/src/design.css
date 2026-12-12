@@ -257,3 +257,14 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
   .phases::-webkit-scrollbar { display: none; }
   .stats { margin-left: auto; }
 }
+
+/* breakthroughs on the war report */
+.techlist { display: grid; gap: 8px; }
+.techrow { display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: start; font-size: 13px; }
+.tname { display: flex; align-items: center; gap: 7px; font-weight: 600; } .tname i { width: 9px; height: 9px; border-radius: 50%; }
+.techchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tchip { padding: 3px 9px; border-radius: 999px; border: 1px solid #b8933a; background: rgba(217,176,76,.16); font-size: 12px; display: inline-flex; gap: 6px; align-items: baseline; }
+.tchip em { font-style: normal; font-size: 10px; opacity: .7; text-transform: uppercase; letter-spacing: .05em; }
+.tchip.secret { border-style: dashed; background: transparent; opacity: .9; }
+.tnone { opacity: .55; font-size: 12px; }
+.hint { display: block; font: 400 11px Inter, sans-serif; opacity: .6; margin-top: 2px; }

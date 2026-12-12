@@ -6,6 +6,7 @@ import {
   hasFacility, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST,
 } from "./query";
 import { fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor } from "./combat";
+import { revealTech } from "./reveal";
 import { EngineError } from "./types";
 import type { Action, DiaryKind, DiaryEntry, ResearchResult, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
 
@@ -69,6 +70,7 @@ function beginTurn(s: GameState) {
     u.dmg = 0; u.raiding = false; u.unloaded = false; u.from = u.loc;
     u.moves = maxMoves(s, u);
     if (def(u.type).dom === "land" && has(s, p, "logistics") && s.owners[u.loc] === p) u.moves += 1;
+    u.m0 = u.moves;
   }
   if (abilities(s) && p === "R") {
     for (const h of s.heldHubs) {
@@ -117,10 +119,11 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string) {
   const plans = movers.map((u) => {
     const r = reachable(s, u).get(to);
     if (!r) fail(`${def(u.type).dom === "air" ? "Aircraft" : "Unit"} can't reach ${RULES.regions[to]?.name ?? to}`);
-    return { u, r: r! };
+    return { u, r: r!, used: ((u.m0 ?? u.moves) - u.moves) + r!.cost };
   });
   // loaded cargo moves with its carrier, so skip carried units when their carrier is also moving
   const moving = new Set(unitIds);
+  const wasCargo = new Set(plans.filter(({ u }) => u.loadedOn).map(({ u }) => u.id));
   const hostileDest = hostileAt(s, to, t).length > 0;
   if (!isSea(to) && hostileDest && s.owners[to] === "N") applyNeutralPenalty(s, to);
 
@@ -165,6 +168,12 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string) {
       for (const c of cargoOf(s, u.id)) c.loc = to;
     }
     void from;
+  }
+  for (const { u, used } of plans) {
+    const d = def(u.type), spent = used;
+    if (wasCargo.has(u.id) && d.dom === "land") continue;
+    if (d.dom === "air" && spent > d.move) revealTech(s, u.owner, "long_range", "aircraft flew beyond their normal range", u.loc);
+    if (d.dom === "land" && spent > d.move) revealTech(s, u.owner, "logistics", "troops covered extra ground", u.loc);
   }
   // land units that arrive in an empty hostile-owned region capture it
   if (!isSea(to) && hostileAt(s, to, t).length === 0 && regionTeam(s, to) !== t) {
@@ -352,15 +361,13 @@ function doResearch(s: GameState, attempts: number) {
       const b = left[Math.floor(((roll(s) - 1) / 10) * left.length)]!;
       s.tech[p].push(b);
       result.attempts.push({ roll: r, hit: true, tech: b });
-      note(s, "research", `Research attempt ${i + 1}: rolled ${r}. Breakthrough: ${b.replace("_", " ")}!`);
-      s.log.push(`${RULES.factions[p].name} research breakthrough: ${b.replace("_", " ")}!`);
+      note(s, "research", `Research attempt ${i + 1}: rolled ${r}. Breakthrough: ${b.replace("_", " ")}! (kept secret until first used)`, { only: p });
     } else {
       result.attempts.push({ roll: r, hit: false });
-      note(s, "research", `Research attempt ${i + 1}: rolled ${r} (needed 2 or less). No breakthrough.`);
-      s.log.push(`${RULES.factions[p].name} research attempt fails (rolled ${r}).`);
+      note(s, "research", `Research attempt ${i + 1}: rolled ${r} (needed 2 or less). No breakthrough.`, { only: p });
     }
   }
-  if (attempts > 0) s.lastResearch = result;
+  if (attempts > 0) { s.lastResearch = result; note(s, "research", `${RULES.factions[p].name} funded ${attempts} research attempt${attempts > 1 ? "s" : ""}. Results are secret.`); s.log.push(`${RULES.factions[p].name} funded research.`); }
   s.phase = "purchase";
 }
 
@@ -457,6 +464,7 @@ function doRaid(s: GameState, id: string) {
   const aa = hostileAt(s, b.loc, team(s)).some((x) => x.type === "aa_gun");
   if (aa) {
     const owner = hostileAt(s, b.loc, team(s)).find((x) => x.type === "aa_gun")!.owner as PowerId;
+    if (has(s, owner, "radar")) revealTech(s, owner, "radar", "anti-air guns fired with radar", b.loc);
     if (roll(s) <= (has(s, owner, "radar") ? 5 : 4)) { removeUnit(s, b.id); note(s, "raid", `Bomber shot down raiding ${nm(b.loc)}.`, { loc: b.loc }); s.log.push("The raiding bomber is shot down."); return; }
   }
   b.raiding = true;

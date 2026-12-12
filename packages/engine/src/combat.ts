@@ -1,5 +1,6 @@
 import { RULES, landNeighbors, seaNeighbors, isSea, teamOf } from "./data";
 import { roll } from "./rng";
+import { revealTech } from "./reveal";
 import { def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility } from "./query";
 import type { CasualtyPolicy, Casualty, DieRoll, GameState, PowerId, PreEvent, RoundDetail, Team, Unit, UnitSnap } from "./types";
 
@@ -17,12 +18,12 @@ function statFor(s: GameState, u: Unit, attacking: boolean, ctx: { loc: string; 
   const owner = u.owner as PowerId;
   let v = attacking ? d.atk : d.def_;
   if (attacking) {
-    if (u.type === "tank" && has(s, owner, "heavy_tanks")) v += 1;
+    if (u.type === "tank" && has(s, owner, "heavy_tanks")) { v += 1; revealTech(s, owner, "heavy_tanks", "tanks attacked with heavier armour", ctx.loc); }
     if (u.type === "tank" && abilities(s) && owner === "G" && ctx.round === 0 && s.owners[u.from] === "G") v = Math.max(v, 7);
     if (d.dom === "air" && abilities(s) && owner === "J" && isShipFight(ctx.loc)) v += 1;
     if (ctx.pairBoost) v += 2;
-  } else if (u.type === "infantry" && has(s, owner, "fortified_hubs") && hasFacility(s, ctx.loc)) v += 1;
-  if (u.type === "destroyer" && has(s, owner, "sonar") && ctx.enemies.some((e) => e.type === "submarine")) v += 1;
+  } else if (u.type === "infantry" && has(s, owner, "fortified_hubs") && hasFacility(s, ctx.loc)) { v += 1; revealTech(s, owner, "fortified_hubs", "defenders dug in at a facility", ctx.loc); }
+  if (u.type === "destroyer" && has(s, owner, "sonar") && ctx.enemies.some((e) => e.type === "submarine")) { v += 1; revealTech(s, owner, "sonar", "destroyers hunted submarines", ctx.loc); }
   return Math.min(v, 10);
 }
 
@@ -119,6 +120,7 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
     const gun = dfn.find((u) => u.type === "aa_gun");
     if (gun) {
       const thr = gun.owner !== "N" && has(s, gun.owner, "radar") ? 5 : 4;
+      if (thr === 5 && dfn.length && atk.some((u) => def(u.type).dom === "air")) revealTech(s, gun.owner, "radar", "anti-air guns fired with radar", loc);
       const air = atk.filter((u) => def(u.type).dom === "air");
       const rolls: DieRoll[] = [], cas: Casualty[] = [];
       for (const a of air) {
