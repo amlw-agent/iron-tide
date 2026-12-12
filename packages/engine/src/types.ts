@@ -28,6 +28,7 @@ export interface Unit {
   id: string; type: UnitType; owner: Owner; loc: string;
   dmg: number;            // damage taken (two-HP units)
   moves: number;          // movement left this turn
+  m0?: number;            // movement allowance at the start of this turn
   from: string;           // where it started this turn (retreat target)
   loadedOn?: string;      // transport / carrier id
   raiding?: boolean;
@@ -41,6 +42,7 @@ export interface RoundDetail {
   n: number; pre: PreEvent[]; attRolls: DieRoll[]; defRolls: DieRoll[]; attCas: Casualty[]; defCas: Casualty[];
   attLeft: UnitSnap[]; defLeft: UnitSnap[];
 }
+export type LossOrders = Record<string, Record<string, UnitType[]>>; // destination -> army origin -> unit types, first to die first
 export interface CasualtyPolicy { attLandLast: boolean; attOrder: "cheap" | "costly"; defOrder: "cheap" | "costly" }
 export interface BattleInfo {
   amphibFrom?: string; round: number; done: boolean; raidDone?: boolean;
@@ -51,10 +53,11 @@ export interface BattleReport {
   lines: string[];
   start?: { att: UnitSnap[]; def: UnitSnap[] }; history?: RoundDetail[]; amphib?: boolean;
 }
-export type DiaryKind = "round" | "income" | "research" | "purchase" | "move" | "battle" | "capture" | "raid" | "industry" | "deploy" | "note";
+export type DiaryKind = "round" | "income" | "research" | "purchase" | "move" | "battle" | "capture" | "raid" | "industry" | "deploy" | "intel" | "note";
 export interface DiaryEntry {
   round: number; power: PowerId; kind: DiaryKind; text: string;
   loc?: string; to?: string;
+  only?: PowerId;         // private note: only this power may read it
   result?: "won" | "lost" | "draw" | "retreated" | "ongoing";
 }
 /** Snapshot taken at the end of each power's turn (for trends). */
@@ -76,6 +79,8 @@ export interface GameState {
   units: Unit[];
   nextId: number;
   tech: Record<PowerId, Breakthrough[]>;
+  lossOrders?: LossOrders;   // attacker casualty order per army (units that entered from the same origin)
+  revealed?: Partial<Record<PowerId, Breakthrough[]>>; // breakthroughs other powers have seen in use
   heldHubs: string[];
   deployed: Record<string, number>;
   incomeDamage: Record<string, number>;
@@ -103,7 +108,7 @@ export type Action =
   | { type: "research"; attempts: number }
   | { type: "buy"; unit: UnitType; n: number }
   | { type: "unbuy"; unit: UnitType; n: number }
-  | { type: "move"; unitIds: string[]; to: string; onto?: string }
+  | { type: "move"; unitIds: string[]; to: string; onto?: string; lossOrder?: UnitType[] }
   | { type: "fight"; loc: string; mode: "round" | "all" }
   | { type: "retreat"; loc: string; to?: string }
   | { type: "chat"; from: PowerId; channel: ChatChannel; text: string }
@@ -113,6 +118,7 @@ export type Action =
   | { type: "deploy"; unit: UnitType; at: string; sea?: string }
   | { type: "ukShip"; unitId: string; to: string }
   | { type: "policy"; policy: Partial<CasualtyPolicy> }
+  | { type: "lossOrder"; loc: string; from: string; order: UnitType[] }
   | { type: "endPhase" };
 
 export class EngineError extends Error {}

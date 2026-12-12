@@ -39,11 +39,6 @@ export function BattleCalc({ game, loc, act, sim, compact = false }: { game: Gam
           <label title="Your last surviving land unit is the final casualty, so you are likelier to capture the region">
             <input type="checkbox" checked={pol.attLandLast} onChange={(e) => act({ type: "policy", policy: { attLandLast: e.target.checked } })} /> Keep 1 land unit alive (dies last)
           </label>
-          <label>Your casualties:
-            <select value={pol.attOrder} onChange={(e) => act({ type: "policy", policy: { attOrder: e.target.value as "cheap" | "costly" } })}>
-              <option value="cheap">cheapest first</option><option value="costly">priciest first</option>
-            </select>
-          </label>
         </div>
       )}
     </div>

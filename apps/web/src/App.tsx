@@ -1,3 +1,4 @@
+import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -251,7 +252,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
       {sheet === "chat" && asPower && <Drawer title="Chat" wide onClose={() => setSheet(null)}>
         <Chat game={game} speakers={speakers} as={asPower} setAs={setChatAs} act={act} seen={(id) => setChatSeen((s) => Math.max(s, id))} />
       </Drawer>}
-      {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}><WarReport game={game} /></Drawer>}
+      {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}><WarReport game={game} viewer={remote ? remote.mine[0] ?? null : human ? game.active : null} /></Drawer>}
       {sheet === "setup" && remote && <Drawer title="Game" onClose={() => setSheet(null)}>
         <div className="players">{POWERS.map((p) => (
           <div key={p} className="prow"><i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}</span><small>{remote.names[p] ?? "Bot"}{remote.mine.includes(p) ? " (you)" : ""}</small></div>
@@ -389,12 +390,19 @@ function BattleRow({ game, loc, open }: { game: GameState; loc: string; open: ()
 }
 
 function PlanCard({ game, picked, to, act, done, cancel }: { game: GameState; picked: string[]; to: string; act: (a: Action) => boolean; done: () => void; cancel: () => void }) {
-  const hypo = useMemo(() => { try { return apply(game, { type: "move", unitIds: picked, to }); } catch { return null; } }, [game, picked, to]);
+  const units = useMemo(() => game.units.filter((u) => picked.includes(u.id)), [game, picked]);
+  const key = units.map((u) => u.type).sort().join(",");
+  const [order, setOrder] = useState<UnitType[]>(() => defaultLossOrder(game.policy));
+  useEffect(() => { setOrder(defaultLossOrder(game.policy)); }, [key, to, game.policy.attOrder]);
+  const from = units[0]?.loc ?? "";
+  const hypo = useMemo(() => { try { return apply(game, { type: "move", unitIds: picked, to, lossOrder: order }); } catch { return null; } }, [game, picked, to, order]);
   const sim = useSim(hypo ?? game, to, 250);
   return <section className="plan">
     <h3>Plan attack on {nm(to)}</h3>
+    <LossOrderEditor units={units} order={order} onChange={setOrder} title={`Army from ${nm(from)}`} />
     {hypo ? <BattleCalc game={hypo} loc={to} act={act} sim={sim} /> : <div className="note">That attack isn't legal.</div>}
-    <div className="row"><button className="primary" disabled={!hypo} onClick={() => { if (act({ type: "move", unitIds: picked, to })) done(); }}>Confirm attack</button><button onClick={cancel}>Cancel</button></div>
+    <p className="note small">Hits are shared between armies in proportion to their size; each army loses units in its own order. A kept land unit dies last of all.</p>
+    <div className="row"><button className="primary" disabled={!hypo} onClick={() => { if (act({ type: "move", unitIds: picked, to, lossOrder: order })) done(); }}>Confirm attack</button><button onClick={cancel}>Cancel</button></div>
   </section>;
 }
 

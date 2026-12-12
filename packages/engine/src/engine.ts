@@ -6,6 +6,7 @@ import {
   hasFacility, seasonOf, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST,
 } from "./query";
 import { fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor } from "./combat";
+import { revealTech } from "./reveal";
 import { EngineError } from "./types";
 import type { Action, DiaryKind, DiaryEntry, ResearchResult, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
 
@@ -71,12 +72,13 @@ const countText = (types: string[]) => {
 function beginTurn(s: GameState) {
   const p = s.active;
   s.heldHubs = Object.keys(facilityMap(s)).filter((id) => s.owners[id] === p);
-  s.deployed = {}; s.neutralPaid = []; s.battles = {}; s.ukSeaUsed = false; s.researchTried = false;
+  s.deployed = {}; s.lossOrders = {}; s.neutralPaid = []; s.battles = {}; s.ukSeaUsed = false; s.researchTried = false;
   for (const u of s.units) {
     if (u.owner !== p) continue;
     u.dmg = 0; u.raiding = false; u.unloaded = false; u.from = u.loc;
     u.moves = maxMoves(s, u);
     if (def(u.type).dom === "land" && has(s, p, "logistics") && s.owners[u.loc] === p) u.moves += 1;
+    u.m0 = u.moves;
   }
   if (abilities(s) && p === "R") {
     for (const h of s.heldHubs) {
@@ -117,7 +119,7 @@ function applyNeutralPenalty(s: GameState, region: string) {
   s.log.push(`Attacking neutral ${RULES.regions[region]!.name}: -${pay} credits; neighbouring neutrals reinforce.`);
 }
 
-function doMove(s: GameState, unitIds: string[], to: string, onto?: string) {
+function doMove(s: GameState, unitIds: string[], to: string, onto?: string, lossOrder?: UnitType[]) {
   if (s.phase !== "combat_move" && s.phase !== "noncombat" && s.phase !== "combat") fail("You can't move in this phase");
   if (!unitIds.length) fail("No units selected");
   const t = team(s);
@@ -125,10 +127,11 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string) {
   const plans = movers.map((u) => {
     const r = reachable(s, u).get(to);
     if (!r) fail(`${def(u.type).dom === "air" ? "Aircraft" : "Unit"} can't reach ${RULES.regions[to]?.name ?? to}`);
-    return { u, r: r! };
+    return { u, r: r!, used: ((u.m0 ?? u.moves) - u.moves) + r!.cost };
   });
   // loaded cargo moves with its carrier, so skip carried units when their carrier is also moving
   const moving = new Set(unitIds);
+  const wasCargo = new Set(plans.filter(({ u }) => u.loadedOn).map(({ u }) => u.id));
   const hostileDest = hostileAt(s, to, t).length > 0;
   if (!isSea(to) && hostileDest && s.owners[to] === "N") applyNeutralPenalty(s, to);
 
@@ -173,6 +176,17 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string) {
       for (const c of cargoOf(s, u.id)) c.loc = to;
     }
     void from;
+  }
+  for (const { u, used } of plans) {
+    const d = def(u.type), spent = used;
+    if (wasCargo.has(u.id) && d.dom === "land") continue;
+    if (d.dom === "air" && spent > d.move) revealTech(s, u.owner, "long_range", "aircraft flew beyond their normal range", u.loc);
+    if (d.dom === "land" && spent > d.move) revealTech(s, u.owner, "logistics", "troops covered extra ground", u.loc);
+  }
+  if (lossOrder?.length && hostileDest) {
+    const valid = [...new Set(lossOrder)].filter((t) => t in RULES.units);
+    const lo = ((s.lossOrders ??= {})[to] ??= {});
+    for (const { u } of plans) lo[u.from] = valid;
   }
   // land units that arrive in an empty hostile-owned region capture it
   if (!isSea(to) && hostileAt(s, to, t).length === 0 && regionTeam(s, to) !== t) {
@@ -361,15 +375,13 @@ function doResearch(s: GameState, attempts: number) {
       const b = left[Math.floor(((roll(s) - 1) / 10) * left.length)]!;
       s.tech[p].push(b);
       result.attempts.push({ roll: r, hit: true, tech: b });
-      note(s, "research", `Research attempt ${i + 1}: rolled ${r}. Breakthrough: ${b.replace("_", " ")}!`);
-      s.log.push(`${RULES.factions[p].name} research breakthrough: ${b.replace("_", " ")}!`);
+      note(s, "research", `Research attempt ${i + 1}: rolled ${r}. Breakthrough: ${b.replace("_", " ")}! (kept secret until first used)`, { only: p });
     } else {
       result.attempts.push({ roll: r, hit: false });
-      note(s, "research", `Research attempt ${i + 1}: rolled ${r} (needed 2 or less). No breakthrough.`);
-      s.log.push(`${RULES.factions[p].name} research attempt fails (rolled ${r}).`);
+      note(s, "research", `Research attempt ${i + 1}: rolled ${r} (needed 2 or less). No breakthrough.`, { only: p });
     }
   }
-  if (attempts > 0) s.lastResearch = result;
+  if (attempts > 0) { s.lastResearch = result; note(s, "research", `${RULES.factions[p].name} funded ${attempts} research attempt${attempts > 1 ? "s" : ""}. Results are secret.`); s.log.push(`${RULES.factions[p].name} funded research.`); }
   s.phase = "purchase";
 }
 
@@ -431,7 +443,7 @@ export function apply(prev: GameState, a: Action): GameState {
     }
     case "move": {
       const movers = a.unitIds.map((id) => prev.units.find((u) => u.id === id)).filter((u): u is Unit => !!u);
-      doMove(s, a.unitIds, a.to, a.onto);
+      doMove(s, a.unitIds, a.to, a.onto, a.lossOrder);
       if (movers.length) note(s, "move", `${s.phase === "combat_move" ? "Advanced" : "Moved"} ${countText(movers.map((u) => u.type))} from ${nm(movers[0]!.loc)} to ${nm(a.to)}.`, { loc: movers[0]!.loc, to: a.to });
       break;
     }
@@ -450,6 +462,13 @@ export function apply(prev: GameState, a: Action): GameState {
     case "ukShip": doUkShip(s, a.unitId, a.to); break;
     case "deploy": doDeploy(s, a.unit, a.at, a.sea); break;
     case "policy": s.policy = { ...s.policy, ...a.policy }; break;
+    case "lossOrder": {
+      if (s.phase !== "combat_move" && s.phase !== "combat") fail("Loss orders are set before the battle");
+      if ((s.battles[a.loc]?.round ?? 0) > 0) fail("The battle has already begun");
+      if (!Array.isArray(a.order) || a.order.some((t) => !(t in RULES.units))) fail("Unknown unit type in loss order");
+      ((s.lossOrders ??= {})[a.loc] ??= {})[a.from] = [...new Set(a.order)];
+      break;
+    }
     case "endPhase": endPhase(s); break;
   }
   if (s.log.length > 400) s.log = s.log.slice(-300);
@@ -466,6 +485,7 @@ function doRaid(s: GameState, id: string) {
   const aa = hostileAt(s, b.loc, team(s)).some((x) => x.type === "aa_gun");
   if (aa) {
     const owner = hostileAt(s, b.loc, team(s)).find((x) => x.type === "aa_gun")!.owner as PowerId;
+    if (has(s, owner, "radar")) revealTech(s, owner, "radar", "anti-air guns fired with radar", b.loc);
     if (roll(s) <= (has(s, owner, "radar") ? 5 : 4)) { removeUnit(s, b.id); note(s, "raid", `Bomber shot down raiding ${nm(b.loc)}.`, { loc: b.loc }); s.log.push("The raiding bomber is shot down."); return; }
   }
   b.raiding = true;

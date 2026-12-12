@@ -1,3 +1,4 @@
+import { ArmiesEditor } from "./LossOrder";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RULES, apply, previewBattle, def, retreatOptions, type Action, type Casualty, type DieRoll, type GameState, type PowerId, type RoundDetail, type UnitSnap, type UnitType,
@@ -104,9 +105,10 @@ export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameSta
           <span>{finished ? (report!.outcome === "attacker_won" ? "Attacker victorious" : report!.outcome === "retreated" ? "Attackers retreated" : "Defenders held") : `Attacker win chance ≈ ${Math.round(p * 100)}%`}</span>
         </div>
 
-        {!finished && live.att.length > 0 && live.def.length > 0 && (
+        {!finished && live.att.length > 0 && live.def.length > 0 && (<>
+          <ArmiesEditor game={game} loc={loc} act={act} />
           <details className="calcwrap"><summary>Battle calculator</summary><BattleCalc game={game} loc={loc} act={act} sim={sim} compact /></details>
-        )}
+        </>)}
         {stageRegistry.Component && <div className="stage"><stageRegistry.Component game={game} loc={loc} detail={last} rolling={rolling} fast={fast} /></div>}
         <div className="sides">
           <section>

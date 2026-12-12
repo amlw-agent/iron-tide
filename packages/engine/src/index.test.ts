@@ -293,3 +293,91 @@ describe("seasons and the Arctic", () => {
     expect(s.diary!.some((d) => d.kind === "round" && d.text.includes("Spring 1942"))).toBe(true);
   });
 });
+
+describe("hidden research breakthroughs", () => {
+  const put = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, moves = 3) => { const id = `t${s.nextId++}`; s.units.push({ id, type, owner, loc, dmg: 0, moves, from: loc, m0: moves }); return id; };
+  it("keeps a breakthrough secret from others until it is used, and logs it privately", async () => {
+    const { knownTech } = await import("./index");
+    let s = newGame(11);
+    s.active = "J"; s.phase = "research"; s.credits.J = 30;
+    s.tech.J = ["heavy_tanks"];
+    expect(knownTech(s, "J", "J").secret).toEqual(["heavy_tanks"]);
+    expect(knownTech(s, "J", "A").known).toEqual([]);
+    expect(knownTech(s, "J", "A").secret).toEqual([]);
+    s = apply(s, { type: "research", attempts: 3 });
+    // research diary entries that name a result are private to the researcher
+    const entries = s.diary!.filter((e) => e.kind === "research");
+    expect(entries.some((e) => !e.only)).toBe(true);
+    expect(entries.filter((e) => !e.only).every((e) => !/Breakthrough|rolled/i.test(e.text))).toBe(true);
+    expect(s.log.join(" ")).not.toMatch(/breakthrough/i);
+  });
+  it("reveals long-range flight and heavy tanks only when used", async () => {
+    const { knownTech } = await import("./index");
+    let s = newGame(3, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat_move"; s.tech.G = ["long_range", "heavy_tanks"];
+    const f = put(s, "fighter", "G", "rhineland", 5);
+    expect(knownTech(s, "G", "A").known).toEqual([]);
+    // a short hop uses only normal range: still secret
+    s = apply(s, { type: "move", unitIds: [f], to: "gaulmark" });
+    expect(knownTech(s, "G", "A").known).toEqual([]);
+    s.units.find((u) => u.id === f)!.moves = 5; s.units.find((u) => u.id === f)!.m0 = 5;
+    const far = [...reachable(s, s.units.find((u) => u.id === f)!).entries()].find(([, r]) => r.cost > 4);
+    if (far) { s = apply(s, { type: "move", unitIds: [f], to: far[0] }); expect(knownTech(s, "G", "A").known).toContain("long_range"); expect(s.diary!.some((e) => e.kind === "intel")).toBe(true); }
+    expect(knownTech(s, "G", "A").known).not.toContain("heavy_tanks");
+  });
+  it("heavy tanks become known the first time they attack with the bonus", async () => {
+    const { knownTech } = await import("./index");
+    let s = newGame(5, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat"; s.tech.G = ["heavy_tanks"];
+    const loc = "danube";
+    const tk = put(s, "tank", "G", loc, 0); s.units.find((u) => u.id === tk)!.from = "rhineland"; put(s, "infantry", "B", loc, 0);
+    s.battles[loc] = { round: 0, done: false };
+    expect(knownTech(s, "G", "A").known).toEqual([]);
+    s = apply(s, { type: "fight", loc, mode: "all" });
+    expect(knownTech(s, "G", "A").known).toEqual(["heavy_tanks"]);
+    expect(s.diary!.some((e) => e.kind === "intel" && /Heavy tanks/.test(e.text))).toBe(true);
+  });
+});
+
+describe("per-army loss orders", () => {
+  const mk = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, from: string) => { const id = `t${s.nextId++}`; s.units.push({ id, type, owner, loc, dmg: 0, moves: 0, from }); return id; };
+  it("splits hits across armies by size and honours each army's own order", async () => {
+    const { armyPicker, armiesAt } = await import("./combat");
+    const s = newGame(2, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat";
+    const loc = "danube";
+    // army from rhineland: 2 infantry + 1 tank; army from boot: 1 infantry + 1 artillery
+    mk(s, "infantry", "G", loc, "rhineland"); mk(s, "infantry", "G", loc, "rhineland"); mk(s, "tank", "G", loc, "rhineland");
+    mk(s, "infantry", "G", loc, "boot"); mk(s, "artillery", "G", loc, "boot");
+    mk(s, "infantry", "B", loc, loc);
+    s.lossOrders = { [loc]: { rhineland: ["tank", "infantry"], boot: ["artillery", "infantry"] } };
+    expect(armiesAt(s, loc).map((a) => a.from)).toEqual(["rhineland", "boot"]);
+    const pool = s.units.filter((u) => u.owner === "G");
+    const p = armyPicker(s, loc);
+    const seq: string[] = [];
+    let left = pool.slice();
+    for (let i = 0; i < 5; i++) { const t = p.pick(left)!; seq.push(`${t.from}:${t.type}`); left = left.filter((u) => u !== t); }
+    // larger army first (tank), then boot (artillery), then the rest follow each army's order
+    expect(seq[0]).toBe("rhineland:tank");
+    expect(seq[1]).toBe("boot:artillery");
+    expect(seq.filter((x) => x.startsWith("rhineland")).slice(0, 2)).toEqual(["rhineland:tank", "rhineland:infantry"]);
+  });
+  it("keeps the last land unit alive until every other unit has died, across armies", async () => {
+    const { armyPicker } = await import("./combat");
+    const s = newGame(2, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat";
+    const a = mk(s, "infantry", "G", "danube", "rhineland"), b = mk(s, "tank", "G", "danube", "boot");
+    const p = armyPicker(s, "danube", a);
+    expect(p.pick(s.units.filter((u) => u.owner === "G"))!.id).toBe(b);
+  });
+  it("stores the order given with a move and applies it only to that army", () => {
+    let s = newGame(3, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat_move";
+    const t = `t${s.nextId++}`; s.units.push({ id: t, type: "tank", owner: "G", loc: "rhineland", dmg: 0, moves: 2, from: "rhineland", m0: 2 });
+    const i = `t${s.nextId++}`; s.units.push({ id: i, type: "infantry", owner: "G", loc: "rhineland", dmg: 0, moves: 1, from: "rhineland", m0: 1 });
+    s.units.push({ id: `t${s.nextId++}`, type: "infantry", owner: "B", loc: "vistula", dmg: 0, moves: 0, from: "vistula" });
+    s.owners["vistula"] = "B";
+    s = apply(s, { type: "move", unitIds: [t, i], to: "vistula", lossOrder: ["tank", "infantry"] });
+    expect(s.lossOrders!["vistula"]!["rhineland"]).toEqual(["tank", "infantry"]);
+  });
+});

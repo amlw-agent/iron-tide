@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { RULES, POWERS, powerStats, teamStats, type GameState, type PowerId, type RoundStat, type UnitType } from "@game/engine";
+import { RULES, POWERS, powerStats, teamStats, knownTech, type GameState, type PowerId, type RoundStat, type UnitType } from "@game/engine";
 import { powerColor } from "./MapView";
+import { TECH } from "./Research";
 
 const TEAM_COLOR = { Axis: "#e0b050", Allies: "#6fb1ff" } as const;
 const TYPES: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
@@ -40,7 +41,7 @@ function Trend({ hist, metric }: { hist: RoundStat[]; metric: Metric }) {
 }
 
 /** Dashboard of every power's and both alliances' current economy and military. */
-export function Report({ game }: { game: GameState }) {
+export function Report({ game, viewer = null }: { game: GameState; viewer?: PowerId | null }) {
   const ps = powerStats(game), ts = teamStats(game);
   const [ax, al] = [ts[0]!, ts[1]!];
   const [metric, setMetric] = useState<Metric>("income");
@@ -73,6 +74,25 @@ export function Report({ game }: { game: GameState }) {
           </table>
         </div>
       </section>
+      {game.toggles.research && (
+        <section>
+          <h4>Breakthroughs <small className="hint">A breakthrough becomes known to other powers only once it is used</small></h4>
+          <div className="techlist">{POWERS.map((p) => {
+            const mineView = viewer === p;
+            const kn = knownTech(game, p, viewer ?? ("" as PowerId));
+            return (
+              <div key={p} className="techrow">
+                <span className="tname"><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}</span>
+                <span className="techchips">
+                  {kn.known.map((t) => <span key={t} className="tchip known" title={TECH[t].text}>{TECH[t].name}<em>revealed</em></span>)}
+                  {mineView && kn.secret.map((t) => <span key={t} className="tchip secret" title={TECH[t].text}>{TECH[t].name}<em>secret · not yet used</em></span>)}
+                  {!kn.known.length && !(mineView && kn.secret.length) && <span className="tnone">{mineView ? "No breakthroughs yet" : "Nothing revealed"}</span>}
+                </span>
+              </div>
+            );
+          })}</div>
+        </section>
+      )}
       <section>
         <h4>Forces by type</h4>
         <div className="tablewrap">
