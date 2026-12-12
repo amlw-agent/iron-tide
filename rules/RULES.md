@@ -47,7 +47,7 @@ Two-HP units heal fully at the start of their owner's turn. Aircraft on a sunk c
 1. **Upkeep:** heal; expire temporary effects.
 2. **Research** (toggle, on).
 3. **Purchase:** spend credits on units, which wait in reserve. No debt.
-4. **Attack move:** move into enemy or neutral regions and hostile sea zones; aircraft declare landing spots.
+4. **Attack move:** only units that will fight may move now. A move must end in an enemy-held or neutral territory, or in a sea zone holding enemy units. Also allowed: land units boarding a transport, loaded transports sailing to the landing, and battleships/cruisers sailing to a sea zone beside an enemy or neutral coast to shell a landing. All other repositioning (including aircraft returning, reinforcing friendly territory, empty transports) waits for the support move.
 5. **Combat:** resolve each contested location in an order the player chooses.
 6. **Support move:** non-combat moves; aircraft land.
 7. **Deploy:** place reserve units at hubs held since the turn began, up to capacity.
@@ -56,7 +56,7 @@ Two-HP units heal fully at the start of their owner's turn. Aircraft on a sunk c
 Async: a turn is one validated order submission. On timer expiry the engine submits an automatic pass (no purchase, no moves) **[?] or a configurable auto-defend policy?**.
 
 ## 5. Combat
-1. **Pre-combat:** AA shots at attacking air; bombardment on amphibious landings; submarine first strike (unless a destroyer is present).
+1. **Pre-combat:** AA shots at attacking air; shore bombardment on amphibious landings (see below); submarine first strike (unless a destroyer is present).
 2. **Round:** both sides roll every unit simultaneously. Each hit deals 1 damage; **the receiving side chooses casualties**.
 3. Dead units are removed after the round (first-strike kills are removed before the defender rolls).
 4. After any round the attacker may retreat to the region units came from. Defenders never retreat.
@@ -69,7 +69,7 @@ Async: a turn is one validated order submission. On timer expiry the engine subm
 Income = sum of owned regions' income, collected in phase 8. Credits carry over without limit. A hub captured stops producing for its old owner and cannot produce for the captor until held a full turn. A bomber raid cuts that hub's next-turn income by a d6 roll.
 
 ## 7. Victory (toggles)
-- **Standard (on):** a team wins by holding **9 of 13 victory points** at the end of one of its power's turns. VPs (see `vp` in the JSON): Eastern United States, Western United States, United Kingdom, India, Germany, Moscow, Japan, France, Egypt, Caucasus, Coastal China, Interior China, Indonesia.
+- **Standard (on):** a team wins by holding **10 of 13 victory points** at the end of one of its power's turns, but not before round 4 (so an early grab of the two neutral VP territories cannot end the game in a couple of turns). VPs (see `vp` in the JSON): Eastern United States, Western United States, United Kingdom, India, Germany, Moscow, Japan, France, Egypt, Caucasus, Coastal China, Interior China, Indonesia.
 - **Elimination:** the other team holds no hub.
 - **Turn limit:** after round 16, higher total income wins.
 
@@ -95,3 +95,10 @@ Every link, coast and sea zone resolves; the map is connected; no isolated sea z
 
 ## 13. Balance note (real-engine bots, v1)
 With the real engine (air, sea, amphibious) and greedy bots, the original setup gave Axis ~70% wins. Adding +3 infantry to the Eastern United States, Western United States, United Kingdom, India and Moscow hubs gives ~42% Axis over 60 bot games. Bots defend poorly, so treat as a rough baseline and retune against human play.
+
+### Shore bombardment
+- Applies when at least one attacking land unit came ashore from a transport this turn.
+- Eligible: the attacker's battleships and cruisers in any sea zone adjacent to the landed-on territory, provided that zone holds no enemy units, the ship has not fought a naval battle this turn, and it has not already bombarded this turn.
+- Each eligible ship fires once, before round one, at its attack value: cruiser 1 shot (6), battleship 2 shots (8). Defenders destroy nothing in return.
+- Every hit is a casualty on the defenders, chosen by the defender's casualty order (two-hit units are damaged first). A battleship's own two hit points are not touched.
+- The ship stays where it is and may still move in the support move. The battle screen, odds calculator, 3D scene and war diary all show the volley.

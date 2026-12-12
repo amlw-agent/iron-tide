@@ -33,6 +33,8 @@ export interface Unit {
   loadedOn?: string;      // transport / carrier id
   raiding?: boolean;
   unloaded?: boolean;
+  bombarded?: boolean;    // already shelled a coast this turn
+  navalFought?: boolean;  // fought a sea battle this turn (cannot bombard)
 }
 export interface DieRoll { unitId: string; type: UnitType; owner: Owner; need: number; roll: number; hit: boolean; note?: string; targetId?: string }
 export interface Casualty { unitId: string; type: UnitType; owner: Owner; fate: "destroyed" | "damaged" }

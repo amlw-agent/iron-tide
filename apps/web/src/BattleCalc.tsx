@@ -31,6 +31,7 @@ export function BattleCalc({ game, loc, act, sim, compact = false }: { game: Gam
           <tr><td>Start</td><td>{fmt(sim.attStart)}</td><td>{fmt(sim.defStart)}</td></tr>
           <tr><td>Expected survivors</td><td>{fmt(sim.attSurv)}</td><td>{fmt(sim.defSurv)}</td></tr>
           <tr><td>Expected loss (credits)</td><td>{sim.attLossCost.toFixed(1)}</td><td>{sim.defLossCost.toFixed(1)}</td></tr>
+          {Object.keys(sim.bombard.ships).length > 0 && <tr><td>Bombardment</td><td colSpan={2}>{fmt(sim.bombard.ships)} shell the coast first: about {sim.bombard.kills.toFixed(1)} defenders destroyed</td></tr>}
           <tr><td>Average rounds</td><td colSpan={2}>{sim.rounds.toFixed(1)}</td></tr>
         </tbody>
       </table>

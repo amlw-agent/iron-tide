@@ -131,7 +131,7 @@ export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameSta
         <div className="legend">Numbers on cards: a unit hits on this roll or lower (d10).</div>
 
         {live.aa && !last && <div className="special">⚠ Anti-air guns will fire at attacking aircraft before the first round.</div>}
-        {live.amphib && !last && <div className="special">⚓ Ships offshore will bombard before the first round.</div>}
+        {live.bombard.length > 0 && !last && <div className="special">⚓ Shore bombardment before round one: {live.bombard.map((b) => `${b.type} (${b.shots} shot${b.shots > 1 ? "s" : ""} at ${b.need})`).join(", ")}. Hits remove defenders.</div>}
 
         {last && (
           <div className="rounddetail">

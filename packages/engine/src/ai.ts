@@ -37,6 +37,9 @@ function amphibStep(s: GameState): Action | null {
     if (cargo.length) {
       const here = hostileAt(s, tr.loc, t).length === 0;
       if (here) {
+        // bring a battleship or cruiser along to shell the beach first
+        const escort = s.units.find((u) => u.owner === p && (u.type === "battleship" || u.type === "cruiser") && !u.loadedOn && u.loc !== tr.loc && u.moves > 0 && !u.navalFought && reachable(s, u).has(tr.loc));
+        if (escort && coastRegions(tr.loc).some((r) => good(r, cargo))) return { type: "move", unitIds: [escort.id], to: tr.loc };
         const tgt = coastRegions(tr.loc).filter((r) => good(r, cargo)).sort((a, b) => targetValue(s, b) - targetValue(s, a))[0];
         if (tgt) return { type: "move", unitIds: cargo.map((u) => u.id), to: tgt };
       }
