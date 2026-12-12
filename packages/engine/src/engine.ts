@@ -3,8 +3,9 @@ import { roll } from "./rng";
 import {
   def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, unitById, reachable, maxMoves, canLand, freeSlot,
   incomeOf, vpOf, grossTeamIncome, hubCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
+  hasFacility, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST,
 } from "./query";
-import { fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost } from "./combat";
+import { fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor } from "./combat";
 import { EngineError } from "./types";
 import type { Action, DiaryKind, DiaryEntry, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
 
@@ -61,7 +62,7 @@ const countText = (types: string[]) => {
 
 function beginTurn(s: GameState) {
   const p = s.active;
-  s.heldHubs = Object.entries(RULES.regions).filter(([id, r]) => r.hub && s.owners[id] === p).map(([id]) => id);
+  s.heldHubs = Object.keys(facilityMap(s)).filter((id) => s.owners[id] === p);
   s.deployed = {}; s.neutralPaid = []; s.battles = {}; s.ukSeaUsed = false; s.researchTried = false;
   for (const u of s.units) {
     if (u.owner !== p) continue;
@@ -90,7 +91,7 @@ function captureRegion(s: GameState, region: string, by: PowerId) {
   note(s, "capture", `${RULES.regions[region]!.name} ${nu !== by ? `liberated and returned to ${RULES.factions[nu].name}` : `captured from ${prev === "N" ? "the neutrals" : RULES.factions[prev].name}`}.`, { loc: region });
   s.log.push(`${RULES.factions[by].name} takes ${RULES.regions[region]!.name}${nu !== by ? ` (returned to ${RULES.factions[nu].name})` : ""}.`);
   if (prev !== "N" && teamOf(prev) !== powerTeam(by)) {
-    if (RULES.regions[region]!.hub && s.toggles.loot) {
+    if (hasFacility(s, region) && s.toggles.loot) {
       const loot = Math.floor(s.credits[prev]! / 2);
       if (loot > 0) { s.credits[prev]! -= loot; s.credits[by] += loot; s.log.push(`Loot: ${loot} credits seized from ${RULES.factions[prev].name}.`); }
     }
@@ -217,22 +218,50 @@ function runBattle(s: GameState, loc: string, all: boolean) {
 }
 const nm = (loc: string) => RULES.regions[loc]?.name ?? SEA_NAMES[loc] ?? loc;
 
-function doRetreat(s: GameState, loc: string, forced = false) {
-  const t = team(s);
-  const { atk } = battleSides(s, loc);
-  let moved = 0;
-  for (const u of atk) {
-    if (u.unloaded) continue;
-    if (hostileAt(s, u.from, t).length) continue;
-    if (u.from === loc) continue;
-    u.loc = u.from; u.moves = 0; moved++;
-    if (def(u.type).dom === "air" && isSea(u.loc)) autoLoadAir(s, u);
-    for (const c of cargoOf(s, u.id)) c.loc = u.loc;
+function doRetreat(s: GameState, loc: string, forced = false, to?: string) {
+  const movers = retreaters(s, loc);
+  if (!forced && !movers.length) fail("Units that landed from ships cannot retreat");
+  const choice = new Map<string, string>();
+  const tally = new Map<string, number>();
+  for (const u of movers) {
+    const opts = retreatFor(s, u, loc);
+    if (!opts.length) continue;
+    const pick = to && opts.includes(to) ? to : opts.includes(u.from) ? u.from : opts.slice().sort((a, b) => (unitsAt(s, b).length) - (unitsAt(s, a).length))[0]!;
+    choice.set(u.id, pick); tally.set(pick, (tally.get(pick) ?? 0) + 1);
   }
-  if (!moved && !forced) fail("Nothing can retreat");
+  if (to && !choice.size && !forced) fail("Units can only retreat to a neighbouring territory held by you or an ally");
+  if (!choice.size && !forced) fail("There is nowhere safe to retreat to");
+  let moved = 0;
+  for (const u of movers) {
+    const d = choice.get(u.id); if (!d) continue;
+    u.loc = d; u.moves = 0; moved++;
+    for (const c of cargoOf(s, u.id)) c.loc = d;
+  }
   if (moved) s.battles[loc] ??= { round: 0, done: false };
-  note(s, "battle", `Attackers retreat from ${nm(loc)}.`, { loc, result: "retreated" });
+  const dest = [...tally.keys()].map(nm).join(", ");
+  note(s, "battle", `Attackers retreat from ${nm(loc)}${dest ? ` to ${dest}` : ""}.`, { loc, to: [...tally.keys()][0], result: "retreated" });
   s.log.push(`Attackers retreat from ${nm(loc)}.`);
+}
+
+function doBuildFacility(s: GameState, at: string) {
+  if (s.phase !== "purchase") fail("Build facilities in the purchase phase");
+  const p = s.active;
+  const why = facilityBlock(s, at, p); if (why) fail(why);
+  s.credits[p] -= FACILITY_COST;
+  (s.facilities ??= facilityMap(s))[at] = { damage: 0 };
+  note(s, "industry", `Built an industrial facility at ${nm(at)} (${FACILITY_COST} credits). It can deploy from next turn.`, { loc: at });
+}
+function doRepair(s: GameState, at: string, points: number) {
+  if (s.phase !== "purchase") fail("Repair facilities in the purchase phase");
+  const p = s.active;
+  if (s.owners[at] !== p || !hasFacility(s, at)) fail("You can only repair your own facilities");
+  const dmg = facilityDamage(s, at);
+  const n = Math.min(dmg, Math.max(1, points | 0));
+  if (n <= 0) fail("Nothing to repair");
+  if (n > s.credits[p]) fail("Not enough credits (repairs cost 1 per point)");
+  s.credits[p] -= n;
+  s.facilities![at]!.damage = dmg - n;
+  note(s, "industry", `Repaired ${n} damage at ${nm(at)} for ${n} credits (capacity ${hubCapacity(s, at)}/${facilityMax(s, at)}).`, { loc: at });
 }
 
 function endPhase(s: GameState) {
@@ -279,7 +308,7 @@ function endTurn(s: GameState) {
   const t = powerTeam(p);
   if (vpOf(s, t) >= s.toggles.victory_vp) { s.winner = t; s.winReason = `holds ${vpOf(s, t)} victory points`; return; }
   const other: Team = t === "Axis" ? "Allies" : "Axis";
-  const hubsOf = (tm: Team) => Object.entries(RULES.regions).filter(([id, r]) => r.hub && s.owners[id] !== "N" && powerTeam(s.owners[id] as PowerId) === tm).length;
+  const hubsOf = (tm: Team) => Object.keys(facilityMap(s)).filter((id) => s.owners[id] !== "N" && powerTeam(s.owners[id] as PowerId) === tm).length;
   if (hubsOf(other) === 0) { s.winner = t; s.winReason = "eliminated the enemy's hubs"; return; }
   // next power
   const idx = POWERS.indexOf(p);
@@ -332,8 +361,8 @@ function doDeploy(s: GameState, unit: UnitType, at: string, sea?: string) {
   const p = s.active;
   const i = s.reserve[p].indexOf(unit);
   if (i < 0) fail("No such unit in reserve");
-  if (!s.heldHubs.includes(at) || s.owners[at] !== p) fail("You can only deploy at hubs you have held since your turn began");
-  if ((s.deployed[at] ?? 0) >= hubCapacity(s, at)) fail("That hub is at capacity this turn");
+  if (!s.heldHubs.includes(at) || s.owners[at] !== p) fail("Units deploy only at industrial facilities you have held since your turn began");
+  if ((s.deployed[at] ?? 0) >= hubCapacity(s, at)) fail(hubCapacity(s, at) === 0 ? "That facility is too damaged to produce" : "That facility is at capacity this turn");
   let loc = at;
   if (def(unit).dom === "sea") {
     if (!sea || !regionCoast(at).includes(sea)) fail("Ships deploy to a sea zone beside the hub");
@@ -379,11 +408,13 @@ export function apply(prev: GameState, a: Action): GameState {
     case "retreat": {
       doPhaseGuard(s, "combat");
       if (!pendingBattles(s).includes(a.loc)) fail("No battle there");
-      if ((s.battles[a.loc]?.amphibFrom) && !s.battles[a.loc]!.round) { /* amphib can't retreat; non-landed units still can */ }
-      doRetreat(s, a.loc);
+      if (!(s.battles[a.loc]?.round)) fail("Fight at least one round first (use Undo to take back the move)");
+      doRetreat(s, a.loc, false, a.to);
       { const inf = s.battles[a.loc]; s.lastReport = { loc: a.loc, attacker: s.active, rounds: inf?.round ?? 0, outcome: "retreated", lines: ["Attackers retreat."], start: inf?.start, history: inf?.history, amphib: !!inf?.amphibFrom }; }
       break;
     }
+    case "buildFacility": doBuildFacility(s, a.at); break;
+    case "repair": doRepair(s, a.at, a.points); break;
     case "raid": doRaid(s, a.unitId); break;
     case "ukShip": doUkShip(s, a.unitId, a.to); break;
     case "deploy": doDeploy(s, a.unit, a.at, a.sea); break;
@@ -400,17 +431,20 @@ function doRaid(s: GameState, id: string) {
   const u = unitById(s, id);
   if (!u || u.owner !== s.active || u.type !== "bomber") fail("Only your bombers can raid");
   const b = u!;
-  if (isSea(b.loc) || !RULES.regions[b.loc]!.hub || regionTeam(s, b.loc) === team(s) || s.owners[b.loc] === "N") fail("Raids target an enemy hub");
+  if (isSea(b.loc) || !hasFacility(s, b.loc) || regionTeam(s, b.loc) === team(s) || s.owners[b.loc] === "N") fail("Raids target an enemy industrial facility");
   const aa = hostileAt(s, b.loc, team(s)).some((x) => x.type === "aa_gun");
   if (aa) {
     const owner = hostileAt(s, b.loc, team(s)).find((x) => x.type === "aa_gun")!.owner as PowerId;
     if (roll(s) <= (has(s, owner, "radar") ? 5 : 4)) { removeUnit(s, b.id); note(s, "raid", `Bomber shot down raiding ${nm(b.loc)}.`, { loc: b.loc }); s.log.push("The raiding bomber is shot down."); return; }
   }
   b.raiding = true;
-  const dmg = roll(s, 6);
-  s.incomeDamage[b.loc] = (s.incomeDamage[b.loc] ?? 0) + dmg;
-  note(s, "raid", `Bomber raid on ${nm(b.loc)} cut next income by ${dmg}.`, { loc: b.loc });
-  s.log.push(`Bomber raids ${nm(b.loc)}: next income cut by ${dmg}.`);
+  const roll6 = roll(s, 6);
+  const fac = (s.facilities ??= facilityMap(s))[b.loc]!;
+  const room = Math.max(0, facilityMax(s, b.loc) * 2 - fac.damage); // a facility can be wrecked to twice its capacity
+  const dmg = Math.min(roll6, room);
+  fac.damage += dmg;
+  note(s, "raid", `Bomber raid on the facility at ${nm(b.loc)}: ${dmg} damage (capacity now ${hubCapacity(s, b.loc)} of ${facilityMax(s, b.loc)}).`, { loc: b.loc });
+  s.log.push(`Bomber raids ${nm(b.loc)}: ${dmg} facility damage.`);
 }
 
 function doUkShip(s: GameState, id: string, to: string) {

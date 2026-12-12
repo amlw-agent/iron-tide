@@ -47,7 +47,7 @@ export interface BattleReport {
   lines: string[];
   start?: { att: UnitSnap[]; def: UnitSnap[] }; history?: RoundDetail[]; amphib?: boolean;
 }
-export type DiaryKind = "round" | "income" | "research" | "purchase" | "move" | "battle" | "capture" | "raid" | "deploy" | "note";
+export type DiaryKind = "round" | "income" | "research" | "purchase" | "move" | "battle" | "capture" | "raid" | "industry" | "deploy" | "note";
 export interface DiaryEntry {
   round: number; power: PowerId; kind: DiaryKind; text: string;
   loc?: string; to?: string;
@@ -83,6 +83,8 @@ export interface GameState {
   log: string[];
   diary?: DiaryEntry[];
   history?: RoundStat[];
+  /** Industrial facilities: the only places units can be deployed. damage lowers capacity until repaired. */
+  facilities?: Record<string, { damage: number }>;
 }
 
 export type Action =
@@ -91,7 +93,9 @@ export type Action =
   | { type: "unbuy"; unit: UnitType; n: number }
   | { type: "move"; unitIds: string[]; to: string; onto?: string }
   | { type: "fight"; loc: string; mode: "round" | "all" }
-  | { type: "retreat"; loc: string }
+  | { type: "retreat"; loc: string; to?: string }
+  | { type: "buildFacility"; at: string }
+  | { type: "repair"; at: string; points: number }
   | { type: "raid"; unitId: string }
   | { type: "deploy"; unit: UnitType; at: string; sea?: string }
   | { type: "ukShip"; unitId: string; to: string }

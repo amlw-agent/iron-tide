@@ -207,7 +207,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
             return (
               <g key={r.id} transform={`translate(${r.x} ${r.y})`}>
                 {r.size < 9 && <circle r={9} className="isle" style={{ fill: powerColor(game.owners[r.id] as PowerId | "N") }} />}
-                <text y={r.size * zoom < 14 ? -11 : 6.5} className="rmeta" fontSize={7.5}>{reg.hub ? "⬢ " : ""}{reg.income}{reg.vp ? " ★" : ""}</text>
+                <text y={r.size * zoom < 14 ? -11 : 6.5} className="rmeta" fontSize={7.5}>{reg.income}{reg.vp ? " ★" : ""}</text>
               </g>
             );
           })}

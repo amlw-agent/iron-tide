@@ -54,7 +54,7 @@ export function Report({ game }: { game: GameState }) {
         <Duel label={`Victory points (${ax.vpToWin} to win)`} a={ax.vp} b={al.vp} />
         <Duel label="Income / turn" a={ax.income} b={al.income} />
         <Duel label="Territories" a={ax.regions} b={al.regions} />
-        <Duel label="Industrial hubs" a={ax.hubs} b={al.hubs} />
+        <Duel label="Industrial facilities" a={ax.hubs} b={al.hubs} />
         <Duel label="Army value" a={ax.value} b={al.value} />
         <Duel label="Land units" a={ax.land} b={al.land} />
         <Duel label="Air units" a={ax.air} b={al.air} />

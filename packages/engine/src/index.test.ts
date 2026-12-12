@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newGame, apply, botTurn, POWERS, incomeOf, vpOf, RULES, reachable, unitsAt } from "./index";
+import { newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -78,5 +78,53 @@ describe("battle calculator", () => {
     expect(a.attStart.infantry).toBe(2);
     const b = simulateBattle(s, "mekong_delta", 150, { attLandLast: true });
     expect(b.win).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("industrial facilities and retreat", () => {
+  it("builds a facility that deploys from next turn, and damage/repair change capacity", () => {
+    let s = newGame(3);
+    const p = s.active;
+    const id = Object.entries(RULES.regions).find(([rid, r]) => s.owners[rid] === p && r.income >= 2 && !hasFacility(s, rid))![0];
+    s.credits[p] = 40;
+    s.phase = "purchase";
+    const before = s.credits[p];
+    s = apply(s, { type: "buildFacility", at: id });
+    expect(hasFacility(s, id)).toBe(true);
+    expect(s.credits[p]).toBe(before - FACILITY_COST);
+    expect(() => apply({ ...s, phase: "deploy", reserve: { ...s.reserve, [p]: ["infantry"] } }, { type: "deploy", unit: "infantry", at: id })).toThrow();
+    // damage and repair
+    const hub = s.heldHubs[0]!;
+    const full = hubCapacity(s, hub);
+    s.facilities![hub]!.damage = 3;
+    expect(hubCapacity(s, hub)).toBe(Math.max(0, full - 3));
+    const c = s.credits[p];
+    s = apply(s, { type: "repair", at: hub, points: 2 });
+    expect(s.credits[p]).toBe(c - 2);
+    expect(s.facilities![hub]!.damage).toBe(1);
+  });
+
+  it("attackers retreat to a neighbouring friendly territory, but amphibious units cannot", () => {
+    const s0 = newGame(5);
+    const p = s0.active;
+    const team = RULES.factions[p].team;
+    const friendly = (o: string) => o !== "N" && RULES.factions[o as PowerId].team === team;
+    const y = Object.keys(RULES.regions).find((r) => friendly(s0.owners[r]!) && landNeighbors(r).some((n) => s0.owners[n] !== "N" && !friendly(s0.owners[n]!)))!;
+    const x = landNeighbors(y).find((n) => s0.owners[n] !== "N" && !friendly(s0.owners[n]!))!;
+    const mk = () => {
+      const s = structuredClone(s0);
+      s.units = s.units.filter((u) => u.loc !== x);
+      s.phase = "combat";
+      s.units.push({ id: "tA", type: "infantry", owner: p, loc: x, dmg: 0, moves: 0, from: y });
+      s.units.push({ id: "tD", type: "infantry", owner: s.owners[x] as PowerId, loc: x, dmg: 0, moves: 0, from: x });
+      s.battles[x] = { round: 1, done: false };
+      return s;
+    };
+    const out = apply(mk(), { type: "retreat", loc: x });
+    expect(out.units.find((u) => u.id === "tA")!.loc).toBe(y);
+    const amph = mk(); amph.units.find((u) => u.id === "tA")!.unloaded = true;
+    expect(() => apply(amph, { type: "retreat", loc: x })).toThrow();
+    const fresh = mk(); fresh.battles[x] = { round: 0, done: false };
+    expect(() => apply(fresh, { type: "retreat", loc: x })).toThrow();
   });
 });

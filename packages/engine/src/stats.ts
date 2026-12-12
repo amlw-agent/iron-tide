@@ -1,5 +1,5 @@
 import { RULES, POWERS } from "./data";
-import { def, incomeOf, powerTeam, vpOf } from "./query";
+import { def, incomeOf, powerTeam, vpOf, hasFacility, hubCapacity, facilityMax } from "./query";
 import { isSea } from "./data";
 import type { GameState, PowerId, Team, UnitType } from "./types";
 
@@ -23,7 +23,7 @@ export function powerStats(s: GameState): PowerStat[] {
     }
     return {
       power: p, team: powerTeam(p), income: incomeOf(s, p), credits: s.credits[p], regions: regs.length,
-      hubs: regs.filter(([id]) => RULES.regions[id]!.hub).length, vp: regs.reduce((n, [id]) => n + RULES.regions[id]!.vp, 0),
+      hubs: regs.filter(([id]) => hasFacility(s, id)).length, vp: regs.reduce((n, [id]) => n + RULES.regions[id]!.vp, 0),
       units: mine.length, value, byType, land, air, sea, atkPower: atk, defPower: dfn,
     };
   });

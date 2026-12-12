@@ -1,6 +1,6 @@
 import type React from "react";
 import { memo, useMemo } from "react";
-import type { GameState, PowerId, UnitType } from "@game/engine";
+import { facilityMap, facilityDamage, facilityMax, hubCapacity, RULES, type GameState, type PowerId, type UnitType } from "@game/engine";
 import { regionGeo, seaAnchors } from "./geo";
 
 /** Original unit glyphs on a 16x16 grid, drawn with currentColor. */
@@ -106,8 +106,26 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groups, zb, ppu, detail]);
 
+  const facs = useMemo(() => Object.keys(facilityMap(game)).map((id) => {
+    const r = regionGeo.find((g) => g.id === id); if (!r || !RULES.regions[id]) return null;
+    const dmg = facilityDamage(game, id);
+    return { id, x: r.x, y: r.y, owner: game.owners[id] as PowerId | "N", cap: hubCapacity(game, id), max: facilityMax(game, id), dmg };
+  }).filter(Boolean) as { id: string; x: number; y: number; owner: PowerId | "N"; cap: number; max: number; dmg: number }[], [game.owners, game.facilities]);
+
   return (
     <g pointerEvents="none" className="ulayer">
+      {facs.map((f) => {
+        const txt = f.dmg ? `${f.cap}/${f.max}` : String(f.max);
+        const w = 20 + txt.length * 6.2;
+        return (
+          <g key={"f" + f.id} transform={`translate(${f.x} ${f.y - 15 * s}) scale(${s})`}>
+            <title>{`Industrial facility: capacity ${f.cap} of ${f.max}${f.dmg ? ` (${f.dmg} damage)` : ""}`}</title>
+            <rect x={-w / 2} y={-8} width={w} height={16} rx={5} className={`fchip ${f.dmg ? "hurt" : ""}`} />
+            <g transform={`translate(${-w / 2 + 4} -6) scale(.75)`} className="fglyph"><path d="M0 16V6l5 3V6l5 3V2h5v14z" /><rect x="10.5" y="-2" width="2" height="4" /></g>
+            <text x={w / 2 - 5} y={3.6} className="fchip-t" textAnchor="end">{txt}</text>
+          </g>
+        );
+      })}
       {placed.map((p) => {
         const far = Math.hypot(p.x + p.w / 2 - p.ax, p.y + p.h / 2 - p.ay) > (T + 10) * s;
         return (

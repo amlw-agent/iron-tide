@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { RULES, POWERS, type DiaryEntry, type GameState, type PowerId } from "@game/engine";
 import { powerColor } from "./MapView";
 
-const ICON: Record<string, string> = { round: "◆", income: "¤", research: "✦", purchase: "⚒", move: "➤", battle: "⚔", capture: "⚑", raid: "✈", deploy: "⛯", note: "•" };
+const ICON: Record<string, string> = { round: "◆", income: "¤", research: "✦", purchase: "⚒", move: "➤", battle: "⚔", capture: "⚑", raid: "✈", deploy: "⛯", note: "•", industry: "⚙" };
 
 /** Per-turn chronicle built from the engine's structured event log. */
 export function Diary({ game, mine, onJump }: { game: GameState; mine: PowerId | null; onJump: (loc: string) => void }) {

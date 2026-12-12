@@ -132,3 +132,16 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .rtable tr.act td, .rtable tr.act th { background: color-mix(in srgb, var(--brass) 8%, transparent); } .rtable td.z { color: var(--dim); opacity: .5; }
 .trend { width: 100%; height: auto; } .tgrid { stroke: var(--line-soft); stroke-width: 1; } .tax { font: 500 9px Inter, sans-serif; fill: var(--dim); }
 .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px; color: var(--dim); } .legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+.retreatpick { position: relative; display: inline-block; }
+.retreatmenu { position: absolute; bottom: calc(100% + 6px); left: 0; display: flex; flex-direction: column; gap: 4px; background: var(--ink-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 16px 40px -10px #000; min-width: 170px; z-index: 5; }
+.retreatmenu button { text-align: left; white-space: nowrap; }
+.industry { margin: 14px 0 6px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.industry h5 { margin: 0 0 8px; font: 600 11px var(--caps); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+.facrow { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 5px 0; font-size: 12.5px; }
+.facrow .cap { font-variant-numeric: tabular-nums; color: var(--dim); } .facrow .cap.hurt { color: var(--bad); }
+.facrow button { padding: 3px 9px; font-size: 12px; }
+.facicon path { fill: #1b140a; stroke: #f6ecd2; stroke-width: 1.2; paint-order: stroke; } .facicon.hurt path { fill: #b3261e; }
+.rmeta.hurt { fill: #b3261e; }
+.fchip { fill: #1b140a; stroke: #f6ecd2; stroke-width: 1; } .fchip.hurt { fill: #7a1d17; }
+.fglyph path, .fglyph rect { fill: #f6ecd2; } .fchip-t { font: 700 9.5px Inter, system-ui, sans-serif; fill: #f6ecd2; }
