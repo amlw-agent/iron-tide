@@ -283,12 +283,12 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         <g pointerEvents="none">
           {regionGeo.map((r) => {
             const reg = RULES.regions[r.id]!;
-            const rb = t.k < 1.6 ? 5 : 7, rowW = 2 * rb + (reg.vp ? 2 * rb + 3 : 0);
+            const rb = t.k < 1.6 ? 6 : 9, rowW = 2 * rb + (reg.vp ? 2 * rb + 3 : 0);
             const o = game.owners[r.id] as PowerId | "N";
             return (
               <g key={r.id} transform={`translate(${r.x} ${r.y + 3 * sx}) scale(${sx})`}>
                 {r.size < 9 && <circle r={9} className="isle" style={{ fill: powerColor(o) }} />}
-                <circle cx={-rowW / 2 + rb} r={rb} className="coin" /><text x={-rowW / 2 + rb} y={rb * 0.38} className="coin-t" fontSize={rb * 1.3}>{reg.income}</text>
+                <g transform={`translate(${-rowW / 2 + rb} 0) scale(${rb / 7})`}><path className="prodhex" d="M0,-8 L7,-4 L7,4 L0,8 L-7,4 L-7,-4 Z" /><text y={3.4} className="prodnum" fontSize={10}>{reg.income}</text></g>
                 {reg.vp > 0 && (
                   <g transform={`translate(${rowW / 2 - rb} 0) scale(${rb / 7.6})`} className="vpmed">
                     <circle r={10} className="vphalo" />
@@ -311,7 +311,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         </g>
         <text x={20} y={H - 16} className="credit" fontSize={8} pointerEvents="none">Coastlines and borders: Natural Earth (public domain)</text>
       </svg>
-      <div className="maplegend"><span className="vpmini">★</span> Victory point territory <span className="coinmini">3</span> Production</div>
+      <div className="maplegend"><span className="vpmini">★</span> Victory point territory <span className="hexmini">3</span> Industrial production <span className="tokmini">4</span> Units in territory</div>
       <div className="zoomctl">
         <button aria-label="zoom in" onClick={() => { const r = wrap.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.4); }}>+</button>
         <button aria-label="zoom out" onClick={() => { const r = wrap.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.4); }}>−</button>

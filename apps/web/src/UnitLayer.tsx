@@ -124,7 +124,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
         const txt = f.dmg ? `${f.cap}/${f.max}` : String(f.max);
         const w = 20 + txt.length * 6.2;
         return (
-          <g key={"f" + f.id} transform={`translate(${f.x + ((k < 1.6 ? 5 : 7) + (f.vp ? (k < 1.6 ? 6.5 : 8.5) : 0) + 4 + w / 2) * s} ${f.y + 3 * s}) scale(${s})`}>
+          <g key={"f" + f.id} transform={`translate(${f.x + ((k < 1.6 ? 6 : 9) + (f.vp ? (k < 1.6 ? 7.5 : 10.5) : 0) + 4 + w / 2) * s} ${f.y + 3 * s}) scale(${s})`}>
             <title>{`Industrial facility: capacity ${f.cap} of ${f.max}${f.dmg ? ` (${f.dmg} damage)` : ""}`}</title>
             <rect x={-w / 2} y={-8} width={w} height={16} rx={5} className={`fchip ${f.dmg ? "hurt" : ""}`} />
             <g transform={`translate(${-w / 2 + 4} -6) scale(.75)`} className="fglyph"><path d="M0 16V6l5 3V6l5 3V2h5v14z" /><rect x="10.5" y="-2" width="2" height="4" /></g>
