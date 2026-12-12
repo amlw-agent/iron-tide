@@ -209,14 +209,25 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
               <g key={r.id} transform={`translate(${r.x} ${r.y})`}>
                 {r.size < 9 && <circle r={9} className="isle" style={{ fill: powerColor(game.owners[r.id] as PowerId | "N") }} />}
                 <g transform={`translate(0 ${r.size * zoom < 14 ? -14 : 4})`} className="prod">
-                  <circle cx={reg.vp ? -4.5 : 0} r={4.4} className="coin" /><text x={reg.vp ? -4.5 : 0} y={2.6} className="coin-t" fontSize={6.6}>{reg.income}</text>
-                  {reg.vp > 0 && <text x={5.2} y={3} className="vpstar" fontSize={8.5}>★</text>}
+                  <circle cx={0} r={4.4} className="coin" /><text x={0} y={2.6} className="coin-t" fontSize={6.6}>{reg.income}</text>
                 </g>
               </g>
             );
           })}
         </g>
         <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k >= 1.6} />
+        <g pointerEvents="none">
+          {regionGeo.filter((r) => RULES.regions[r.id]!.vp > 0).map((r) => {
+            const sc = Math.min(3, Math.max(1, 1.5 / (t.k * ppu)));
+            return (
+              <g key={r.id} transform={`translate(${r.x} ${r.y - 9 * sc}) scale(${sc})`} className="vpmed">
+                <circle r={11} className="vphalo" />
+                <circle r={7.6} className="vpdisc" style={{ stroke: powerColor(game.owners[r.id] as PowerId | "N") }} />
+                <path className="vpstar5" d="M0,-5.2 L1.5,-1.6 L5.3,-1.5 L2.3,0.9 L3.3,4.6 L0,2.5 L-3.3,4.6 L-2.3,0.9 L-5.3,-1.5 L-1.5,-1.6 Z" />
+              </g>
+            );
+          })}
+        </g>
         {/* neatline + cartouche */}
         <rect x={4} y={4} width={W - 8} height={H - 8} className="neat" pointerEvents="none" />
         <rect x={9} y={9} width={W - 18} height={H - 18} className="neat2" pointerEvents="none" />
@@ -227,6 +238,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         </g>
         <text x={20} y={H - 16} className="credit" fontSize={8} pointerEvents="none">Coastlines and borders: Natural Earth (public domain)</text>
       </svg>
+      <div className="maplegend"><span className="vpmini">★</span> Victory point territory <span className="coinmini">3</span> Production</div>
       <div className="zoomctl">
         <button aria-label="zoom in" onClick={() => { const r = wrap.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.4); }}>+</button>
         <button aria-label="zoom out" onClick={() => { const r = wrap.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.4); }}>−</button>

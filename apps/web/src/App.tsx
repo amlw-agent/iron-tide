@@ -12,6 +12,7 @@ import { Diary } from "./Diary";
 import { Report as WarReport } from "./Report";
 import { Chat, visibleChat, teamOfPower } from "./Chat";
 import { ResearchModal } from "./Research";
+import { VpTally } from "./VpTally";
 
 const PHASES: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
 const PHASE_LABEL: Record<Phase, string> = {
@@ -204,9 +205,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
         <div className="stats">
           <span title="Credits">💰 <b>{game.credits[game.active]}</b></span>
           <span title="Income per turn">+{incomeOf(game, game.active)}</span>
-          <span className="vp" title={`Victory points (${game.toggles.victory_vp} wins)`}>
-            <em style={{ color: "#e0b050" }}>Axis {axis}</em> · <em style={{ color: "#6fb1ff" }}>Allies {allies}</em>
-          </span>
+          <VpTally game={game} axis={axis} allies={allies} onFocus={(id) => setFocus({ id, n: Date.now() })} />
         </div>
         <div className="menu">
           <button onClick={undo} disabled={!session.history.length || !human}>↶ Undo</button>
