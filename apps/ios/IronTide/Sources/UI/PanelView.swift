@@ -92,7 +92,7 @@ struct PanelView: View {
     private func purchase(_ shop: PanelVM.Shop) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { store.send(["kind": "endPhase"]) } label: { Text("Done buying").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
-            Text("Reserve \(shop.reserve) · production \(shop.capacity) per turn").font(.caption).foregroundStyle(Theme.dim)
+            Text("Bought \(shop.reserve) of \(shop.capacity) · \(shop.room) more can be deployed this turn").font(.caption).foregroundStyle(Theme.dim)
             ForEach(shop.rows) { row in
                 HStack(spacing: 8) {
                     PieceIcon(owner: game.header.active, type: row.unit)
