@@ -460,6 +460,7 @@ final class BattleDirector {
                     let a = random(&seed) * 2 * .pi, d = 120 + random(&seed) * 170
                     let x = cos(a) * d, z = sin(a) * d
                     let k = 14 + random(&seed) * 26
+                    if coastal && x * m < 0 { continue }   // no mountains standing in the sea
                     let r = ModelEntity(mesh: rockMeshes[i % rockMeshes.count], materials: [rockMat])
                     r.scale = [k * 1.3, k * (0.8 + random(&seed) * 0.9), k]
                     r.orientation = simd_quatf(angle: random(&seed) * 6.28, axis: [0, 1, 0])
