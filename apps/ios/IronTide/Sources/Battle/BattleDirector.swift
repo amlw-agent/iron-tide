@@ -6,7 +6,7 @@ import UIKit
 
 @MainActor @Observable
 final class BattleHUD {
-    struct Roll: Identifiable { let id: Int; let shooter, owner: String; let need, roll: Int; let hit: Bool }
+    struct Roll: Identifiable { let id: Int; let shooter, owner, side: String; let need, roll: Int; let hit: Bool }
     var banner = ""
     var rolls: [Roll] = []
     var attackers = 0
@@ -376,8 +376,12 @@ final class BattleDirector {
     private func roll(_ b: ReplayItem.Beat) {
         rollCount += 1
         let owner = actors[b.shooterId]?.spec.owner ?? "N"
-        hud.rolls.append(.init(id: rollCount, shooter: b.shooterType, owner: owner, need: b.need, roll: b.roll, hit: b.hit))
-        if hud.rolls.count > 8 { hud.rolls.removeFirst(hud.rolls.count - 8) }
+        hud.rolls.append(.init(id: rollCount, shooter: b.shooterType, owner: owner, side: b.shooterSide, need: b.need, roll: b.roll, hit: b.hit))
+        // keep the latest few of each side, so one side's volley never pushes the other's off the strip
+        for side in ["atk", "def"] {
+            let mine = hud.rolls.filter { $0.side == side }
+            if mine.count > 8 { let drop = Set(mine.prefix(mine.count - 8).map(\.id)); hud.rolls.removeAll { drop.contains($0.id) } }
+        }
     }
 
     private func focusPoint(_ a: Actor) -> SIMD3<Float> { a.body.position + [0, a.height * 0.5, 0] }

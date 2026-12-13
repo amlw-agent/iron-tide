@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { RULES, POWERS, powerStats, teamStats, knownTech, type GameState, type PowerId, type RoundStat, type UnitType } from "@game/engine";
+import { RULES, POWERS, powerStats, teamStats, powerLuck, knownTech, type GameState, type PowerId, type RoundStat, type UnitType } from "@game/engine";
 import { powerColor } from "./MapView";
 import { TECH } from "./Research";
 
@@ -17,19 +17,22 @@ function Duel({ label, a, b, fmt = (n: number) => String(n) }: { label: string; 
   );
 }
 
-type Metric = "income" | "regions" | "value" | "vp";
-const METRICS: { id: Metric; label: string }[] = [{ id: "income", label: "Income" }, { id: "regions", label: "Territories" }, { id: "value", label: "Army value" }, { id: "vp", label: "Victory points" }];
+type Metric = "income" | "regions" | "value" | "vp" | "luck";
+const METRICS: { id: Metric; label: string }[] = [{ id: "income", label: "Income" }, { id: "regions", label: "Territories" }, { id: "value", label: "Army value" }, { id: "vp", label: "Victory points" }, { id: "luck", label: "Luck" }];
 
 function Trend({ hist, metric }: { hist: RoundStat[]; metric: Metric }) {
   const W = 440, H = 150, P = 22;
   const rounds = [...new Set(hist.map((h) => h.round))].sort((a, b) => a - b);
-  const series = POWERS.map((p) => ({ p, pts: rounds.map((r) => hist.find((h) => h.round === r && h.power === p)?.[metric] ?? null) }));
-  const max = Math.max(1, ...series.flatMap((s) => s.pts.filter((v): v is number => v != null)));
+  const val = (h: RoundStat | undefined) => h == null ? null : metric === "luck" ? (h.luck ?? 0) / 10 : h[metric];
+  const series = POWERS.map((p) => ({ p, pts: rounds.map((r) => val(hist.find((h) => h.round === r && h.power === p))) }));
+  const all = series.flatMap((s) => s.pts.filter((v): v is number => v != null));
+  const max = Math.max(metric === "luck" ? 1 : 1, ...all), min = metric === "luck" ? Math.min(-1, ...all) : 0;
   const x = (i: number) => P + (rounds.length < 2 ? 0 : (i / (rounds.length - 1)) * (W - P * 2));
-  const y = (v: number) => H - P - (v / max) * (H - P * 2);
+  const y = (v: number) => H - P - ((v - min) / (max - min)) * (H - P * 2);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="trend">
-      {[0, 0.5, 1].map((f) => <g key={f}><line x1={P} x2={W - P} y1={y(max * f)} y2={y(max * f)} className="tgrid" /><text x={P - 4} y={y(max * f) + 3} className="tax" textAnchor="end">{Math.round(max * f)}</text></g>)}
+      {[0, 0.5, 1].map((f) => { const v = min + (max - min) * f; return <g key={f}><line x1={P} x2={W - P} y1={y(v)} y2={y(v)} className="tgrid" /><text x={P - 4} y={y(v) + 3} className="tax" textAnchor="end">{metric === "luck" ? v.toFixed(1) : Math.round(v)}</text></g>; })}
+      {metric === "luck" && <line x1={P} x2={W - P} y1={y(0)} y2={y(0)} className="tgrid" strokeDasharray="4 3" />}
       {rounds.map((r, i) => (rounds.length <= 8 || i % 2 === 0) && <text key={r} x={x(i)} y={H - 6} className="tax" textAnchor="middle">R{r}</text>)}
       {series.map(({ p, pts }) => {
         const d = pts.map((v, i) => v == null ? "" : `${i && pts[i - 1] != null ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
@@ -104,6 +107,20 @@ export function Report({ game, viewer = null }: { game: GameState; viewer?: Powe
           </table>
         </div>
       </section>
+      {ps.some((p) => powerLuck(game, p.power).dice > 0) && (
+        <section>
+          <h4>Luck of the dice <small className="hint">Hits scored against the hits the target numbers predicted. Positive means lucky.</small></h4>
+          <div className="tablewrap">
+            <table className="rtable">
+              <thead><tr><th></th><th>Dice</th><th>Hits</th><th>Expected</th><th>Luck</th></tr></thead>
+              <tbody>{POWERS.map((p) => { const l = powerLuck(game, p); return (
+                <tr key={p}><th><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}</th>
+                  <td>{l.dice}</td><td>{l.hits}</td><td>{l.expected.toFixed(1)}</td>
+                  <td className={l.luck > 0.05 ? "lucky" : l.luck < -0.05 ? "unlucky" : ""}><b>{l.dice ? `${l.luck > 0.05 ? "+" : ""}${l.luck.toFixed(1)}` : "·"}</b></td></tr>); })}</tbody>
+            </table>
+          </div>
+        </section>
+      )}
       <section>
         <h4>Trends</h4>
         <div className="chips">{METRICS.map((m) => <button key={m.id} className={metric === m.id ? "on" : ""} onClick={() => setMetric(m.id)}>{m.label}</button>)}</div>

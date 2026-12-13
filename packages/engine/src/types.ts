@@ -65,7 +65,9 @@ export interface DiaryEntry {
   result?: "won" | "lost" | "draw" | "retreated" | "ongoing";
 }
 /** Snapshot taken at the end of each power's turn (for trends). */
-export interface RoundStat { round: number; power: PowerId; income: number; regions: number; vp: number; units: number; value: number; credits: number }
+/** Dice a power has rolled: hits scored against the hits its target numbers predicted (in tenths of a hit, so it stays integer). */
+export interface LuckTally { dice: number; hits: number; expTenths: number }
+export interface RoundStat { round: number; power: PowerId; income: number; regions: number; vp: number; units: number; value: number; credits: number; luck?: number }
 export interface ResearchAttempt { roll: number; hit: boolean; tech?: Breakthrough }
 export interface ResearchResult { id: number; round: number; power: PowerId; cost: number; attempts: ResearchAttempt[] }
 export type ChatChannel = "all" | "team";
@@ -101,6 +103,8 @@ export interface GameState {
   log: string[];
   diary?: DiaryEntry[];
   history?: RoundStat[];
+  /** Dice luck per power over the whole game (see luck.ts). Missing in old saves = nothing rolled yet. */
+  luck?: Partial<Record<PowerId, LuckTally>>;
   /** In-game chat. Team messages are only shown to the sender's alliance. */
   chat?: ChatMessage[];
   /** Outcome of the most recent research phase, for the UI. Attempts are independent: a miss keeps nothing, but spent credits are the only loss. */
