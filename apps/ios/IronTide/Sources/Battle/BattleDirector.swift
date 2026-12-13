@@ -11,6 +11,9 @@ final class BattleHUD {
     var rolls: [Roll] = []
     var attackers = 0
     var defenders = 0
+    /// Attack and defence strength of the units still fighting, per side.
+    var attackerPower = (atk: 0, def: 0)
+    var defenderPower = (atk: 0, def: 0)
     var finished = false
     var speed: Float = 1
 }
@@ -596,6 +599,13 @@ final class BattleDirector {
     private func count() {
         hud.attackers = actors.values.filter { $0.spec.side == "atk" && $0.alive && (sea || !Self.seaTypes.contains($0.spec.type)) }.count
         hud.defenders = actors.values.filter { $0.spec.side == "def" && $0.alive }.count
+        func power(_ side: String) -> (atk: Int, def: Int) {
+            let alive = Set(actors.values.filter { $0.alive }.map { $0.spec.id })
+            return replay.units.filter { $0.side == side && alive.contains($0.id) && (side == "def" || sea || !Self.seaTypes.contains($0.type)) }
+                .reduce((atk: 0, def: 0)) { ($0.atk + ($1.atk ?? 0), $0.def + ($1.def ?? 0)) }
+        }
+        hud.attackerPower = power("atk")
+        hud.defenderPower = power("def")
     }
 
     // MARK: - Script

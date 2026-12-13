@@ -66,3 +66,5 @@ Battle dice bar on compact iPhone (landscape): slim strips with small cards (max
 Battle dice bar sizing (iOS): rows hug their cards instead of stretching across the screen; cards are capped at 56pt (34pt on compact iPhone) and only shrink or wrap when many dice need the room. Web board unchanged.
 
 Battle screen title ("Battle for X" / "Sea battle · X") is shown on both web and iOS, all size classes.
+
+Battle top cards: each power's card sits above its own forces (mirrored when the attackers come from the east, same `atkEast` flag as the 3D scene). On large displays (web ≥900px wide, iOS regular height) the cards also show live attack and defence strength of the units still fighting; compact iPhones keep the short card. Strengths come from the engine unit stats via `RUnit.atk/def` in the replay.
