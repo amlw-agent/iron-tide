@@ -255,6 +255,43 @@ final class MapRenderer: NSObject, MTKViewDelegate {
               let cmd = queue.makeCommandBuffer() else { return }
         pass.colorAttachments[0].loadAction = .dontCare
         guard let enc = cmd.makeRenderCommandEncoder(descriptor: pass) else { return }
+        encode(enc)
+        enc.endEncoding()
+        cmd.present(drawable)
+        cmd.commit()
+    }
+
+    /// Draws one frame into a new image without a view, at `viewSize` points and `displayScale`.
+    func snapshot() -> CGImage? {
+        let w = Int(viewSize.x * displayScale), h = Int(viewSize.y * displayScale)
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+        d.usage = .renderTarget
+        d.storageMode = .shared
+        guard let target = device.makeTexture(descriptor: d) else { return nil }
+        d.textureType = .type2DMultisample
+        d.sampleCount = 4
+        d.storageMode = .private
+        guard let msaa = device.makeTexture(descriptor: d), let cmd = queue.makeCommandBuffer() else { return nil }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = msaa
+        pass.colorAttachments[0].resolveTexture = target
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .multisampleResolve
+        guard let enc = cmd.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+        encode(enc)
+        enc.endEncoding()
+        cmd.commit()
+        cmd.waitUntilCompleted()
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        target.getBytes(&bytes, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        return CGDataProvider(data: Data(bytes) as CFData).flatMap {
+            CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: info, provider: $0, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        }
+    }
+
+    private func encode(_ enc: MTLRenderCommandEncoder) {
         var u = Uniforms(viewport: viewSize, offset: camera.offset, scale: camera.scale, pixel: 1 / displayScale, world: [map.w, map.h])
 
         func quad(_ pipe: MTLRenderPipelineState, _ texture: MTLTexture? = nil) {
@@ -317,9 +354,6 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             enc.setFragmentTexture(atlas.texture, index: 0)
             enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: spriteCount)
         }
-        enc.endEncoding()
-        cmd.present(drawable)
-        cmd.commit()
     }
 
     private var shadowFill: [ObjectIdentifier: MTLBuffer] = [:]

@@ -199,6 +199,7 @@ struct MapOverlay {
         let facilities = Dictionary(uniqueKeysWithValues: vm.facilities.map { ($0.id, $0) })
         var obstacles: [Box] = []
         var placedLabels: [Box] = []
+        var labelSprites: [Int] = []
 
         // sea names
         if scale >= 0.55 {
@@ -219,6 +220,7 @@ struct MapOverlay {
             let box = Box(x: c.x - e.size.x / 2, y: c.y - 13 - e.size.y, w: e.size.x, h: e.size.y, own: r.id)
             if placedLabels.contains(where: { Self.overlap(box, $0, 0) }) { continue }
             placedLabels.append(box)
+            labelSprites.append(out.sprites.count)
             out.sprites.append(sprite(e, at: [r.x, r.y], dy: -13 - e.size.y / 2))
         }
         obstacles += placedLabels
@@ -303,6 +305,14 @@ struct MapOverlay {
                 out.sprites.append(Sprite(anchor: c.anchor, offset: origin + p, size: e.size, uv0: e.uv0, uv1: e.uv1))
             }
             out.hits.append((c.loc, c.anchor, [origin.x - c.w / 2, origin.y], [origin.x + c.w / 2, origin.y + c.h]))
+        }
+
+        // Zoomed out, a name that armies would cover is left off: half a word reads worse than none.
+        if scale < 1.05 {
+            let covered = zip(placedLabels, labelSprites).filter { label, _ in
+                taken.contains { Self.overlap(label, $0, -3) }
+            }
+            for (_, i) in covered.reversed() { out.sprites.remove(at: i) }
         }
 
         // canals and mountain barriers

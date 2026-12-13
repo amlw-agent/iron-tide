@@ -73,6 +73,7 @@
 		AE4B581C7A7B62631885F540 /* piece_B_aa_gun.png in Resources */ = {isa = PBXBuildFile; fileRef = 88CB74819716F6B9CA554766 /* piece_B_aa_gun.png */; };
 		AF200FDD568D9AA2E439472B /* MapOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04D960B66538E77E34A06887 /* MapOverlay.swift */; };
 		AFF5B1F6E1B383F8C0C13A41 /* models.bin in Resources */ = {isa = PBXBuildFile; fileRef = 5DE0B513AC3457A7AD3D0C2B /* models.bin */; };
+		B165C43BFE54D757216E0062 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5F6B06AB1BE0A82FF8D34ACB /* Assets.xcassets */; };
 		B1A62C7E8EC71DBC9B4BF73A /* engine.js in Resources */ = {isa = PBXBuildFile; fileRef = 6CCF927A5FBEF41C2D94560D /* engine.js */; };
 		B639B82E884AA3353B19B807 /* piece_B_artillery.png in Resources */ = {isa = PBXBuildFile; fileRef = D47AE41E4FA3157915C397D7 /* piece_B_artillery.png */; };
 		B8156EA3B28DC3DAC0CA6A7D /* piece_G_transport.png in Resources */ = {isa = PBXBuildFile; fileRef = 2274C1D0DDE862CC33836F2A /* piece_G_transport.png */; };
@@ -158,6 +159,7 @@
 		580713834943FF97262F5B42 /* piece_R_artillery.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_artillery.png; sourceTree = "<group>"; };
 		59E3E22FE346B0D94DA04ACE /* piece_R_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_bomber.png; sourceTree = "<group>"; };
 		5DE0B513AC3457A7AD3D0C2B /* models.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = models.bin; sourceTree = "<group>"; };
+		5F6B06AB1BE0A82FF8D34ACB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		69C4C9601C1ADDFF7C10B48B /* piece_G_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_bomber.png; sourceTree = "<group>"; };
 		6A5C1CECAAFED0A65D4C63A0 /* piece_B_transport.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_transport.png; sourceTree = "<group>"; };
 		6C34480C2EE4F37C26EA74A0 /* piece_B_tank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_tank.png; sourceTree = "<group>"; };
@@ -357,6 +359,7 @@
 		48C5DBDB59FDCBC599245055 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				5F6B06AB1BE0A82FF8D34ACB /* Assets.xcassets */,
 				ABC3428E51853CE216451387 /* Shaders.msl */,
 				0F4025A16083F51947376EF4 /* Generated */,
 			);
@@ -512,6 +515,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B165C43BFE54D757216E0062 /* Assets.xcassets in Resources */,
 				5258C34D914BCD82014DAB84 /* Shaders.msl in Resources */,
 				B1A62C7E8EC71DBC9B4BF73A /* engine.js in Resources */,
 				F385087FBA83E1572B67AA72 /* ground_brown_mud_dry.jpg in Resources */,
