@@ -102,6 +102,9 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
     // the whole world fits beside a side panel, not under it
     private var fitScale: Float { min((size.x - Float(covered.left + covered.right)) / world.x, size.y / world.y) }
 
+    /// Smallest zoom: one world width spans the whole view, so no territory ever shows twice at once.
+    private var minScale: Float { max(fitScale, size.x / world.x) }
+
     private var visibleCenter: SIMD2<Float> {
         let w = Float(covered.left) + (size.x - Float(covered.left + covered.right)) / 2
         let h = Float(covered.top) + (size.y - Float(covered.top + covered.bottom)) / 2
@@ -110,7 +113,7 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
 
     private func clamp(_ c: Camera) -> Camera {
         var c = c
-        c.scale = min(7, max(fitScale, c.scale))
+        c.scale = min(7, max(minScale, c.scale))
         // only north and south have edges: east and west the world goes round for ever
         let content = world.y * c.scale
         let top = Float(covered.top), bottom = Float(covered.bottom), room = size.y - top - bottom
@@ -160,7 +163,7 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         // wide windows show the whole world; tall or narrow spaces (a phone, one page of a fold) fill the height
         let room = size.y - Float(covered.top + covered.bottom)
         let tall = size.x / max(1, room) < 1.3 || size.x - Float(covered.left + covered.right) < 640
-        let scale = tall ? max(fitScale, room / world.y) : fitScale
+        let scale = tall ? max(minScale, room / world.y) : minScale
         let x = home.flatMap { MapData.shared.anchor($0) }?.x ?? 1090
         let target: SIMD2<Float> = tall ? [x, world.y / 2] : world / 2
         let c = Camera(scale: scale, offset: visibleCenter - target * scale)
@@ -173,7 +176,7 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         guard let renderer else { return }
         var c = renderer.camera
         let at = SIMD2<Float>(Float(p.x), Float(p.y))
-        let k = min(7, max(fitScale, c.scale * factor)) / c.scale
+        let k = min(7, max(minScale, c.scale * factor)) / c.scale
         c.offset = at - (at - c.offset) * k
         c.scale *= k
         setCamera(c)
