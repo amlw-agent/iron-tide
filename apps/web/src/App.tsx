@@ -3,7 +3,7 @@ import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, POWERS, battleLoss, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
+  RULES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
@@ -14,7 +14,7 @@ import { BattleCalc, useSim } from "./BattleCalc";
 import { seaName } from "./geo";
 import { Diary } from "./Diary";
 import { Report as WarReport } from "./Report";
-import { LossLine } from "./BattleBoard";
+import { LossLine, LuckLine } from "./BattleBoard";
 import { Chat, visibleChat, teamOfPower } from "./Chat";
 import { ResearchModal } from "./Research";
 import { VpTally } from "./VpTally";
@@ -341,7 +341,7 @@ function Winner({ game, onNew }: { game: GameState; onNew: () => void }) {
 }
 
 function Report({ r }: { r: NonNullable<GameState["lastReport"]> }) {
-  return <section className="report"><h3>Last battle · {nm(r.loc)}</h3>{r.lines.slice(-6).map((l, i) => <div key={i}>{l}</div>)}{r.history?.length ? <div className="losssum"><LossLine l={battleLoss(r.history).att} title="Attacker" /><LossLine l={battleLoss(r.history).def} title="Defender" /></div> : null}</section>;
+  return <section className="report"><h3>Last battle · {nm(r.loc)}</h3>{r.lines.slice(-6).map((l, i) => <div key={i}>{l}</div>)}{r.history?.length ? <div className="losssum"><LossLine l={battleLoss(r.history).att} title="Attacker" /><LossLine l={battleLoss(r.history).def} title="Defender" /><LuckLine l={battleLuck(r.history).att} title="Attacker" /><LuckLine l={battleLuck(r.history).def} title="Defender" /></div> : null}</section>;
 }
 
 function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDeployUnit, selected, setSelected, say, openBattle }: {

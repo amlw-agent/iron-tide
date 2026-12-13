@@ -50,7 +50,7 @@ one-sided change; remove it in the change that closes the gap.
 | --- | --- | --- | --- |
 | Online play: accounts, server games, turn notifications | web | iOS | stage 2 (login from either must reach the same games) |
 | Chat | web | iOS | needs online play first |
-| War report charts | web | iOS | |
+| War report charts (incl. the luck trend line) | web | iOS | iOS has the per-power luck table in the side panel, not the charts |
 | 3D battle scenery: scanned rocks (`rocks.glb`), fuller trees | web | iOS | iOS battle scene to load the same GLB (PR 23) |
 | Turn flow (selection, attack planning, undo, bot pacing) | web `store.ts` / `App.tsx` | iOS `bridge/bridge.ts` has its own copy | structural debt: extract into a shared package so only rendering differs |
 

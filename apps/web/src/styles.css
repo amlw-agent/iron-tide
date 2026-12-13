@@ -170,3 +170,4 @@ button.danger { border-color: #7a2d2d; color: #ff9b9b; }
 .lossline { font-size: 12px; color: #ffb59b; margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; } .lossline.none { color: #9aa889; }
 .losssum { border-top: 1px solid #5a4a2e; margin-top: 8px; padding-top: 6px; } .losssum h4, .histrow .lossline { margin: 2px 0; } .histrow { margin: 6px 0; }
 @media (max-width: 800px) { .bboard { grid-template-columns: 1fr; } }
+.luckline { font-size: 12px; margin-top: 3px; color: #b8a77f; } .luckline small { color: #8d7e5c; } .luckline.lucky, .rtable td.lucky { color: #5fd18a; } .luckline.unlucky, .rtable td.unlucky { color: #ff7a6b; }
