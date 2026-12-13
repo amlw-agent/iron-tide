@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, pendingBattles, facilityMap, facilityDamage } from "./index";
+import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -28,6 +28,33 @@ describe("bots", () => {
     const s = newGame(1);
     const x = apply(s, { type: "research", attempts: 0 });
     expect(() => apply(x, { type: "buy", unit: "battleship", n: 9 })).toThrow();
+  });
+  it("purchases are capped at facility capacity, with the reserve counting against it", () => {
+    let s = newGame(1);
+    s = apply(s, { type: "research", attempts: 0 });
+    const p = s.active, cap = deployCapacity(s, p);
+    expect(cap).toBeGreaterThan(0);
+    s.credits[p] = 9999;
+    expect(() => apply(s, { type: "buy", unit: "infantry", n: cap + 1 })).toThrow(/can deploy only/);
+    s = apply(s, { type: "buy", unit: "infantry", n: cap });
+    expect(purchaseRoom(s, p)).toBe(0);
+    expect(() => apply(s, { type: "buy", unit: "infantry", n: 1 })).toThrow(/any more units/);
+    s = apply(s, { type: "unbuy", unit: "infantry", n: 1 });
+    expect(purchaseRoom(s, p)).toBe(1);
+    // an unplaced reserve left over from last turn uses up room too
+    s.reserve[p] = Array(cap).fill("infantry");
+    expect(() => apply(s, { type: "buy", unit: "tank", n: 1 })).toThrow();
+  });
+  it("bomb damage lowers purchase capacity and a lost facility removes it", () => {
+    let s = newGame(1);
+    s = apply(s, { type: "research", attempts: 0 });
+    const p = s.active, h = s.heldHubs[0]!;
+    const before = deployCapacity(s, p);
+    s.facilities = { ...(s.facilities ?? {}) } as any;
+    s.facilities![h] = { damage: 1 };
+    expect(deployCapacity(s, p)).toBe(before - 1);
+    s.owners[h] = "N" as any;
+    expect(deployCapacity(s, p)).toBeLessThan(before - 1);
   });
   it("infantry can move one step in friendly land", () => {
     let s = newGame(1);

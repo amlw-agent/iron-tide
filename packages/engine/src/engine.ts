@@ -2,7 +2,7 @@ import { RULES, POWERS, SEA_NAMES, teamOf, isSea, regionCoast, landNeighbors, co
 import { roll } from "./rng";
 import {
   def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, unitById, reachable, maxMoves, canLand, freeSlot,
-  incomeOf, vpOf, grossTeamIncome, hubCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
+  incomeOf, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, seasonOf, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids,
 } from "./query";
 import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions } from "./combat";
@@ -446,6 +446,8 @@ export function apply(prev: GameState, a: Action): GameState {
       if (s.phase !== "purchase") fail("Not the purchase phase");
       const n = Math.max(1, a.n | 0), c = unitCost(s, p, a.unit) * n;
       if (c > s.credits[p]) fail("Not enough credits");
+      const room = purchaseRoom(s, p);
+      if (n > room) fail(room === 0 ? `Your facilities can't deploy any more units this turn (capacity ${deployCapacity(s, p)}, ${s.reserve[p].length} already bought)` : `Your facilities can deploy only ${room} more unit${room > 1 ? "s" : ""} this turn`);
       s.credits[p] -= c;
       for (let i = 0; i < n; i++) s.reserve[p].push(a.unit);
       break;

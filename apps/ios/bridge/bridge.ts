@@ -3,7 +3,7 @@
 // Swift only draws the returned view model and reports what the player touched.
 import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
-  hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
+  hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
   canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_NAME,
   type Action, type GameState, type PowerId, type Unit, type UnitType,
@@ -327,8 +327,8 @@ function panel(game: GameState) {
   }
   if (me && ph === "purchase") {
     out.shop = {
-      capacity: game.heldHubs.reduce((a, h) => a + hubCapacity(game, h), 0), reserve: game.reserve[p].length,
-      rows: UNIT_ORDER.map((t) => { const d = def(t), cost = unitCost(game, p, t); return { unit: t, label: label(t), cost, stats: `${d.atk}/${d.def_} · move ${d.move}${d.hp > 1 ? " · 2 hp" : ""}`, count: game.reserve[p].filter((x) => x === t).length, canBuy: cost <= game.credits[p] }; }),
+      capacity: deployCapacity(game, p), room: purchaseRoom(game, p), reserve: game.reserve[p].length,
+      rows: UNIT_ORDER.map((t) => { const d = def(t), cost = unitCost(game, p, t); return { unit: t, label: label(t), cost, stats: `${d.atk}/${d.def_} · move ${d.move}${d.hp > 1 ? " · 2 hp" : ""}`, count: game.reserve[p].filter((x) => x === t).length, canBuy: cost <= game.credits[p] && purchaseRoom(game, p) > 0 }; }),
       facilities: Object.keys(facilityMap(game)).filter((h) => game.owners[h] === p).map((h) => {
         const dmg = facilityDamage(game, h), pts = Math.min(dmg, game.credits[p]);
         return { id: h, name: nm(h), capacity: `${hubCapacity(game, h)}/${facilityMax(game, h)}`, damage: dmg, repair: pts };

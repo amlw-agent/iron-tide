@@ -4,7 +4,7 @@ import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
+  RULES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
@@ -373,10 +373,10 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
     ))}</div>;
   }
   if (game.phase === "purchase") {
-    const cap = game.heldHubs.reduce((a, h) => a + hubCapacity(game, h), 0);
+    const cap = deployCapacity(game, p), room = purchaseRoom(game, p);
     const counts = (t: UnitType) => game.reserve[p].filter((x) => x === t).length;
     return <>
-      <div className="note">Reserve {game.reserve[p].length} units · production capacity {cap}/turn</div>
+      <div className="note">Bought {game.reserve[p].length} of {cap} · {room} more can be deployed this turn (facility capacity)</div>
       <div className="shop">{UNIT_ORDER.map((t) => {
         const d = def(t), cost = unitCost(game, p, t);
         return <div key={t} className="shoprow">
@@ -384,7 +384,7 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
           <span className="st">{cost}<Coin /> · {d.atk}/{d.def_} · mv {d.move}{d.hp > 1 ? " · 2hp" : ""}{cost > game.credits[p] ? ` · need ${cost - game.credits[p]} more` : ""}</span>
           <button disabled={!counts(t)} onClick={() => act({ type: "unbuy", unit: t, n: 1 })}>−</button>
           <b>{counts(t)}</b>
-          <button disabled={cost > game.credits[p]} onClick={() => act({ type: "buy", unit: t, n: 1 })}>+</button>
+          <button disabled={cost > game.credits[p] || room < 1} title={room < 1 ? "Your facilities can't deploy any more units this turn" : undefined} onClick={() => act({ type: "buy", unit: t, n: 1 })}>+</button>
         </div>;
       })}</div>
       <div className="industry">

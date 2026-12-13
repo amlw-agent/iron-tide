@@ -260,6 +260,11 @@ export const facilityMax = (s: GameState, hub: string) =>
   (RULES.regions[hub]?.income ?? 0) + (abilities(s) && s.owners[hub] === "A" ? 2 : 0);
 /** Capacity this turn: base minus bomb damage. */
 export const hubCapacity = (s: GameState, hub: string) => Math.max(0, facilityMax(s, hub) - facilityDamage(s, hub));
+/** Units the active power can deploy this turn: capacity of its held facilities (minus bomb damage). */
+export const deployCapacity = (s: GameState, p: PowerId) =>
+  s.heldHubs.reduce((a, h) => a + (s.owners[h] === p ? hubCapacity(s, h) : 0), 0);
+/** Units still buyable: capacity minus units already waiting in the reserve (unplaced units count against it). */
+export const purchaseRoom = (s: GameState, p: PowerId) => Math.max(0, deployCapacity(s, p) - s.reserve[p].length);
 /** Why a facility cannot be built here (null = allowed). */
 export function facilityBlock(s: GameState, id: string, p: PowerId): string | null {
   const r = RULES.regions[id];

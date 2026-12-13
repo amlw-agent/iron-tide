@@ -1,7 +1,7 @@
 import { RULES, landNeighbors, regionCoast, isSea, coastRegions, seaNeighbors } from "./data";
 import { landNeighbors as landNbrs } from "./data";
 import { apply } from "./engine";
-import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, cargoOf, freeSlot, walkNeighbors, canLand, facilityMax, canRaid, attackMoveBlock } from "./query";
+import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, cargoOf, freeSlot, walkNeighbors, canLand, facilityMax, canRaid, attackMoveBlock, deployCapacity } from "./query";
 import type { Action, GameState, PowerId, Unit, UnitType } from "./types";
 
 function enemyDist(s: GameState): Map<string, number> {
@@ -97,7 +97,7 @@ export function botAction(s: GameState): Action {
     case "purchase": {
       const hurt = s.heldHubs.find((h) => facilityDamage(s, h) > 0 && s.credits[p] > 0);
       if (hurt) return { type: "repair", at: hurt, points: Math.min(facilityDamage(s, hurt), s.credits[p]) };
-      const cap = s.heldHubs.reduce((a, h) => a + hubCapacity(s, h), 0) + 0;
+      const cap = deployCapacity(s, p);
       const queued = s.reserve[p].length;
       const menu: UnitType[] = ["infantry", "tank", "infantry", "artillery", "tank", "fighter", "infantry", "tank"];
       const trCount = s.units.filter((u) => u.owner === p && u.type === "transport").length + s.reserve[p].filter((x) => x === "transport").length;
