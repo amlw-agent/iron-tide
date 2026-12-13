@@ -69,7 +69,8 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
 
     private var world: SIMD2<Float> { [MapData.shared.w, MapData.shared.h] }
     private var size: SIMD2<Float> { [Float(bounds.width), Float(bounds.height)] }
-    private var fitScale: Float { min(size.x / world.x, size.y / world.y) }
+    // the whole world fits beside a side panel, not under it
+    private var fitScale: Float { min((size.x - Float(covered.left + covered.right)) / world.x, size.y / world.y) }
 
     private var visibleCenter: SIMD2<Float> {
         let w = Float(covered.left) + (size.x - Float(covered.left + covered.right)) / 2
