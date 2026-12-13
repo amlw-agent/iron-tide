@@ -1,5 +1,5 @@
 // The atlas baked by scripts/build-assets.mjs: polygons already triangulated, in the web map's
-// 2000 x 951 projected units.
+// 2000 x 990 projected units (Miller, wrapping east to west).
 import Foundation
 import simd
 
@@ -29,6 +29,9 @@ struct MapData: Decodable {
         return nil
     }
 
+    /// The copy of `x` closest to `reference` on the wrapping world.
+    func nearest(_ x: Float, to reference: Float) -> Float { x - ((x - reference) / w).rounded() * w }
+
     private static func contains(_ p: SIMD2<Float>, _ rings: [[Float]]) -> Bool {
         var inside = false
         for r in rings {
@@ -44,8 +47,9 @@ struct MapData: Decodable {
     }
 
     /// Which territory or sea zone is under `p`. `slop` is a finger radius in map units, so tiny islands stay tappable.
-    func location(at p: SIMD2<Float>, slop: Float) -> String? {
-        for r in regions where r.size < 9 && simd_distance(p, [r.x, r.y]) < max(slop, r.size) { return r.id }
+    func location(at point: SIMD2<Float>, slop: Float) -> String? {
+        let p = SIMD2<Float>(point.x - (point.x / w).rounded(.down) * w, point.y)
+        for r in regions where r.size < 9 && simd_distance(p, [nearest(r.x, to: p.x), r.y]) < max(slop, r.size) { return r.id }
         if let r = regions.first(where: { Self.contains(p, $0.rings) }) { return r.id }
         if Self.contains(p, wild.rings) { return nil }
         return seas.first(where: { Self.contains(p, $0.rings) })?.id

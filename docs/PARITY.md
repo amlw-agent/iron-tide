@@ -48,7 +48,6 @@ one-sided change; remove it in the change that closes the gap.
 
 | Item | On | Missing on | Notes / owner |
 | --- | --- | --- | --- |
-| Continuous east-west scrolling (the world is one cylinder; tiles repeat, camera wraps, arrows take the short way round) | web `MapView.tsx` | iOS `MapRenderer.swift` / `MapView.swift` | map data (Miller projection, `map.json`, relief) is already regenerated for both; iOS still draws a single copy of the world. Needs: draw the Metal passes at offsets of `world.x` for each visible tile, wrap `Camera.offset.x` by the world width, wrap hit-testing and arrow endpoints |
 | Online play: accounts, server games, turn notifications | web | iOS | stage 2 (login from either must reach the same games) |
 | Chat | web | iOS | needs online play first |
 | War report charts | web | iOS | |
