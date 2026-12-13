@@ -21,6 +21,21 @@ arguments to skip setup.
 
 Tests play a full bot war and a human turn with a battle, and check that every territory can be tapped.
 
+## Foldable iPhone
+
+Layout follows the window size and the system's reserved regions, never the device model. Folded it uses the
+phone layout, open it has a side panel, and half open it keeps clear of the fold: held like a book the panel
+and the battle board take one page, stood like a laptop the map or the fight is above and the controls below.
+
+The simulator is the iPhone Duo device in Xcode (`xcrun simctl create "iPhone Duo"
+com.apple.CoreSimulator.SimDeviceType.iPhone-Duo`, without naming a runtime). Half open, take screenshots
+with `xcrun simctl io <id> screenshot --display=3 out.png`; some tools return a stale frame there.
+
+## Apple Pencil
+
+Drag from your forces to another place to order a move; drag anywhere else to move the map. Hovering names
+a place and its forces. Double-tap or squeeze undoes. Fingers always move the map.
+
 ## Shaders
 
 `Resources/Shaders.msl` is compiled when the app starts, so building does not need Xcode's separate Metal

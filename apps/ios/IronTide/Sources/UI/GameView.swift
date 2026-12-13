@@ -11,6 +11,8 @@ struct GameView: View {
     @State private var panelHidden = false
     @State private var drawer = Drawer.peek
     @GestureState private var drag: CGFloat = 0
+    @Environment(\.preferredPencilDoubleTapAction) private var doubleTapAction
+    @Environment(\.preferredPencilSqueezeAction) private var squeezeAction
 
     enum Sheet: String, Identifiable { case diary, settings; var id: String { rawValue } }
     enum Drawer { case peek, half, full }
@@ -18,16 +20,21 @@ struct GameView: View {
     var body: some View {
         GeometryReader { geo in
             let safe = geo.safeAreaInsets
-            let wide = geo.size.width >= 660
-            let panelWidth = min(360, max(290, geo.size.width * 0.32))
-            let height = drawerHeight(geo.size.height)
+            // Partly open: held like a book, the panel takes one page; stood like a laptop, it takes the lower half.
+            let fold = geo.fold
+            let book = fold.map { $0.height > $0.width ? $0 : nil } ?? nil
+            let table = book == nil ? fold : nil
+            let wide = table == nil && (book != nil || geo.size.width >= 660)
+            let panelWidth = book.map { geo.size.width - $0.maxX } ?? min(360, max(290, geo.size.width * 0.32))
+            let lower = table.map { geo.size.height - $0.maxY }
+            let height = lower ?? drawerHeight(geo.size.height)
             let covered = UIEdgeInsets(
                 top: safe.top + barHeight, left: safe.leading,
-                bottom: safe.bottom + (wide ? 0 : drawerHeight(geo.size.height, .peek)),
-                right: safe.trailing + (wide && !panelHidden ? panelWidth : 0))
+                bottom: safe.bottom + (wide ? 0 : lower ?? drawerHeight(geo.size.height, .peek)),
+                right: safe.trailing + (wide && !panelHidden ? book.map { geo.size.width - $0.minX } ?? panelWidth : 0))
 
             ZStack(alignment: .top) {
-                MapView(store: store, vm: game.map, covered: covered, focus: store.focus, home: home)
+                MapView(store: store, vm: game.map, covered: covered, focus: store.focus, home: home, orderOwner: orderOwner)
                     .ignoresSafeArea()
 
                 TopBar(store: store, game: game, compact: geo.size.width < 700, sheet: $sheet, panelHidden: wide ? $panelHidden : nil)
@@ -54,12 +61,15 @@ struct GameView: View {
                         ScrollView { PanelView(store: store, game: game).padding(.horizontal, 10).padding(.bottom, 12) }
                     }
                     .frame(height: max(80, min(geo.size.height - barHeight, height - drag)))
-                    .background(Theme.ink2.opacity(0.97), in: UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18))
-                    .background(alignment: .bottom) { Theme.ink2.frame(height: safe.bottom).offset(y: safe.bottom) }
+                    .background { UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18).fill(Theme.ink2.opacity(0.97)).ignoresSafeArea(.container, edges: .horizontal) }
+                    .background(alignment: .bottom) { Theme.ink2.frame(height: safe.bottom).offset(y: safe.bottom).ignoresSafeArea(.container, edges: .horizontal) }
                     .frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
         }
+        // Apple Pencil double-tap or squeeze takes back the last move, unless the person has turned gestures off
+        .onPencilDoubleTap { _ in if doubleTapAction != .ignore { undo() } }
+        .onPencilSqueeze { phase in if case .ended = phase, squeezeAction != .ignore { undo() } }
         .onChange(of: game.panel.location?.id) { _, id in
             if id != nil, drawer == .peek { withAnimation(.snappy) { drawer = .half } }
         }
@@ -78,6 +88,14 @@ struct GameView: View {
             case .settings: SettingsView(store: store, game: game) { sheet = nil }
             }
         }
+    }
+
+    private var orderOwner: String? {
+        !game.header.bot && ["combat_move", "noncombat"].contains(game.header.phase) ? game.header.active : nil
+    }
+
+    private func undo() {
+        if !game.header.bot { store.send(["kind": "undo"]) }
     }
 
     private var home: String? {

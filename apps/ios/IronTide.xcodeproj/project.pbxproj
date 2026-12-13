@@ -101,6 +101,7 @@
 		E598FD75EEC40AB97E9430B4 /* piece_J_bomber.png in Resources */ = {isa = PBXBuildFile; fileRef = C80BAB9E9295E33A6010A45E /* piece_J_bomber.png */; };
 		E81D90A489D1DA3C27793E4C /* piece_G_bomber.png in Resources */ = {isa = PBXBuildFile; fileRef = 69C4C9601C1ADDFF7C10B48B /* piece_G_bomber.png */; };
 		EA62D70557078172336CFF1C /* GameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE94DA2F5478D0B5DF64D5C1 /* GameStore.swift */; };
+		EBF2B07BC255CF381EE2190C /* Fold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BF35A1A37C6813BE1E70DAA /* Fold.swift */; };
 		ED5A389A090FE17FD328C799 /* piece_R_artillery.png in Resources */ = {isa = PBXBuildFile; fileRef = 580713834943FF97262F5B42 /* piece_R_artillery.png */; };
 		ED8E56410F60D37F9BDAE461 /* piece_G_fighter.png in Resources */ = {isa = PBXBuildFile; fileRef = 71C17661E05DF78C870BE5F5 /* piece_G_fighter.png */; };
 		F0FD0173C7040996FDE33A48 /* piece_N_tank.png in Resources */ = {isa = PBXBuildFile; fileRef = 43C2748BE9A56D242E395FC0 /* piece_N_tank.png */; };
@@ -153,6 +154,7 @@
 		43C2748BE9A56D242E395FC0 /* piece_N_tank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_tank.png; sourceTree = "<group>"; };
 		462C47F2026A3FE89055F0C7 /* piece_J_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_infantry.png; sourceTree = "<group>"; };
 		485220E419AAD3C9EB06614B /* EngineHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineHost.swift; sourceTree = "<group>"; };
+		4BF35A1A37C6813BE1E70DAA /* Fold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fold.swift; sourceTree = "<group>"; };
 		50563CD332C325C0C5CAD505 /* piece_A_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_bomber.png; sourceTree = "<group>"; };
 		50A8FDA125469B9731E1BF7E /* piece_G_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_infantry.png; sourceTree = "<group>"; };
 		53C5D3DD3C5F299FEB140F29 /* piece_G_cruiser.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_cruiser.png; sourceTree = "<group>"; };
@@ -418,6 +420,7 @@
 		C60D3265CFCDCEEB2D4F9465 /* UI */ = {
 			isa = PBXGroup;
 			children = (
+				4BF35A1A37C6813BE1E70DAA /* Fold.swift */,
 				280E95237364569AA0C98278 /* GameView.swift */,
 				0ECB2A54C845DD74CE120555 /* PanelView.swift */,
 				94D1947FFB5232A5141A85C4 /* Screens.swift */,
@@ -614,6 +617,7 @@
 				70821CBFD115711D5D9F3A33 /* BattleCinematic.swift in Sources */,
 				72EF31A078020E3E97307DDC /* BattleDirector.swift in Sources */,
 				2B6DE1B9EEBE8AB2238B0BF8 /* EngineHost.swift in Sources */,
+				EBF2B07BC255CF381EE2190C /* Fold.swift in Sources */,
 				EA62D70557078172336CFF1C /* GameStore.swift in Sources */,
 				A10FCDD4C9AAAD75B4B7CD0D /* GameView.swift in Sources */,
 				BFB42497DA17230AB824E100 /* IronTideApp.swift in Sources */,

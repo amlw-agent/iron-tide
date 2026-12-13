@@ -87,6 +87,23 @@ final class IronTideTests: XCTestCase {
         XCTAssertEqual(again.game?.map.owners, view.game?.map.owners)
     }
 
+    /// A line drawn with Apple Pencil from a stack to a place plans the move for everyone who can get there.
+    func testDrawnOrderPlansAMove() async throws {
+        let engine = EngineHost()
+        _ = await send(engine, ["kind": "newGame", "seed": 1942, "controllers": controllers(engine, human: ["J"]), "toggles": [String: Bool]()])
+        _ = await send(engine, ["kind": "research", "attempts": 0])
+        let ready = await send(engine, ["kind": "endPhase"])
+        XCTAssertEqual(ready.game?.header.phase, "combat_move")
+
+        let view = await send(engine, ["kind": "order", "from": "manchu_steppe", "to": "gobi_khanate"])
+        XCTAssertNil(view.toast)
+        XCTAssertNotNil(view.game?.panel.plan, "an attack opens the plan card")
+
+        let refused = await send(engine, ["kind": "order", "from": "manchu_steppe", "to": "verdant_basin"])
+        XCTAssertNotNil(refused.toast, "an impossible order says why")
+        XCTAssertNil(refused.game?.panel.plan)
+    }
+
     func testEveryTerritoryAndSeaIsTappable() {
         let map = MapData.shared
         var missed: [String] = []

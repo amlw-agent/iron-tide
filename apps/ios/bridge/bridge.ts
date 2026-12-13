@@ -220,6 +220,21 @@ function handle(e: any) {
       ui.plan = null; ui.planOrder = null;
       break;
     }
+    case "order": { // a line drawn from one place to another, as with Apple Pencil: send everyone there who can go
+      const game = session.game;
+      if (!human() || (game.phase !== "combat_move" && game.phase !== "noncombat")) break;
+      clearPick();
+      const mine = locationRows(game, e.from).filter((r) => r.movable).flatMap((r) => r.ids).map((id) => unitById(game, id)!);
+      const able = mine.filter((u) => moveTargets(game, u).has(e.to));
+      if (!able.length) {
+        const why = game.phase === "combat_move" ? mine.map((u) => whyCantMove(game, u, e.to)).find(Boolean) : undefined;
+        say(why ?? `Nothing in ${nm(e.from)} can reach ${nm(e.to)}.`);
+        break;
+      }
+      ui.selected = e.from; ui.picked = able.map((u) => u.id);
+      tap(e.to);
+      break;
+    }
     case "selectAll": ui.picked = locationRows(game, ui.selected!).filter((r) => r.movable).flatMap((r) => r.ids); ui.plan = null; break;
     case "clearPick": clearPick(); break;
     case "ukMode": ui.mode = ui.mode === "uk" ? "move" : "uk"; break;

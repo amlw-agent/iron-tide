@@ -11,15 +11,20 @@ struct MapView: UIViewRepresentable {
     var focus: (loc: String, n: Int)?
     /// The human player's biggest factory: a narrow window opens there instead of on the middle of the world.
     var home: String?
+    /// The human player who may draw move orders with Apple Pencil, during a movement phase.
+    var orderOwner: String?
 
     func makeUIView(context: Context) -> AtlasView {
         let v = AtlasView(rules: store.rules)
         v.onTap = { [weak store] loc in store?.tap(loc) }
+        v.onOrder = { [weak store] from, to in store?.send(["kind": "order", "from": from, "to": to]) }
         return v
     }
 
     func updateUIView(_ v: AtlasView, context: Context) {
         v.covered = covered
+        v.vm = vm
+        v.orderOwner = orderOwner
         v.renderer?.update(vm)
         if let home { v.setHome(home) }
         if let focus, focus.n != v.focusSeen { v.focusSeen = focus.n; v.fly(to: focus.loc) }
@@ -30,7 +35,17 @@ struct MapView: UIViewRepresentable {
 final class AtlasView: MTKView, UIGestureRecognizerDelegate {
     private(set) var renderer: MapRenderer?
     var onTap: ((String?) -> Void)?
-    var covered: UIEdgeInsets = .zero
+    var onOrder: ((String, String) -> Void)?
+    var vm: MapVM?
+    var orderOwner: String?
+    var covered: UIEdgeInsets = .zero {
+        // folding partly moves the chrome without changing the window's size
+        didSet { if covered != oldValue, !userMoved, laidOut != .zero { frameWholeFront() } }
+    }
+    private let rules: Rules
+    private var drawing: String?
+    private let drawnLine = CAShapeLayer()
+    private let readout = PaddedLabel()
     var focusSeen = 0
     private var laidOut: CGSize = .zero
     private var userMoved = false
@@ -40,6 +55,7 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
     private var flight: (from: Camera, to: Camera, start: CFTimeInterval)?
 
     init(rules: Rules) {
+        self.rules = rules
         super.init(frame: .zero, device: nil)
         renderer = MapRenderer(view: self, rules: rules)
         delegate = renderer
@@ -52,7 +68,21 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         pan.allowedScrollTypesMask = .all
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
-        for g in [pan, pinch, tap] as [UIGestureRecognizer] { g.delegate = self; addGestureRecognizer(g) }
+        // Fingers move the map; the Pencil draws orders from your forces (and moves the map anywhere else).
+        pan.allowedTouchTypes = [UITouch.TouchType.direct, .indirectPointer].map { NSNumber(value: $0.rawValue) }
+        let pencil = UIPanGestureRecognizer(target: self, action: #selector(pencilled))
+        pencil.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered))
+        for g in [pan, pencil, pinch, tap, hover] as [UIGestureRecognizer] { g.delegate = self; addGestureRecognizer(g) }
+
+        drawnLine.fillColor = nil
+        drawnLine.strokeColor = UIColor(hex: "#b9791a").cgColor
+        drawnLine.lineWidth = 4
+        drawnLine.lineCap = .round
+        drawnLine.lineDashPattern = [10, 8]
+        layer.addSublayer(drawnLine)
+        readout.isHidden = true
+        addSubview(readout)
 
         isAccessibilityElement = true
         accessibilityLabel = "World map"
@@ -130,9 +160,9 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
 
     private func frameWholeFront() {
         guard let renderer else { return }
-        // wide windows show the whole world; tall ones (a phone held upright) fill the height on Europe
+        // wide windows show the whole world; tall or narrow spaces (a phone, one page of a fold) fill the height
         let room = size.y - Float(covered.top + covered.bottom)
-        let tall = size.x / max(1, room) < 1.3
+        let tall = size.x / max(1, room) < 1.3 || size.x - Float(covered.left + covered.right) < 640
         let scale = tall ? max(fitScale, room / world.y) : fitScale
         let x = home.flatMap { MapData.shared.anchor($0) }?.x ?? 1090
         let target: SIMD2<Float> = tall ? [x, world.y / 2] : world / 2
@@ -224,7 +254,11 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         guard let renderer, renderer.camera.scale > 0 else { return }
-        let p = g.location(in: self)
+        onTap?(location(under: g.location(in: self)))
+    }
+
+    private func location(under p: CGPoint) -> String? {
+        guard let renderer, renderer.camera.scale > 0 else { return nil }
         let s = SIMD2<Float>(Float(p.x), Float(p.y))
         let c = renderer.camera
         // a tap on a stack of pieces means the territory they belong to
@@ -233,6 +267,77 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
             return s.x >= o.x + h.min.x && s.x <= o.x + h.max.x && s.y >= o.y + h.min.y && s.y <= o.y + h.max.y
         }
         let at = (s - c.offset) / c.scale
-        onTap?(onPieces?.loc ?? MapData.shared.location(at: at, slop: 14 / c.scale))
+        return onPieces?.loc ?? MapData.shared.location(at: at, slop: 14 / c.scale)
+    }
+
+    // MARK: - Apple Pencil and pointer
+
+    @objc private func pencilled(_ g: UIPanGestureRecognizer) {
+        let end = g.location(in: self)
+        if g.state == .began {
+            let t = g.translation(in: self)
+            let from = location(under: CGPoint(x: end.x - t.x, y: end.y - t.y))
+            drawing = vm?.stacks.contains { $0.loc == from && $0.owner == orderOwner } == true ? from : nil
+        }
+        guard let from = drawing else { return panned(g) }
+        guard let renderer, let anchor = MapData.shared.anchor(from) else { return }
+        switch g.state {
+        case .began, .changed:
+            let a = anchor * renderer.camera.scale + renderer.camera.offset
+            let path = UIBezierPath()
+            path.move(to: CGPoint(x: CGFloat(a.x), y: CGFloat(a.y)))
+            path.addLine(to: end)
+            drawnLine.path = path.cgPath
+            describe(location(under: end), at: end)
+        case .ended:
+            if let to = location(under: end), to != from { onOrder?(from, to) }
+            fallthrough
+        default:
+            drawing = nil
+            drawnLine.path = nil
+            readout.isHidden = true
+        }
+    }
+
+    /// Hovering the Pencil (or a trackpad pointer) over the map names the place and its forces before you touch.
+    @objc private func hovered(_ g: UIHoverGestureRecognizer) {
+        let p = g.location(in: self)
+        describe(g.state == .began || g.state == .changed ? location(under: p) : nil, at: p)
+    }
+
+    private func describe(_ loc: String?, at p: CGPoint) {
+        guard let loc, let vm else { readout.isHidden = true; return }
+        let name = rules.regions[loc]?.name ?? rules.seaNames[loc] ?? loc
+        let forces = vm.stacks.filter { $0.loc == loc }.map { s in
+            "\(s.n) \(s.type.replacingOccurrences(of: "_", with: " ")) · \(rules.powers.first { $0.id == s.owner }?.name ?? "Neutral")"
+        }
+        readout.text = ([name] + forces).joined(separator: "\n")
+        let size = readout.sizeThatFits(CGSize(width: 260, height: 400))
+        // above the tip so the hand doesn't cover it, and never off the window
+        var origin = CGPoint(x: p.x - size.width / 2, y: p.y - size.height - 28)
+        origin.x = min(max(8, origin.x), bounds.width - size.width - 8)
+        if origin.y < covered.top + 8 { origin.y = p.y + 28 }
+        readout.frame = CGRect(origin: origin, size: size)
+        readout.isHidden = false
+    }
+}
+
+private final class PaddedLabel: UILabel {
+    private let inset = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        numberOfLines = 0
+        font = .preferredFont(forTextStyle: .footnote)
+        textColor = UIColor(hex: "#f3e9cc")
+        backgroundColor = UIColor(hex: "#211c14").withAlphaComponent(0.94)
+        layer.cornerRadius = 10
+        layer.masksToBounds = true
+        isUserInteractionEnabled = false
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+    override func drawText(in rect: CGRect) { super.drawText(in: rect.inset(by: inset)) }
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        let s = super.sizeThatFits(CGSize(width: size.width - inset.left - inset.right, height: size.height))
+        return CGSize(width: s.width + inset.left + inset.right, height: s.height + inset.top + inset.bottom)
     }
 }

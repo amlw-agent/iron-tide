@@ -34,20 +34,27 @@ struct RootView: View {
                     .id(replay.replay.key)
                     .transition(.opacity)
             }
-            if let toast = store.toast {
-                Text(toast)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.text)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Theme.ink3, in: .rect(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.brass))
-                    .padding(.horizontal, 24)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 80)
-                    .allowsHitTesting(false)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
+            if let toast = store.toast { toastView(toast) }
         }
         .animation(.snappy, value: store.toast)
+    }
+
+    /// Partly open like a book, the message keeps to one page instead of lying across the fold.
+    private func toastView(_ message: String) -> some View {
+        GeometryReader { geo in
+            let fold = geo.fold
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(Theme.text)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Theme.ink3, in: .rect(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.brass))
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity)
+                .padding(.trailing, fold.map { $0.height > $0.width ? geo.size.width - $0.minX : 0 } ?? 0)
+                .padding(.top, 80)
+        }
+        .allowsHitTesting(false)
+        .transition(.move(edge: .top).combined(with: .opacity))
     }
 }

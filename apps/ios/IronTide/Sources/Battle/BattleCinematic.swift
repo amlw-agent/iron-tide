@@ -9,8 +9,15 @@ struct BattleCinematic: View {
     @State private var hud = BattleHUD()
 
     var body: some View {
+        GeometryReader { geo in
+            // stood like a laptop: the fighting on the upright half, the dice on the flat one
+            stage(below: geo.fold.map { $0.width > $0.height ? geo.size.height - $0.minY + geo.safeAreaInsets.bottom : 0 } ?? 0)
+        }
+    }
+
+    private func stage(below: CGFloat) -> some View {
         ZStack {
-            BattleSceneView(store: store, replay: item.replay, hud: hud).ignoresSafeArea()
+            BattleSceneView(store: store, replay: item.replay, hud: hud).padding(.bottom, below).ignoresSafeArea()
             VStack(spacing: 10) {
                 header
                 if !hud.banner.isEmpty {

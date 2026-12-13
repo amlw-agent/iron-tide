@@ -22,7 +22,7 @@ struct SetupView: View {
                         HStack {
                             Circle().fill(Color(hex: p.color)).frame(width: 12, height: 12)
                             Text(p.name).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
-                            Text(p.team).font(.caption).foregroundStyle(Theme.dim)
+                            Text(p.team).font(.caption).foregroundStyle(Theme.dim).lineLimit(1)
                             Spacer()
                             Picker(p.name, selection: Binding(get: { controllers[p.id] ?? "human" }, set: { controllers[p.id] = $0 })) {
                                 Text("Human").tag("human")
@@ -126,7 +126,8 @@ struct BattleBoard: View {
 
     var body: some View {
         GeometryReader { geo in
-            let wide = geo.size.width >= 560
+            let wide = geo.size.width >= 560 && geo.fold == nil
+            let fold = geo.fold
             ZStack {
                 Color.black.opacity(0.55).ignoresSafeArea()
                 // as tall as its contents, scrolling only when the window is too short for them
@@ -140,6 +141,9 @@ struct BattleBoard: View {
                 .clipShape(.rect(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.line))
                 .padding(12)
+                // partly open, the board sits wholly on one side of the fold
+                .padding(.leading, fold.map { $0.height > $0.width ? $0.maxX : 0 } ?? 0)
+                .padding(.top, fold.map { $0.height > $0.width ? 0 : $0.maxY } ?? 0)
             }
         }
     }
