@@ -49,6 +49,7 @@ let toast: string | null = null;
 let replays: { replay: Replay; outcome: string }[] = [];
 let played = new Map<string, number>();
 let phaseKey = "";
+let supportStart: { key: string; at: Map<string, string> } = { key: "", at: new Map() };
 let dirty = false;
 
 const say = (m: string) => { toast = m; };
@@ -451,9 +452,14 @@ function view() {
     const zones = ui.deployHub ? regionCoast(ui.deployHub) : game.heldHubs.filter((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h)).flatMap((h) => regionCoast(h)).filter((z) => hubsBesideSea(game, z).length);
     for (const z of zones) highlight.add(z);
   }
+  // The support move draws only its own moves: positions are taken when that phase begins, so combat-move arrows drop away.
+  if (game.phase === "noncombat" && supportStart.key !== phaseKey) supportStart = { key: phaseKey, at: new Map(game.units.map((u) => [u.id, u.loc])) };
   const arrows = new Map<string, number>();
   if (!game.winner && ["combat_move", "combat", "noncombat"].includes(game.phase))
-    for (const u of game.units) if (u.owner === p && u.from !== u.loc) { const k = `${u.from}>${u.loc}`; arrows.set(k, (arrows.get(k) ?? 0) + 1); }
+    for (const u of game.units) {
+      const origin = game.phase === "noncombat" ? supportStart.at.get(u.id) ?? u.loc : u.from;
+      if (u.owner === p && origin !== u.loc) { const k = `${origin}>${u.loc}`; arrows.set(k, (arrows.get(k) ?? 0) + 1); }
+    }
   const arrowList = [...arrows].map(([k, n]) => { const [from, to] = k.split(">") as [string, string]; return { from, to, n, plan: false, color: COLORS[p]! }; });
   if (ui.plan) for (const src of new Set(picked.map((u) => u.loc))) arrowList.push({ from: src, to: ui.plan, n: picked.filter((u) => u.loc === src).length, plan: true, color: "#b9791a" });
 

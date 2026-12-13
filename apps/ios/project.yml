@@ -46,6 +46,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.johntyler.irontide
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.board-games
+      configs:
+        Debug:
+          # give simulator builds the phone's 1 MB main-thread stack (the simulator's default is 8 MB), so a
+          # view tree too deep for a phone crashes in tests and on the simulator, not first on someone's iPhone
+          "ENABLE_DEBUG_DYLIB[sdk=iphonesimulator*]": NO
+          "OTHER_LDFLAGS[sdk=iphonesimulator*]": "$(inherited) -Wl,-stack_size,0x100000"
   IronTideTests:
     type: bundle.unit-test
     platform: iOS

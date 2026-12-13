@@ -47,7 +47,7 @@ export function demo(kind: string, seed: number) {
     for (const side of ["atk", "def"] as const) { const foe = side === "atk" ? "def" : "atk"; for (const b of hits[side]) { const pool = live(foe).sort((x, y) => (x.type === "infantry" ? 0 : 1) - (y.type === "infantry" ? 0 : 1)); const t = pool[0]; if (!t) break; const left = hp.get(t.id)! - 1; hp.set(t.id, left); b.targetId = t.id; b.targetType = t.type; b.targetSide = t.side; b.destroyed = left <= 0; if (left <= 0) alive.delete(t.id); } }
     rounds.push({ round, beats });
   }
-  return { key: `${kind}${seed}`, loc: new URLSearchParams(location.search).get("loc") ?? "x", name, sea, terrain, amphib, units, rounds, seed: seed * 7919 + 13, attackerOwner: units[0]!.owner, defenderOwner: units.find((u) => u.side === "def")!.owner } as Replay;
+  return { bearing: 270, atkEast: new URLSearchParams(location.search).get("east") === "1", key: `${kind}${seed}`, loc: new URLSearchParams(location.search).get("loc") ?? "x", name, sea, terrain, amphib, units, rounds, seed: seed * 7919 + 13, attackerOwner: units[0]!.owner, defenderOwner: units.find((u) => u.side === "def")!.owner } as Replay;
 }
 
 function App() {

@@ -132,6 +132,49 @@ struct SettingsView: View {
     }
 }
 
+// The battle report is split into separate view types on purpose. As one tree of `some View` functions its
+// generic type was so deep that building it overflowed the 1 MB main-thread stack on a phone (the simulator
+// has 8 MB, so it never showed there). A named, non-generic view in between cuts the type off.
+private struct BattleContent: View {
+    let board: BattleBoard
+    let wide: Bool
+    var body: some View { board.content(wide: wide) }
+}
+private struct BattleSideCard: View {
+    let board: BattleBoard
+    let attacker: Bool
+    var body: some View { board.sideCard(attacker: attacker) }
+}
+private struct BattleLossTiles: View {
+    let board: BattleBoard
+    let loss: BattleVM.Loss
+    let luck: BattleVM.Luck?
+    var body: some View { board.tiles(loss, luck) }
+}
+private struct BattleLossTile: View {
+    let board: BattleBoard
+    let icon: Image
+    let value: Text
+    let label: String
+    var tone: Color?
+    var sub: String?
+    var body: some View { board.tile(icon, value, label, tone: tone, sub: sub) }
+}
+private struct BattleUnitRow: View {
+    let board: BattleBoard
+    let row: BattleVM.Row
+    var body: some View { board.unitRow(row) }
+}
+private struct BattleCostTable: View {
+    let board: BattleBoard
+    let total: BattleVM.Sides<BattleVM.Loss>
+    var body: some View { board.costTable(total) }
+}
+private struct BattleActions: View {
+    let board: BattleBoard
+    var body: some View { board.actions }
+}
+
 struct BattleBoard: View {
     let store: GameStore
     let battle: BattleVM
@@ -144,8 +187,8 @@ struct BattleBoard: View {
                 Color.black.opacity(0.55).ignoresSafeArea()
                 // as tall as its contents; when the window is too short, the dice scroll and the buttons stay put
                 ViewThatFits(in: .vertical) {
-                    VStack(spacing: 0) { content(wide: wide); actions }
-                    VStack(spacing: 0) { ScrollView { content(wide: wide) }; actions }
+                    VStack(spacing: 0) { BattleContent(board: self, wide: wide); BattleActions(board: self) }
+                    VStack(spacing: 0) { ScrollView { BattleContent(board: self, wide: wide) }; BattleActions(board: self) }
                 }
                 .foregroundStyle(Theme.text)
                 .frame(maxWidth: wide ? 800 : 620)
@@ -160,7 +203,7 @@ struct BattleBoard: View {
         }
     }
 
-    private func content(wide: Bool) -> some View {
+    fileprivate func content(wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading) {
@@ -175,13 +218,13 @@ struct BattleBoard: View {
             else if let odds = battle.odds { OddsBar(odds: odds) }
             let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
             layout {
-                sideCard(attacker: true)
-                sideCard(attacker: false)
+                BattleSideCard(board: self, attacker: true)
+                BattleSideCard(board: self, attacker: false)
             }
             Label("Each row is one unit. It hits on its number or lower (d10): green is a hit, red a miss, fallen units are struck through.", systemImage: "info.circle")
                 .font(.caption2).foregroundStyle(Theme.dim)
             if let r = battle.last, !r.pre.isEmpty { events(r.pre) }
-            if battle.result != nil, let total = battle.loss.battle { costTable(total) }
+            if battle.result != nil, let total = battle.loss.battle { BattleCostTable(board: self, total: total) }
         }
         .padding(16)
     }
@@ -209,9 +252,9 @@ struct BattleBoard: View {
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tone.opacity(0.7)))
     }
 
-    private var actions: some View { controls.padding([.horizontal, .bottom], 16) }
+    fileprivate var actions: some View { controls.padding([.horizontal, .bottom], 16) }
 
-    private func sideCard(attacker: Bool) -> some View {
+    fileprivate func sideCard(attacker: Bool) -> some View {
         let owner = attacker ? battle.attacker : battle.defender
         let rows = attacker ? battle.rows.att : battle.rows.def
         let hits = attacker ? battle.hits.att : battle.hits.def
@@ -239,7 +282,7 @@ struct BattleBoard: View {
             Rectangle().fill(store.color(owner)).frame(height: 2)
             if let loss {
                 sectionLabel(whole ? "Losses" : "Losses this round")
-                tiles(loss, luck)
+                BattleLossTiles(board: self, loss: loss, luck: luck)
                 if !whole, let total {
                     Text("Whole battle: \(total.units) unit\(total.units == 1 ? "" : "s") · \(total.cost)\(Coin.glyph) · −\(total.atk) attack · −\(total.def) defence")
                         .font(.caption2).foregroundStyle(Theme.dim)
@@ -247,7 +290,7 @@ struct BattleBoard: View {
             }
             sectionLabel("Units")
             if rows.isEmpty { Text("None left").font(.caption).foregroundStyle(Theme.dim) }
-            ForEach(rows) { unitRow($0) }
+            ForEach(rows) { BattleUnitRow(board: self, row: $0) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -259,15 +302,15 @@ struct BattleBoard: View {
         Text(t).font(.system(size: 10, weight: .bold)).kerning(1).textCase(.uppercase).foregroundStyle(Theme.dim).padding(.top, 2)
     }
 
-    private func tiles(_ l: BattleVM.Loss, _ luck: BattleVM.Luck?) -> some View {
+    fileprivate func tiles(_ l: BattleVM.Loss, _ luck: BattleVM.Luck?) -> some View {
         // one row of equal tiles at every width (a grid wrapped the fifth onto its own line on the open Duo)
         HStack(alignment: .top, spacing: 5) {
-            tile(Image(systemName: "person.fill"), Text("\(l.units)"), l.units == 1 ? "unit lost" : "units lost", tone: l.units > 0 ? Theme.miss : nil, sub: l.damaged > 0 ? "\(l.damaged) damaged" : nil)
-            tile(Coin.glyph, Text("\(l.cost)\(Coin.glyph)"), "cost lost")
-            tile(Image(systemName: "flame.fill"), Text("−\(l.atk)"), "attack lost")
-            tile(Image(systemName: "shield.fill"), Text("−\(l.def)"), "defence lost")
+            BattleLossTile(board: self, icon: Image(systemName: "person.fill"), value: Text("\(l.units)"), label: l.units == 1 ? "unit lost" : "units lost", tone: l.units > 0 ? Theme.miss : nil, sub: l.damaged > 0 ? "\(l.damaged) damaged" : nil)
+            BattleLossTile(board: self, icon: Coin.glyph, value: Text("\(l.cost)\(Coin.glyph)"), label: "cost lost")
+            BattleLossTile(board: self, icon: Image(systemName: "flame.fill"), value: Text("−\(l.atk)"), label: "attack lost")
+            BattleLossTile(board: self, icon: Image(systemName: "shield.fill"), value: Text("−\(l.def)"), label: "defence lost")
             if let luck, luck.dice > 0 {
-                tile(Image(systemName: "dice.fill"), Text("\(luck.luck > 0.05 ? "+" : "")\(String(format: "%.1f", luck.luck))"), "luck",
+                BattleLossTile(board: self, icon: Image(systemName: "dice.fill"), value: Text("\(luck.luck > 0.05 ? "+" : "")\(String(format: "%.1f", luck.luck))"), label: "luck",
                      tone: luck.luck > 0.05 ? Theme.hit : luck.luck < -0.05 ? Theme.miss : nil,
                      sub: "\(luck.hits) hit\(luck.hits == 1 ? "" : "s") / \(String(format: "%.1f", luck.expected)) exp.")
             }
@@ -275,7 +318,7 @@ struct BattleBoard: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func tile(_ icon: Image, _ value: Text, _ label: String, tone: Color? = nil, sub: String? = nil) -> some View {
+    fileprivate func tile(_ icon: Image, _ value: Text, _ label: String, tone: Color? = nil, sub: String? = nil) -> some View {
         VStack(spacing: 1) {
             icon.font(.subheadline).foregroundStyle(tone ?? Theme.brass)
             value.font(.headline.monospacedDigit()).foregroundStyle(tone ?? Theme.text)
@@ -310,7 +353,7 @@ struct BattleBoard: View {
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
     }
 
-    private func costTable(_ t: BattleVM.Sides<BattleVM.Loss>) -> some View {
+    fileprivate func costTable(_ t: BattleVM.Sides<BattleVM.Loss>) -> some View {
         let lk = battle.luck.battle
         func luckText(_ l: BattleVM.Luck?) -> String { guard let l, l.dice > 0 else { return "·" }; return "\(l.luck > 0.05 ? "+" : "")\(String(format: "%.1f", l.luck))" }
         func luckTone(_ l: BattleVM.Luck?) -> Color { guard let l else { return Theme.text }; return l.luck > 0.05 ? Theme.hit : l.luck < -0.05 ? Theme.miss : Theme.text }
@@ -343,7 +386,7 @@ struct BattleBoard: View {
         }
     }
 
-    private func unitRow(_ u: BattleVM.Row) -> some View {
+    fileprivate func unitRow(_ u: BattleVM.Row) -> some View {
         let dead = u.fate == "destroyed"
         return HStack(spacing: 6) {
             PieceIcon(owner: u.owner, type: u.type, size: 20)

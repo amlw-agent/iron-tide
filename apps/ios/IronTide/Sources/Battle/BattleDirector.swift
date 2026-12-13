@@ -106,6 +106,10 @@ final class BattleDirector {
     }
 
     private var spec: BiomeSpec?
+    /// Attackers come from the west (1) or, when their real bearing is eastward, from the east (-1): the whole battle is laid out mirrored.
+    private var m: Float { replay.atkEast == true ? -1 : 1 }
+    /// A landing on a continental coast: sea on the attackers' side, land running off to the horizon on the other.
+    private var coastal: Bool { replay.amphib && replay.terrain != "island" }
 
     private func ground(_ name: String, tiles: Float, tint: UIColor) -> any RealityKit.Material {
         var m = PhysicallyBasedMaterial()
@@ -261,7 +265,12 @@ final class BattleDirector {
         case "tundra": h = (Self.fbm(x * 0.01, z * 0.01, s) - 0.4) * 16
         default: h = (Self.fbm(x * 0.012, z * 0.012, s) - 0.45) * 18   // forest, jungle
         }
-        return (h * flat + (Self.fbm(x * 0.09, z * 0.09, s + 11) - 0.5) * 0.6 * flat) * edge
+        var out = (h * flat + (Self.fbm(x * 0.09, z * 0.09, s + 11) - 0.5) * 0.6 * flat) * edge
+        if coastal {   // sea on the attackers' side: the shore drops away into the water
+            let u = x * m, t = min(max((-54 - u) / 18, 0), 1)
+            out = out - t * t * (3 - 2 * t) * 12 + (t < 1 ? 0.5 * (1 - t) : 0)
+        }
+        return out
     }
 
     /// Smooth-shaded mesh from positions, uvs and triangle indices.
@@ -318,8 +327,7 @@ final class BattleDirector {
     }
 
     private func buildWorld() {
-        let shoreScene = replay.amphib || replay.terrain == "island"
-        spec = sea || shoreScene ? nil : Self.biome(for: replay.loc)
+        spec = sea || replay.terrain == "island" ? nil : Self.biome(for: replay.loc)
         let sun = DirectionalLight()
         sun.light.intensity = 5200
         sun.light.color = UIColor(red: 1, green: 0.95, blue: 0.85, alpha: 1)
@@ -343,8 +351,8 @@ final class BattleDirector {
             water.normal = .init(texture: .init(n.resource, sampler: n.sampler))
             water.textureCoordinateTransform = .init(scale: [260, 260])
         }
-        let shore = replay.amphib || replay.terrain == "island"
-        if sea || shore {
+        let shore = replay.terrain == "island"
+        if sea || shore || coastal {
             let plane = ModelEntity(mesh: .generatePlane(width: 6000, depth: 6000), materials: [water])
             plane.position.y = sea ? 0 : -0.6
             root.addChild(plane)
@@ -365,9 +373,14 @@ final class BattleDirector {
         let land = ModelEntity(mesh: landMesh, materials: [ground(style.0, tiles: width / 14, tint: style.1)])
         land.position = [shore ? 12 : 0, 0, 0]
         root.addChild(land)
-        if !shore {   // the ground carries on to the haze instead of stopping at the edge of the field
+        if !shore && !coastal {   // the ground carries on to the haze instead of stopping at the edge of the field
             let far = ModelEntity(mesh: .generatePlane(width: 6000, depth: 6000), materials: [ground(style.0, tiles: 6000 / 14, tint: style.1)])
             far.position.y = -0.3
+            root.addChild(far)
+        }
+        if coastal {   // far side of a continental coast: land to the horizon, shore edge hidden by the near terrain
+            let far = ModelEntity(mesh: .generatePlane(width: 3000, depth: 6000), materials: [ground(style.0, tiles: 3000 / 14, tint: style.1)])
+            far.position = [m * 1470, -0.3, 0]
             root.addChild(far)
         }
 
@@ -398,6 +411,7 @@ final class BattleDirector {
             let x = (random(&seed) - 0.5) * (shore ? 100 : 190) + (shore ? 14 : 0)
             var z = (random(&seed) - 0.5) * (shore ? 96 : 190)
             if abs(x) < 60 && abs(z) < 30 { z = z < 0 ? z - 30 : z + 30 }
+            if coastal && groundHeight(x, z) < 0.3 { continue }
             let s = 0.75 + random(&seed) * 0.7
             let rot = random(&seed) * 6.28
             let tree: Entity
@@ -416,6 +430,7 @@ final class BattleDirector {
         if !cards.isEmpty && !shore && !["desert", "mountain"].contains(spec?.height ?? replay.terrain) {
             for i in 0..<70 {
                 let a = random(&seed) * 2 * .pi, d = 330 + random(&seed) * 70
+                if coastal && cos(a) * d * m < -40 { continue }
                 let s = 2.4 + random(&seed) * 1.8
                 let tree = cards[i % cards.count].clone(recursive: true)
                 tree.position = [cos(a) * d, -0.5, sin(a) * d]; tree.scale = .init(repeating: s)
@@ -431,6 +446,7 @@ final class BattleDirector {
                 let x = (random(&seed) - 0.5) * (shore ? 100 : 180) + (shore ? 14 : 0)
                 var z = (random(&seed) - 0.5) * (shore ? 96 : 180)
                 if abs(x) < 55 && abs(z) < 28 { z = z < 0 ? z - 28 : z + 28 }
+                if coastal && groundHeight(x, z) < 0.3 { continue }
                 let k = 0.6 + random(&seed) * random(&seed) * 3
                 let r = ModelEntity(mesh: rockMeshes[i % rockMeshes.count], materials: [rockMat])
                 r.scale = [k * 1.2, k * (0.7 + random(&seed) * 0.6), k]
@@ -444,6 +460,7 @@ final class BattleDirector {
                     let a = random(&seed) * 2 * .pi, d = 120 + random(&seed) * 170
                     let x = cos(a) * d, z = sin(a) * d
                     let k = 14 + random(&seed) * 26
+                    if coastal && x * m < 0 { continue }   // no mountains standing in the sea
                     let r = ModelEntity(mesh: rockMeshes[i % rockMeshes.count], materials: [rockMat])
                     r.scale = [k * 1.3, k * (0.8 + random(&seed) * 0.9), k]
                     r.orientation = simd_quatf(angle: random(&seed) * 6.28, axis: [0, 1, 0])
@@ -462,7 +479,7 @@ final class BattleDirector {
     private func layout() {
         let gap: Float = sea ? 95 : 30
         for side in ["atk", "def"] {
-            let sign: Float = side == "atk" ? -1 : 1
+            let sign: Float = (side == "atk" ? -1 : 1) * m
             var rows: [[ReplayItem.Unit]] = [[], [], [], []]   // front, middle, rear, air
             for u in replay.units where u.side == side {
                 if Self.airTypes.contains(u.type) { rows[3].append(u) }
@@ -490,8 +507,19 @@ final class BattleDirector {
         // bombarding ships supporting a landing sit offshore behind the attackers
         if !sea {
             for (k, a) in actors.values.filter({ $0.spec.side == "atk" && Self.seaTypes.contains($0.spec.type) }).sorted(by: { $0.spec.id < $1.spec.id }).enumerated() {
-                a.home = [-95 - Float(k) * 8, -0.6, (k % 2 == 1 ? 1 : -1) * (14 + 20 * Float(k / 2))]
+                a.home = [m * (-165 - Float(k) * 9), -0.6, (k % 2 == 1 ? 1 : -1) * (26 + 26 * Float(k / 2))]
                 a.body.position = a.home
+            }
+            // the landing's transports lie moored just off the beach: scenery only, never targeted or counted
+            if replay.amphib {
+                let power = store.power(replay.attackerOwner)
+                for (i, z) in [Float(-62), 0, 62].enumerated() {
+                    let model = ModelLibrary.shared.unit("transport", owner: replay.attackerOwner, accent: UIColor(hex: power?.color ?? "#9a8f6c"),
+                                                         allies: power?.team == "Allies", variant: i)
+                    model.body.position = [m * (-88 - Float(i % 2) * 9), -0.6, z]
+                    model.body.orientation = simd_quatf(angle: .pi / 2 + Float(i - 1) * 0.08, axis: [0, 1, 0])
+                    root.addChild(model.body)
+                }
             }
         }
         for a in actors.values { sync(a, 0) }
@@ -507,7 +535,7 @@ final class BattleDirector {
         let body = model.body
         var home = at
         if Self.seaTypes.contains(u.type) { home.y = u.type == "submarine" ? -1.4 : -0.6 }
-        let yaw: Float = side == "atk" ? 0 : .pi
+        let yaw: Float = (side == "atk" ? 0 : .pi) + (m < 0 ? .pi : 0)
         body.position = home
         body.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
         root.addChild(body)
@@ -658,7 +686,7 @@ final class BattleDirector {
         pending[b.shooterId, default: 1] -= 1
         let target = actors[b.targetId]
         let from = shooter.body.convert(position: shooter.muzzle, to: nil)
-        var to = target.map(focusPoint) ?? from + [shooter.spec.side == "atk" ? 30 : -30, 0, 0]
+        var to = target.map(focusPoint) ?? from + [(shooter.spec.side == "atk" ? 30 : -30) * m, 0, 0]
         if !b.hit { to += [Float.random(in: -5...5), -to.y * (sea || to.y < 6 ? 1 : 0), (Bool.random() ? 1 : -1) * Float.random(in: 4...9)] }
         shooter.recoil = 1
         flash(from, size: hero ? 1.1 : 0.7, material: fire, life: 0.16)

@@ -138,12 +138,17 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
     }
     return m;
   }, [game, human, pickedUnits, targets, mode]);
+  // Where every unit stood when the support move began, so that phase draws only its own moves (not the attacks).
+  const supportStart = useRef<{ key: string; at: Map<string, string> }>({ key: "", at: new Map() });
+  if (game && game.phase === "noncombat" && supportStart.current.key !== phaseKey)
+    supportStart.current = { key: phaseKey, at: new Map(game.units.map((u) => [u.id, u.loc])) };
   const arrows = useMemo(() => {
     if (!game || game.winner) return [];
     const m = new Map<string, number>();
     for (const u of game.units) {
-      if (u.owner !== game.active || u.from === u.loc) continue;
-      const k = `${u.from}>${u.loc}`; m.set(k, (m.get(k) ?? 0) + 1);
+      const origin = game.phase === "noncombat" ? supportStart.current.at.get(u.id) ?? u.loc : u.from;
+      if (u.owner !== game.active || origin === u.loc) continue;
+      const k = `${origin}>${u.loc}`; m.set(k, (m.get(k) ?? 0) + 1);
     }
     const live = game.phase === "combat_move" || game.phase === "combat" || game.phase === "noncombat";
     const out: { from: string; to: string; n: number; kind: "done" | "plan" | "ghost"; color: string }[] = (live || trail ? [...m.entries()] : []).map(([k, n]) => {

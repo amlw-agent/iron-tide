@@ -150,6 +150,8 @@ struct ReplayItem: Decodable, Sendable {
     struct Replay: Decodable, Sendable {
         let key, loc, name, terrain, attackerOwner, defenderOwner: String
         let sea, amphib: Bool
+        let bearing: Int?     // compass bearing the attackers come from
+        let atkEast: Bool?    // true: attackers come from the east, the battle is laid out mirrored
         let units: [Unit]
         let rounds: [Round]
         let seed: UInt32
