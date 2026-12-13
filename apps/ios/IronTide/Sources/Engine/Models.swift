@@ -58,6 +58,8 @@ struct PanelVM: Decodable, Sendable {
     struct Facility: Decodable, Sendable, Identifiable { let id, name, capacity: String; let damage, repair: Int }
     struct Shop: Decodable, Sendable { let capacity, reserve, buildCost: Int; let rows: [ShopRow]; let facilities: [Facility]; let building, canBuild: Bool }
     struct Battle: Decodable, Sendable, Identifiable { let loc, name, attackers, defenders: String; let win: Double?; var id: String { loc } }
+    struct BombardOption: Decodable, Sendable, Identifiable { let loc, name: String; var id: String { loc } }
+    struct Bombard: Decodable, Sendable, Identifiable { let shipId, ship: String; let pick: String?; let options: [BombardOption]; var id: String { shipId } }
     struct Raid: Decodable, Sendable, Identifiable { let unitId, name: String; var id: String { unitId } }
     struct DeployType: Decodable, Sendable, Identifiable { let unit, label: String; let count: Int; let selected: Bool; var id: String { unit } }
     struct Capacity: Decodable, Sendable, Identifiable { let id, name: String; let left, of: Int }
@@ -80,6 +82,7 @@ struct PanelVM: Decodable, Sendable {
     let shop: Shop?
     let battles: [Battle]?
     let raids: [Raid]?
+    let bombard: [Bombard]?
     let deploy: Deploy?
     let moves: [Move]?
     let unlanded: [Unlanded]?

@@ -54,6 +54,20 @@
   ],
   "brit_isles": [
    "ne_atl"
+  ],
+  "northern_cape": [
+   "bering",
+   "aleutians"
   ]
- }
+ },
+ "noLinks": [
+  [
+   "bering",
+   "pac_n2"
+  ],
+  [
+   "bering",
+   "pac_n3"
+  ]
+ ]
 }

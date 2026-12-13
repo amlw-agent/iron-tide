@@ -12,3 +12,18 @@ extension GeometryProxy {
         return nil
     }
 }
+
+extension View {
+    /// True while a foldable is closed, so the app is on its small outer screen. Always false elsewhere.
+    @ViewBuilder func foldedState(_ folded: Binding<Bool>) -> some View {
+        #if canImport(SwiftUI, _version: 8.1)
+        if #available(iOS 27.1, *) {
+            onHingeChange { _, context in folded.wrappedValue = context.hinge?.status == .closed }
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+}

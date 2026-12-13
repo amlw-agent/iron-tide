@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bombardShips, hubsBesideSea, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
+import { bombardShips, bombardOptions, bombardChoices, hubsBesideSea, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -245,17 +245,35 @@ describe("impassable borders", () => {
   it("stop land units but not aircraft", () => {
     const s = combatMove();
     s.active = "B";
-    const t = put(s, "tank", "B", "sahara", 1);
-    const f = put(s, "fighter", "B", "sahara", 4);
-    s.owners["sahara"] = "B";
-    expect(reachable(s, t).has("congo_basin")).toBe(false);
-    expect(reachable(s, f).has("congo_basin")).toBe(true);
+    const t = put(s, "tank", "B", "verdant_basin", 1);
+    const f = put(s, "fighter", "B", "verdant_basin", 4);
+    s.owners["verdant_basin"] = "B";
+    s.owners["condor_range"] = "B";
+    expect(reachable(s, t).has("condor_range")).toBe(false);
+    expect(reachable(s, f).has("condor_range")).toBe(true);
     s.toggles.impassable_borders = false;
-    expect(reachable(s, t).has("congo_basin")).toBe(true);
+    expect(reachable(s, t).has("condor_range")).toBe(true);
     // India does not touch China by land at all; Kazakhstan to Interior China is open
     expect(isImpassable("raj", "inland_dynasty")).toBe(true);
     expect(isImpassable("steppe_khanate", "inland_dynasty")).toBe(false);
     expect(landNeighbors("inland_dynasty")).toContain("steppe_khanate");
+  });
+  it("seal the Sahara: nobody starts there, nobody enters, boards, lands or crosses it", () => {
+    expect(RULES.regions["sahara"]!.closed).toBe(true);
+    expect(RULES.setupLand["sahara"]).toBeUndefined();
+    const s = combatMove();
+    s.active = "B";
+    for (const toggle of [true, false]) {
+      s.toggles.impassable_borders = toggle;
+      const t = put(s, "tank", "B", "nile_delta", 2);
+      expect(reachable(s, t).has("sahara")).toBe(false);
+      expect(reachable(s, t).has("atlas_coast")).toBe(false);
+    }
+    expect(coastRegions("med_e")).not.toContain("sahara");
+    const f = put(s, "fighter", "B", "nile_delta", 4);
+    const r = reachable(s, f);
+    expect(r.has("sahara")).toBe(false);
+    expect(r.has("atlas_coast")).toBe(true); // overflight still works
   });
   it("leave every land region still connected to the rest by some route", () => {
     const seen = new Set<string>(["rhineland"]);
@@ -374,6 +392,28 @@ describe("attack-move limits and shore bombardment", () => {
     expect(() => apply(far, { type: "move", unitIds: [b2], to: "wake" })).toThrow(/support move/);
   });
 
+  it("a ship beside two landings shells only the one the player picks", () => {
+    const s = base("J", "combat");
+    const other = Object.keys(RULES.regions).find((id) => id !== "mekong_delta" && (RULES.regions[id]!.coast ?? []).includes("s_china") && !RULES.regions[id]!.coast!.includes("zzz"))!;
+    for (const land of ["mekong_delta", other]) {
+      const tr = put(s, "transport", "J", "s_china", { moves: 0 });
+      put(s, "infantry", "J", "s_china", { loadedOn: tr, moves: 0 });
+      const inf = s.units[s.units.length - 1]!;
+      inf.loc = land; delete inf.loadedOn; inf.unloaded = true; inf.from = "s_china";
+      put(s, "infantry", "N", land, { moves: 0 });
+      s.battles[land] = { round: 0, done: false, amphibFrom: "s_china" };
+    }
+    const bb = put(s, "battleship", "J", "s_china", { moves: 0 });
+    expect(bombardOptions(s, s.units.find((u) => u.id === bb)!).sort()).toEqual(["mekong_delta", other].sort());
+    expect(bombardChoices(s).length).toBe(1);
+    const t = apply(s, { type: "bombardTarget", shipId: bb, loc: other });
+    expect(bombardShips(t, "mekong_delta")).toEqual([]);
+    expect(bombardShips(t, other).map((u) => u.id)).toEqual([bb]);
+    const r = apply(t, { type: "fight", loc: "mekong_delta", mode: "round" });
+    expect(r.units.find((u) => u.id === bb)!.bombarded).toBeFalsy();
+    expect(() => apply(s, { type: "bombardTarget", shipId: bb, loc: "india" })).toThrow();
+  });
+
   it("battleships and cruisers shell a landing once, but not after fighting at sea or in a contested zone", () => {
     const mk = () => {
       const s = base("J", "combat");
@@ -484,6 +524,34 @@ describe("ship deploy and transport loading (regressions)", () => {
     expect(s.units.find((u) => u.id === inf.id)!.loadedOn).toBeTruthy();
   });
 
+  it("a transport can sail empty, load, sail again and unload in one attack-move phase", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "combat_move");
+    const tr = unitsAt(s, "japan_sea").find((u) => u.type === "transport" && u.owner === "J")!;
+    const inf = unitsAt(s, "rising_isles").find((u) => u.type === "infantry")!;
+    s = apply(s, { type: "move", unitIds: [tr.id], to: "jp_east" } as any);
+    expect(s.units.find((u) => u.id === tr.id)!.loc).toBe("jp_east");
+    s = apply(s, { type: "move", unitIds: [inf.id], to: "jp_east" } as any);
+    expect(s.units.find((u) => u.id === inf.id)!.loadedOn).toBe(tr.id);
+    s = apply(s, { type: "move", unitIds: [tr.id], to: "e_china" } as any);
+    const cargo = s.units.find((u) => u.id === inf.id)!;
+    expect(cargo.loc).toBe("e_china");
+    expect(reachable(s, cargo).has("formosa")).toBe(true);
+    s = apply(s, { type: "move", unitIds: [inf.id], to: "formosa" } as any);
+    expect(s.units.find((u) => u.id === inf.id)!.loadedOn).toBeUndefined();
+    expect(s.units.find((u) => u.id === inf.id)!.loc).toBe("formosa");
+  });
+
+  it("boarding a zone with an enemy ship is not an attack panel; the UI helper agrees", () => {
+    let s = ukTurn();
+    s = toPhase(s, "combat_move");
+    const inf = unitsAt(s, "nile_delta").find((u) => u.type === "infantry")!;
+    expect(isAttackMove(s, [inf], "med_e")).toBe(false);
+    const cr = unitsAt(s, "med_e").find((u) => u.type === "cruiser" && u.owner === "B")!;
+    expect(isAttackMove(s, [cr], "med_e")).toBe(true);
+  });
+
   it("explains why boarding is refused", () => {
     let s = ukTurn();
     s = toPhase(s, "combat_move");
@@ -517,7 +585,7 @@ describe("ocean scale", () => {
   it("makes oceans take real time to cross", () => {
     expect(crossing("atl_seaboard", "brit_isles")).toBeGreaterThanOrEqual(3);  // US to Britain: 2 turns for 2-move ships
     expect(crossing("atl_seaboard", "brit_isles")).toBeLessThanOrEqual(4);
-    expect(crossing("pacific_slope", "rising_isles")).toBeGreaterThanOrEqual(5); // US west coast to Japan: 3 turns
+    expect(crossing("pacific_slope", "rising_isles")).toBeGreaterThanOrEqual(4); // US west coast to Japan: 2-3 turns (the Aleutian great-circle route is one zone shorter since Bering Sea is a single zone)
     expect(crossing("pacific_slope", "rising_isles")).toBeLessThanOrEqual(7);
     expect(crossing("sunward_isles", "rising_isles")).toBeGreaterThanOrEqual(4);  // Hawaii to Japan
     expect(crossing("gaulmark", "cape_colony")).toBeGreaterThanOrEqual(4);
