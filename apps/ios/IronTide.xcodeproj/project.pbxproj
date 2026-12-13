@@ -12,6 +12,7 @@
 		0640607B23A053761600D017 /* ground_leafy_grass.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 94DC0BB78544B9F23A7F54D3 /* ground_leafy_grass.jpg */; };
 		08730FA635D1E2407652285C /* piece_G_cruiser.png in Resources */ = {isa = PBXBuildFile; fileRef = 53C5D3DD3C5F299FEB140F29 /* piece_G_cruiser.png */; };
 		0D1318A21D8AA6C825123A13 /* piece_R_aa_gun.png in Resources */ = {isa = PBXBuildFile; fileRef = A238F333C38255B7037DA868 /* piece_R_aa_gun.png */; };
+		1035C46F1C0594CD370E22F7 /* CoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB2597A7D06844383E9C5CFB /* CoverView.swift */; };
 		10D00BD50215ACD8AE730E6C /* piece_N_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = 3F4017697D53CC969B37ADFF /* piece_N_submarine.png */; };
 		127907F3DCD95AF3E9CD03C5 /* piece_N_cruiser.png in Resources */ = {isa = PBXBuildFile; fileRef = DD1B5513826212F2564521A7 /* piece_N_cruiser.png */; };
 		133B2E01845AB9FF13B12B76 /* piece_J_battleship.png in Resources */ = {isa = PBXBuildFile; fileRef = 2043370A42A33CA57937D3E1 /* piece_J_battleship.png */; };
@@ -233,6 +234,7 @@
 		F7012C26C847F06DECE830E4 /* ground_brown_mud_dry.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_brown_mud_dry.jpg; sourceTree = "<group>"; };
 		F95FC93B10FADDBB89EB3331 /* piece_A_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_infantry.png; sourceTree = "<group>"; };
 		FA5CB73F56A24E573707AC7C /* piece_A_battleship.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_battleship.png; sourceTree = "<group>"; };
+		FB2597A7D06844383E9C5CFB /* CoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverView.swift; sourceTree = "<group>"; };
 		FD7B06EB828232A81F97E002 /* piece_B_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_carrier.png; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -425,6 +427,7 @@
 		C60D3265CFCDCEEB2D4F9465 /* UI */ = {
 			isa = PBXGroup;
 			children = (
+				FB2597A7D06844383E9C5CFB /* CoverView.swift */,
 				4BF35A1A37C6813BE1E70DAA /* Fold.swift */,
 				280E95237364569AA0C98278 /* GameView.swift */,
 				0ECB2A54C845DD74CE120555 /* PanelView.swift */,
@@ -637,6 +640,7 @@
 			files = (
 				70821CBFD115711D5D9F3A33 /* BattleCinematic.swift in Sources */,
 				72EF31A078020E3E97307DDC /* BattleDirector.swift in Sources */,
+				1035C46F1C0594CD370E22F7 /* CoverView.swift in Sources */,
 				2B6DE1B9EEBE8AB2238B0BF8 /* EngineHost.swift in Sources */,
 				EBF2B07BC255CF381EE2190C /* Fold.swift in Sources */,
 				EA62D70557078172336CFF1C /* GameStore.swift in Sources */,
