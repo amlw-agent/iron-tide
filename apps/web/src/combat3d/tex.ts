@@ -47,9 +47,22 @@ async function loadScan(id: string, q: Quality) {
 }
 /** Decode all scans for a quality tier. Never rejects: a missing file just keeps the procedural fallback. */
 export function preloadScans(q: Quality): Promise<void> {
+  void preloadRocks();
   const k = String(scanPx(q)); let p = scanLoads.get(k);
   if (!p) { p = Promise.all(SCAN_IDS.map((id) => loadScan(id, q).catch(() => { /* keep procedural */ }))).then(() => undefined); scanLoads.set(k, p); }
   return p;
+}
+// ---- Scanned rock models (Poly Haven rock_moss_set_01, CC0, decimated to ~400 tris each, 512 px textures; see public/models/LICENSE.md)
+let rockGeos: THREE.BufferGeometry[] = []; let rockMat: THREE.Material | null = null; let rockLoad: Promise<void> | null = null;
+export const rockModels = () => (rockMat && rockGeos.length ? { geos: rockGeos, mat: rockMat } : null);
+export function preloadRocks(): Promise<void> {
+  rockLoad ||= import("three/addons/loaders/GLTFLoader.js").then(({ GLTFLoader }) => new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/rocks.glb`)).then((gltf) => {
+    const geos: THREE.BufferGeometry[] = []; let mat: THREE.Material | null = null;
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld); g.computeBoundingBox(); const b = g.boundingBox!; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y - (b.max.y - b.min.y) * 0.12, -(b.min.z + b.max.z) / 2); const s = 2.6 / Math.max(b.max.x - b.min.x, b.max.z - b.min.z); g.scale(s, s, s); geos.push(g); mat ||= m.material as THREE.Material; });
+    if (mat) { const sm = mat as THREE.MeshStandardMaterial; sm.roughness = 1; sm.envMapIntensity = 0.5; rockGeos = geos; rockMat = mat; }
+  }).catch(() => { /* keep procedural rocks */ });
+  return rockLoad;
 }
 const getScan = (id: ScanId, q: Quality) => scans.get(`${id}|${scanPx(q)}`);
 function scanTex(c: HTMLCanvasElement, srgb: boolean) { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t; }

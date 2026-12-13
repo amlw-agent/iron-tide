@@ -1,7 +1,7 @@
 // The battlefield itself: sky, light, terrain or ocean, scenery. All procedural.
 import * as THREE from "three";
 import { QUALITY, clamp, rnd, type Quality } from "./gfx";
-import { groundTex, waterTex, type GroundKind } from "./tex";
+import { groundTex, waterTex, rockModels, type GroundKind } from "./tex";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { puffTex } from "./gfx";
 
@@ -33,6 +33,25 @@ function noise(x: number, y: number, s: number) {
   return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf;
 }
 const fbm = (x: number, y: number, s: number) => noise(x, y, s) * 0.55 + noise(x * 2.1, y * 2.1, s + 3) * 0.3 + noise(x * 4.3, y * 4.3, s + 7) * 0.15;
+
+/** One merged, vertex-coloured tree crown: stacked drooping tiers for pines, a lumpy cluster of canopies for oaks and a fan of fronds for palms. */
+function treeCrown(kind: "pine" | "oak" | "palm", rng: () => number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []; const col = (g: THREE.BufferGeometry, lo: number, hi: number, tint = 1) => {
+    const p = g.attributes.position!; const c = new Float32Array(p.count * 3); let ymin = Infinity, ymax = -Infinity; for (let i = 0; i < p.count; i++) { ymin = Math.min(ymin, p.getY(i)); ymax = Math.max(ymax, p.getY(i)); }
+    for (let i = 0; i < p.count; i++) { const t = (p.getY(i) - ymin) / (ymax - ymin || 1); const v = (lo + (hi - lo) * t) * tint * (0.9 + rng() * 0.2); c[i * 3] = v * 0.85; c[i * 3 + 1] = v; c[i * 3 + 2] = v * 0.7; }
+    g.setAttribute("color", new THREE.BufferAttribute(c, 3)); return g;
+  };
+  const jitter = (g: THREE.BufferGeometry, amt: number) => { const p = g.attributes.position!; const seen = new Map<string, [number, number, number]>(); for (let i = 0; i < p.count; i++) { const k = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`; let d = seen.get(k); if (!d) { d = [(rng() - 0.5) * amt, (rng() - 0.5) * amt, (rng() - 0.5) * amt]; seen.set(k, d); } p.setXYZ(i, p.getX(i) + d[0], p.getY(i) + d[1], p.getZ(i) + d[2]); } g.computeVertexNormals(); return g; };
+  if (kind === "pine") {
+    for (let i = 0; i < 5; i++) { const r = 3.5 - i * 0.55, h = 3.4 - i * 0.2; const g = new THREE.ConeGeometry(r, h, 9, 2).translate(0, 3.4 + i * 1.5 + h / 2, 0); g.rotateY(rng() * 3); parts.push(col(jitter(g.toNonIndexed(), 0.35), 0.55, 1.05)); }
+  } else if (kind === "oak") {
+    const blobs: [number, number, number, number][] = [[0, 8.3, 0, 3.7], [-2.4, 7, 0.6, 2.7], [2.3, 7.2, -0.7, 2.8], [0.5, 6.7, 2.4, 2.5], [-0.6, 10, -0.4, 2.4], [0.8, 7, -2.5, 2.4]];
+    for (const [x, y, z, r] of blobs) { const g = new THREE.IcosahedronGeometry(r, 1).toNonIndexed(); g.scale(1, 0.82, 1); g.translate(x, y, z); parts.push(col(jitter(g, 0.9), 0.55, 1.1)); }
+  } else {
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; const g = new THREE.ConeGeometry(0.45, 5.2, 4, 1).toNonIndexed(); g.translate(0, 2.6, 0); g.rotateZ(1.25); g.rotateY(a); g.translate(0, 8.6, 0); parts.push(col(jitter(g, 0.2), 0.6, 1.1)); }
+  }
+  const out = mergeGeometries(parts)!; parts.forEach((p) => p.dispose()); return out;
+}
 
 export interface World {
   group: THREE.Group; groundY: (x: number, z: number) => number; mood: Mood; sun: THREE.DirectionalLight; water?: THREE.Mesh;
@@ -137,9 +156,9 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
     const q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
     if (nT) {
       const kind = T === "pine" ? "pine" : T === "palm" ? "palm" : "oak";
-      const crown = kind === "pine" ? new THREE.ConeGeometry(2.6, 9, 7).translate(0, 7, 0) : kind === "palm" ? new THREE.ConeGeometry(4.2, 1.5, 7).translate(0, 9.5, 0) : new THREE.IcosahedronGeometry(3.6, 0).translate(0, 7.5, 0);
+      const crown = treeCrown(kind, rng);
       const trunk = new THREE.CylinderGeometry(0.35, 0.55, 8, 5).translate(0, 4, 0);
-      const cm = new THREE.MeshStandardMaterial({ color: kind === "pine" ? (biome.snow ? 0xe3eaee : 0x264a33) : kind === "palm" ? 0x3f7d2c : 0x3d5f2a, roughness: 0.9, flatShading: true });
+      const cm = new THREE.MeshStandardMaterial({ color: kind === "pine" ? (biome.snow ? 0xe3eaee : 0x264a33) : kind === "palm" ? 0x3f7d2c : 0x3d5f2a, roughness: 0.9, vertexColors: true });
       const tm = new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 1 });
       const placer = (m: THREE.Matrix4, x: number, y: number, z: number, r: number) => { const s1 = 0.7 + r * 1.0; e.set(kind === "palm" ? (r - 0.5) * 0.3 : 0, r * 6, 0); q.setFromEuler(e); sc.set(s1, s1 * (0.9 + r * 0.3), s1); p.set(x, y - 0.2, z); m.compose(p, q, sc); };
       const treeIms = scatter(nT, [[crown, cm], [trunk, tm]], placer, 62); const tc = new THREE.Color();
@@ -157,7 +176,15 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
       im.count = kk; im.receiveShadow = true; group.add(im); disposables.push(merged, tm2, ttex);
     }
     const nR = Math.round(Q.trees * biome.rocks * 2);
-    if (nR) scatter(nR, [[new THREE.DodecahedronGeometry(2, 0), new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 1, flatShading: true })]], (m, x, y, z, r) => { e.set(r * 3, r * 9, 0); q.setFromEuler(e); const k = 0.6 + r * 2.4; sc.set(k * 1.4, k, k * 1.1); p.set(x, y, z); m.compose(p, q, sc); }, 46);
+    if (nR) {
+      const rm = rockModels();
+      if (rm) {
+        // real scanned rocks: one instanced mesh per variant, tinted per biome
+        const per = Math.ceil(nR / rm.geos.length); const tint = new THREE.Color(terrain === "desert" ? 0xe0c9a0 : terrain === "tundra" ? 0xe8eef2 : 0xffffff);
+        const mat = (rm.mat as THREE.MeshStandardMaterial).clone(); mat.color.copy(tint); disposables.push(mat);
+        for (const geo of rm.geos) scatter(per, [[geo.clone(), mat]], (m, x, y, z, r) => { e.set((r - 0.5) * 0.4, r * 40, (r - 0.5) * 0.4); q.setFromEuler(e); const k = 0.5 + r * r * 3.2; sc.set(k * (1 + r * 0.4), k * (0.8 + r * 0.5), k); p.set(x, y, z); m.compose(p, q, sc); }, 40);
+      } else scatter(nR, [[new THREE.DodecahedronGeometry(2, 1), new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 1, flatShading: true })]], (m, x, y, z, r) => { e.set(r * 3, r * 9, 0); q.setFromEuler(e); const k = 0.6 + r * 2.4; sc.set(k * 1.4, k, k * 1.1); p.set(x, y, z); m.compose(p, q, sc); }, 46);
+    }
     if (biome.peaks) {
       const geo = new THREE.ConeGeometry(34, 90, 6, 1); const m = new THREE.MeshStandardMaterial({ color: 0x6b675e, roughness: 1, flatShading: true });
       const snow = new THREE.MeshStandardMaterial({ color: 0xf0f4f6, roughness: 0.9, flatShading: true }); const cap = new THREE.ConeGeometry(14, 32, 6, 1).translate(0, 29, 0);
