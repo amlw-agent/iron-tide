@@ -618,3 +618,25 @@ describe("deployOptions", () => {
     for (const o of ships) { if (o.ok) { expect(o.seas.some((z) => z.ok)).toBe(true); expect(() => apply(s, { type: "deploy", unit: "destroyer", at: o.hub, sea: o.seas.find((z) => z.ok)!.id })).not.toThrow(); } else expect(o.reason).toBeTruthy(); }
   });
 });
+
+describe("border refusals and real borders", () => {
+  const move = (from: string, to: string) => {
+    let s = newGame(3);
+    s = { ...s, active: "R" as PowerId, phase: "noncombat" } as typeof s;
+    const u = Object.values((s as any).units ?? {}).flat().find((x: any) => x.loc === from && x.owner === "R") as any;
+    if (u) u.moves = 1;
+    return { s, u };
+  };
+  it("links Siberia-Kazakhstan, Moscow-Scandinavia and Korea-Far East", () => {
+    for (const [a, b] of [["siberian_waste", "steppe_khanate"], ["muscovy", "northlands"], ["hermit_peninsula", "kamchatka"]]) {
+      expect(landNeighbors(a!)).toContain(b);
+      expect(landNeighbors(b!)).toContain(a);
+    }
+  });
+  it("names the exact reason for a refused land move", () => {
+    const { s, u } = move("siberian_waste", "gobi_khanate");
+    expect(u).toBeTruthy();
+    expect(whyCantMove(s, u, "gobi_khanate")).toMatch(/Sayan Mountains/);
+    expect(whyCantMove(s, u, "volga")).toMatch(/No border between Siberia and Volga/);
+  });
+});
