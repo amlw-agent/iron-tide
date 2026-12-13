@@ -46,9 +46,12 @@ const linkKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const blockedKeys = new Set(RULES.impassable.map((x) => linkKey(x.link[0], x.link[1])));
 /** Is this land border closed to armies (mountains, desert, jungle)? Aircraft and ships ignore it. */
 export const isImpassable = (a: string, b: string) => blockedKeys.has(linkKey(a, b));
+/** Sealed terrain nobody can stop in (the Sahara). Aircraft may still fly across it. */
+export const isClosed = (id: string) => RULES.regions[id]?.closed === true;
 function build() {
   const land = new Map<string, string[]>();
   const landAll = new Map<string, string[]>();
+  const walkAll = new Map<string, string[]>();
   const sea = new Map<string, string[]>();
   const coast = new Map<string, string[]>(); // sea -> land regions
   const add = (m: Map<string, string[]>, a: string, b: string) => {
@@ -57,18 +60,23 @@ function build() {
   };
   for (const [a, b] of RULES.landLinks) {
     add(landAll, a, b); add(landAll, b, a);
+    if (isClosed(a) || isClosed(b)) continue;
+    add(walkAll, a, b); add(walkAll, b, a);
     if (blockedKeys.has(linkKey(a, b))) continue;
     add(land, a, b); add(land, b, a);
   }
   for (const [a, b] of RULES.seaLinks) { add(sea, a, b); add(sea, b, a); }
   for (const [id, reg] of Object.entries(RULES.regions)) {
+    if (reg.closed) continue;
     for (const s of reg.coast) { add(coast, s, id); }
   }
-  return { land, landAll, sea, coast };
+  return { land, landAll, walkAll, sea, coast };
 }
 const adj = build();
 /** Neighbours reachable on foot (impassable borders removed). */
 export const landNeighbors = (id: string) => adj.land.get(id) ?? [];
+/** Neighbours on foot when impassable borders are switched off (sealed terrain stays sealed). */
+export const landNeighborsOpen = (id: string) => adj.walkAll.get(id) ?? [];
 /** Every bordering region, including across impassable terrain (for air movement and display). */
 export const landNeighborsAll = (id: string) => adj.landAll.get(id) ?? [];
 export const seaNeighbors = (id: string) => adj.sea.get(id) ?? [];

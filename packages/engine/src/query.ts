@@ -1,5 +1,5 @@
 import type { CanalDef } from "./data";
-import { RULES, POWERS, teamOf, isSea, landNeighbors, landNeighborsAll, seaNeighbors, coastRegions, regionCoast } from "./data";
+import { RULES, POWERS, teamOf, isSea, landNeighbors, landNeighborsAll, landNeighborsOpen, isClosed, seaNeighbors, coastRegions, regionCoast } from "./data";
 import type { GameState, Phase, PowerId, Team, Unit, UnitDef, UnitType } from "./types";
 
 export const def = (t: UnitType): UnitDef => RULES.units[t];
@@ -28,7 +28,7 @@ export function freeSlot(s: GameState, c: Unit, kind: "land" | "air") {
 
 /** Borders armies may cross right now (impassable terrain removed unless the toggle is off). */
 export const walkNeighbors = (s: GameState, loc: string) =>
-  s.toggles.impassable_borders === false ? landNeighborsAll(loc) : landNeighbors(loc);
+  s.toggles.impassable_borders === false ? landNeighborsOpen(loc) : landNeighbors(loc);
 
 // ---- Seasons: every round is one season, starting in spring 1942. ----
 export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"] as const;
@@ -164,6 +164,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
       seen.set(n, c + 1);
       queue.push([n, c + 1]);
       if (n === start) continue;
+      if (isClosed(n)) continue; // overflight only: no stopping in sealed terrain
       if (cm) offer(n, c + 1, loc);
       else if (canLand(s, u, n)) offer(n, c + 1, loc);
     }
