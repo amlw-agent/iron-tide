@@ -9,6 +9,8 @@ struct MapView: UIViewRepresentable {
     /// Parts of the view covered by floating chrome; framing and focusing keep clear of them.
     var covered: UIEdgeInsets
     var focus: (loc: String, n: Int)?
+    /// The human player's biggest factory: a narrow window opens there instead of on the middle of the world.
+    var home: String?
 
     func makeUIView(context: Context) -> AtlasView {
         let v = AtlasView(rules: store.rules)
@@ -19,6 +21,7 @@ struct MapView: UIViewRepresentable {
     func updateUIView(_ v: AtlasView, context: Context) {
         v.covered = covered
         v.renderer?.update(vm)
+        if let home { v.setHome(home) }
         if let focus, focus.n != v.focusSeen { v.focusSeen = focus.n; v.fly(to: focus.loc) }
         v.setNeedsDisplay()
     }
@@ -31,6 +34,7 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
     var focusSeen = 0
     private var laidOut: CGSize = .zero
     private var userMoved = false
+    private var home: String?
     private var link: CADisplayLink?
     private var velocity = CGPoint.zero
     private var flight: (from: Camera, to: Camera, start: CFTimeInterval)?
@@ -117,13 +121,20 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         }
     }
 
+    func setHome(_ loc: String) {
+        guard loc != home else { return }
+        home = loc
+        if !userMoved, laidOut != .zero { frameWholeFront() }
+    }
+
     private func frameWholeFront() {
         guard let renderer else { return }
         // wide windows show the whole world; tall ones (a phone held upright) fill the height on Europe
         let room = size.y - Float(covered.top + covered.bottom)
         let tall = size.x / max(1, room) < 1.3
         let scale = tall ? max(fitScale, room / world.y) : fitScale
-        let target: SIMD2<Float> = tall ? [1090, world.y / 2] : world / 2
+        let x = home.flatMap { MapData.shared.anchor($0) }?.x ?? 1090
+        let target: SIMD2<Float> = tall ? [x, world.y / 2] : world / 2
         let c = Camera(scale: scale, offset: visibleCenter - target * scale)
         renderer.camera = clamp(c)
         renderer.rebuildOverlay()

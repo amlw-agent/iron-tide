@@ -27,7 +27,7 @@ struct GameView: View {
                 right: safe.trailing + (wide && !panelHidden ? panelWidth : 0))
 
             ZStack(alignment: .top) {
-                MapView(store: store, vm: game.map, covered: covered, focus: store.focus)
+                MapView(store: store, vm: game.map, covered: covered, focus: store.focus, home: home)
                     .ignoresSafeArea()
 
                 TopBar(store: store, game: game, compact: geo.size.width < 700, sheet: $sheet, panelHidden: wide ? $panelHidden : nil)
@@ -70,12 +70,19 @@ struct GameView: View {
         .onChange(of: game.panel.plan != nil) { _, planning in
             if planning { withAnimation(.snappy) { drawer = .half } }
         }
+        .onChange(of: sheet) { _, s in store.paused = s != nil }
+        .onDisappear { store.paused = false }
         .sheet(item: $sheet) { s in
             switch s {
             case .diary: DiaryView(store: store, entries: game.diary) { sheet = nil }
             case .settings: SettingsView(store: store, game: game) { sheet = nil }
             }
         }
+    }
+
+    private var home: String? {
+        guard !game.header.bot else { return nil }
+        return game.map.facilities.filter { game.map.owners[$0.id] == game.header.active }.max { $0.max < $1.max }?.id
     }
 
     private func drawerHeight(_ total: CGFloat, _ d: Drawer? = nil) -> CGFloat {
@@ -106,7 +113,7 @@ struct TopBar: View {
                 Circle().fill(store.color(h.active)).frame(width: 22, height: 22).overlay(Circle().stroke(Theme.text.opacity(0.4), lineWidth: 1.5))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(h.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text("\(compact ? "R" : "Round ")\(h.round)/\(h.turnLimit) · \(h.winter ? "❄ " : "")\(h.season)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
+                    Text("\(compact ? "R" : "Round ")\(h.round)/\(h.turnLimit) · \(h.season)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 0) {

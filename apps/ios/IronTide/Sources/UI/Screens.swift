@@ -21,13 +21,13 @@ struct SetupView: View {
                     ForEach(store.rules.powers) { p in
                         HStack {
                             Circle().fill(Color(hex: p.color)).frame(width: 12, height: 12)
-                            Text(p.name)
+                            Text(p.name).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
                             Text(p.team).font(.caption).foregroundStyle(Theme.dim)
                             Spacer()
                             Picker(p.name, selection: Binding(get: { controllers[p.id] ?? "human" }, set: { controllers[p.id] = $0 })) {
                                 Text("Human").tag("human")
                                 Text("Bot").tag("bot")
-                            }.pickerStyle(.segmented).frame(width: 140)
+                            }.pickerStyle(.segmented).frame(width: 128)
                         }
                     }
                 }

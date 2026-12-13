@@ -57,7 +57,12 @@ final class BattleDirector {
     private var drift = SIMD3<Float>.zero
     private var shake: Float = 0
     private var rollCount = 0
-    var aspect: Float = 1.6
+    /// Width over height of the window; a change (the view's first layout, rotation, unfolding) re-frames the shot.
+    var aspect: Float = 1.6 {
+        didSet { if abs(aspect - oldValue) > 0.05 { reframe?() } }
+    }
+    private var reframe: (() -> Void)?
+    private var portrait: Bool { aspect < 0.85 }
 
     private lazy var sphere = MeshResource.generateSphere(radius: 1)
     private lazy var fire = UnlitMaterial(color: UIColor(red: 1, green: 0.62, blue: 0.18, alpha: 1))
@@ -467,6 +472,20 @@ final class BattleDirector {
     private var pullBack: Float { max(1, 1.35 / max(0.4, aspect)) }
 
     private func wide(_ i: Int, snap: Bool) {
+        reframe = { [unowned self] in wide(i, snap: true) }
+        // A tall window looks down the line of battle from behind the attackers: one army near, one far.
+        if portrait {
+            let ground = actors.values.filter { $0.orbit == nil && (sea || !Self.seaTypes.contains($0.spec.type)) }
+            let halfZ = (ground.map { abs($0.home.z) }.max() ?? 20) + (sea ? 14 : 5)
+            let halfX = ground.map { abs($0.home.x) }.max() ?? 20
+            let distance = max(55, halfZ / (0.414 * aspect) + halfX * 0.4)
+            let angle: Float = [-1.3, -1.12, -1.42][i % 3]
+            wantPos = [sin(angle) * distance, distance * 0.55, cos(angle) * distance]
+            wantLook = [-halfX * 0.2, 0, 0]
+            drift = [1.4, -0.3, 0]
+            if snap { camPos = wantPos; camLook = wantLook }
+            return
+        }
         let angle: Float = [0.5, -0.45, 0.12][i % 3] * ((replay.seed >> 4) & 1 == 1 ? 1 : -1)
         let scale: Float = (sea ? 2.1 : 1) * pullBack
         let distance: Float = 70 * scale, height: Float = [30, 21, 40][i % 3] * scale
@@ -479,6 +498,7 @@ final class BattleDirector {
     /// Over-the-shoulder two-shot of one exchange.
     private func frame(_ b: ReplayItem.Beat) {
         guard let s = actors[b.shooterId], let t = actors[b.targetId] else { return }
+        reframe = { [unowned self] in frame(b) }
         let a = focusPoint(s), z = focusPoint(t)
         let mid = (a + z) / 2
         var along = z - a
@@ -488,7 +508,12 @@ final class BattleDirector {
         var side = SIMD3<Float>(-dir.z, 0, dir.x)
         if side.z < 0 { side = -side }   // always shoot from the same side of the line
         let distance = (length * 0.62 + s.radius + t.radius + 6) * pullBack
-        wantPos = mid + side * distance - dir * length * 0.18 + [0, max(5, distance * 0.3), 0]
+        if portrait {
+            // over the shooter's shoulder, so the target sits above rather than off to one side
+            wantPos = mid - dir * distance * 0.55 + side * distance * 0.25 + [0, max(8, distance * 0.3), 0]
+        } else {
+            wantPos = mid + side * distance - dir * length * 0.18 + [0, max(5, distance * 0.3), 0]
+        }
         wantPos.y = max(3, wantPos.y)
         wantLook = mid
         drift = dir * 1.4

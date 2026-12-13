@@ -56,7 +56,8 @@ const OUTCOME: Record<string, string> = { attacker_won: "Victory", defender_won:
 /** Queue a 3D scene for any freshly fought rounds (same rules as the web's Combat3DHost). */
 function watchBattles() {
   const s = session!, game = s.game, r = game.lastReport;
-  if (!r?.history?.length) return;
+  // the last report outlives its turn; only the power that fought it may queue it
+  if (!r?.history?.length || r.attacker !== game.active) return;
   const key = `${r.loc}|${game.round}|${game.active}`, done = played.get(key) ?? 0;
   if (r.history.length <= done) return;
   played.set(key, r.history.length);

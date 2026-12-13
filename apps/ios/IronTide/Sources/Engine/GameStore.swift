@@ -13,6 +13,11 @@ final class GameStore {
     /// Bumped to ask the map to fly to a location.
     private(set) var focus: (loc: String, n: Int)?
 
+    /// Set while a sheet is up: the war waits, and the sheet's menus aren't rebuilt under the player's finger.
+    var paused = false {
+        didSet { if paused { botTask?.cancel() } else { scheduleBot() } }
+    }
+
     @ObservationIgnored private let engine = EngineHost()
     @ObservationIgnored private var botTask: Task<Void, Never>?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
@@ -59,7 +64,7 @@ final class GameStore {
     /// Bots play one action at a time so the player can watch the war move.
     private func scheduleBot() {
         botTask?.cancel()
-        guard inFlight == 0, let h = game?.header, h.bot, replay == nil else { return }
+        guard !paused, inFlight == 0, let h = game?.header, h.bot, replay == nil else { return }
         let delay = h.phase == "combat" ? 450 : 110
         botTask = Task {
             try? await Task.sleep(for: .milliseconds(delay))
