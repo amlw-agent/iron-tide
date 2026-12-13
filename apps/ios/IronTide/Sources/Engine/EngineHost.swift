@@ -44,7 +44,7 @@ final class EngineHost: @unchecked Sendable {
     }
 
     /// Events are applied in the order they are sent; `completion` runs on the main queue.
-    func send(_ event: [String: any Sendable], completion: @escaping @MainActor @Sendable (ViewModel) -> Void) {
+    func send(_ event: [String: any Sendable], failed: (@MainActor @Sendable () -> Void)? = nil, completion: @escaping @MainActor @Sendable (ViewModel) -> Void) {
         queue.async { [self] in
             let start = CFAbsoluteTimeGetCurrent()
             let data = raw(event)
@@ -55,6 +55,7 @@ final class EngineHost: @unchecked Sendable {
                 DispatchQueue.main.async { MainActor.assumeIsolated { completion(view) } }
             } catch {
                 log.error("decode: \(String(describing: error), privacy: .public)")
+                if let failed { DispatchQueue.main.async { MainActor.assumeIsolated { failed() } } }
             }
         }
     }

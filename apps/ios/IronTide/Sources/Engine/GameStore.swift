@@ -9,6 +9,8 @@ final class GameStore {
     private(set) var replay: ReplayItem?
     private(set) var toast: String?
     private(set) var ready = false
+    /// The last launch died before it settled, or the save would not load: ask before opening it again.
+    private(set) var recovering = false
     let rules: Rules
     /// Bumped to ask the map to fly to a location.
     private(set) var focus: (loc: String, n: Int)?
@@ -25,19 +27,61 @@ final class GameStore {
 
     private static let saveURL = URL.documentsDirectory.appending(path: "ironTide.save.json")
 
+    /// Set while a launch is still unproven. A crash leaves it set, which is how the next launch knows.
+    private static let unfinishedKey = "launchUnfinished"
+
     init() {
         rules = engine.rules()
-        if let data = try? String(contentsOf: Self.saveURL, encoding: .utf8), !data.isEmpty {
-            send(["kind": "load", "data": data])
-        } else {
+        let crashed = UserDefaults.standard.bool(forKey: Self.unfinishedKey)
+        if Self.savedGame == nil {
             ready = true
+        } else if crashed {
+            recovering = true
+            ready = true
+        } else {
+            load()
         }
         Self.applyLaunchArguments(self)
     }
 
-    func send(_ event: [String: any Sendable]) {
+    private static var savedGame: String? {
+        guard let data = try? String(contentsOf: saveURL, encoding: .utf8), !data.isEmpty else { return nil }
+        return data
+    }
+
+    private func load() {
+        guard let data = Self.savedGame else { ready = true; return }
+        UserDefaults.standard.set(true, forKey: Self.unfinishedKey)
+        send(["kind": "load", "data": data]) { [weak self] in
+            self?.inFlight -= 1
+            self?.recovering = true
+            self?.ready = true
+        }
+    }
+
+    /// The app has stayed up with the game on screen, or is leaving the foreground normally.
+    func launchSettled() { UserDefaults.standard.set(false, forKey: Self.unfinishedKey) }
+
+    /// Loads the save with any open battle closed, so the screen that may have failed isn't rebuilt at once.
+    func resumeSavedGame() {
+        recovering = false
+        ready = false
+        load()
+        send(["kind": "closeBattle"])
+    }
+
+    /// Sets the save aside (it is kept beside the new one, not deleted) and goes to the setup screen.
+    func setSaveAside() {
+        let backup = Self.saveURL.deletingPathExtension().appendingPathExtension("bak.json")
+        try? FileManager.default.removeItem(at: backup)
+        try? FileManager.default.moveItem(at: Self.saveURL, to: backup)
+        recovering = false
+        launchSettled()
+    }
+
+    func send(_ event: [String: any Sendable], failed: (@MainActor @Sendable () -> Void)? = nil) {
         inFlight += 1
-        engine.send(event) { [weak self] view in self?.apply(view) }
+        engine.send(event, failed: failed) { [weak self] view in self?.apply(view) }
     }
 
     func focus(on loc: String) { focus = (loc, (focus?.n ?? 0) + 1) }
@@ -84,6 +128,7 @@ final class GameStore {
         guard let demo = UserDefaults.standard.string(forKey: "demo") else { return }
         let ids = store.rules.powers.map(\.id)
         let controllers = Dictionary(uniqueKeysWithValues: ids.map { ($0, demo == "hotseat" || $0 == "J" ? "human" : "bot") })
+        store.recovering = false
         store.newGame(controllers: controllers, toggles: [:], seed: 1942)
         #endif
     }

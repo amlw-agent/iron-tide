@@ -1,4 +1,5 @@
 import RealityKit
+import SwiftUI
 import XCTest
 @testable import IronTide
 
@@ -104,6 +105,50 @@ final class IronTideTests: XCTestCase {
         let again = await send(EngineHost(), ["kind": "load", "data": save])
         XCTAssertEqual(again.game?.header.phase, "combat")
         XCTAssertEqual(again.game?.map.owners, view.game?.map.owners)
+    }
+
+    /// Draws every screen, at phone, small outer screen and tablet sizes. Simulator builds are linked with the
+    /// phone's 1 MB stack, so a view tree too deep for a phone takes the test run down here.
+    func testScreensDrawWithinThePhoneStack() async throws {
+        XCTAssertLessThanOrEqual(pthread_get_stacksize_np(pthread_self()), 0x100000, "simulator build lost its 1 MB stack")
+        let store = GameStore()
+        draw(SetupView(store: store))
+        store.newGame(controllers: controllers(EngineHost(), human: ["J"]), toggles: [:], seed: 1942)
+        for event: [String: any Sendable] in [["kind": "research", "attempts": 0], ["kind": "endPhase"],
+                                             ["kind": "order", "from": "manchu_steppe", "to": "gobi_khanate"], ["kind": "planConfirm"], ["kind": "endPhase"]] {
+            store.send(event)
+        }
+        try await waitUntil { store.game?.battle?.pending == true }
+        let battle = try XCTUnwrap(store.game?.battle)
+        draw(BattleBoard(store: store, battle: battle))
+        draw(RootView(store: store))
+
+        store.send(["kind": "fight", "loc": battle.loc, "mode": "all"])
+        try await waitUntil { store.game?.battle?.result != nil }
+        draw(RootView(store: store)) // the 3D battle scene
+        let game = try XCTUnwrap(store.game)
+        draw(BattleBoard(store: store, battle: try XCTUnwrap(game.battle)))
+        draw(GameView(store: store, game: game))
+        draw(PanelView(store: store, game: game))
+        draw(WarReportView(store: store, report: game.report) {})
+        draw(DiaryView(store: store, entries: game.diary) {})
+        draw(SettingsView(store: store, game: game) {})
+    }
+
+    private func waitUntil(_ done: () -> Bool) async throws {
+        for _ in 0..<500 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(done())
+    }
+
+    private func draw(_ view: some View) {
+        for size in [CGSize(width: 852, height: 393), CGSize(width: 523, height: 361), CGSize(width: 1210, height: 834)] {
+            let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+            window.rootViewController = UIHostingController(rootView: view)
+            window.isHidden = false
+            window.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            window.isHidden = true
+        }
     }
 
     /// A line drawn with Apple Pencil from a stack to a place plans the move for everyone who can get there.
