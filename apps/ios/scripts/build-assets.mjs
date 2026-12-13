@@ -31,6 +31,7 @@ await esbuild.build({
 // 2. Map ---------------------------------------------------------------------
 const THREE = await import(pathToFileURL(webRequire.resolve("three").replace(/three\.cjs$/, "three.module.js")));
 const d3 = await import(pathToFileURL(webRequire.resolve("d3-geo")));
+const { makeProjection } = await import(pathToFileURL(resolve(root, "apps/web/src/data/proj.mjs")));
 const data = (f) => JSON.parse(readFileSync(join(web, "src/data", f), "utf8"));
 const world = data("world.json"), zones = data("seazones.json"), seaNames = data("seaanchors.json"), proj = data("projection.json");
 const rules = JSON.parse(readFileSync(join(root, "packages/engine/src/data/ironTide.json"), "utf8"));
@@ -108,7 +109,7 @@ const barriers = (rules.impassable ?? []).map((imp) => {
   }
   return { a, b, name: imp.name, lines: lines.filter((l) => l.length >= 4), marks: marks.map(([x, y]) => [r1(x), r1(y)]) };
 });
-const P = d3.geoNaturalEarth1().rotate(proj.rotate).scale(proj.scale).translate(proj.translate);
+const P = makeProjection(proj);
 const canals = [["panama", "Panama Canal", -79.6, 9.1], ["suez", "Suez Canal", 32.55, 30.4]].map(([id, name, lon, lat]) => { const [x, y] = P([lon, lat]); return { id, name, x: r1(x), y: r1(y) }; });
 
 const land = rings(world.land), lakes = rings(world.lakes);
