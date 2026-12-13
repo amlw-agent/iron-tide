@@ -15,6 +15,21 @@ struct PanelView: View {
                 if showsLocation, prefersLocationFirst, let loc = game.panel.location { locationCard(loc); phaseCard }
                 else { phaseCard; if showsLocation, let loc = game.panel.location { locationCard(loc) } }
             }
+            if let luck = game.panel.luck, !luck.isEmpty {
+                Card {
+                    Text("LUCK OF THE WAR").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+                    ForEach(luck) { l in
+                        HStack {
+                            Circle().fill(store.color(l.power)).frame(width: 9, height: 9)
+                            Text(l.name).font(.caption)
+                            Spacer()
+                            Text("\(l.hits) hits / \(String(format: "%.1f", l.expected)) expected").font(.caption2).foregroundStyle(Theme.dim)
+                            Text("\(l.luck > 0.05 ? "+" : "")\(String(format: "%.1f", l.luck))").font(.caption.monospacedDigit().bold())
+                                .foregroundStyle(l.luck > 0.05 ? Theme.hit : l.luck < -0.05 ? Theme.miss : Theme.dim)
+                        }
+                    }
+                }
+            }
             if let r = game.panel.report {
                 Card {
                     Text("LAST BATTLE · \(r.name)").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)

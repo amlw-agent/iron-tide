@@ -1,12 +1,12 @@
 import { ArmiesEditor } from "./LossOrder";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, apply, roundLoss, battleLoss, previewBattle, def, retreatOptions, type Action, type Casualty, type DieRoll, type GameState, type PowerId, type RoundDetail, type UnitSnap, type UnitType,
+  RULES, apply, roundLoss, battleLoss, battleLuck, previewBattle, def, retreatOptions, type Action, type Casualty, type DieRoll, type GameState, type PowerId, type RoundDetail, type UnitSnap, type UnitType,
 } from "@game/engine";
 import { powerColor, unitAbbr } from "./MapView";
 import { BattleCalc, useSim } from "./BattleCalc";
 import { stageRegistry } from "./battleStage";
-import { BattleBoard, LossLine } from "./BattleBoard";
+import { BattleBoard, LossLine, LuckLine } from "./BattleBoard";
 
 const nm = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const label = (t: UnitType) => (t === "aa_gun" ? "AA gun" : t.replace("_", " "));
@@ -88,7 +88,7 @@ export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameSta
           </details>
         )}
         {report && finished && <div className="verdict">{report.lines.slice(-1)[0]}</div>}
-        {report && finished && history.length > 0 && (() => { const t = battleLoss(history); return <div className="losssum"><h4>Cost of the battle</h4><LossLine l={t.att} title={`Attacker (${attacker.name})`} /><LossLine l={t.def} title={`Defender (${defName})`} /></div>; })()}
+        {report && finished && history.length > 0 && (() => { const t = battleLoss(history), lk = battleLuck(history); return <div className="losssum"><h4>Cost of the battle</h4><LossLine l={t.att} title={`Attacker (${attacker.name})`} /><LossLine l={t.def} title={`Defender (${defName})`} /><LuckLine l={lk.att} title="Attacker luck" /><LuckLine l={lk.def} title="Defender luck" /></div>; })()}
 
         <footer>
           {!finished && live.att.length > 0 && live.def.length > 0 ? (

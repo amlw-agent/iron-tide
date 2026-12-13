@@ -6,6 +6,7 @@ import {
   hasFacility, seasonOf, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock,
 } from "./query";
 import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor } from "./combat";
+import { luckOf } from "./luck";
 import { revealTech } from "./reveal";
 import { EngineError } from "./types";
 import type { Action, DiaryKind, DiaryEntry, ResearchResult, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
@@ -61,7 +62,7 @@ function recordStats(s: GameState, p: PowerId) {
   const mine = s.units.filter((u) => u.owner === p);
   const regions = Object.entries(s.owners).filter(([id, o]) => o === p && !isSea(id));
   const vp = regions.reduce((n, [id]) => n + (RULES.regions[id]?.vp ?? 0), 0);
-  (s.history ??= []).push({ round: s.round, power: p, income: incomeOf(s, p), regions: regions.length, vp, units: mine.length, value: mine.reduce((n, u) => n + def(u.type).cost, 0), credits: s.credits[p] });
+  (s.history ??= []).push({ round: s.round, power: p, income: incomeOf(s, p), regions: regions.length, vp, units: mine.length, value: mine.reduce((n, u) => n + def(u.type).cost, 0), credits: s.credits[p], luck: luckOf(s, p) });
   if (s.history.length > 600) s.history = s.history.slice(-500);
 }
 const countText = (types: string[]) => {

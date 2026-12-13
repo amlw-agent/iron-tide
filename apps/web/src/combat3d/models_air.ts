@@ -9,6 +9,22 @@ function wingGeo(rootChord: number, tipChord: number, span: number, sweep: numbe
   g.rotateX(Math.PI / 2); g.translate(0, thick / 2, 0); return g; // lies in XZ with span along +z
 }
 
+/** Tapered airfoil wing (x forward, span along +z, root at z=0): rounded leading edge, thick root fading to a thin tip, slight dihedral. */
+function airfoilWing(rootChord: number, tipChord: number, span: number, sweep: number, tRoot: number, tTip: number, dihedral = 0.06) {
+  const S = 6, M = 10; const pos: number[] = []; const idx: number[] = []; const N = 2 * M;
+  for (let i = 0; i <= S; i++) {
+    const t = i / S; const chord = rootChord + (tipChord - rootChord) * (t < 0.7 ? t / 0.7 * 0.8 : 0.8 + (t - 0.7) / 0.3 * 0.2); const le = rootChord / 2 - sweep * Math.pow(t, 1.15); const th = tRoot + (tTip - tRoot) * t; const z = span * t, y0 = span * t * dihedral;
+    const ring: [number, number][] = [];
+    for (let k = 0; k <= M; k++) { const x = (1 - Math.cos((k / M) * Math.PI)) / 2; const yt = 5 * th * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x ** 3 - 0.1015 * x ** 4); ring.push([x, yt + 0.02 * Math.sin(x * Math.PI)]); }
+    for (let k = M - 1; k >= 1; k--) { const [x, yt] = ring[k]!; ring.push([x, -yt * 0.8 + 0.02 * Math.sin(x * Math.PI)]); }
+    for (const [x, y] of ring) pos.push(le - x * chord, y0 + y * chord, z);
+  }
+  const per = 2 * M; for (let i = 0; i < S; i++) for (let k = 0; k < per; k++) { const a = i * per + k, b = i * per + ((k + 1) % per), c = a + per, d = b + per; idx.push(a, c, b, b, c, d); }
+  const tip = S * per; for (let k = 1; k < per - 1; k++) idx.push(tip, tip + k + 1, tip + k); for (let k = 1; k < per - 1; k++) idx.push(0, k, k + 1);
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const uv: number[] = []; for (let i = 0; i <= S; i++) for (let k = 0; k < per; k++) uv.push(k / per, i / S); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
+}
+
 export function plane(ctx: Ctx, kind: "fighter" | "bomber"): Model {
   const { q, accent, allies, owner } = ctx; const big = kind === "bomber"; const group = new THREE.Group();
   const upper = paintMat(allies ? 0x5a6444 : 0x58626a, q, { camo: allies ? [0x56603b, 0x6d6a3e, 0x424b32] : [0x58626a, 0x6b7a84, 0x3d474e], panels: 7, wear: 0.55, dirt: 0.45, gloss: true, streaks: 0.9 });
@@ -21,14 +37,14 @@ export function plane(ctx: Ctx, kind: "fighter" | "bomber"): Model {
   P.add(lathe(prof.map(([r, x]) => [r, x] as [number, number]), 22).rotateZ(-Math.PI / 2), upper, 0, 0, 0);
   P.add(new THREE.SphereGeometry(R * 0.96, 18, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2 * 0.95), lower, 0, 0, 0, 0, 0, 0, L * 0.45 / R * 0.6 * 0.5, 0.78, 0.97); // pale belly
   // wings, ailerons, flaps
-  const wing = wingGeo(big ? 4.6 : 3.4, big ? 2.2 : 1.7, W / 2, big ? 0.8 : 0.5, big ? 0.34 : 0.26);
+  const wing = big ? airfoilWing(5.4, 2.4, W / 2, 0.9, 0.16, 0.08, 0.04) : airfoilWing(4.4, 1.7, W / 2, 0.3, 0.15, 0.085, 0.07);
   for (const s of [-1, 1]) { P.add(wing, upper, 0.4, big ? 0.6 : -0.35, 0, 0, s < 0 ? Math.PI : 0, s * 0.05); }
   for (const s of [-1, 1]) {
     P.box(big ? 1.1 : 0.9, 0.08, W * 0.18, dark, -0.9, 0.0 + (big ? 0.6 : -0.35), s * W * 0.34, 0.02); // aileron seams
     const rx = decalMat(accent, decalFor(owner)); void rx;
   }
   // tailplane and fin
-  P.add(wingGeo(2.4, 1.2, big ? 4.2 : 3.4, 0.4, 0.14), upper, -L / 2 + 0.9, big ? 0.35 : 0.2, 0, 0, 0, 0); P.add(wingGeo(2.4, 1.2, big ? 4.2 : 3.4, 0.4, 0.14), upper, -L / 2 + 0.9, big ? 0.35 : 0.2, 0, 0, Math.PI, 0);
+  P.add(airfoilWing(2.6, 1.1, big ? 4.2 : 3.4, 0.5, 0.09, 0.06, 0.0), upper, -L / 2 + 0.9, big ? 0.35 : 0.2, 0, 0, 0, 0); P.add(airfoilWing(2.6, 1.1, big ? 4.2 : 3.4, 0.5, 0.09, 0.06, 0.0), upper, -L / 2 + 0.9, big ? 0.35 : 0.2, 0, 0, Math.PI, 0);
   const fin = extrude([[0, 0], [2.3, 0], [1.6, big ? 3.0 : 2.5], [0.2, big ? 3.0 : 2.5]], 0.16, 0.04); P.add(fin, upper, -L / 2 + 0.8, 0.4, 0, 0, 0, 0); P.box(0.5, big ? 1.6 : 1.3, 0.18, band, -L / 2 + 0.7, big ? 2.6 : 2.1, 0, 0.03); // faction-coloured rudder tip
   if (big) { for (const z of [-5.2, 5.2]) { P.add(wingGeo(2.4, 1.2, 0.01, 0.2, 0.1), upper, 0, 0, 0); P.add(extrude([[0, 0], [2.0, 0], [1.4, 2.4], [0.2, 2.4]], 0.14, 0.04), upper, -L / 2 + 0.8, 0.4, z * 0.7); } }
   // canopy and cockpit frame

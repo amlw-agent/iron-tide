@@ -106,7 +106,7 @@ const cache = new Map<string, PBR>();
 const memo = (k: string, f: () => PBR) => { let v = cache.get(k); if (!v) { v = f(); cache.set(k, v); } return v; };
 export function disposeTextures() { for (const p of cache.values()) { p.map.dispose(); p.normalMap.dispose(); p.orm.dispose(); } cache.clear(); }
 
-export interface PaintOpts { camo?: [number, number, number]; panels?: number; wear?: number; dirt?: number; streaks?: number; gloss?: boolean }
+export interface PaintOpts { camo?: [number, number, number]; panels?: number; panelsU?: number; wear?: number; dirt?: number; streaks?: number; gloss?: boolean }
 /** Painted, riveted, weathered sheet metal: tanks, guns, aircraft skin, ship plating. */
 export function paintTex(base: number, q: Quality, o: PaintOpts = {}): PBR {
   const key = `paint|${base}|${q}|${JSON.stringify(o)}`;
@@ -116,30 +116,30 @@ export function paintTex(base: number, q: Quality, o: PaintOpts = {}): PBR {
     let r = br, g = bg, b = bb;
     if (o.camo) {
       const wu = u + (fbm2(u, v, 4, 3) - 0.5) * 0.18, wv = v + (fbm(u, v, 4, 3) - 0.5) * 0.18;
-      const c = fbm(wu, wv, 2, 4), c2 = fbm2(wu, wv, 3, 4); const [a1, a2, a3] = o.camo.map(hex) as unknown as [readonly number[], readonly number[], readonly number[]];
+      const c = fbm(wu, wv, 1.6, 4), c2 = fbm2(wu, wv, 2.2, 4); const [a1, a2, a3] = o.camo.map(hex) as unknown as [readonly number[], readonly number[], readonly number[]];
       const ss = (e0: number, e1: number, x: number) => clamp01((x - e0) / (e1 - e0));
-      const k1 = ss(0.53, 0.57, c), k2 = ss(0.56, 0.6, c2) * (1 - k1), k3 = ss(0.4, 0.36, c) * (1 - k1) * (1 - k2);
+      const k1 = ss(0.53, 0.545, c), k2 = ss(0.56, 0.575, c2) * (1 - k1), k3 = ss(0.4, 0.385, c) * (1 - k1) * (1 - k2) * 0.8;
       r = lerp(lerp(lerp(r, a1![0]!, k1), a2![0]!, k2), a3![0]!, k3); g = lerp(lerp(lerp(g, a1![1]!, k1), a2![1]!, k2), a3![1]!, k3); b = lerp(lerp(lerp(b, a1![2]!, k1), a2![2]!, k2), a3![2]!, k3);
     }
-    const mott = 0.9 + fbm(u, v, 8, 4) * 0.2; r *= mott; g *= mott; b *= mott;
+    const mott = 0.95 + fbm(u, v, 8, 4) * 0.1; r *= mott; g *= mott; b *= mott;
     // panel seams and rivets
-    const fu = (u * nPan) % 1, fv = (v * nPan) % 1; const eu = Math.min(fu, 1 - fu), ev = Math.min(fv, 1 - fv);
+    const nU = o.panelsU ?? nPan; const fu = (u * nU) % 1, fv = (v * nPan) % 1; const eu = Math.min(fu, 1 - fu), ev = Math.min(fv, 1 - fv);
     let h = 0; const seam = Math.min(eu, ev);
     if (seam < 0.008) { const k = 1 - seam / 0.008; h -= k * 0.8; r *= 1 - k * 0.45; g *= 1 - k * 0.45; b *= 1 - k * 0.45; }
     else if (seam < 0.035 && seam > 0.022) { // rivet rows
-      const ru = (u * nPan * 22) % 1, rv = (v * nPan * 22) % 1; const d = Math.hypot(ru - 0.5, rv - 0.5); if (d < 0.28) { h += (0.28 - d) * 3; r *= 1.1; g *= 1.1; b *= 1.1; }
+      const ru = (u * nU * 22) % 1, rv = (v * nPan * 22) % 1; const d = Math.hypot(ru - 0.5, rv - 0.5); if (d < 0.28) { h += (0.28 - d) * 3; r *= 1.1; g *= 1.1; b *= 1.1; }
     }
     // panels vary slightly in tone
-    const pid = Math.floor(u * nPan) * 7 + Math.floor(v * nPan) * 13; const tone = 0.94 + ((Math.sin(pid * 12.9898) * 43758.5453) % 1 + 1) % 1 * 0.1; r *= tone; g *= tone; b *= tone;
+    const pid = Math.floor(u * nU) * 7 + Math.floor(v * nPan) * 13; const tone = 0.94 + ((Math.sin(pid * 12.9898) * 43758.5453) % 1 + 1) % 1 * 0.1; r *= tone; g *= tone; b *= tone;
     // chipped paint exposing bare steel, concentrated at edges and in scratches
     const ridge = Math.abs(fbm(u, v, 24, 3) - 0.5) * 2; const chips = fbm2(u, v, 40, 2); const edge = 1 - clamp01(seam / 0.06);
     const worn = clamp01((chips - (0.74 - wear * 0.2)) * 12) * (0.45 + edge) + clamp01((0.06 - ridge) * 14) * wear * 0.4;
     p.metal = clamp01(worn) * 0.9; p.rough = lerp(o.gloss ? 0.4 : 0.62, 0.38, clamp01(worn));
     r = lerp(r, 0.5, clamp01(worn) * 0.8); g = lerp(g, 0.5, clamp01(worn) * 0.8); b = lerp(b, 0.52, clamp01(worn) * 0.8); h -= clamp01(worn) * 0.25;
     // dirt, soot and rust streaks running down
-    const st = fbm(u, v * 0.12 + 0.5, 22, 3) * (o.streaks ?? 0.6); const grime = clamp01((fbm(u, v, 6, 4) - 0.45) * 2.2 * dirt + st * 0.5);
+    const st = fbm(u, v * 0.12 + 0.5, 22, 3) * (o.streaks ?? 0.6); const grime = clamp01((fbm(u, v, 6, 4) - 0.5) * 1.5 * dirt + st * 0.55);
     const rust = clamp01((fbm2(u, v, 14, 3) - 0.64) * 5) * wear * 0.7;
-    r = lerp(r, 0.17, grime * 0.5); g = lerp(g, 0.15, grime * 0.5); b = lerp(b, 0.13, grime * 0.5);
+    r = lerp(r, 0.17, grime * 0.4); g = lerp(g, 0.15, grime * 0.4); b = lerp(b, 0.13, grime * 0.4);
     r = lerp(r, 0.42, rust); g = lerp(g, 0.2, rust); b = lerp(b, 0.09, rust); p.rough = lerp(p.rough, 0.9, rust);
     p.r = r; p.g = g; p.b = b; p.h = h * 0.6 + fbm(u, v, 30, 2) * 0.05;
   }, true, det, 0.5));

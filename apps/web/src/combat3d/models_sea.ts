@@ -48,9 +48,17 @@ function gunTurret(P: THREE.Group, x: number, y: number, tubes: number, len: num
   if (flip) t.rotation.y = Math.PI; turrets.push(t); P.add(t); return t;
 }
 
+/** Split a non-indexed triangle soup at a height so the hull can carry a separate below-waterline paint. */
+function splitAtY(g: THREE.BufferGeometry, y: number): [THREE.BufferGeometry, THREE.BufferGeometry] {
+  const p = g.attributes.position!; const hi: number[] = [], lo: number[] = [];
+  for (let i = 0; i < p.count; i += 3) { const cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3; const arr = cy >= y ? hi : lo; for (let k = 0; k < 3; k++) arr.push(p.getX(i + k), p.getY(i + k), p.getZ(i + k)); }
+  const mk = (a: number[]) => { const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.Float32BufferAttribute(a, 3)); o.computeVertexNormals(); return o; };
+  return [mk(hi), mk(lo)];
+}
+
 export function ship(ctx: Ctx, type: "destroyer" | "cruiser" | "battleship" | "carrier" | "transport"): Model {
   const { q, accent, owner, allies } = ctx; const group = new THREE.Group();
-  const grey = paintMat(allies ? 0x6c7780 : 0x6b747a, q, { panels: 6, wear: 0.55, dirt: 0.55, streaks: 0.95 }), hullM = type === "transport" ? paintMat(0x4b4540, q, { panels: 6, wear: 0.7, dirt: 0.7, streaks: 1 }) : paintMat(allies ? 0x59646f : 0x5a636b, q, { panels: 8, wear: 0.65, dirt: 0.6, streaks: 1 });
+  const grey = paintMat(allies ? 0x6c7780 : 0x6b747a, q, { panels: 6, wear: 0.55, dirt: 0.55, streaks: 0.95 }), hullM = type === "transport" ? paintMat(0x4b4540, q, { panels: 6, wear: 0.7, dirt: 0.7, streaks: 1 }) : paintMat(allies ? 0x59646f : 0x5a636b, q, { panels: 14, panelsU: 5, wear: 0.4, dirt: 0.3, streaks: 1 });
   const dark = solid(0x1f2327, 0.55, 0.5), boot = solid(0x6e2a22, 0.8, 0.05), deckM = type === "carrier" ? paintMat(0x4b5256, q, { panels: 10, wear: 0.5, dirt: 0.6 }) : woodMat(q, 0x4e4234), steel = solid(0x8a9096, 0.4, 0.8), bandM = solid(accent, 0.55, 0.1), winM = solid(0x0e1418, 0.2, 0.2, 0x1b2a33);
   const cfg = {
     destroyer: { len: 26, beam: 4.4, depth: 2.2, free: 2.2, guns: [[8.5, 3, 1], [5.5, 3, 1], [-6.5, 3, 1], [-9.5, 3, 1]], torp: true, funnels: 2, bridge: 1, sz: 0.62, gl: 2.8, bow: 0.26 },
@@ -59,8 +67,10 @@ export function ship(ctx: Ctx, type: "destroyer" | "cruiser" | "battleship" | "c
     carrier: { len: 58, beam: 8.6, depth: 3.2, free: 3.4, guns: [], torp: false, funnels: 0, bridge: 1, sz: 0, gl: 0, bow: 0.18 },
     transport: { len: 40, beam: 7, depth: 3.4, free: 3.0, guns: [], torp: false, funnels: 1, bridge: 1, sz: 0, gl: 0, bow: 0.22 },
   }[type] as any;
-  cfg.free *= 1.35; const { side, deck } = hullGeos(cfg.len, cfg.beam, cfg.depth, cfg.free, cfg.bow); projectUV(side, 4); projectUV(deck, 3);
-  const hullD = hullM.clone(); hullD.side = THREE.DoubleSide; const hm = new THREE.Mesh(side, hullD); hm.castShadow = hm.receiveShadow = true; group.add(hm);
+  cfg.free *= 1.35; const { side, deck } = hullGeos(cfg.len, cfg.beam, cfg.depth, cfg.free, cfg.bow); projectUV(deck, 3);
+  const [above, below] = splitAtY(side, -0.05); projectUV(above, 4); projectUV(below, 4); side.dispose();
+  const hullD = hullM.clone(); hullD.side = THREE.DoubleSide; const hm = new THREE.Mesh(above, hullD); hm.castShadow = hm.receiveShadow = true; group.add(hm);
+  const antifoul = paintMat(0x5b2c25, q, { panels: 10, panelsU: 5, wear: 0.5, dirt: 0.5, streaks: 1 }).clone(); antifoul.side = THREE.DoubleSide; const hb = new THREE.Mesh(below, antifoul); hb.castShadow = hb.receiveShadow = true; group.add(hb);
   const deckD = deckM.clone(); deckD.side = THREE.DoubleSide; const dk = new THREE.Mesh(deck, deckD); dk.position.y = 0.01; dk.receiveShadow = true; group.add(dk);
   const top = cfg.free; const P = new Parts(2.2); const recoil: THREE.Object3D[] = []; const turrets: THREE.Group[] = [];
   // railings along both sides (merged)
