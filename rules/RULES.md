@@ -71,7 +71,7 @@ Async: a turn is one validated order submission. On timer expiry the engine subm
 Income = sum of owned regions' income, collected in phase 8. Credits carry over without limit. A hub captured stops producing for its old owner and cannot produce for the captor until held a full turn. A bomber raid cuts that hub's next-turn income by a d6 roll.
 
 ## 7. Victory (toggles)
-- **Standard (on):** a team wins by holding **10 of 13 victory points** at the end of one of its power's turns, but not before round 4 (so an early grab of the two neutral VP territories cannot end the game in a couple of turns). VPs (see `vp` in the JSON): Eastern United States, Western United States, United Kingdom, India, Germany, Moscow, Japan, France, Egypt, Caucasus, Coastal China, Interior China, Indonesia.
+- **Standard (on):** a team wins by holding **10 of 13 victory points** at the end of a full round (every power has taken its turn), but not before round 4. Reaching it mid-round only marks victory as pending; if both teams hold it at round end, more VPs wins, then more income, else a draw; a team that drops below it before the round ends does not win (so an early grab of the two neutral VP territories cannot end the game in a couple of turns). VPs (see `vp` in the JSON): Eastern United States, Western United States, United Kingdom, India, Germany, Moscow, Japan, France, Egypt, Caucasus, Coastal China, Interior China, Indonesia.
 - **Elimination:** the other team holds no hub.
 - **Turn limit:** after round 16, higher total income wins.
 

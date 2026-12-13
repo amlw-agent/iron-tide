@@ -345,3 +345,4 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .optrow button.info { box-sizing: border-box; width: 20px; min-width: 20px; height: 20px; min-height: 0; padding: 0; flex: none; border-radius: 50%; border: 1px solid var(--brass); background: transparent; color: var(--brass); font: italic 600 12px Georgia, serif; line-height: 1; cursor: pointer; }
 .setup .ability { display: block; margin-top: 2px; font-size: 11px; line-height: 1.35; color: var(--dim); }
 .techrow .abil { font-size: 12px; line-height: 1.4; }
+.phase.pending{border-left:3px solid #d9a441;background:rgba(217,164,65,.12)}

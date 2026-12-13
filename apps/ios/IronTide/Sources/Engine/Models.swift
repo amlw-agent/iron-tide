@@ -37,6 +37,7 @@ struct Header: Decodable, Sendable, Equatable {
     let winter, human, bot, canUndo, watch3d: Bool
     let phases: [Phase]
     let winner, winReason: String?
+    let vpPending: [String]?
 }
 
 struct MapVM: Decodable, Sendable, Equatable {
