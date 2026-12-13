@@ -6,6 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "assets:fetch": "node scripts/fetch-licensed-assets.mjs",
     "dev": "pnpm -r --parallel --filter ./apps/* dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",

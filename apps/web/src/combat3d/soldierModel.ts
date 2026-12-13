@@ -1,5 +1,6 @@
 // Licensed infantry model (Osamu Watanabe, rigged WWII US soldier), posed in a rifle stance and baked to a static mesh
-// by scripts/infantry-from-fbx.mjs. The GLB is git-ignored (the licence forbids redistributing it), so when the file is
+// by scripts/infantry-from-fbx.mjs. The GLB is paid art: it lives in the private iron-tide-assets repo (pnpm assets:fetch)
+// and is git-ignored here, so when the file is
 // missing the battles keep the procedural soldiers. The GLB faces +X, the battle's forward, with its feet at the origin.
 import * as THREE from "three";
 import { Parts, solid } from "./mb";

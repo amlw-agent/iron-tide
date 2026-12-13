@@ -7,5 +7,8 @@ dist/
 .DS_Store
 screenshots/
 
-# licensed infantry model: generated locally by scripts/infantry-from-fbx.mjs, must not be redistributed
+# paid art from the private iron-tide-assets repo (pnpm assets:fetch): never commit it to this public repo
+.licensed-assets/
 apps/web/public/models/infantry/
+apps/ios/IronTide/Resources/Licensed/*
+!apps/ios/IronTide/Resources/Licensed/README.md

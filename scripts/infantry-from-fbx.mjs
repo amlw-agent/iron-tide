@@ -2,8 +2,8 @@
 // for the web battle scene: poses the skeleton in a rifle stance, bakes the skin, turns it to face +X (the battle's
 // forward), puts the feet at the origin, scales it to 1 unit tall and shrinks the textures to 1024 px JPEG.
 //   node scripts/infantry-from-fbx.mjs ~/Downloads/USWW2ARMY_Rigged_WithTexture.fbx
-// Mac only (uses `sips`). The output, apps/web/public/models/infantry/, is git-ignored: the model's licence does not
-// allow redistributing it from a public repository. Without the file, the battles fall back to procedural soldiers.
+// Mac only (uses `sips`). The output, apps/web/public/models/infantry/, is git-ignored: paid art goes only in the private
+// iron-tide-assets repo (then run soldier-to-usdz.mjs for iOS). Without the file, the battles fall back to procedural soldiers.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
