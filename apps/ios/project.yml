@@ -11,6 +11,8 @@ settings:
     CURRENT_PROJECT_VERSION: 1
     MARKETING_VERSION: 0.1.0
     TARGETED_DEVICE_FAMILY: "1,2"
+    # John's signing team, so regenerating the project keeps it
+    DEVELOPMENT_TEAM: K2D5T4JT6T
 targets:
   IronTide:
     type: application
@@ -45,6 +47,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.johntyler.irontide
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.board-games
   IronTideTests:
     type: bundle.unit-test
     platform: iOS
