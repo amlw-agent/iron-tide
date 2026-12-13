@@ -117,12 +117,18 @@ struct PanelView: View {
             let battles = game.panel.battles ?? []
             if battles.isEmpty { Text("No battles pending.").font(.caption).foregroundStyle(Theme.dim) }
             ForEach(battles) { b in
-                Button { store.focus(on: b.loc); store.send(["kind": "openBattle", "loc": b.loc]) } label: {
+                Button { store.focus(on: b.loc); store.send(["kind": "openBattle", "loc": b.loc]) } label: {  // battles open freely; an unchosen ship shells the first coast fought
                     VStack(alignment: .leading, spacing: 4) {
                         HStack { Text(b.name).font(.subheadline.bold()); Spacer(); if let w = b.win { Text("\(Int((w * 100).rounded()))% win").foregroundStyle(w > 0.5 ? Theme.good : Theme.bad) } }
                         Text("\(b.attackers)  vs  \(b.defenders)").font(.caption).foregroundStyle(Theme.dim).multilineTextAlignment(.leading)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
                 }.buttonStyle(.brass)
+            }
+            ForEach(game.panel.bombard ?? []) { c in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(c.ship) can shell one landing:").font(.caption).foregroundStyle(Theme.dim)
+                    HStack { ForEach(c.options) { o in Button(o.name) { store.send(["kind": "bombardTarget", "shipId": c.shipId, "loc": o.loc]) }.buttonStyle(.brass(on: c.pick == o.loc)) } }
+                }
             }
             ForEach(game.panel.raids ?? []) { r in Button("Bomb the facility at \(r.name)") { store.send(["kind": "raid", "unitId": r.unitId]) }.buttonStyle(.brass) }
             Button { store.send(["kind": "endPhase"]) } label: { Text(battles.isEmpty ? "Continue" : "Resolve battles first").frame(maxWidth: .infinity) }

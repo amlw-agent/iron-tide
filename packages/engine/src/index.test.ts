@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bombardShips, hubsBesideSea, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
+import { bombardShips, bombardOptions, bombardChoices, hubsBesideSea, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -372,6 +372,28 @@ describe("attack-move limits and shore bombardment", () => {
     const far = base("A", "combat_move");
     const b2 = put(far, "battleship", "A", "c_pac", { moves: 2 });
     expect(() => apply(far, { type: "move", unitIds: [b2], to: "wake" })).toThrow(/support move/);
+  });
+
+  it("a ship beside two landings shells only the one the player picks", () => {
+    const s = base("J", "combat");
+    const other = Object.keys(RULES.regions).find((id) => id !== "mekong_delta" && (RULES.regions[id]!.coast ?? []).includes("s_china") && !RULES.regions[id]!.coast!.includes("zzz"))!;
+    for (const land of ["mekong_delta", other]) {
+      const tr = put(s, "transport", "J", "s_china", { moves: 0 });
+      put(s, "infantry", "J", "s_china", { loadedOn: tr, moves: 0 });
+      const inf = s.units[s.units.length - 1]!;
+      inf.loc = land; delete inf.loadedOn; inf.unloaded = true; inf.from = "s_china";
+      put(s, "infantry", "N", land, { moves: 0 });
+      s.battles[land] = { round: 0, done: false, amphibFrom: "s_china" };
+    }
+    const bb = put(s, "battleship", "J", "s_china", { moves: 0 });
+    expect(bombardOptions(s, s.units.find((u) => u.id === bb)!).sort()).toEqual(["mekong_delta", other].sort());
+    expect(bombardChoices(s).length).toBe(1);
+    const t = apply(s, { type: "bombardTarget", shipId: bb, loc: other });
+    expect(bombardShips(t, "mekong_delta")).toEqual([]);
+    expect(bombardShips(t, other).map((u) => u.id)).toEqual([bb]);
+    const r = apply(t, { type: "fight", loc: "mekong_delta", mode: "round" });
+    expect(r.units.find((u) => u.id === bb)!.bombarded).toBeFalsy();
+    expect(() => apply(s, { type: "bombardTarget", shipId: bb, loc: "india" })).toThrow();
   });
 
   it("battleships and cruisers shell a landing once, but not after fighting at sea or in a contested zone", () => {

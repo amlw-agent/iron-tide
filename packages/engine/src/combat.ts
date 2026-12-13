@@ -2,7 +2,7 @@ import { RULES, landNeighbors, seaNeighbors, isSea, teamOf } from "./data";
 import { regionCoast } from "./data";
 import { roll } from "./rng";
 import { revealTech } from "./reveal";
-import { def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors } from "./query";
+import { pendingBattles, def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors } from "./query";
 import type { UnitType, CasualtyPolicy, Casualty, DieRoll, GameState, PowerId, PreEvent, RoundDetail, Team, Unit, UnitSnap } from "./types";
 
 export function removeUnit(s: GameState, id: string) {
@@ -267,8 +267,23 @@ export function bombardShips(s: GameState, loc: string): Unit[] {
   const team = powerTeam(s.active);
   return regionCoast(loc).flatMap((z) => {
     if (hostileAt(s, z, team).length) return [];
-    return s.units.filter((u) => u.loc === z && !u.loadedOn && u.owner === s.active && (u.type === "cruiser" || u.type === "battleship") && !u.bombarded && !u.navalFought);
+    return s.units.filter((u) => u.loc === z && !u.loadedOn && u.owner === s.active && (u.type === "cruiser" || u.type === "battleship") && !u.bombarded && !u.navalFought)
+      .filter((u) => { const o = bombardOptions(s, u); const pick = s.bombardPick?.[u.id]; return o.length < 2 || !pick || !o.includes(pick) || pick === loc; });
   });
+}
+/**
+ * Landings this ship could shell right now (land regions beside its zone with an amphibious battle not yet begun).
+ * Two or more means the player chooses (a ship shells one coast only); until they choose, it shells the first one fought.
+ */
+export function bombardOptions(s: GameState, ship: Unit): string[] {
+  if (!isSea(ship.loc) || ship.bombarded || ship.navalFought || ship.loadedOn || ship.owner !== s.active) return [];
+  if (ship.type !== "cruiser" && ship.type !== "battleship") return [];
+  if (hostileAt(s, ship.loc, powerTeam(s.active)).length) return [];
+  return pendingBattles(s).filter((l) => !isSea(l) && regionCoast(l).includes(ship.loc) && !(s.battles[l]?.round) && isAmphibious(s, l));
+}
+/** Ships that can shell more than one landing and still need the player to pick. */
+export function bombardChoices(s: GameState): { shipId: string; type: UnitType; at: string; options: string[]; pick?: string }[] {
+  return s.units.flatMap((u) => { const o = bombardOptions(s, u); return o.length > 1 ? [{ shipId: u.id, type: u.type, at: u.loc, options: o, pick: s.bombardPick?.[u.id] }] : []; });
 }
 function u2shots(u: Unit) { return u.type === "battleship" ? 2 : 1; }
 
