@@ -1,5 +1,6 @@
 // The Stage plays a Replay as a 3D movie. It never decides outcomes: every hit, miss and
 // casualty comes from the engine's own roll log, the Stage only stages it.
+import { biomeFor } from "./biomes";
 import * as THREE from "three";
 import { RULES, type UnitType } from "@game/engine";
 import { Debris, Decals, Particles, QUALITY, Rings, clamp, glowTex, lerp, puffTex, rnd, type Quality } from "./gfx";
@@ -40,7 +41,7 @@ export class Stage {
     this.scene = scene ?? new THREE.Scene();
     const sea = replay.sea; this.S = sea ? 2.6 : 1;
     const coast = !sea && (replay.amphib || replay.terrain === "island");
-    this.world = buildWorld(replay.seed, replay.terrain, sea, replay.amphib, quality, this.scene, renderer);
+    this.world = buildWorld(replay.seed, replay.terrain, sea, replay.amphib, quality, this.scene, renderer, biomeFor(replay.loc));
     void coast;
     const Q = QUALITY[quality];
     let a = replay.seed ^ 0x9e3779b9; this.rand = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
