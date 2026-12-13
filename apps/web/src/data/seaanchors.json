@@ -282,11 +282,21 @@
 "bering": [
 -176,
 62,
-"Bering Sea"
+"Bering Sea",
+[
+[
+150,
+130
+],
+[
+110,
+200
+]
+]
 ],
 "aleutians": [
--163,
-53,
+-179,
+52,
 "Aleutians"
 ],
 "gulf_alaska": [
@@ -393,11 +403,6 @@
 -170,
 34,
 "Mid Pacific"
-],
-"aleut_w": [
--176,
-50,
-"W. Aleutians"
 ],
 "hudson": [
 -85,
