@@ -125,12 +125,23 @@ final class BattleDirector {
 
     // MARK: - Environment (shared art from web public/env: sky dome, water normal map, tree cards)
 
-    private func envTexture(_ name: String, ext: String, semantic: TextureResource.Semantic, tiled: Bool = false) -> PhysicallyBasedMaterial.Texture? {
+    private func envTexture(_ name: String, ext: String, semantic: TextureResource.Semantic, tiled: Bool = false, flatten: CGFloat = 0) -> PhysicallyBasedMaterial.Texture? {
         guard let url = Bundle.main.url(forResource: "env_\(name)", withExtension: ext), let image = UIImage(contentsOfFile: url.path)?.cgImage,
-              let t = try? TextureResource(image: image, options: .init(semantic: semantic)) else { return nil }
+              let t = try? TextureResource(image: flatten > 0 ? Self.flattened(image, by: flatten) : image, options: .init(semantic: semantic)) else { return nil }
         var sampler = MaterialParameters.Texture.Sampler()
         if tiled { sampler.modify { $0.sAddressMode = .repeat; $0.tAddressMode = .repeat } }
         return .init(t, sampler: sampler)
+    }
+
+    /// A normal map blended toward the flat normal (128, 128, 255), which weakens its relief.
+    private static func flattened(_ image: CGImage, by amount: CGFloat) -> CGImage {
+        let w = image.width, h = image.height
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return image }
+        let all = CGRect(x: 0, y: 0, width: w, height: h)
+        c.draw(image, in: all)
+        c.setFillColor(red: 0.5, green: 0.5, blue: 1, alpha: amount)
+        c.fill(all)
+        return c.makeImage() ?? image
     }
 
     /// Photographic sky dome plus a horizon haze ring, so the field fades into the distance instead of ending in a flat band.
@@ -159,25 +170,27 @@ final class BattleDirector {
         haze.color = .init(tint: .white, texture: .init(tex))
         haze.blending = .transparent(opacity: 1.0)
         haze.faceCulling = .none
-        let n = 20, radius: Float = 1700, height: Float = 340
-        let quad = MeshResource.generatePlane(width: 2 * radius * tan(.pi / Float(n)) * 1.02, height: height)
-        for i in 0..<n {
+        // one closed cylinder: overlapping flat panels doubled the haze at each joint and drew faint vertical lines
+        let n = 64, radius: Float = 1700, height: Float = 340
+        var positions: [SIMD3<Float>] = [], uvs: [SIMD2<Float>] = [], indices: [UInt32] = []
+        for i in 0...n {
             let a = Float(i) / Float(n) * 2 * .pi
-            let q = ModelEntity(mesh: quad, materials: [haze])
-            q.position = [sin(a) * radius, height / 2 - 12, cos(a) * radius]
-            q.orientation = simd_quatf(angle: a + .pi, axis: [0, 1, 0])
-            root.addChild(q)
+            positions += [[sin(a) * radius, -12, cos(a) * radius], [sin(a) * radius, height - 12, cos(a) * radius]]
+            uvs += [[0.5, 0], [0.5, 1]]
+            if i < n { let k = UInt32(i * 2); indices += [k, k + 2, k + 1, k + 1, k + 2, k + 3] }
         }
+        var ring = MeshDescriptor(name: "haze")
+        ring.positions = .init(positions)
+        ring.textureCoordinates = .init(uvs)
+        ring.primitives = .triangles(indices)
+        if let mesh = try? MeshResource.generate(from: [ring]) { root.addChild(ModelEntity(mesh: mesh, materials: [haze])) }
     }
 
     private func treeCard(_ name: String, height: Float, aspect: Float, tint: UIColor) -> (ModelEntity)? {
         guard let t = envTexture("tree_\(name)", ext: "png", semantic: .color) else { return nil }
-        var m = PhysicallyBasedMaterial()
-        m.baseColor = .init(tint: tint, texture: .init(t.resource))
-        m.emissiveColor = .init(color: tint, texture: .init(t.resource))
-        m.emissiveIntensity = 0.35
-        m.roughness = 1
-        m.metallic = 0
+        // unlit: the cards are renders with their light baked in, and lighting them again washed them out to grey
+        var m = UnlitMaterial()
+        m.color = .init(tint: tint, texture: .init(t.resource))
         m.blending = .transparent(opacity: 1.0)
         m.opacityThreshold = 0.45
         m.faceCulling = .none
@@ -325,7 +338,8 @@ final class BattleDirector {
         water.roughness = 0.12
         water.metallic = 0.15
         water.specular = .init(floatLiteral: 1.0)
-        if let n = envTexture("water_normal", ext: "png", semantic: .normal, tiled: true) {
+        // at full strength the swell read as liquid metal, so the map is blended most of the way to flat
+        if let n = envTexture("water_normal", ext: "png", semantic: .normal, tiled: true, flatten: 0.7) {
             water.normal = .init(texture: .init(n.resource, sampler: n.sampler))
             water.textureCoordinateTransform = .init(scale: [260, 260])
         }
@@ -352,7 +366,7 @@ final class BattleDirector {
         land.position = [shore ? 12 : 0, 0, 0]
         root.addChild(land)
         if !shore {   // the ground carries on to the haze instead of stopping at the edge of the field
-            let far = ModelEntity(mesh: .generatePlane(width: 6000, depth: 6000), materials: [ground(style.0, tiles: 6000 / 14, tint: UIColor(white: 0.62, alpha: 1))])
+            let far = ModelEntity(mesh: .generatePlane(width: 6000, depth: 6000), materials: [ground(style.0, tiles: 6000 / 14, tint: style.1)])
             far.position.y = -0.3
             root.addChild(far)
         }
