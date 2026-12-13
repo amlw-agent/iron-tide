@@ -35,6 +35,7 @@ export interface Unit {
   loadedOn?: string;      // transport / carrier id
   raiding?: boolean;
   unloaded?: boolean;
+  offloaded?: boolean;    // transport that unloaded cargo this turn: it cannot move again
   bombarded?: boolean;    // already shelled a coast this turn
   navalFought?: boolean;  // fought a sea battle this turn (cannot bombard)
 }
@@ -82,6 +83,7 @@ export interface GameState {
   credits: Record<PowerId, number>;
   reserve: Record<PowerId, UnitType[]>;
   owners: Record<string, Owner>;
+  takenThisTurn?: string[]; // territories the active power captured this turn (aircraft can't land there yet)
   units: Unit[];
   nextId: number;
   tech: Record<PowerId, Breakthrough[]>;
