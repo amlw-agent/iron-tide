@@ -109,6 +109,9 @@ final class BattleDirector {
     }
 
     private var spec: BiomeSpec?
+    private struct Runner { let body: Entity; let x0, z, t0, dist: Float }
+    /// Decorative infantry storming off the landing craft at the start of an amphibious battle.
+    private var runners: [Runner] = []
     /// Attackers come from the west (1) or, when their real bearing is eastward, from the east (-1): the whole battle is laid out mirrored.
     private var m: Float { replay.atkEast == true ? -1 : 1 }
     /// A landing on a continental coast: sea on the attackers' side, land running off to the horizon on the other.
@@ -513,15 +516,24 @@ final class BattleDirector {
                 a.home = [m * (-165 - Float(k) * 9), -0.6, (k % 2 == 1 ? 1 : -1) * (26 + 26 * Float(k / 2))]
                 a.body.position = a.home
             }
-            // the landing's transports lie moored just off the beach: scenery only, never targeted or counted
+            // landing craft beached on the shoreline, bow ramps down, with infantry storming off them at the start (scenery only)
             if replay.amphib {
                 let power = store.power(replay.attackerOwner)
-                for (i, z) in [Float(-62), 0, 62].enumerated() {
-                    let model = ModelLibrary.shared.unit("transport", owner: replay.attackerOwner, accent: UIColor(hex: power?.color ?? "#9a8f6c"),
-                                                         allies: power?.team == "Allies", variant: i)
-                    model.body.position = [m * (-88 - Float(i % 2) * 9), -0.6, z]
-                    model.body.orientation = simd_quatf(angle: .pi / 2 + Float(i - 1) * 0.08, axis: [0, 1, 0])
-                    root.addChild(model.body)
+                let accent = UIColor(hex: power?.color ?? "#9a8f6c"), allies = power?.team == "Allies"
+                for (i, z) in [Float(-30), 1, 31].enumerated() {
+                    let cx = -64 - Float(i % 2) * 2.5
+                    let craft = ModelLibrary.shared.unit("landing_craft", owner: replay.attackerOwner, accent: accent, allies: allies, variant: i)
+                    craft.body.position = [m * cx, -0.45, z]
+                    craft.body.orientation = simd_quatf(angle: (m < 0 ? .pi : 0) + Float(i - 1) * 0.05, axis: [0, 1, 0])
+                    root.addChild(craft.body)
+                    for j in 0..<5 {
+                        let man = ModelLibrary.shared.unit("infantry", owner: replay.attackerOwner, accent: accent, allies: allies, variant: i * 5 + j)
+                        let x0 = cx - 4.5 + Float(j % 3) * 1.6, zz = z + Float((j * 7) % 5 - 2) * 0.55
+                        man.body.position = [m * x0, -0.2, zz]
+                        man.body.orientation = simd_quatf(angle: m < 0 ? .pi : 0, axis: [0, 1, 0])
+                        root.addChild(man.body)
+                        runners.append(Runner(body: man.body, x0: x0, z: zz, t0: 0.3 + Float(j) * 0.45 + Float(i) * 0.25, dist: 15 + Float(j % 3) * 2.5))
+                    }
                 }
             }
         }
@@ -859,6 +871,12 @@ final class BattleDirector {
     func update(_ realDt: Float) {
         let dt = min(0.05, realDt) * hud.speed
         clock += dt
+        for r in runners {
+            let k = min(max((clock - r.t0) * 3.1, 0), r.dist), x = r.x0 + k, moving = k > 0 && k < r.dist
+            let wx = m * x
+            let ground = x < -57 ? Float(-0.55) : max(groundHeight(wx, r.z), -9)
+            r.body.position = [wx, ground + (moving ? abs(sin(clock * 9 + r.z)) * 0.12 : 0), r.z]
+        }
         while cursor < timeline.count, timeline[cursor].t <= clock { let e = timeline[cursor]; cursor += 1; e.run() }
         for a in actors.values { sync(a, dt) }
 
