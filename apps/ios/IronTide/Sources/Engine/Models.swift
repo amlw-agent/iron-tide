@@ -94,6 +94,8 @@ struct PanelVM: Decodable, Sendable {
     let luck: [PowerLuck]?
 }
 
+struct RetreatDest: Decodable, Sendable, Identifiable { let id, name: String }
+
 struct BattleVM: Decodable, Sendable {
     struct Units: Decodable, Sendable, Identifiable { let key, owner, type, label: String; let need, n: Int; let damaged: Bool; var id: String { key } }
     struct Die: Decodable, Sendable, Identifiable { let id, need, roll: Int; let type, owner: String; let hit: Bool }
@@ -123,6 +125,7 @@ struct BattleVM: Decodable, Sendable {
     let loss: Losses
     let loc, name, attacker, defender: String
     let sea, amphib, pending, canRetreat, keepLand: Bool
+    let retreatTo: [RetreatDest]
     let round: Int
     let attUnits, defUnits: [Units]
     let odds: Odds?

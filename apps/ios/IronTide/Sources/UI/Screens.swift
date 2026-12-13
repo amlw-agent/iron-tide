@@ -267,7 +267,15 @@ struct BattleBoard: View {
             if battle.pending {
                 // one round at a time: after each, the board comes back and the attacker chooses again
                 Button { store.send(["kind": "fight", "loc": battle.loc, "mode": "round"]) } label: { Text(battle.round > 0 ? "Press the attack" : "Begin battle").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
-                if battle.canRetreat { Button("Retreat") { store.send(["kind": "retreat", "loc": battle.loc]) }.buttonStyle(.brass) }
+                if battle.canRetreat {
+                    if battle.retreatTo.count == 1, let d = battle.retreatTo.first {
+                        Button("Retreat to \(d.name)") { store.send(["kind": "retreat", "loc": battle.loc, "to": d.id]) }.buttonStyle(.brass)
+                    } else {
+                        Menu("Retreat to…") {
+                            ForEach(battle.retreatTo) { d in Button(d.name) { store.send(["kind": "retreat", "loc": battle.loc, "to": d.id]) } }
+                        }.buttonStyle(.brass)
+                    }
+                }
                 Button("Fight to the end") { store.send(["kind": "fight", "loc": battle.loc, "mode": "all"]) }.buttonStyle(.brass)
             } else {
                 Button { store.send(battle.next.map { ["kind": "openBattle", "loc": $0] } ?? ["kind": "closeBattle"]) } label: {
