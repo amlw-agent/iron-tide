@@ -11,8 +11,8 @@ button, select { font: 500 13px var(--ui); color: var(--text); background: var(-
 button:hover:not(:disabled) { background: #32291f; border-color: #5a4b34; }
 button:active:not(:disabled) { transform: scale(.97); }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
-button.primary { background: linear-gradient(#e2b657, #c49433); color: #231806; border-color: #e2b657; font-weight: 600; box-shadow: 0 1px 0 #fff4 inset, 0 6px 16px -8px #d6a94a; }
-button.primary:hover:not(:disabled) { background: linear-gradient(#ecc468, #cf9e39); }
+button.primary { --pc: var(--active-power, #d6a94a); background: linear-gradient(color-mix(in srgb, var(--pc) 88%, #fff), var(--pc)); color: var(--active-power-ink, #231806); border-color: var(--pc); font-weight: 600; box-shadow: 0 1px 0 #fff4 inset, 0 6px 16px -8px var(--pc); }
+button.primary:hover:not(:disabled) { background: linear-gradient(color-mix(in srgb, var(--pc) 75%, #fff), color-mix(in srgb, var(--pc) 92%, #fff)); }
 button.on { border-color: var(--brass); background: #3a2e18; box-shadow: none; }
 button.danger { color: #f0a193; border-color: #5b2d27; }
 
@@ -42,7 +42,7 @@ button.danger { color: #f0a193; border-color: #5b2d27; }
 .odds { background: #3b1d1d; border-radius: 5px; } .odds div { background: var(--good); }
 .report { background: transparent; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; padding: 10px 2px 0; } .report h3 { color: var(--dim); font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; }
 .plan { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--brass-2); } .plan h3::before { background: var(--brass-2); }
-.plan .calctab td, .plan .calctab th { border-color: #00000022; } .plan button { color: var(--paper-ink); background: #f6edd0; border-color: #b9a771; } .plan button.primary { color: #231806; background: linear-gradient(#e2b657, #c49433); }
+.plan .calctab td, .plan .calctab th { border-color: #00000022; } .plan button { color: var(--paper-ink); background: #f6edd0; border-color: #b9a771; } .plan button.primary { color: var(--active-power-ink, #231806); }
 .plan select { color: var(--paper-ink); background: #f6edd0; border-color: #b9a771; }
 
 .drawer { background: var(--ink-2); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 30px 80px -20px #000; animation: rise .25s var(--ease); }

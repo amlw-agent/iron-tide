@@ -4,7 +4,7 @@ html, body, #root { height: 100%; margin: 0; background: var(--bg); color: var(-
 button, select { font: inherit; color: inherit; background: #1a2636; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; min-height: 32px; }
 button:hover:not(:disabled) { border-color: #3a5675; background: #1f3047; }
 button:disabled { opacity: .4; cursor: default; }
-button.primary { background: linear-gradient(#e0b050, #c1902f); color: #1b1305; border-color: #e0b050; font-weight: 700; }
+button.primary { background: var(--active-power, #d6a94a); color: var(--active-power-ink, #1b1305); border-color: var(--active-power, #d6a94a); font-weight: 700; }
 button.primary:disabled { filter: grayscale(.8); }
 button.on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
 button.danger { border-color: #7a2d2d; color: #ff9b9b; }

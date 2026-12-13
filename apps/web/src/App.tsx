@@ -10,6 +10,7 @@ import {
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
 import { MapView, powerColor, unitAbbr } from "./MapView";
+import { powerInk } from "@game/design";
 import { BattleModal } from "./BattleModal";
 import { Combat3DHost, watch3dKey, watching3d } from "./combat3d/Combat3DHost";
 import { BattleCalc, useSim } from "./BattleCalc";
@@ -88,6 +89,13 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
     researchSeen.current = lr.id;
     if (speakers.includes(lr.power)) setResearchShow(lr);
   }, [game.lastResearch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Primary buttons wear the colour of the power whose turn it is
+  useEffect(() => {
+    const st = document.documentElement.style;
+    st.setProperty("--active-power", powerColor(game.active));
+    st.setProperty("--active-power-ink", powerInk(game.active));
+  }, [game.active]);
 
   // Bots speak up now and then (local games only)
   const prevActive = useRef<{ p: PowerId; round: number }>({ p: game.active, round: game.round });

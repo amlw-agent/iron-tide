@@ -19,19 +19,32 @@ enum Theme {
     static let miss = Color(hex: "#b23a35")
 }
 
+private struct ActivePowerKey: EnvironmentKey { static let defaultValue: String? = nil }
+extension EnvironmentValues {
+    /// The power whose turn it is; prominent buttons are filled with its colour.
+    var activePower: String? {
+        get { self[ActivePowerKey.self] }
+        set { self[ActivePowerKey.self] = newValue }
+    }
+}
+
 struct BrassButton: ButtonStyle {
     var prominent = false
     var on = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.activePower) private var power
+
+    private var fill: Color { prominent ? (power.flatMap { Tokens.powers[$0] }.map { Color(hex: $0) } ?? Theme.brass) : Theme.brass }
+    private var ink: Color { Color(hex: power.flatMap { Tokens.powerInks[$0] } ?? "#231806") }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(prominent ? .semibold : .medium))
-            .foregroundStyle(prominent ? Color(hex: "#231806") : Theme.text)
+            .foregroundStyle(prominent ? ink : Theme.text)
             .padding(.horizontal, 12)
             .frame(minHeight: 40)
-            .background(prominent ? Theme.brass : on ? Color(hex: "#3a2e18") : Theme.ink3, in: .rect(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on || prominent ? Theme.brass : Theme.line))
+            .background(prominent ? fill : on ? Color(hex: "#3a2e18") : Theme.ink3, in: .rect(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(prominent ? fill : on ? Theme.brass : Theme.line))
             .opacity(enabled ? 1 : 0.38)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
     }

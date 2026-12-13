@@ -12,11 +12,13 @@ const ts = `// ${BANNER}
 export const chrome = ${JSON.stringify(t.chrome, null, 2)} as const;
 export const powerColors = ${JSON.stringify(t.powers, null, 2)} as const;
 export const teamColors = ${JSON.stringify(t.teams, null, 2)} as const;
+export const powerInks = ${JSON.stringify(t.powerInk)} as const;
 export const fonts = ${JSON.stringify(t.fonts, null, 2)} as const;
 export const radius = ${JSON.stringify(t.radius)} as const;
 /** The currency mark (cog-coin): one even-odd path in a ${t.currency.viewBox}x${t.currency.viewBox} box. */
 export const currency = ${JSON.stringify(t.currency)} as const;
 /** Colour for a power id (or "N" for neutral). */
+export const powerInk = (id: string): string => (powerInks as Record<string, string>)[id] ?? powerInks.N;
 export const powerColor = (id: string): string => (powerColors as Record<string, string>)[id] ?? powerColors.N;
 `;
 
@@ -37,6 +39,8 @@ enum Tokens {
 ${Object.entries(t.chrome).map(([k, v]) => `    static let ${k} = "${v}"`).join("\n")}
     static let powers: [String: String] = [${Object.entries(t.powers).map(([k, v]) => `"${k}": "${v}"`).join(", ")}]
     static let teams: [String: String] = [${Object.entries(t.teams).map(([k, v]) => `"${k}": "${v}"`).join(", ")}]
+    /// Label colour on a button filled with the power colour.
+    static let powerInks: [String: String] = [${Object.entries(t.powerInk).map(([k, v]) => `"${k}": "${v}"`).join(", ")}]
     static let fontUI = "${t.fonts.ui}"
     static let fontSerif = "${t.fonts.serif}"
     static let fontCaps = "${t.fonts.caps}"

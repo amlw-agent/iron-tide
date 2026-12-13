@@ -77,3 +77,4 @@ Cancel individual planned orders: engine `cancelOrder` / `plannedOrders` (packag
 Unit picker: both platforms now show the unit's miniature plus its name and attack/defence on each pick row (web: location list row; iOS: tray tile 92x82pt with name, A/D and picked/total). No gap. iOS Swift unbuilt as of this change.
 
 War report breakthroughs: tap/click a chip to see what it does (web `Report.tsx`, iOS `Screens.swift`). Wording comes from `TECH_INFO`/`techText` in `packages/engine/src/reveal.ts`, so both match; secret ones are shown only to their owner. iOS Swift unbuilt as of this change.
+Primary action buttons (Done buying, Go to combat, ...) are filled with the active power colour and use a per-power label colour (`powerInk` in tokens.json): web via `--active-power`/`--active-power-ink` set from `game.active`, iOS via the `activePower` environment value read by `BrassButton`. No gap. Swift unbuilt in the cloud; the Mac thread builds it.
