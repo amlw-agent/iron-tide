@@ -62,3 +62,5 @@ Fixed in the setup of this pipeline: the web replayed the previous power's 3D ba
 Battle dice bar: iOS now lays the per-unit dice cards across the full panel width (cards grow to a max size when few, shrink then wrap to up to 3 lines when many). The web board already wraps its chips per unit type inside full-width columns, so it has no gap and needs no change.
 
 Battle dice bar on compact iPhone (landscape): slim strips with small cards (max 34pt, up to 2 lines, role label reduced to a colour dot) so most of the 3D fight stays visible. iPad layout unchanged. Web board is a separate layout and is unchanged.
+
+Unit picker: both platforms now show the unit's miniature plus its name and attack/defence on each pick row (web: location list row; iOS: tray tile 92x82pt with name, A/D and picked/total). No gap. iOS Swift unbuilt as of this change.

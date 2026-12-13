@@ -526,7 +526,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
       const sel = pickedHere(g);
       const m = movable(g);
       return <div key={i} className={`urow ${mine(u) ? "mine" : "other"}`}>
-        <i style={{ background: powerColor(u.owner as PowerId | "N") }} />
+        <Piece owner={u.owner as PowerId} type={u.type} size={22} />
         <span className="un">{g.length}× {label(u.type)}{u.dmg ? " (damaged)" : ""}
           {!mine(u) && <em className="own"> · {u.owner === "N" ? "Neutral" : RULES.factions[u.owner as PowerId].name}</em>}
           {(() => { const c = u.loadedOn ? game.units.find((x) => x.id === u.loadedOn) : null; return c ? <em className="own"> · aboard {c.owner === u.owner ? "own" : RULES.factions[c.owner as PowerId].name} {label(c.type).toLowerCase()}{mine(u) ? (game.phase === "combat" || game.phase === "noncombat" || game.phase === "combat_move" ? " · can disembark now" : "") : ` · stays aboard until ${RULES.factions[u.owner as PowerId]?.name ?? "its owner"}'s turn`}</em> : null; })()}
