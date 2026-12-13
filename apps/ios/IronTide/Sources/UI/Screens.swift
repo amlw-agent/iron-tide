@@ -171,47 +171,176 @@ struct BattleBoard: View {
                 Spacer()
                 Button("Close", systemImage: "xmark") { store.send(["kind": "closeBattle"]) }.labelStyle(.iconOnly).buttonStyle(.brass)
             }
-            if let odds = battle.odds { OddsBar(odds: odds) }
-            if let result = battle.result { Text(result).font(.title2.bold()).foregroundStyle(Theme.brass) }
+            if let result = battle.result { outcomeBanner(result) }
+            else if let odds = battle.odds { OddsBar(odds: odds) }
             let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
             layout {
-                column("Attacking · \(store.powerName(battle.attacker))", battle.attacker, battle.rows.att, battle.hits.att, battle.loss.round?.att, battle.loss.multi ? battle.loss.battle?.att : nil, battle.luck.battle?.att)
-                column("Defending · \(store.powerName(battle.defender))", battle.defender, battle.rows.def, battle.hits.def, battle.loss.round?.def, battle.loss.multi ? battle.loss.battle?.def : nil, battle.luck.battle?.def)
+                sideCard(attacker: true)
+                sideCard(attacker: false)
             }
-            Text("Each row is one unit. It hits on its number or lower (d10): green is a hit, red a miss, fallen units are struck through.")
+            Label("Each row is one unit. It hits on its number or lower (d10): green is a hit, red a miss, fallen units are struck through.", systemImage: "info.circle")
                 .font(.caption2).foregroundStyle(Theme.dim)
-            if let r = battle.last, !r.pre.isEmpty {
-                ForEach(r.pre) { e in
-                    Text("\(e.label): \(e.attacker ? "defender" : "attacker") lost \(e.lost)").font(.caption).foregroundStyle(Theme.brass)
-                }
-            }
-            if battle.result != nil, let total = battle.loss.battle {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Cost of the battle").font(.subheadline.weight(.semibold))
-                    lossLine("Attacker", total.att)
-                    lossLine("Defender", total.def)
-                }
-            }
+            if let r = battle.last, !r.pre.isEmpty { events(r.pre) }
+            if battle.result != nil, let total = battle.loss.battle { costTable(total) }
         }
         .padding(16)
     }
 
+    // MARK: outcome banner
+
+    private func outcomeBanner(_ result: String) -> some View {
+        let (icon, tone): (String, Color) = switch result {
+        case "Victory": ("flag.fill", Theme.hit)
+        case "Attack repelled": ("shield.lefthalf.filled", Theme.miss)
+        case "Retreat": ("arrow.uturn.backward", Theme.brass)
+        default: ("burst.fill", Theme.dim)
+        }
+        return HStack(spacing: 12) {
+            Image(systemName: icon).font(.title).foregroundStyle(tone)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(result).font(.system(.title2, design: .serif).bold()).foregroundStyle(tone)
+                Text("\(battle.round) round\(battle.round == 1 ? "" : "s") · \(store.powerName(battle.attacker)) against \(store.powerName(battle.defender))")
+                    .font(.caption).foregroundStyle(Theme.dim)
+            }
+            Spacer()
+        }
+        .padding(12)
+        .background(tone.opacity(0.16), in: .rect(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tone.opacity(0.7)))
+    }
+
     private var actions: some View { controls.padding([.horizontal, .bottom], 16) }
 
-    private func column(_ title: String, _ owner: String, _ rows: [BattleVM.Row], _ hits: BattleVM.Hits, _ round: BattleVM.Loss?, _ total: BattleVM.Loss?, _ luck: BattleVM.Luck?) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text(title).font(.subheadline.weight(.semibold))
+    private func sideCard(attacker: Bool) -> some View {
+        let owner = attacker ? battle.attacker : battle.defender
+        let rows = attacker ? battle.rows.att : battle.rows.def
+        let hits = attacker ? battle.hits.att : battle.hits.def
+        // once the battle is over, or while it is a single round, show the whole battle; otherwise this round
+        let whole = battle.result != nil || !battle.loss.multi
+        func side<T>(_ pair: BattleVM.Sides<T>?) -> T? { attacker ? pair?.att : pair?.def }
+        let total: BattleVM.Loss? = side(battle.loss.battle)
+        let thisRound: BattleVM.Loss? = side(battle.loss.round)
+        let loss: BattleVM.Loss? = whole ? (total ?? thisRound) : thisRound
+        let luck: BattleVM.Luck? = whole ? side(battle.luck.battle) : side(battle.luck.round)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Circle().fill(store.color(owner)).frame(width: 12, height: 12)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(store.powerName(owner)).font(.system(.headline, design: .serif))
+                    Label(attacker ? "Attacking" : "Defending", systemImage: attacker ? "scope" : "shield.fill")
+                        .font(.caption2.weight(.semibold)).foregroundStyle(Theme.dim).textCase(.uppercase)
+                }
                 Spacer()
-                if battle.last != nil { Text("\(hits.round) hit\(hits.round == 1 ? "" : "s") · \(hits.total) total\(hits.wasted > 0 ? " (+\(hits.wasted) wasted)" : "")").font(.caption2.weight(.semibold)).foregroundStyle(Theme.brass) }
+                if battle.last != nil {
+                    Label("\(hits.round) this round · \(hits.total) total\(hits.wasted > 0 ? " (+\(hits.wasted) wasted)" : "")", systemImage: "target")
+                        .font(.caption2.weight(.semibold)).foregroundStyle(Theme.brass)
+                }
             }
             Rectangle().fill(store.color(owner)).frame(height: 2)
+            if let loss {
+                sectionLabel(whole ? "Losses" : "Losses this round")
+                tiles(loss, luck)
+                if !whole, let total {
+                    Text("Whole battle: \(total.units) unit\(total.units == 1 ? "" : "s") · \(total.cost)\(Coin.glyph) · −\(total.atk) attack · −\(total.def) defence")
+                        .font(.caption2).foregroundStyle(Theme.dim)
+                }
+            }
+            sectionLabel("Units")
             if rows.isEmpty { Text("None left").font(.caption).foregroundStyle(Theme.dim) }
             ForEach(rows) { unitRow($0) }
-            if let round { lossLine("Lost this round", round) }
-            if let total { lossLine("Lost in battle", total) }
-            if let luck, luck.dice > 0 { luckLine(luck) }
-        }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.ink.opacity(0.55), in: .rect(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
+    }
+
+    private func sectionLabel(_ t: String) -> some View {
+        Text(t).font(.system(size: 10, weight: .bold)).kerning(1).textCase(.uppercase).foregroundStyle(Theme.dim).padding(.top, 2)
+    }
+
+    private func tiles(_ l: BattleVM.Loss, _ luck: BattleVM.Luck?) -> some View {
+        // one row of equal tiles at every width (a grid wrapped the fifth onto its own line on the open Duo)
+        HStack(alignment: .top, spacing: 5) {
+            tile(Image(systemName: "person.fill"), Text("\(l.units)"), l.units == 1 ? "unit lost" : "units lost", tone: l.units > 0 ? Theme.miss : nil, sub: l.damaged > 0 ? "\(l.damaged) damaged" : nil)
+            tile(Coin.glyph, Text("\(l.cost)\(Coin.glyph)"), "cost lost")
+            tile(Image(systemName: "flame.fill"), Text("−\(l.atk)"), "attack lost")
+            tile(Image(systemName: "shield.fill"), Text("−\(l.def)"), "defence lost")
+            if let luck, luck.dice > 0 {
+                tile(Image(systemName: "dice.fill"), Text("\(luck.luck > 0.05 ? "+" : "")\(String(format: "%.1f", luck.luck))"), "luck",
+                     tone: luck.luck > 0.05 ? Theme.hit : luck.luck < -0.05 ? Theme.miss : nil,
+                     sub: "\(luck.hits) hit\(luck.hits == 1 ? "" : "s") / \(String(format: "%.1f", luck.expected)) exp.")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func tile(_ icon: Image, _ value: Text, _ label: String, tone: Color? = nil, sub: String? = nil) -> some View {
+        VStack(spacing: 1) {
+            icon.font(.subheadline).foregroundStyle(tone ?? Theme.brass)
+            value.font(.headline.monospacedDigit()).foregroundStyle(tone ?? Theme.text)
+            // one word per line, shrinking when the tile is narrow, so a word never splits (folded Duo)
+            Text(label.replacingOccurrences(of: " ", with: "\n")).font(.system(size: 9, weight: .semibold)).textCase(.uppercase).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                .lineLimit(label.contains(" ") ? 2 : 1).minimumScaleFactor(0.7)
+            if let sub { Text(sub).font(.system(size: 9)).foregroundStyle(Theme.dim).multilineTextAlignment(.center) }
+        }
+        .frame(maxWidth: .infinity, minHeight: 72, maxHeight: .infinity, alignment: .top).padding(.vertical, 6).padding(.horizontal, 2)
+        .background(Theme.ink3, in: .rect(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder((tone ?? Theme.line).opacity(tone == nil ? 0.6 : 0.8)))
+    }
+
+    private func events(_ pre: [BattleVM.Opening]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Before the main fight").font(.system(.subheadline, design: .serif).weight(.bold))
+            ForEach(pre) { e in
+                HStack(spacing: 10) {
+                    Image(systemName: e.label.contains("Anti") ? "scope" : e.label.contains("bombard") || e.label.contains("Bombard") ? "water.waves" : "bolt.fill")
+                        .foregroundStyle(Theme.brass).frame(width: 24)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(e.label).font(.caption.weight(.semibold))
+                        Text("\(e.attacker ? "Attacker" : "Defender") fired \(e.dice.count) · \(e.dice.filter(\.hit).count) hit\(e.dice.filter(\.hit).count == 1 ? "" : "s")").font(.caption2).foregroundStyle(Theme.dim)
+                    }
+                    Spacer()
+                    Text(e.lost == "none" ? "no losses" : "\(e.attacker ? "defender" : "attacker") lost \(e.lost)").font(.caption).foregroundStyle(e.lost == "none" ? Theme.dim : Theme.miss)
+                }
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.ink.opacity(0.55), in: .rect(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
+    }
+
+    private func costTable(_ t: BattleVM.Sides<BattleVM.Loss>) -> some View {
+        let lk = battle.luck.battle
+        func luckText(_ l: BattleVM.Luck?) -> String { guard let l, l.dice > 0 else { return "·" }; return "\(l.luck > 0.05 ? "+" : "")\(String(format: "%.1f", l.luck))" }
+        func luckTone(_ l: BattleVM.Luck?) -> Color { guard let l else { return Theme.text }; return l.luck > 0.05 ? Theme.hit : l.luck < -0.05 ? Theme.miss : Theme.text }
+        return VStack(spacing: 0) {
+            Text("Cost of the battle").font(.system(.subheadline, design: .serif).weight(.bold)).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 6)
+            HStack {
+                Text(store.powerName(battle.attacker)).frame(maxWidth: .infinity)
+                Text("").frame(maxWidth: .infinity)
+                Text(store.powerName(battle.defender)).frame(maxWidth: .infinity)
+            }.font(.caption.bold()).foregroundStyle(Theme.brass).padding(.bottom, 4)
+            costRow(Image(systemName: "person.fill"), "Units lost", Text("\(t.att.units)"), Text("\(t.def.units)"))
+            costRow(Coin.glyph, "Cost lost", Text("\(t.att.cost)\(Coin.glyph)"), Text("\(t.def.cost)\(Coin.glyph)"))
+            costRow(Image(systemName: "flame.fill"), "Attack lost", Text("−\(t.att.atk)"), Text("−\(t.def.atk)"))
+            costRow(Image(systemName: "shield.fill"), "Defence lost", Text("−\(t.att.def)"), Text("−\(t.def.def)"))
+            costRow(Image(systemName: "dice.fill"), "Luck factor", Text(luckText(lk?.att)), Text(luckText(lk?.def)), left: luckTone(lk?.att), right: luckTone(lk?.def))
+        }
+        .padding(12)
+        .background(Theme.ink.opacity(0.55), in: .rect(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
+    }
+
+    private func costRow(_ icon: Image, _ label: String, _ a: Text, _ d: Text, left: Color = Theme.text, right: Color = Theme.text) -> some View {
+        VStack(spacing: 0) {
+            Divider().overlay(Theme.line.opacity(0.6))
+            HStack {
+                a.font(.headline.monospacedDigit()).foregroundStyle(left).frame(maxWidth: .infinity)
+                Label { Text(label) } icon: { icon }.font(.system(size: 10, weight: .semibold)).textCase(.uppercase).foregroundStyle(Theme.dim).frame(maxWidth: .infinity)
+                d.font(.headline.monospacedDigit()).foregroundStyle(right).frame(maxWidth: .infinity)
+            }.padding(.vertical, 6)
+        }
     }
 
     private func unitRow(_ u: BattleVM.Row) -> some View {
@@ -244,22 +373,6 @@ struct BattleBoard: View {
         .padding(.horizontal, 6).padding(.vertical, 3)
         .background(Theme.ink3.opacity(dead ? 0.4 : 1), in: .rect(cornerRadius: 7))
         .opacity(dead ? 0.6 : 1)
-    }
-
-    private func luckLine(_ l: BattleVM.Luck) -> some View {
-        let sign = l.luck > 0.05 ? "+" : ""
-        return Text("Luck factor \(sign)\(String(format: "%.1f", l.luck)) · \(l.hits) hit\(l.hits == 1 ? "" : "s") from \(l.dice) dice, \(String(format: "%.1f", l.expected)) expected")
-            .font(.caption).foregroundStyle(l.luck > 0.05 ? Theme.hit : l.luck < -0.05 ? Theme.miss : Theme.dim)
-    }
-
-    private func lossLine(_ title: String, _ l: BattleVM.Loss) -> some View {
-        Group {
-            if l.units == 0 && l.damaged == 0 { Text("\(title): no losses").foregroundStyle(Theme.dim) }
-            else {
-                Text("\(title): \(l.units) unit\(l.units == 1 ? "" : "s") · \(l.cost)\(Coin.glyph) · −\(l.atk) attack · −\(l.def) defence\(l.damaged > 0 ? " · \(l.damaged) damaged" : "")")
-                    .foregroundStyle(Color(hex: "#ffb59b"))
-            }
-        }.font(.caption)
     }
 
     private var controls: some View {
