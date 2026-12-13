@@ -48,6 +48,10 @@ targets:
     platform: iOS
     sources:
       - path: IronTideTests
+      # recorded scenarios shared with the web (packages/scenarios), replayed by testRecordedScenariosMatchTheWeb
+      - path: ../../packages/scenarios/scenarios
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: IronTide
     settings:

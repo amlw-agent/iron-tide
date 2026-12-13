@@ -1,0 +1,15 @@
+{
+  "name": "@game/scenarios",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/run.ts",
+  "exports": { ".": "./src/run.ts" },
+  "scripts": {
+    "record": "node record.mjs",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": { "@game/engine": "workspace:*" },
+  "devDependencies": { "vitest": "^4.0.0", "typescript": "^5.9.0", "@types/node": "^22.0.0" }
+}

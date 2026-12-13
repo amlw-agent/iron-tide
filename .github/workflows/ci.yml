@@ -1,0 +1,55 @@
+# Web and iOS are built, tested and screenshotted on every change. The two jobs share one rules engine, one set of
+# design tokens and one set of recorded scenarios, so a drift between them fails here. See docs/PARITY.md.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web + shared parity checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" }
+      - name: Design tokens are up to date
+        run: pnpm tokens:check
+      - run: pnpm typecheck
+      - run: pnpm test            # engine, server, web and the recorded scenarios
+      - name: iOS engine bundle is up to date and reproduces the scenarios
+        run: |
+          pnpm ios:assets:check
+          pnpm scenarios:check-ios-bundle
+      - run: pnpm --filter @game/web build
+      - name: Screenshots (browser, iPad, iPhone, foldable)
+        run: |
+          npx playwright install --with-deps chromium
+          pnpm screenshots:web
+      - uses: actions/upload-artifact@v4
+        with: { name: screenshots-web, path: screenshots/web }
+
+  ios:
+    name: iOS build + tests + screenshots
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Generate the Xcode project (project.yml is the source of truth)
+        run: cd apps/ios && xcodegen
+      - name: Build and test on an iPhone simulator, then an iPad simulator
+        run: scripts/ci-ios.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots-ios, path: screenshots/ios }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: ios-test-results, path: build/*.xcresult }

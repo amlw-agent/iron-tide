@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { apply, botAction, newGame, type GameState } from "@game/engine";
-import { replayFromReport } from "./replay";
+import { apply, botAction, newGame, type GameState, type PowerId } from "@game/engine";
+import { freshBattleScene, replayFromReport } from "./replay";
 
 describe("replayFromReport", () => {
   it("depicts every roll of every real battle the AI fights", () => {
@@ -19,5 +19,34 @@ describe("replayFromReport", () => {
       }
     }
     expect(seen).toBeGreaterThan(3); expect(beats).toBeGreaterThan(20);
+  });
+});
+
+describe("freshBattleScene (shared by web and iOS)", () => {
+  const humans = { J: "human", B: "human", G: "human", A: "human", R: "human" } as Record<PowerId, "human" | "bot">;
+  it("shows each fought round once, and never replays the previous power's battle", () => {
+    let g: GameState = newGame(12345, { research: true, power_abilities: true, loot: true, neutral_penalty: true, panama_canal: true, suez_canal: true });
+    const played = new Map<string, number>();
+    let shown = 0, staleOffered = 0;
+    for (let i = 0; i < 4000 && !g.winner && shown < 6; i++) {
+      try { g = apply(g, botAction(g)); } catch { try { g = apply(g, { type: "endPhase" }); } catch { break; } }
+      const r = g.lastReport;
+      const scene = freshBattleScene(g, humans, played, true);
+      if (scene) { shown++; expect(r!.attacker).toBe(g.active); }
+      if (r?.history?.length && r.attacker !== g.active && scene) staleOffered++;
+      // asking again for the same state must not queue a second copy
+      expect(freshBattleScene(g, humans, played, true)).toBeNull();
+    }
+    expect(shown).toBeGreaterThan(2);
+    expect(staleOffered).toBe(0);
+  });
+  it("stays quiet when watching is off or nobody human is involved", () => {
+    let g: GameState = newGame(12345, {});
+    const bots = { J: "bot", B: "bot", G: "bot", A: "bot", R: "bot" } as Record<PowerId, "human" | "bot">;
+    for (let i = 0; i < 600 && !g.winner; i++) {
+      try { g = apply(g, botAction(g)); } catch { g = apply(g, { type: "endPhase" }); }
+      expect(freshBattleScene(g, bots, new Map(), true)).toBeNull();
+      expect(freshBattleScene(g, humans, new Map(), false)).toBeNull();
+    }
   });
 });

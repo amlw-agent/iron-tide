@@ -8,7 +8,9 @@ import {
   canLand, unitById, simulateBattle, previewBattle, retreatOptions, canalState, EngineError,
   type Action, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
-import { replayFromReport, type Replay } from "../../web/src/combat3d/replay";
+import { runScenario } from "../../../packages/scenarios/src/run";
+import { powerColors } from "../../../packages/design/src/tokens";
+import { freshBattleScene, markPlayed, type Replay } from "../../web/src/combat3d/replay";
 
 type Controller = "human" | "bot";
 interface Session { game: GameState; history: GameState[]; acts: Action[]; controllers: Record<PowerId, Controller> }
@@ -18,7 +20,7 @@ interface UI {
 }
 
 const SAVE_REV = 3;
-const COLORS: Record<string, string> = { J: "#d4a017", B: "#7a3fb0", G: "#4a5d73", A: "#2f9e4f", R: "#c0392b", N: "#9a8f6c" };
+const COLORS: Record<string, string> = powerColors; // shared with the web via @game/design
 const PHASE_LABEL: Record<string, string> = { research: "Research", purchase: "Purchase", combat_move: "Attack moves", combat: "Combat", noncombat: "Support moves", deploy: "Deploy" };
 const PHASE_HELP: Record<string, string> = {
   research: "Spend credits hunting for a breakthrough (hit on 1–2). Optional.",
@@ -55,17 +57,8 @@ const human = () => !!session && !session.game.winner && session.controllers[ses
 const OUTCOME: Record<string, string> = { attacker_won: "Victory", defender_won: "Attack repelled", retreated: "Retreat", draw: "Mutual destruction", stalemate: "Stalemate", ongoing: "" };
 /** Queue a 3D scene for any freshly fought rounds (same rules as the web's Combat3DHost). */
 function watchBattles() {
-  const s = session!, game = s.game, r = game.lastReport;
-  // the last report outlives its turn; only the power that fought it may queue it
-  if (!r?.history?.length || r.attacker !== game.active) return;
-  const key = `${r.loc}|${game.round}|${game.active}`, done = played.get(key) ?? 0;
-  if (r.history.length <= done) return;
-  played.set(key, r.history.length);
-  const rep = replayFromReport(r, done);
-  if (!rep || !rep.rounds.length) return;
-  const seen = s.controllers[game.active] === "human" || (rep.defenderOwner !== "N" && s.controllers[rep.defenderOwner as PowerId] === "human");
-  if (!seen || !ui.watch3d) return;
-  replays.push({ replay: rep, outcome: r.history.length === done + rep.rounds.filter((x) => x.round > 0).length ? OUTCOME[r.outcome] ?? "" : "" });
+  const s = session!, scene = freshBattleScene(s.game, s.controllers, played, ui.watch3d);
+  if (scene) replays.push(scene);
 }
 
 function act(a: Action, quiet = false): boolean {
@@ -201,7 +194,7 @@ function handle(e: any) {
       if (s.rev !== SAVE_REV || s.game?.version !== 1) { say("Your saved game is from an older version. Start a new one."); return; }
       session = { game: s.game, history: [], acts: [], controllers: s.controllers };
       ui = freshUI(); ui.watch3d = s.watch3d ?? true; replays = []; played = new Map();
-      const r = session.game.lastReport; if (r?.history) played.set(`${r.loc}|${session.game.round}|${session.game.active}`, r.history.length);
+      markPlayed(session.game, played);
     } catch { say("Couldn't read the saved game."); }
     return;
   }
@@ -470,6 +463,8 @@ const rules = () => ({
 export function dispatch(json: string): string {
   const e = JSON.parse(json);
   if (e.kind === "rules") return JSON.stringify(rules());
+  // parity check: replay a recorded scenario (packages/scenarios) on this platform and report the digests
+  if (e.kind === "scenario") return JSON.stringify(runScenario(e.scenario));
   try { handle(e); } catch (err) { say(String((err as Error)?.message ?? err)); }
   const out: any = view();
   if (dirty) {

@@ -1,3 +1,4 @@
+import { powerColor as designPowerColor } from "@game/design";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPE } from "react";
 import { RULES, arcticFrozen, isIceZone, type GameState, type PowerId } from "@game/engine";
 import { buildSeaCells, regionGeo, seaAnchors, seaName, world, W, H } from "./geo";
@@ -13,8 +14,7 @@ export const unitAbbr: Record<string, string> = {
   infantry: "INF", artillery: "ART", tank: "TNK", aa_gun: "AA", fighter: "FTR", bomber: "BMB",
   submarine: "SUB", destroyer: "DD", cruiser: "CA", carrier: "CV", battleship: "BB", transport: "TR",
 };
-const PALETTE: Record<string, string> = { J: "#d4a017", B: "#7a3fb0", G: "#4a5d73", A: "#2f9e4f", R: "#c0392b" };
-export const powerColor = (p: PowerId | "N") => (p === "N" ? "#9a8f6c" : PALETTE[p] ?? RULES.factions[p].color);
+export const powerColor = (p: PowerId | "N") => designPowerColor(p);
 
 interface Props {
   game: GameState;
