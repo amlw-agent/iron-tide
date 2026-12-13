@@ -307,6 +307,12 @@ export function whyCantMove(s: GameState, u: Unit, to: string): string | null {
   }
   if (u.type === "transport" && isSea(to) && hostileAt(s, to, team).length) return `${nm(to)} holds enemy ships; a transport can't sail into them outside the attack-move phase.`;
   if (u.moves < 1) return "That unit has no movement left this phase.";
+  if (d.dom === "land" && !isSea(to) && !isSea(u.loc)) {
+    const block = RULES.impassable.find((x) => (x.link[0] === u.loc && x.link[1] === to) || (x.link[1] === u.loc && x.link[0] === to));
+    if (block && s.toggles.impassable_borders) return `Blocked by the ${block.name}: ${block.why}`;
+    if (isClosed(to)) return `${nm(to)} is sealed terrain; no army can stop there.`;
+    if (!landNeighborsAll(u.loc).includes(to)) return `No border between ${nm(u.loc)} and ${nm(to)}.`;
+  }
   return `${nm(to)} is out of reach for that unit this phase (distance, closed borders, or blocked terrain).`;
 }
 
