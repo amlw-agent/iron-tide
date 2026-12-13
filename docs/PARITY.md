@@ -62,3 +62,5 @@ Fixed in the setup of this pipeline: the web replayed the previous power's 3D ba
 Battle dice bar: iOS now lays the per-unit dice cards across the full panel width (cards grow to a max size when few, shrink then wrap to up to 3 lines when many). The web board already wraps its chips per unit type inside full-width columns, so it has no gap and needs no change.
 
 Battle dice bar on compact iPhone (landscape): slim strips with small cards (max 34pt, up to 2 lines, role label reduced to a colour dot) so most of the 3D fight stays visible. iPad layout unchanged. Web board is a separate layout and is unchanged.
+
+Cancel individual planned orders: engine `cancelOrder` / `plannedOrders` (packages/engine/src/orders.ts) drive both the web "Planned orders" list and the iOS panel list (× per row, every phase with planned orders). Dependent orders are cancelled with it and reported in a toast. No gap. The Swift row is unbuilt on a Mac as of this change; the Mac thread builds it.
