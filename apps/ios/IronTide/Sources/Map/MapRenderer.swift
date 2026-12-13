@@ -117,7 +117,8 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         stride(from: 0, to: tris.count, by: 2).map { FillVertex(pos: [tris[$0], tris[$0 + 1]], style: UInt32(style)) }
     }
 
-    private static func segments(_ lines: [[Float]], closed: Bool, _ style: Int) -> [Segment] {
+    /// `seamWidth`: leave out edges lying along x = 0 or x = seamWidth (the cut where a sea zone meets the map seam is not a border).
+    private static func segments(_ lines: [[Float]], closed: Bool, _ style: Int, seamWidth: Float? = nil) -> [Segment] {
         var out: [Segment] = []
         for l in lines {
             let n = l.count / 2
@@ -125,6 +126,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             for i in 0..<(closed ? n : max(0, n - 1)) {
                 let j = (i + 1) % n
                 let a = SIMD2<Float>(l[i * 2], l[i * 2 + 1]), b = SIMD2<Float>(l[j * 2], l[j * 2 + 1])
+                if let w = seamWidth, (abs(a.x) < 0.15 && abs(b.x) < 0.15) || (abs(a.x - w) < 0.15 && abs(b.x - w) < 0.15) { continue }
                 out.append(Segment(a: a, b: b, dist: dist, style: UInt32(style)))
                 dist += simd_distance(a, b)
             }
@@ -135,7 +137,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
     private func buildGeometry() {
         var regionVerts: [FillVertex] = [], regionSegs: [Segment] = [], seaVerts: [FillVertex] = [], seaSegs: [Segment] = []
         for (i, r) in map.regions.enumerated() { regionVerts += Self.vertices(r.tris, i); regionSegs += Self.segments(r.rings, closed: true, i) }
-        for (i, s) in map.seas.enumerated() { seaVerts += Self.vertices(s.tris, R + i); seaSegs += Self.segments(s.rings, closed: true, R + i) }
+        for (i, s) in map.seas.enumerated() { seaVerts += Self.vertices(s.tris, R + i); seaSegs += Self.segments(s.rings, closed: true, R + i, seamWidth: map.w) }
         regionFill = buffer(regionVerts)
         regionBorders = buffer(regionSegs)
         seaFill = buffer(seaVerts)

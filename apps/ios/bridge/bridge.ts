@@ -2,11 +2,11 @@
 // from apps/web (selection, attack planning, undo, bots), exposed as `IronTide.dispatch(json) -> json`.
 // Swift only draws the returned view model and reports what the player touched.
 import {
-  RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
-  hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
+  RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
+  hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_NAME,
-  type Action, type GameState, type PowerId, type Unit, type UnitType,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, groupPlannedOrders, autoLoadOptions, autoLoadAction,
+  type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import { runScenario } from "../../../packages/scenarios/src/run";
 import { powerColors } from "../../../packages/design/src/tokens";
@@ -16,7 +16,7 @@ type Controller = "human" | "bot";
 interface Session { game: GameState; history: GameState[]; acts: Action[]; controllers: Record<PowerId, Controller> }
 interface UI {
   selected: string | null; picked: string[]; mode: "move" | "uk"; deployUnit: UnitType | null; deployHub: string | null;
-  build: boolean; plan: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean;
+  build: boolean; raidMode: boolean; plan: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean;
 }
 
 const SAVE_REV = 3;
@@ -43,7 +43,7 @@ const tally = (us: { type: string }[]) => {
 };
 
 let session: Session | null = null;
-const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, plan: null, planOrder: null, battle: null, watch3d: true });
+const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true });
 let ui = freshUI();
 let toast: string | null = null;
 let replays: { replay: Replay; outcome: string }[] = [];
@@ -124,9 +124,10 @@ function tap(id: string | null) {
   const picked = pickedUnits();
   const targets = targetsFor(game, picked);
   if (picked.length && targets.has(id)) {
-    const attack = ui.mode !== "uk" && isAttackMove(game, picked, id);
+    const raidable = ui.mode !== "uk" && game.phase === "combat_move" && canRaid(game, picked, id);
+    const attack = ui.mode !== "uk" && (isAttackMove(game, picked, id) || raidable);
     if (attack) {
-      ui.plan = id; ui.selected = id;
+      ui.plan = id; ui.selected = id; ui.raidMode = raidable;
       ui.planOrder = defaultOrder(game);
       return;
     }
@@ -135,7 +136,7 @@ function tap(id: string | null) {
     return;
   }
   if (picked.length && (game.phase === "combat_move" || game.phase === "noncombat")) {
-    const why = picked.map((u) => whyCantMove(game, u, id)).find(Boolean);
+    const why = picked.map((u) => whyCantMove(game, u, id, picked)).find(Boolean);
     if (why) { say(why); return; }
   }
   ui.selected = id; clearPick();
@@ -220,7 +221,7 @@ function handle(e: any) {
       const mine = locationRows(game, e.from).filter((r) => r.movable).flatMap((r) => r.ids).map((id) => unitById(game, id)!);
       const able = mine.filter((u) => moveTargets(game, u).has(e.to));
       if (!able.length) {
-        const why = game.phase === "combat_move" || game.phase === "noncombat" ? mine.map((u) => whyCantMove(game, u, e.to)).find(Boolean) : undefined;
+        const why = game.phase === "combat_move" || game.phase === "noncombat" ? mine.map((u) => whyCantMove(game, u, e.to, mine)).find(Boolean) : undefined;
         say(why ?? `Nothing in ${nm(e.from)} can reach ${nm(e.to)}.`);
         break;
       }
@@ -263,15 +264,24 @@ function handle(e: any) {
         const r = cancelOrder(session.game, session.history, session.acts, e.index);
         const before = session.game;
         session.game = r.game; session.history = r.history; session.acts = r.acts; clearPick(); dirty = true;
+        const back = r.returnTo ? unitById(r.game, r.returnTo) : null;
+        if (back) ui.selected = back.loc; // back to the load step: the transport's zone, with auto-load offered
         if (r.dropped.length) say(droppedSummary(before, r.dropped));
       } catch (err) { say(err instanceof EngineError ? err.message : "That order can't be cancelled"); }
+      break;
+    }
+    case "autoLoad": {
+      if (!human()) break;
+      const o = autoLoadOptions(session.game, e.transportId).find((x) => x.from === e.from);
+      if (o) act(autoLoadAction(o, session.game));
       break;
     }
     case "planOrder": if (ui.planOrder) {
       const o = [...ui.planOrder], i = o.indexOf(e.unit);
       if (i > 0) { [o[i - 1], o[i]] = [o[i]!, o[i - 1]!]; ui.planOrder = o; }
     } break;
-    case "planConfirm": if (ui.plan && act({ type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined })) { const to = ui.plan; clearPick(); ui.selected = to; } break;
+    case "planMission": ui.raidMode = !!e.raid; break;
+    case "planConfirm": if (ui.plan && act({ type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined, raid: ui.raidMode && canRaid(game, pickedUnits(), ui.plan) || undefined })) { const to = ui.plan; clearPick(); ui.selected = to; } break;
     case "planCancel": ui.plan = null; ui.planOrder = null; break;
     case "openBattle": ui.battle = e.loc; break;
     case "closeBattle": ui.battle = null; break;
@@ -325,8 +335,8 @@ function panel(game: GameState) {
   }
   if (me && ph === "purchase") {
     out.shop = {
-      capacity: game.heldHubs.reduce((a, h) => a + hubCapacity(game, h), 0), reserve: game.reserve[p].length,
-      rows: UNIT_ORDER.map((t) => { const d = def(t), cost = unitCost(game, p, t); return { unit: t, label: label(t), cost, stats: `${d.atk}/${d.def_} · move ${d.move}${d.hp > 1 ? " · 2 hp" : ""}`, count: game.reserve[p].filter((x) => x === t).length, canBuy: cost <= game.credits[p] }; }),
+      capacity: deployCapacity(game, p), room: purchaseRoom(game, p), reserve: game.reserve[p].length,
+      rows: UNIT_ORDER.map((t) => { const d = def(t), cost = unitCost(game, p, t); return { unit: t, label: label(t), cost, stats: `${d.atk}/${d.def_} · move ${d.move}${d.hp > 1 ? " · 2 hp" : ""}`, count: game.reserve[p].filter((x) => x === t).length, canBuy: cost <= game.credits[p] && purchaseRoom(game, p) > 0 }; }),
       facilities: Object.keys(facilityMap(game)).filter((h) => game.owners[h] === p).map((h) => {
         const dmg = facilityDamage(game, h), pts = Math.min(dmg, game.credits[p]);
         return { id: h, name: nm(h), capacity: `${hubCapacity(game, h)}/${facilityMax(game, h)}`, damage: dmg, repair: pts };
@@ -334,6 +344,7 @@ function panel(game: GameState) {
       building: ui.build, canBuild: ui.build || game.credits[p] >= FACILITY_COST, buildCost: FACILITY_COST,
     };
   }
+  out.raidLog = (game.raidLog ?? []).map((r) => ({ name: nm(r.loc), text: `${r.aaRoll !== undefined ? `Anti-air rolled ${r.aaRoll} (needs ${r.aaNeed} or less): ${r.shotDown ? "bomber shot down." : "missed. "}` : ""}${r.shotDown ? "" : `Bombs: d6 = ${r.dice}, ${r.damage} damage. Capacity now ${r.capacity}/${r.max}.`}`, lost: r.shotDown }));
   if (me && ph === "combat") {
     out.battles = pendingBattles(game).map((loc) => {
       const { atk, dfn } = battleSides(game, loc);
@@ -353,7 +364,9 @@ function panel(game: GameState) {
     };
   }
   if (me) {
-    out.moves = plannedOrders(session!.history, session!.acts, ph).map((o) => ({ index: o.index, ...describeOrder(o) }));
+    const planned = plannedOrders(session!.history, session!.acts, ph, game);
+    // A transport's load, sail and unload orders come out together; `trip` names the group and `step` numbers the order in it.
+    out.moves = groupPlannedOrders(planned).flatMap((g) => g.orders.map((o, k) => ({ index: o.index, ...describeOrder(o), trip: g.transportId ? g.title : null, step: g.transportId ? k + 1 : 0 })));
   }
   if (me && ph === "noncombat") out.unlanded = unlandedAir(game).map((u) => ({ loc: u.loc, text: `${label(u.type)} at ${nm(u.loc)}` }));
 
@@ -368,6 +381,9 @@ function panel(game: GameState) {
       barriers: reg?.closed ? ["Sealed desert: no land unit can enter, cross or land here. Aircraft may fly over but cannot stop."] : reg && game.toggles.impassable_borders !== false ? RULES.impassable.filter((b) => b.link.includes(loc)).map((b) => `${b.name}: no land route to ${nm(b.link[0] === loc ? b.link[1] : b.link[0])}.`) : [],
       rows: rows.map(({ ids: _ids, ...r }) => r),
       canSelect: rows.some((r) => r.movable), picked: ui.picked.length,
+      autoLoad: me && isSea(loc) && (ph === "combat_move" || ph === "noncombat")
+        ? game.units.filter((u) => u.owner === p && u.type === "transport" && u.loc === loc).flatMap((u) => autoLoadOptions(game, u.id)).map((o) => ({ transportId: o.transportId, from: o.from, fromName: o.fromName, text: o.text }))
+        : [],
       ukAvailable: me && p === "B" && game.toggles.power_abilities && ph === "noncombat" && !game.ukSeaUsed && ui.picked.length === 1, ukOn: ui.mode === "uk",
     };
   }
@@ -375,8 +391,13 @@ function panel(game: GameState) {
     let hypo: GameState | null = null;
     try { hypo = apply(slim(game), { type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined }); } catch { hypo = null; }
     const units = pickedUnits(), types = new Set(units.map((u) => u.type));
+    const raidOk = game.phase === "combat_move" && canRaid(game, units, ui.plan);
+    const raid = raidOk ? {
+      on: ui.raidMode, canFight: isAttackMove(game, units, ui.plan), capacity: hubCapacity(game, ui.plan), max: facilityMax(game, ui.plan), damage: facilityDamage(game, ui.plan),
+      guns: hostileAt(game, ui.plan, powerTeam(p)).filter((x) => x.type === "aa_gun").length,
+    } : null;
     out.plan = {
-      name: nm(ui.plan), army: tally(units), legal: !!hypo,
+      raid, name: nm(ui.plan), army: tally(units), legal: !!hypo || (raid?.on ?? false),
       order: (ui.planOrder ?? []).filter((t) => types.has(t)).map((t) => ({ unit: t, label: label(t) })),
       odds: hypo ? sim(hypo, ui.plan, 100) : null, keepLand: game.policy.attLandLast,
     };
@@ -493,7 +514,7 @@ function view() {
         phases: Object.keys(PHASE_LABEL).filter((x) => game.toggles.research || x !== "research").map((x) => ({ id: x, label: PHASE_LABEL[x] })),
         credits: game.credits[p], income: incomeOf(game, p), axis: vpOf(game, "Axis"), allies: vpOf(game, "Allies"), vpTarget: game.toggles.victory_vp,
         human: me, bot: !game.winner && session.controllers[p] === "bot", canUndo: me && session.history.length > 0,
-        winner: game.winner, winReason: game.winReason ?? null, watch3d: ui.watch3d,
+        vpPending: game.vpPending ?? [], winner: game.winner, winReason: game.winReason ?? null, watch3d: ui.watch3d,
       },
       controllers: session.controllers,
       map: {
@@ -520,9 +541,12 @@ function warReport(game: GameState, viewer: PowerId | null) {
   return {
     teams: ts.map((t) => ({ team: t.team, vp: t.vp, vpToWin: t.vpToWin, income: t.income, regions: t.regions, hubs: t.hubs, value: t.value, land: t.land, air: t.air, sea: t.sea })),
     powers: ps.map((r) => ({ id: r.power, name: RULES.factions[r.power].name, team: r.team, active: game.active === r.power, income: r.income, credits: r.credits, regions: r.regions, vp: r.vp, hubs: r.hubs, units: r.units, value: r.value, byType: r.byType })),
+    abilities: game.toggles.power_abilities,
     tech: game.toggles.research ? POWERS.map((q) => {
       const kn = knownTech(game, q, viewer ?? ("" as PowerId));
-      return { id: q, known: kn.known.map((t) => TECH_NAME[t]), secret: (viewer === q ? kn.secret : []).map((t) => TECH_NAME[t]), mine: viewer === q };
+      const mine = viewer === q;
+      const item = (t: Breakthrough) => ({ id: t, name: TECH_INFO[t].name, text: techText(t, mine ? "Your" : `${RULES.factions[q].name}'s`), counter: mine ? "" : TECH_INFO[t].counter });
+      return { id: q, known: kn.known.map(item), secret: (mine ? kn.secret : []).map(item), mine };
     }) : null,
     history: (game.history ?? []).map((h) => ({ round: h.round, power: h.power, income: h.income, regions: h.regions, value: h.value, vp: h.vp, luck: (h.luck ?? 0) / 10 })),
     luck: POWERS.map((q) => ({ power: q, name: RULES.factions[q].name, ...lk0(powerLuck(game, q)) })),
@@ -533,6 +557,8 @@ const rules = () => ({
   powers: POWERS.map((id) => ({ id, name: RULES.factions[id].name, team: RULES.factions[id].team, color: COLORS[id] })),
   regions: Object.fromEntries(Object.entries(RULES.regions).map(([id, r]) => [id, { name: r.name, income: r.income, vp: r.vp, terrain: r.terrain }])),
   seaNames: SEA_NAMES,
+  options: OPTION_INFO,
+  abilities: POWERS.map((id) => ({ id, ...POWER_ABILITIES[id] })),
 });
 
 export function dispatch(json: string): string {

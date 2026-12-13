@@ -11,6 +11,7 @@ struct PanelView: View {
     var body: some View {
         VStack(spacing: 12) {
             if let winner = game.header.winner { winnerCard(winner) } else {
+                if let pending = game.header.vpPending, !pending.isEmpty { pendingCard(pending) }
                 if let plan = game.panel.plan { planCard(plan) }
                 if showsLocation, prefersLocationFirst, let loc = game.panel.location { locationCard(loc); phaseCard }
                 else { phaseCard; if showsLocation, let loc = game.panel.location { locationCard(loc) } }
@@ -43,6 +44,14 @@ struct PanelView: View {
     /// While picking units the territory list is what the player needs; keep it on top.
     private var prefersLocationFirst: Bool {
         ["combat_move", "noncombat"].contains(game.header.phase) && (game.panel.location?.canSelect ?? false)
+    }
+
+    private func pendingCard(_ teams: [String]) -> some View {
+        Card {
+            Text("Victory pending end of round").font(.headline)
+            Text("\(teams.joined(separator: " and ")) hold \(game.header.vpTarget) victory points. The round finishes first; they win only if they still hold the threshold when it ends.")
+                .font(.footnote).foregroundStyle(Theme.dim)
+        }
     }
 
     private func winnerCard(_ winner: String) -> some View {
@@ -92,7 +101,7 @@ struct PanelView: View {
     private func purchase(_ shop: PanelVM.Shop) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { store.send(["kind": "endPhase"]) } label: { Text("Done buying").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
-            Text("Reserve \(shop.reserve) · production \(shop.capacity) per turn").font(.caption).foregroundStyle(Theme.dim)
+            Text("Bought \(shop.reserve) of \(shop.capacity) · \(shop.room) more can be deployed this turn").font(.caption).foregroundStyle(Theme.dim)
             ForEach(shop.rows) { row in
                 HStack(spacing: 8) {
                     PieceIcon(owner: game.header.active, type: row.unit)
@@ -145,7 +154,13 @@ struct PanelView: View {
                     HStack { ForEach(c.options) { o in Button(o.name) { store.send(["kind": "bombardTarget", "shipId": c.shipId, "loc": o.loc]) }.buttonStyle(.brass(on: c.pick == o.loc)) } }
                 }
             }
-            ForEach(game.panel.raids ?? []) { r in Button("Bomb the facility at \(r.name)") { store.send(["kind": "raid", "unitId": r.unitId]) }.buttonStyle(.brass) }
+            ForEach(game.panel.raidLog ?? []) { r in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Bombing raid on \(r.name)").font(.caption.bold())
+                    Text(r.text).font(.caption).foregroundStyle(r.lost ? Theme.bad : Theme.dim)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(game.panel.raids ?? []) { r in Button("Bombing raid on the facility at \(r.name)") { store.send(["kind": "raid", "unitId": r.unitId]) }.buttonStyle(.brass) }
             Button { store.send(["kind": "endPhase"]) } label: { Text(battles.isEmpty ? "Continue" : "Resolve battles first").frame(maxWidth: .infinity) }
                 .buttonStyle(.brassProminent).disabled(!battles.isEmpty)
         }
@@ -258,28 +273,76 @@ struct PanelView: View {
     }
 
     /// Every cancellable order of this phase; the × removes it (and any order that depended on it).
+    /// A transport's load, sail and unload orders sit together in one framed trip.
     @ViewBuilder private var plannedOrders: some View {
         if let moves = game.panel.moves, !moves.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Planned orders").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
-                ForEach(moves) { m in
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 1) { Text(m.text).font(.caption); Text(m.sub).font(.caption2).foregroundStyle(Theme.dim) }
-                        Spacer(minLength: 0)
-                        Button { store.send(["kind": "cancelOrder", "index": m.index]) } label: { Image(systemName: "xmark.circle.fill").font(.title3).frame(minWidth: 44, minHeight: 44) }
-                            .buttonStyle(.plain).foregroundStyle(Theme.dim)
-                            .accessibilityLabel("Cancel \(m.text), \(m.sub)")
+                ForEach(orderBlocks(moves), id: \.id) { block in
+                    if let trip = block.trip {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(trip, systemImage: "ferry").font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
+                            Text("Cancelling a step cancels the steps after it").font(.caption2).foregroundStyle(Theme.dim)
+                            ForEach(block.moves) { orderRow($0) }
+                        }
+                        .padding(6)
+                        .overlay(alignment: .leading) { Rectangle().fill(Theme.brass).frame(width: 3) }
+                        .background(Theme.brass.opacity(0.08), in: .rect(cornerRadius: 8))
+                    } else {
+                        ForEach(block.moves) { orderRow($0) }
                     }
-                    .padding(.horizontal, 8).background(Theme.ink.opacity(0.5), in: .rect(cornerRadius: 8))
                 }
             }
         }
+    }
+
+    private struct OrderBlock: Identifiable { let id: String; let trip: String?; let moves: [PanelVM.Move] }
+    /// Consecutive orders of one trip become one block; the engine already lists a trip's orders together.
+    private func orderBlocks(_ moves: [PanelVM.Move]) -> [OrderBlock] {
+        var out: [OrderBlock] = []
+        for m in moves {
+            if let t = m.trip, let last = out.last, last.trip == t {
+                out[out.count - 1] = OrderBlock(id: last.id, trip: t, moves: last.moves + [m])
+            } else { out.append(OrderBlock(id: "\(m.index)", trip: m.trip, moves: [m])) }
+        }
+        return out
+    }
+
+    private func orderRow(_ m: PanelVM.Move) -> some View {
+        HStack(spacing: 8) {
+            if m.step > 0 { Text("\(m.step)").font(.caption2.weight(.bold)).frame(width: 20, height: 20).background(Theme.brass.opacity(0.35), in: .circle) }
+            VStack(alignment: .leading, spacing: 1) { Text(m.text).font(.caption); Text(m.sub).font(.caption2).foregroundStyle(Theme.dim) }
+            Spacer(minLength: 0)
+            Button { store.send(["kind": "cancelOrder", "index": m.index]) } label: { Image(systemName: "xmark.circle.fill").font(.title3).frame(minWidth: 44, minHeight: 44) }
+                .buttonStyle(.plain).foregroundStyle(Theme.dim)
+                .accessibilityLabel("Cancel \(m.text), \(m.sub)")
+        }
+        .padding(.horizontal, 8).background(Theme.ink.opacity(0.5), in: .rect(cornerRadius: 8))
     }
 
     // MARK: - Attack plan
 
     private func planCard(_ plan: PanelVM.Plan) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let r = plan.raid {
+                Text("Bombers over \(plan.name)").font(.headline)
+                if r.canFight {
+                    HStack {
+                        Button("Bombing raid on the facility") { store.send(["kind": "planMission", "raid": true]) }.buttonStyle(.brass(on: r.on))
+                        Button("Attack the defenders") { store.send(["kind": "planMission", "raid": false]) }.buttonStyle(.brass(on: !r.on))
+                    }
+                }
+                if r.on {
+                    Text("Strategic bombing raid on the industrial facility (capacity \(r.capacity)/\(r.max)\(r.damage > 0 ? ", \(r.damage) damage already" : "")). Each bomber rolls a d6 for damage; repairs cost 1 credit per point. Bombers don't fight the ground battle.").font(.caption)
+                    Text(r.guns > 0 ? "Warning: \(r.guns) anti-air gun\(r.guns > 1 ? "s" : "") defend it. Each raider is shot down on a 1-4." : "No anti-air guns there: the raid is safe from flak. The result appears at the start of combat.").font(.caption2)
+                    Text(plan.army).font(.caption)
+                    HStack {
+                        Button { store.send(["kind": "planConfirm"]) } label: { Text("Launch bombing raid").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
+                        Button("Cancel") { store.send(["kind": "planCancel"]) }.buttonStyle(.brass)
+                    }
+                }
+            }
+            if plan.raid?.on != true {
             Text("Attack \(plan.name)").font(.headline)
             Text(plan.army).font(.caption)
             if let odds = plan.odds { OddsBar(odds: odds).padding(8).background(Theme.ink, in: .rect(cornerRadius: 8)) }
@@ -297,6 +360,7 @@ struct PanelView: View {
             HStack {
                 Button { store.send(["kind": "planConfirm"]) } label: { Text("Confirm attack").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent).disabled(!plan.legal)
                 Button("Cancel") { store.send(["kind": "planCancel"]) }.buttonStyle(.brass)
+            }
             }
         }
         .foregroundStyle(Theme.paperInk)
@@ -333,6 +397,20 @@ struct PanelView: View {
                     }
                 }
                 .opacity(row.mine ? 1 : 0.75)
+            }
+            if !loc.autoLoad.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Auto-load transport", systemImage: "ferry").font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
+                    ForEach(loc.autoLoad) { o in
+                        Button { store.send(["kind": "autoLoad", "transportId": o.transportId, "from": o.from]) } label: {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("Load \(o.text)").font(.subheadline)
+                                Text("from \(o.fromName)").font(.caption2).foregroundStyle(Theme.dim)
+                            }.frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44)
+                        }.buttonStyle(.brass)
+                    }
+                    Text("A transport loads from one territory per turn and unloads into one.").font(.caption2).foregroundStyle(Theme.dim)
+                }
             }
             if loc.canSelect {
                 HStack {

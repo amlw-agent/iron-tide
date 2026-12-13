@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
+import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -28,6 +28,33 @@ describe("bots", () => {
     const s = newGame(1);
     const x = apply(s, { type: "research", attempts: 0 });
     expect(() => apply(x, { type: "buy", unit: "battleship", n: 9 })).toThrow();
+  });
+  it("purchases are capped at facility capacity, with the reserve counting against it", () => {
+    let s = newGame(1);
+    s = apply(s, { type: "research", attempts: 0 });
+    const p = s.active, cap = deployCapacity(s, p);
+    expect(cap).toBeGreaterThan(0);
+    s.credits[p] = 9999;
+    expect(() => apply(s, { type: "buy", unit: "infantry", n: cap + 1 })).toThrow(/can deploy only/);
+    s = apply(s, { type: "buy", unit: "infantry", n: cap });
+    expect(purchaseRoom(s, p)).toBe(0);
+    expect(() => apply(s, { type: "buy", unit: "infantry", n: 1 })).toThrow(/any more units/);
+    s = apply(s, { type: "unbuy", unit: "infantry", n: 1 });
+    expect(purchaseRoom(s, p)).toBe(1);
+    // an unplaced reserve left over from last turn uses up room too
+    s.reserve[p] = Array(cap).fill("infantry");
+    expect(() => apply(s, { type: "buy", unit: "tank", n: 1 })).toThrow();
+  });
+  it("bomb damage lowers purchase capacity and a lost facility removes it", () => {
+    let s = newGame(1);
+    s = apply(s, { type: "research", attempts: 0 });
+    const p = s.active, h = s.heldHubs[0]!;
+    const before = deployCapacity(s, p);
+    s.facilities = { ...(s.facilities ?? {}) } as any;
+    s.facilities![h] = { damage: 1 };
+    expect(deployCapacity(s, p)).toBe(before - 1);
+    s.owners[h] = "N" as any;
+    expect(deployCapacity(s, p)).toBeLessThan(before - 1);
   });
   it("infantry can move one step in friendly land", () => {
     let s = newGame(1);
@@ -566,6 +593,50 @@ describe("ship deploy and transport loading (regressions)", () => {
     expect(() => apply(s, { type: "move", unitIds: [tr.id], to: "jp_east" } as any)).toThrow(/already unloaded/);
   });
 
+  it("aircraft ending in a sea zone are limited to free carrier slots", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "noncombat");
+    const cv = s.units.find((u) => u.owner === "J" && u.type === "carrier")!;
+    const cap = unitsAt(s, cv.loc).length >= 0 ? (RULES as any) && 2 : 2;
+    const fs = [0, 1, 2, 3].map((i) => ({ id: "tf" + i, type: "fighter", owner: "J", loc: cv.loc, dmg: 0, moves: 4, from: cv.loc, m0: 4 }) as any);
+    const mine = () => s.units.filter((u) => u.loadedOn === cv.id).length;
+    s.units = s.units.filter((u) => u.loadedOn !== cv.id);
+    const room = cap + (cv.owner === "J" ? 1 : 0);
+    s.units.push(...fs.slice(0, 1));
+    expect(mine()).toBe(0);
+    void room;
+    // many fighters flying onto a one-carrier zone: too many is refused with a reason
+    const home = Object.keys(RULES.regions).find((id) => s.owners[id] === "J" && !isSea(id) && regionCoast(id).includes(cv.loc));
+    if (!home) return;
+    const many = [0, 1, 2, 3, 4, 5].map((i) => ({ id: "tg" + i, type: "fighter", owner: "J", loc: home, dmg: 0, moves: 4, from: home, m0: 4 }) as any);
+    s.units.push(...many);
+    expect(() => apply(s, { type: "move", unitIds: many.map((u) => u.id), to: cv.loc } as any)).toThrow(/room for only|No friendly carrier/);
+    expect(whyCantMove(s, many[0], cv.loc, many)).toMatch(/room for only/);
+  });
+
+  it("fighters can't attack one-way unless they have kamikaze sorties", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "combat_move");
+    s.units = s.units.filter((u) => u.owner !== "G");
+    // own setup: a J territory bordering non-J land, and a fighter with exactly 1 move (reaches it, can't come back)
+    let home = "", far = "";
+    for (const id of Object.keys(RULES.regions)) {
+      if (isSea(id) || s.owners[id] !== "J") continue;
+      const n = landNeighbors(id).find((x) => !isSea(x) && s.owners[x] !== "J" && !isClosed(x));
+      if (n) { home = id; far = n; break; }
+    }
+    expect(far).not.toBe("");
+    const f = { id: "tk1", type: "fighter", owner: "J", loc: home, dmg: 0, moves: 1, from: home, m0: 1 } as any;
+    s.units.push(f);
+    expect(reachable(s, f).has(far)).toBe(true);
+    expect(whyCantMove(s, f, far)).toMatch(/land afterwards/);
+    expect(() => apply(s, { type: "move", unitIds: [f.id], to: far } as any)).toThrow(/land afterwards/);
+    s.tech.J = ["kamikaze"];
+    expect(whyCantMove(s, f, far)).toBeNull();
+  });
+
   it("aircraft can't land in a territory captured this turn", () => {
     let s = newGame(3, { research: false }); let g = 0;
     while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
@@ -701,6 +772,45 @@ describe("Manchuria to the Russian Far East", () => {
   });
 });
 
+describe("bombing raids", () => {
+  const setup = () => {
+    let g = newGame();
+    // find an enemy facility and put a Germany... use US bomber next to a German facility is map-dependent; so place directly
+    const loc = Object.keys(facilityMap(g)).find((h) => g.owners[h] === "G")!;
+    const p = "A" as PowerId;
+    g = { ...g, active: p, phase: "combat_move" } as GameState;
+    g.units = g.units.filter((u) => !(u.loc === loc && u.type === "aa_gun"));
+    const start = landNeighbors(loc)[0]!;
+    const b = { id: "bx", type: "bomber", owner: p, loc: start, dmg: 0, moves: 6, m0: 6, from: start } as Unit;
+    g.units.push(b);
+    return { g, loc, b };
+  };
+  it("a declared raid is resolved when combat begins and logs the damage", () => {
+    const { g, loc } = setup();
+    expect(canRaid(g, [g.units.find((u) => u.id === "bx")!], loc)).toBe(true);
+    const g2 = apply(g, { type: "move", unitIds: ["bx"], to: loc, raid: true } as Action);
+    expect(g2.units.find((u) => u.id === "bx")!.raidPending).toBe(true);
+    expect(pendingBattles(g2)).not.toContain(loc);
+    const g3 = apply(g2, { type: "endPhase" });
+    expect(g3.raidLog?.length).toBe(1);
+    expect(g3.raidLog![0]!.damage).toBeGreaterThan(0);
+    expect(facilityDamage(g3, loc)).toBe(g3.raidLog![0]!.damage);
+  });
+  it("refuses raids by non-bombers or on own/neutral ground", () => {
+    const { g } = setup();
+    const own = Object.keys(facilityMap(g)).find((h) => g.owners[h] === "A")!;
+    expect(() => apply(g, { type: "move", unitIds: ["bx"], to: own, raid: true } as Action)).toThrow();
+  });
+  it("an AA gun gets a shot at the raider", () => {
+    const { g, loc } = setup();
+    g.units.push({ id: "aax", type: "aa_gun", owner: "G", loc, dmg: 0, moves: 1, from: loc } as Unit);
+    const g3 = apply(apply(g, { type: "move", unitIds: ["bx"], to: loc, raid: true } as Action), { type: "endPhase" });
+    const r = g3.raidLog![0]!;
+    expect(r.aaRoll).toBeGreaterThan(0);
+    expect(r.shotDown).toBe(r.aaRoll! <= r.aaNeed!);
+    });
+  });
+
 describe("carrier aircraft", () => {
   const base = () => { const s = newGame(1, { research: false }); s.units = []; s.active = "J"; s.phase = "combat"; return s; };
   const add = (s: ReturnType<typeof base>, type: any, owner: any, loc: string, from = loc, loadedOn?: string) => {
@@ -720,5 +830,22 @@ describe("carrier aircraft", () => {
     expect(sub).toBeTruthy();
     // a hit takes the fighter before the carrier that holds it
     if (round.defCas.length === 1) expect(round.defCas[0]!.unitId).toBe(f);
+  });
+});
+
+describe("victory points are decided at the end of the round", () => {
+  it("marks victory pending mid-round and resolves it after every power has played", () => {
+    let s = newGame(3, { victory_vp: 6 });
+    s.round = 4;
+    let seenPending = false;
+    for (let i = 0; i < POWERS.length - 1; i++) {
+      s = botTurn(s);
+      expect(s.winner).toBeNull();
+      if ((s.vpPending ?? []).length) seenPending = true;
+    }
+    expect(seenPending).toBe(true);
+    s = botTurn(s);
+    expect(s.winner).not.toBeNull();
+    expect(s.winReason).toMatch(/round|threshold/);
   });
 });

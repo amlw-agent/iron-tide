@@ -8,9 +8,7 @@ struct SetupView: View {
     @State private var toggles = ["research": true, "power_abilities": true, "loot": true, "neutral_penalty": true,
                                   "panama_canal": true, "suez_canal": true, "impassable_borders": true, "arctic_winter": true]
 
-    private let names: [(String, String)] = [("research", "Research breakthroughs"), ("power_abilities", "Power abilities"), ("loot", "Facility loot"),
-                                             ("neutral_penalty", "Neutral attack penalty"), ("panama_canal", "Panama canal"), ("suez_canal", "Suez canal"),
-                                             ("impassable_borders", "Impassable terrain"), ("arctic_winter", "Arctic winter ice")]
+    @State private var infoOpen: String?
 
     var body: some View {
         GeometryReader { geo in
@@ -30,6 +28,9 @@ struct SetupView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(p.name).font(.subheadline).lineLimit(1).minimumScaleFactor(0.85)
                                 Text(p.team).font(.caption2).foregroundStyle(Theme.dim)
+                                if toggles["power_abilities"] ?? true, let ab = store.rules.abilities.first(where: { $0.id == p.id }) {
+                                    Text("\(ab.name). \(ab.text)").font(.caption2).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                                }
                             }
                             Spacer()
                             Picker(p.name, selection: Binding(get: { controllers[p.id] ?? "human" }, set: { controllers[p.id] = $0 })) {
@@ -49,8 +50,15 @@ struct SetupView: View {
                     }.buttonStyle(.brass)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230))], alignment: .leading) {
-                    ForEach(names, id: \.0) { key, label in
-                        Toggle(label, isOn: Binding(get: { toggles[key] ?? true }, set: { toggles[key] = $0 })).font(.subheadline).tint(Theme.brass)
+                    ForEach(store.rules.options) { o in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Toggle(o.label, isOn: Binding(get: { toggles[o.key] ?? true }, set: { toggles[o.key] = $0 })).font(.subheadline).tint(Theme.brass)
+                                Button { infoOpen = infoOpen == o.key ? nil : o.key } label: { Image(systemName: "info.circle") }
+                                    .buttonStyle(.plain).foregroundStyle(Theme.brass).accessibilityLabel("About \(o.label)")
+                            }
+                            if infoOpen == o.key { Text(o.text).font(.caption).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true) }
+                        }
                     }
                 }
                 Text("Coastlines and borders: Natural Earth (public domain). Textures: Poly Haven (CC0).").font(.caption2).foregroundStyle(Theme.dim)
@@ -449,6 +457,7 @@ struct WarReportView: View {
     let report: WarReportVM
     let done: () -> Void
     @State private var metric = Metric.income
+    @State private var openTech: String?
 
     enum Metric: String, CaseIterable, Identifiable {
         case income = "Income", regions = "Territories", value = "Army value", vp = "Victory points", luck = "Luck"
@@ -456,7 +465,7 @@ struct WarReportView: View {
     }
     private static let types = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"]
     private static let short = ["Inf", "Art", "Tank", "AA", "Ftr", "Bmb", "Sub", "DD", "CA", "CV", "BB", "TR"]
-    private let axisColor = Color(hex: "#e0b050"), alliesColor = Color(hex: "#6fb1ff")
+    private let axisColor = Color(hex: Tokens.teams["Axis"]!), alliesColor = Color(hex: Tokens.teams["Allies"]!), teamEdge = Color(hex: Tokens.teams["edge"]!)
 
     var body: some View {
         NavigationStack {
@@ -464,6 +473,7 @@ struct WarReportView: View {
                 VStack(spacing: 12) {
                     balance
                     powers
+                    if report.abilities == true { abilitiesCard }
                     if let tech = report.tech { breakthroughs(tech) }
                     forces
                     if report.luck.contains(where: { $0.dice > 0 }) { luckTable }
@@ -484,6 +494,13 @@ struct WarReportView: View {
         let ax = report.teams.first { $0.team == "Axis" }, al = report.teams.first { $0.team == "Allies" }
         return Card {
             Text("THE BALANCE OF POWER").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 3).fill(axisColor).frame(width: 11, height: 11).overlay(RoundedRectangle(cornerRadius: 3).stroke(teamEdge, lineWidth: 1))
+                Text("AXIS").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+                Spacer()
+                Text("ALLIES").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+                RoundedRectangle(cornerRadius: 3).fill(alliesColor).frame(width: 11, height: 11).overlay(RoundedRectangle(cornerRadius: 3).stroke(teamEdge, lineWidth: 1))
+            }
             if let ax, let al {
                 duel("Victory points (\(ax.vpToWin) to win)", ax.vp, al.vp)
                 duel("Income / turn", ax.income, al.income)
@@ -501,16 +518,16 @@ struct WarReportView: View {
         let t = max(1, a + b)
         return VStack(spacing: 3) {
             HStack {
-                Text("\(a)").bold().foregroundStyle(axisColor)
+                Text("\(a)").bold().foregroundStyle(Theme.text)
                 Spacer(); Text(label).font(.caption).foregroundStyle(Theme.dim); Spacer()
-                Text("\(b)").bold().foregroundStyle(alliesColor)
+                Text("\(b)").bold().foregroundStyle(Theme.text)
             }.font(.subheadline.monospacedDigit())
             GeometryReader { g in
                 HStack(spacing: 0) {
                     axisColor.frame(width: g.size.width * CGFloat(a) / CGFloat(t))
                     alliesColor.frame(width: g.size.width * CGFloat(b) / CGFloat(t))
                 }
-            }.frame(height: 6).clipShape(.capsule)
+            }.frame(height: 6).clipShape(.capsule).overlay(Capsule().stroke(teamEdge, lineWidth: 0.75))
         }
     }
 
@@ -549,6 +566,20 @@ struct WarReportView: View {
         }
     }
 
+    private var abilitiesCard: some View {
+        Card {
+            Text("NATIONAL ABILITIES").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+            ForEach(store.rules.abilities) { a in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Circle().fill(store.color(a.id)).frame(width: 10, height: 10)
+                    Text(store.powerName(a.id)).font(.caption.weight(.semibold)).frame(width: 90, alignment: .leading)
+                    Text("\(a.name). \(a.text)").font(.caption).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
     private func breakthroughs(_ tech: [WarReportVM.Tech]) -> some View {
         Card {
             Text("BREAKTHROUGHS").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
@@ -561,12 +592,30 @@ struct WarReportView: View {
                         Text(t.mine ? "No breakthroughs yet" : "Nothing revealed").font(.caption).foregroundStyle(Theme.dim)
                     } else {
                         VStack(alignment: .leading, spacing: 2) {
-                            ForEach(t.known, id: \.self) { Text("\($0) · revealed").font(.caption) }
-                            ForEach(t.secret, id: \.self) { Text("\($0) · secret, not yet used").font(.caption).foregroundStyle(Theme.brass) }
+                            ForEach(t.known) { techRow($0, power: t.id, secret: false) }
+                            ForEach(t.secret) { techRow($0, power: t.id, secret: true) }
                         }
                     }
                     Spacer(minLength: 0)
                 }
+            }
+        }
+    }
+
+    private func techRow(_ item: WarReportVM.Item, power: String, secret: Bool) -> some View {
+        let key = power + "/" + item.id
+        let open = openTech == key
+        return VStack(alignment: .leading, spacing: 3) {
+            Button { openTech = open ? nil : key } label: {
+                HStack(spacing: 4) {
+                    Text("\(item.name) · \(secret ? "secret, not yet used" : "revealed")").font(.caption)
+                        .foregroundStyle(secret ? Theme.brass : Color.primary)
+                    Image(systemName: open ? "chevron.up.circle.fill" : "info.circle").font(.caption).foregroundStyle(Theme.dim)
+                }
+            }.buttonStyle(.plain)
+            if open {
+                Text(item.text).font(.caption2)
+                if !item.counter.isEmpty { Text(item.counter).font(.caption2).foregroundStyle(Theme.dim) }
             }
         }
     }

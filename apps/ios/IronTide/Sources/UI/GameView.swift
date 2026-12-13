@@ -23,6 +23,7 @@ struct GameView: View {
             // The foldable's small outer screen has a layout of its own.
             if folded { CoverView(store: store, game: game, home: home, orderOwner: orderOwner, sheet: $sheet) } else { adaptive }
         }
+        .environment(\.activePower, game.header.active)
         .foldedState($folded)
         // Apple Pencil double-tap or squeeze takes back the last move, unless the person has turned gestures off
         .onPencilDoubleTap { _ in if doubleTapAction != .ignore { undo() } }

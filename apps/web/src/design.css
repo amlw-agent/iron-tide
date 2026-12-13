@@ -11,8 +11,8 @@ button, select { font: 500 13px var(--ui); color: var(--text); background: var(-
 button:hover:not(:disabled) { background: #32291f; border-color: #5a4b34; }
 button:active:not(:disabled) { transform: scale(.97); }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
-button.primary { background: linear-gradient(#e2b657, #c49433); color: #231806; border-color: #e2b657; font-weight: 600; box-shadow: 0 1px 0 #fff4 inset, 0 6px 16px -8px #d6a94a; }
-button.primary:hover:not(:disabled) { background: linear-gradient(#ecc468, #cf9e39); }
+button.primary { --pc: var(--active-power, #d6a94a); background: linear-gradient(color-mix(in srgb, var(--pc) 88%, #fff), var(--pc)); color: var(--active-power-ink, #231806); border-color: var(--pc); font-weight: 600; box-shadow: 0 1px 0 #fff4 inset, 0 6px 16px -8px var(--pc); }
+button.primary:hover:not(:disabled) { background: linear-gradient(color-mix(in srgb, var(--pc) 75%, #fff), color-mix(in srgb, var(--pc) 92%, #fff)); }
 button.on { border-color: var(--brass); background: #3a2e18; box-shadow: none; }
 button.danger { color: #f0a193; border-color: #5b2d27; }
 
@@ -42,7 +42,7 @@ button.danger { color: #f0a193; border-color: #5b2d27; }
 .odds { background: #3b1d1d; border-radius: 5px; } .odds div { background: var(--good); }
 .report { background: transparent; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; padding: 10px 2px 0; } .report h3 { color: var(--dim); font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; }
 .plan { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--brass-2); } .plan h3::before { background: var(--brass-2); }
-.plan .calctab td, .plan .calctab th { border-color: #00000022; } .plan button { color: var(--paper-ink); background: #f6edd0; border-color: #b9a771; } .plan button.primary { color: #231806; background: linear-gradient(#e2b657, #c49433); }
+.plan .calctab td, .plan .calctab th { border-color: #00000022; } .plan button { color: var(--paper-ink); background: #f6edd0; border-color: #b9a771; } .plan button.primary { color: var(--active-power-ink, #231806); }
 .plan select { color: var(--paper-ink); background: #f6edd0; border-color: #b9a771; }
 
 .drawer { background: var(--ink-2); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 30px 80px -20px #000; animation: rise .25s var(--ease); }
@@ -122,7 +122,9 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .vsh { display: flex; justify-content: space-between; font: 600 12px var(--caps); letter-spacing: .1em; margin-bottom: 6px; }
 .duel { margin-bottom: 9px; } .dl { display: grid; grid-template-columns: 56px 1fr 56px; align-items: baseline; font-size: 12px; color: var(--dim); }
 .dl b { font: 600 15px Inter, sans-serif; } .dl b:last-child { text-align: right; } .dl span { text-align: center; }
-.bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--ink-3); margin-top: 3px; gap: 2px; } .bar i { display: block; }
+.bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--ink-3); margin-top: 3px; gap: 2px; } .bar i { display: block; } .bar i.tb { box-shadow: inset 0 0 0 1px var(--team-edge); }
+.tsw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin: 0 6px; vertical-align: -1px; box-shadow: 0 0 0 1px var(--team-edge); }
+.dl b { color: var(--text); }
 .tablewrap { overflow-x: auto; } .rtable { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .rtable th, .rtable td { padding: 6px 7px; text-align: right; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
 .rtable thead th { color: var(--dim); font-weight: 500; font-size: 11px; }
@@ -272,6 +274,10 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .tname { display: flex; align-items: center; gap: 7px; font-weight: 600; } .tname i { width: 9px; height: 9px; border-radius: 50%; }
 .techchips { display: flex; flex-wrap: wrap; gap: 6px; }
 .tchip { padding: 3px 9px; border-radius: 999px; border: 1px solid #b8933a; background: rgba(217,176,76,.16); font-size: 12px; display: inline-flex; gap: 6px; align-items: baseline; }
+.tchip { cursor: pointer; color: inherit; font-family: inherit; }
+.tchip.on { background: rgba(217,176,76,.34); }
+.techdetail { margin-top: 10px; padding: 10px 12px; border: 1px solid #b8933a; border-radius: 8px; background: rgba(217,176,76,.1); font-size: 13px; }
+.techdetail p { margin: 4px 0 0; }
 .tchip em { font-style: normal; font-size: 10px; opacity: .7; text-transform: uppercase; letter-spacing: .05em; }
 .tchip.secret { border-style: dashed; background: transparent; opacity: .9; }
 .tnone { opacity: .55; font-size: 12px; }
@@ -299,6 +305,11 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .mrow,.acrow{display:flex;align-items:center;gap:8px;padding:6px 8px;margin:3px 0;border-radius:6px;background:rgba(255,255,255,.06);width:100%;text-align:left}
 .mrow .tx,.acrow .tx{flex:1;display:flex;flex-direction:column;font-size:13px}.mrow em,.acrow em{opacity:.65;font-style:normal;font-size:12px}
 .mrow button{min-width:32px;min-height:32px;padding:0;font-size:18px}
+.tripbox{margin:6px 0;padding:4px 6px 4px 8px;border-left:3px solid var(--brass,#c9a227);border-radius:6px;background:rgba(201,162,39,.08)}
+.triphead{font-size:12px;font-weight:600;letter-spacing:.04em;margin:2px 0 2px}.triphead small{display:block;font-weight:400;opacity:.65;letter-spacing:0}
+.mrow .stepno{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:rgba(201,162,39,.35)}
+.autoload{margin:8px 0;padding:8px;border:1px dashed rgba(201,162,39,.6);border-radius:8px}.autoload h4{margin:0 0 4px;font-size:13px}
+.autoload button{display:block;width:100%;text-align:left;margin:4px 0}.autoload button em{display:block;opacity:.7;font-style:normal;font-size:12px}
 .undo1{min-height:26px;padding:0 8px;font-size:12px;text-transform:none;letter-spacing:0}
 .acrow.bad{border:1px solid #b3261e;background:rgba(179,38,30,.18)}.acrow.bad .ic{color:#ff8a80}.acrow.good .ic{color:#6fbf73}
 .warnbtn{background:#b3261e!important;border-color:#b3261e!important;color:#fff!important}
@@ -327,3 +338,16 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .dhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 12px 4px; }
 .dseas { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 10px 10px; } .dseas button { padding: 6px 10px; } .dseas button:disabled { opacity: .5; } .dseas i { color: var(--dim); font-style: normal; font-size: 11px; }
 .dopt .dwhy { padding: 0 12px 9px; }
+.mission { display: flex; gap: 6px; margin-bottom: 6px; } .mission button.on { background: linear-gradient(#e2b657, #c49433); color: #231806; font-weight: 600; }
+.raidrep { border-left: 3px solid var(--brass-2, #b9791a); } .raidrep.lost { border-left-color: #b63b3b; }
+
+/* a sea zone is drawn as a fill (hit area) plus a separate edge stroke that leaves out the cut where it meets the map seam */
+.cell.sea.fillonly { stroke: none; }
+.cell.sea.edge { fill: none; pointer-events: none; }
+/* option help + national abilities */
+.optrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.optrow .infotext { flex-basis: 100%; margin: 2px 0 4px 24px; font-size: 12px; line-height: 1.4; color: var(--dim); }
+.optrow button.info { box-sizing: border-box; width: 20px; min-width: 20px; height: 20px; min-height: 0; padding: 0; flex: none; border-radius: 50%; border: 1px solid var(--brass); background: transparent; color: var(--brass); font: italic 600 12px Georgia, serif; line-height: 1; cursor: pointer; }
+.setup .ability { display: block; margin-top: 2px; font-size: 11px; line-height: 1.35; color: var(--dim); }
+.techrow .abil { font-size: 12px; line-height: 1.4; }
+.phase.pending{border-left:3px solid #d9a441;background:rgba(217,164,65,.12)}

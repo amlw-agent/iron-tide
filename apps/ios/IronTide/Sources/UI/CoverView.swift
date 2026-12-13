@@ -104,11 +104,15 @@ struct CoverView: View {
                 HStack(spacing: 8) {
                     ForEach(loc.rows.filter(\.movable)) { row in
                         Button { store.send(["kind": "bump", "key": row.key, "delta": 1]) } label: {
-                            VStack(spacing: 2) {
-                                PieceIcon(owner: row.owner, type: row.type, size: 30)
+                            VStack(spacing: 1) {
+                                PieceIcon(owner: row.owner, type: row.type, size: 28)
+                                Text(row.label.replacingOccurrences(of: #"^\d+× "#, with: "", options: .regularExpression))
+                                    .font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                                Text("A/D " + (row.stats.split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""))
+                                    .font(.system(size: 10).monospacedDigit()).foregroundStyle(Theme.dim)
                                 Text("\(row.selected)/\(row.max)").font(.caption.weight(.bold).monospacedDigit())
                             }
-                            .frame(width: 66, height: 60)
+                            .frame(width: 92, height: 82)
                         }
                         .buttonStyle(.brass(on: row.selected > 0))
                         .accessibilityLabel("\(row.label), \(row.selected) picked")

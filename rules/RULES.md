@@ -35,7 +35,7 @@ A unit **hits** when its roll is at or below its attack (attacking) or defense (
 | Tank | 8 | 6 | 5 | 2 | 2 | blitz: may pass through an empty enemy region and capture it |
 | Anti-Air Gun | 6 | 0 | 2 | 1 | 1 | one pre-combat shot (hits on 4 or less) at each attacking aircraft |
 | Fighter | 10 | 7 | 8 | 4 | 1 | must end turn in a friendly region or on a carrier |
-| Bomber | 13 | 6 | 2 | 6 | 1 | may raid a hub instead of fighting |
+| Bomber | 13 | 6 | 2 | 6 | 1 | may raid a hub instead of fighting (choose "Bombing raid" when moving in; flak shoots first) |
 | Submarine | 8 | 5 | 3 | 2 | 1 | first strike; may submerge; cannot hit aircraft |
 | Transport | 7 | 0 | 1 | 2 | 1 | carries 2 land units |
 | Destroyer | 9 | 5 | 5 | 3 | 1 | cancels submarine first strike and submerging |
@@ -71,7 +71,7 @@ Async: a turn is one validated order submission. On timer expiry the engine subm
 Income = sum of owned regions' income, collected in phase 8. Credits carry over without limit. A hub captured stops producing for its old owner and cannot produce for the captor until held a full turn. A bomber raid cuts that hub's next-turn income by a d6 roll.
 
 ## 7. Victory (toggles)
-- **Standard (on):** a team wins by holding **10 of 13 victory points** at the end of one of its power's turns, but not before round 4 (so an early grab of the two neutral VP territories cannot end the game in a couple of turns). VPs (see `vp` in the JSON): Eastern United States, Western United States, United Kingdom, India, Germany, Moscow, Japan, France, Egypt, Caucasus, Coastal China, Interior China, Indonesia.
+- **Standard (on):** a team wins by holding **10 of 13 victory points** at the end of a full round (every power has taken its turn), but not before round 4. Reaching it mid-round only marks victory as pending; if both teams hold it at round end, more VPs wins, then more income, else a draw; a team that drops below it before the round ends does not win (so an early grab of the two neutral VP territories cannot end the game in a couple of turns). VPs (see `vp` in the JSON): Eastern United States, Western United States, United Kingdom, India, Germany, Moscow, Japan, France, Egypt, Caucasus, Coastal China, Interior China, Indonesia.
 - **Elimination:** the other team holds no hub.
 - **Turn limit:** after round 16, higher total income wins.
 

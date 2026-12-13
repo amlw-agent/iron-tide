@@ -4,7 +4,11 @@ import Foundation
 struct Rules: Decodable, Sendable {
     struct Power: Decodable, Sendable, Identifiable { let id, name, team, color: String }
     struct Region: Decodable, Sendable { let name: String; let income, vp: Int; let terrain: String }
+    struct Option: Decodable, Sendable, Identifiable { let key, label, text: String; var id: String { key } }
+    struct Ability: Decodable, Sendable, Identifiable { let id, name, text: String }
     let powers: [Power]
+    let options: [Option]
+    let abilities: [Ability]
     let regions: [String: Region]
     let seaNames: [String: String]
 }
@@ -33,6 +37,7 @@ struct Header: Decodable, Sendable, Equatable {
     let winter, human, bot, canUndo, watch3d: Bool
     let phases: [Phase]
     let winner, winReason: String?
+    let vpPending: [String]?
 }
 
 struct MapVM: Decodable, Sendable, Equatable {
@@ -57,7 +62,7 @@ struct PanelVM: Decodable, Sendable {
     struct Research: Decodable, Sendable, Identifiable { let n: Int; let title: String; let enabled: Bool; var id: Int { n } }
     struct ShopRow: Decodable, Sendable, Identifiable { let unit, label, stats: String; let cost, count: Int; let canBuy: Bool; var id: String { unit } }
     struct Facility: Decodable, Sendable, Identifiable { let id, name, capacity: String; let damage, repair: Int }
-    struct Shop: Decodable, Sendable { let capacity, reserve, buildCost: Int; let rows: [ShopRow]; let facilities: [Facility]; let building, canBuild: Bool }
+    struct Shop: Decodable, Sendable { let capacity, room, reserve, buildCost: Int; let rows: [ShopRow]; let facilities: [Facility]; let building, canBuild: Bool }
     struct Battle: Decodable, Sendable, Identifiable { let loc, name, attackers, defenders: String; let win: Double?; var id: String { loc } }
     struct BombardOption: Decodable, Sendable, Identifiable { let loc, name: String; var id: String { loc } }
     struct Bombard: Decodable, Sendable, Identifiable { let shipId, ship: String; let pick: String?; let options: [BombardOption]; var id: String { shipId } }
@@ -68,7 +73,8 @@ struct PanelVM: Decodable, Sendable {
     struct DeployOption: Decodable, Sendable, Identifiable { let hub, name: String; let left, of: Int; let ok: Bool; let reason: String?; let seas: [DeploySea]; var id: String { hub } }
     struct DeploySelected: Decodable, Sendable { let unit, label: String; let count: Int; let ship: Bool }
     struct Deploy: Decodable, Sendable { let types: [DeployType]; let capacity: [Capacity]; let hint: String?; let selected: DeploySelected?; let options: [DeployOption] }
-    struct Move: Decodable, Sendable, Identifiable { let index: Int; let text, sub: String; var id: Int { index } }
+    struct Move: Decodable, Sendable, Identifiable { let index: Int; let text, sub: String; let trip: String?; let step: Int; var id: Int { index } }
+    struct AutoLoad: Decodable, Sendable, Identifiable { let transportId, from, fromName, text: String; var id: String { transportId + from } }
     struct Unlanded: Decodable, Sendable { let loc, text: String }
     struct UnitRow: Decodable, Sendable, Identifiable {
         let key, owner, type, label, detail, stats: String
@@ -76,9 +82,11 @@ struct PanelVM: Decodable, Sendable {
         let movable, mine: Bool
         var id: String { key }
     }
-    struct Location: Decodable, Sendable { let id, name, subtitle: String; let barriers: [String]; let rows: [UnitRow]; let canSelect, ukAvailable, ukOn: Bool; let picked: Int }
+    struct Location: Decodable, Sendable { let id, name, subtitle: String; let barriers: [String]; let rows: [UnitRow]; let canSelect, ukAvailable, ukOn: Bool; let picked: Int; let autoLoad: [AutoLoad] }
     struct OrderItem: Decodable, Sendable, Identifiable { let unit, label: String; var id: String { unit } }
-    struct Plan: Decodable, Sendable { let name, army: String; let legal, keepLand: Bool; let order: [OrderItem]; let odds: Odds? }
+    struct RaidPlan: Decodable, Sendable { let on, canFight: Bool; let capacity, max, damage, guns: Int }
+    struct RaidResult: Decodable, Sendable, Identifiable { let name, text: String; let lost: Bool; var id: String { name + text } }
+    struct Plan: Decodable, Sendable { let name, army: String; let legal, keepLand: Bool; let order: [OrderItem]; let odds: Odds?; let raid: RaidPlan? }
     struct Report: Decodable, Sendable { let name: String; let lines: [String] }
 
     let help: String
@@ -86,6 +94,7 @@ struct PanelVM: Decodable, Sendable {
     let shop: Shop?
     let battles: [Battle]?
     let raids: [Raid]?
+    let raidLog: [RaidResult]?
     let bombard: [Bombard]?
     let deploy: Deploy?
     let moves: [Move]?
@@ -168,10 +177,12 @@ struct WarReportVM: Decodable, Sendable {
         let income, credits, regions, vp, hubs, units, value: Int
         let byType: [String: Int]
     }
-    struct Tech: Decodable, Sendable, Identifiable { let id: String; let known, secret: [String]; let mine: Bool }
+    struct Tech: Decodable, Sendable, Identifiable { let id: String; let known, secret: [Item]; let mine: Bool }
+    struct Item: Decodable, Sendable, Identifiable, Hashable { let id: String; let name, text, counter: String }
     struct Point: Decodable, Sendable { let round: Int; let power: String; let income, regions, value, vp: Int; let luck: Double }
     let teams: [Team]
     let powers: [Power]
+    let abilities: Bool?
     let tech: [Tech]?
     let history: [Point]
     let luck: [PanelVM.PowerLuck]

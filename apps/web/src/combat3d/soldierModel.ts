@@ -20,10 +20,19 @@ export function preloadSoldier(): Promise<void> {
   return load;
 }
 
+// One US-uniform model for every power, tinted into its albedo: US olive, UK tan, German field grey,
+// Russian brown, Japanese mustard. The same sRGB values are in the iOS ModelLibrary.
+const UNIFORM: Record<string, [number, number, number]> = { A: [0.82, 0.95, 0.76], B: [1, 0.98, 0.9], G: [0.64, 0.76, 0.95], R: [1, 0.76, 0.56], J: [1, 0.93, 0.56] };
+const dressed = new Map<string, THREE.Material>();
+function uniform(owner: string): THREE.Material {
+  const t = UNIFORM[owner]; if (!t) return src!.mesh.material as THREE.Material;
+  let m = dressed.get(owner); if (!m) { const c = (src!.mesh.material as THREE.MeshStandardMaterial).clone(); c.color.multiply(new THREE.Color().setRGB(t[0], t[1], t[2], THREE.SRGBColorSpace)); m = c; dressed.set(owner, m); }
+  return m;
+}
 /** One licensed soldier, `height` world units tall, facing +X, with an M1 rifle in his hands; null until loaded. */
-export function realSoldier(height: number): THREE.Group | null {
+export function realSoldier(height: number, owner = "A"): THREE.Group | null {
   if (!src) return null;
-  const g = new THREE.Group(); const body = new THREE.Mesh(src.mesh.geometry, src.mesh.material); body.scale.setScalar(height); g.add(body);
+  const g = new THREE.Group(); const body = new THREE.Mesh(src.mesh.geometry, uniform(owner)); body.scale.setScalar(height); g.add(body);
   // rifle along the line from the trigger hand through the support hand, stock back past the shoulder
   const r = src.rHand.clone().multiplyScalar(height), l = src.lHand.clone().multiplyScalar(height); const dir = l.clone().sub(r).normalize();
   const k = height / 2.6, wood = solid(0x5a3c22, 0.6, 0.05), steel = solid(0x26292c, 0.4, 0.7);

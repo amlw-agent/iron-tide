@@ -38,16 +38,38 @@ final class ModelLibrary {
 
     /// `variant` picks between a power's scanned tanks, so one unit always looks the same.
     func unit(_ type: String, owner: String, accent: UIColor, allies: Bool, variant: Int = 0) -> Unit {
-        if type == "infantry", let squad = licensedInfantry() { return squad }
+        if type == "infantry", let squad = licensedInfantry(owner: owner) { return squad }
         if type == "tank", let names = Self.tanks[owner], let tank = scan(names[abs(variant % names.count)]) { return tank }
         let info = info(type, allies: allies)
         return Unit(body: make(type, owner: owner, accent: accent, allies: allies), height: info.height, radius: info.radius,
                     muzzle: [info.muzzle[0], info.muzzle[1], info.muzzle[2]])
     }
 
+    /// The soldier wears a US uniform; each power gets it tinted (same table as web soldierModel.ts).
+    private static let uniforms: [String: UIColor] = [
+        "A": UIColor(red: 0.82, green: 0.95, blue: 0.76, alpha: 1),
+        "B": UIColor(red: 1, green: 0.98, blue: 0.9, alpha: 1),
+        "G": UIColor(red: 0.64, green: 0.76, blue: 0.95, alpha: 1),
+        "R": UIColor(red: 1, green: 0.76, blue: 0.56, alpha: 1),
+        "J": UIColor(red: 1, green: 0.93, blue: 0.56, alpha: 1),
+    ]
+
+    private func dress(_ e: Entity, _ c: UIColor) {
+        if var model = e.components[ModelComponent.self] {
+            model.materials = model.materials.map { mat in
+                // only the textured body: the rifle is plain colours and keeps its own wood and steel
+                guard var p = mat as? PhysicallyBasedMaterial, p.baseColor.texture != nil else { return mat }
+                p.baseColor.tint = c
+                return p
+            }
+            e.components.set(model)
+        }
+        for child in e.children { dress(child, c) }
+    }
+
     /// The licensed soldier (Resources/Licensed, from the private assets repo), three to a unit as on the web;
     /// nil when the app was built without it.
-    private func licensedInfantry() -> Unit? {
+    private func licensedInfantry(owner: String) -> Unit? {
         if scans["soldier"] == nil {
             guard let url = Bundle.main.url(forResource: "soldier", withExtension: "usdz", subdirectory: "Licensed"),
                   let model = try? Entity.load(contentsOf: url) else { return nil }
@@ -64,7 +86,9 @@ final class ModelLibrary {
             scans["soldier"] = root
         }
         // the lead soldier's rifle, where web's models_land.ts puts its muzzle
-        return Unit(body: scans["soldier"]!.clone(recursive: true), height: 2.7, radius: 3, muzzle: [2.9, 2.1, -0.5])
+        let body = scans["soldier"]!.clone(recursive: true)
+        if let c = Self.uniforms[owner] { dress(body, c) }
+        return Unit(body: body, height: 2.7, radius: 3, muzzle: [2.9, 2.1, -0.5])
     }
 
     /// A scanned tank (already barrel along +X, standing on the ground), or nil if it is missing.
