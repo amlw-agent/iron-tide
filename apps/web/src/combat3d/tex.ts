@@ -106,7 +106,7 @@ const cache = new Map<string, PBR>();
 const memo = (k: string, f: () => PBR) => { let v = cache.get(k); if (!v) { v = f(); cache.set(k, v); } return v; };
 export function disposeTextures() { for (const p of cache.values()) { p.map.dispose(); p.normalMap.dispose(); p.orm.dispose(); } cache.clear(); }
 
-export interface PaintOpts { camo?: [number, number, number]; panels?: number; wear?: number; dirt?: number; streaks?: number; gloss?: boolean }
+export interface PaintOpts { camo?: [number, number, number]; panels?: number; panelsU?: number; wear?: number; dirt?: number; streaks?: number; gloss?: boolean }
 /** Painted, riveted, weathered sheet metal: tanks, guns, aircraft skin, ship plating. */
 export function paintTex(base: number, q: Quality, o: PaintOpts = {}): PBR {
   const key = `paint|${base}|${q}|${JSON.stringify(o)}`;
@@ -123,14 +123,14 @@ export function paintTex(base: number, q: Quality, o: PaintOpts = {}): PBR {
     }
     const mott = 0.95 + fbm(u, v, 8, 4) * 0.1; r *= mott; g *= mott; b *= mott;
     // panel seams and rivets
-    const fu = (u * nPan) % 1, fv = (v * nPan) % 1; const eu = Math.min(fu, 1 - fu), ev = Math.min(fv, 1 - fv);
+    const nU = o.panelsU ?? nPan; const fu = (u * nU) % 1, fv = (v * nPan) % 1; const eu = Math.min(fu, 1 - fu), ev = Math.min(fv, 1 - fv);
     let h = 0; const seam = Math.min(eu, ev);
     if (seam < 0.008) { const k = 1 - seam / 0.008; h -= k * 0.8; r *= 1 - k * 0.45; g *= 1 - k * 0.45; b *= 1 - k * 0.45; }
     else if (seam < 0.035 && seam > 0.022) { // rivet rows
-      const ru = (u * nPan * 22) % 1, rv = (v * nPan * 22) % 1; const d = Math.hypot(ru - 0.5, rv - 0.5); if (d < 0.28) { h += (0.28 - d) * 3; r *= 1.1; g *= 1.1; b *= 1.1; }
+      const ru = (u * nU * 22) % 1, rv = (v * nPan * 22) % 1; const d = Math.hypot(ru - 0.5, rv - 0.5); if (d < 0.28) { h += (0.28 - d) * 3; r *= 1.1; g *= 1.1; b *= 1.1; }
     }
     // panels vary slightly in tone
-    const pid = Math.floor(u * nPan) * 7 + Math.floor(v * nPan) * 13; const tone = 0.94 + ((Math.sin(pid * 12.9898) * 43758.5453) % 1 + 1) % 1 * 0.1; r *= tone; g *= tone; b *= tone;
+    const pid = Math.floor(u * nU) * 7 + Math.floor(v * nPan) * 13; const tone = 0.94 + ((Math.sin(pid * 12.9898) * 43758.5453) % 1 + 1) % 1 * 0.1; r *= tone; g *= tone; b *= tone;
     // chipped paint exposing bare steel, concentrated at edges and in scratches
     const ridge = Math.abs(fbm(u, v, 24, 3) - 0.5) * 2; const chips = fbm2(u, v, 40, 2); const edge = 1 - clamp01(seam / 0.06);
     const worn = clamp01((chips - (0.74 - wear * 0.2)) * 12) * (0.45 + edge) + clamp01((0.06 - ridge) * 14) * wear * 0.4;
