@@ -104,6 +104,8 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
     if (sea) return -50;
     const d = Math.hypot(x, z * 0.8); const flat = smooth(clamp((d - 70) / 80, 0, 1));
     let h = (fbm(x * 0.012, z * 0.012, s) - 0.45) * biome.amp * 2.6 * flat + (fbm(x * 0.09, z * 0.09, s + 11) - 0.5) * 0.7;
+    if (terrain === "mountain") { const r = 1 - Math.abs(fbm(x * 0.006 + 40, z * 0.006, s + 3) * 2 - 1); h += Math.pow(r, 2.4) * 34 * flat; }
+    if (terrain === "desert") h += (1 - Math.abs(fbm(x * 0.01, z * 0.01 + 9, s + 6) * 2 - 1)) * 9 * flat * flat;
     if (terrain === "desert") h += Math.sin(x * 0.045 + fbm(z * 0.02, 0, s) * 6) * 1.6 * flat;
     if (terrain === "island") h = h - smooth(clamp((d - 85) / 40, 0, 1)) * 14 + 0.6;
     if (coastX !== null) h -= smooth(clamp((coastX + 8 - x) / 18, 0, 1)) * 12;
@@ -211,7 +213,15 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
         for (const geo of rm.geos) scatter(per, [[geo.clone(), mat]], (m, x, y, z, r) => { e.set((r - 0.5) * 0.4, r * 40, (r - 0.5) * 0.4); q.setFromEuler(e); const k = 0.5 + r * r * 3.2; sc.set(k * (1 + r * 0.4), k * (0.8 + r * 0.5), k); p.set(x, y, z); m.compose(p, q, sc); }, 40);
       } else scatter(nR, [[new THREE.DodecahedronGeometry(2, 1), new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 1, flatShading: true })]], (m, x, y, z, r) => { e.set(r * 3, r * 9, 0); q.setFromEuler(e); const k = 0.6 + r * 2.4; sc.set(k * 1.4, k, k * 1.1); p.set(x, y, z); m.compose(p, q, sc); }, 46);
     }
-    if (biome.peaks) {
+    if (biome.peaks && rockModels()) {
+      const rm = rockModels()!; const mat = (rm.mat as THREE.MeshStandardMaterial).clone(); mat.color.set(0xd8d0c4); disposables.push(mat);
+      const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), pp = new THREE.Vector3(), ss = new THREE.Vector3();
+      rm.geos.forEach((geo, gi) => {
+        const n = 14, im = new THREE.InstancedMesh(geo.clone(), mat, n); let k = 0;
+        for (let i = 0; i < n; i++) { const a = rng() * Math.PI * 2, d = 120 + rng() * 240, x = Math.cos(a) * d * 1.1, z = Math.sin(a) * d; const y = groundY(x, z); const sc = 14 + rng() * 26; ee.set((rng() - 0.5) * 0.3, rng() * 6, (rng() - 0.5) * 0.3); qq.setFromEuler(ee); ss.set(sc * 1.2, sc * (0.8 + rng() * 0.9), sc); pp.set(x, y - sc * 0.15, z); m4.compose(pp, qq, ss); im.setMatrixAt(k++, m4); }
+        im.count = k; im.castShadow = true; im.receiveShadow = true; group.add(im); disposables.push(im.geometry);
+      });
+    } else if (biome.peaks) {
       const geo = new THREE.ConeGeometry(34, 90, 6, 1); const m = new THREE.MeshStandardMaterial({ color: 0x6b675e, roughness: 1, flatShading: true });
       const snow = new THREE.MeshStandardMaterial({ color: 0xf0f4f6, roughness: 0.9, flatShading: true }); const cap = new THREE.ConeGeometry(14, 32, 6, 1).translate(0, 29, 0);
       for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2 + rng() * 0.3, d = 330 + rng() * 80; const x = Math.cos(a) * d, z = Math.sin(a) * d; const k = 0.8 + rng() * 1.1;

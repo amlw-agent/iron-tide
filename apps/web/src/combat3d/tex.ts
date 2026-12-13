@@ -29,7 +29,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 // ---- Real CC0 scans (Poly Haven, see README/ASSETS) -------------------------------------------------
 // Files live in public/tex/<id>/{diff,nor,arm}.jpg (1024 px). preloadScans() decodes them at the quality's size;
 // until then (or if a file fails to load) every recipe below falls back to its procedural version.
-export const SCAN_IDS = ["forest_ground_04", "leafy_grass", "dense_sand", "coast_sand_01", "snow_02", "dark_rock", "brown_mud_dry", "weathered_planks", "rusty_painted_metal", "poly_wool_herringbone", "rubberized_track"] as const;
+export const SCAN_IDS = ["forest_ground_04", "leafy_grass", "dense_sand", "coast_sand_01", "snow_02", "dark_rock", "dry_ground_rocks", "brown_mud_dry", "weathered_planks", "rusty_painted_metal", "poly_wool_herringbone", "rubberized_track"] as const;
 export type ScanId = (typeof SCAN_IDS)[number];
 interface Scan { size: number; diff: ImageData; nor: ImageData; arm: ImageData; mean: number; canvases: { diff: HTMLCanvasElement; nor: HTMLCanvasElement; arm: HTMLCanvasElement } }
 const scans = new Map<string, Scan>(); const scanLoads = new Map<string, Promise<void>>();
@@ -155,7 +155,7 @@ export function paintTex(base: number, q: Quality, o: PaintOpts = {}): PBR {
 }
 
 export type GroundKind = "plains" | "forest" | "jungle" | "desert" | "tundra" | "mountain" | "island" | "sand" | "dirt";
-const GROUND_SCAN: Record<GroundKind, ScanId> = { plains: "leafy_grass", forest: "forest_ground_04", jungle: "leafy_grass", island: "leafy_grass", desert: "dense_sand", sand: "coast_sand_01", tundra: "snow_02", mountain: "dark_rock", dirt: "brown_mud_dry" };
+const GROUND_SCAN: Record<GroundKind, ScanId> = { plains: "leafy_grass", forest: "forest_ground_04", jungle: "leafy_grass", island: "leafy_grass", desert: "dense_sand", sand: "coast_sand_01", tundra: "snow_02", mountain: "dry_ground_rocks", dirt: "brown_mud_dry" };
 export function groundTex(kind: GroundKind, q: Quality): PBR {
   const sc = getScan(GROUND_SCAN[kind], q); if (sc) return memo(`ground|${kind}|${q}|scan`, () => scanPBR(sc));
   return memo(`ground|${kind}|${q}`, () => build(sizeFor(q), 2.2, (u, v, p) => {

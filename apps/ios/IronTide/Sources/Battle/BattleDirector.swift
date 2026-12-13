@@ -136,6 +136,8 @@ final class BattleDirector {
         var sky = UnlitMaterial()
         if let t = envTexture("sky_dome", ext: "jpg", semantic: .color) { sky.color = .init(tint: .white, texture: .init(t.resource)) }
         else { sky.color = .init(tint: UIColor(red: 0.55, green: 0.7, blue: 0.9, alpha: 1)) }
+        if replay.terrain == "desert" { sky.color.tint = UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1) }
+        else if replay.terrain == "tundra" { sky.color.tint = UIColor(red: 0.9, green: 0.94, blue: 1, alpha: 1) }
         sky.faceCulling = .none
         let dome = ModelEntity(mesh: .generateSphere(radius: 3000), materials: [sky])
         dome.scale = [-1, 1, 1]
@@ -187,6 +189,99 @@ final class BattleDirector {
         return card
     }
 
+    // MARK: - Terrain shapes
+
+    private static func hash(_ x: Int, _ y: Int, _ s: Int) -> Float {
+        var h = UInt32(truncatingIfNeeded: x &* 374761393 &+ y &* 668265263 &+ s &* 2147483647)
+        h = (h ^ (h >> 13)) &* 1274126177
+        return Float((h ^ (h >> 16)) & 0xFFFF) / 65535
+    }
+    private static func vnoise(_ x: Float, _ z: Float, _ s: Int) -> Float {
+        let xi = Int(floor(x)), zi = Int(floor(z)), fx = x - floor(x), fz = z - floor(z)
+        let u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz)
+        let a = hash(xi, zi, s), b = hash(xi + 1, zi, s), c = hash(xi, zi + 1, s), d = hash(xi + 1, zi + 1, s)
+        return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+    }
+    private static func fbm(_ x: Float, _ z: Float, _ s: Int, octaves: Int = 4) -> Float {
+        var amp: Float = 0.5, f: Float = 1, sum: Float = 0
+        for o in 0..<octaves { sum += amp * vnoise(x * f, z * f, s + o * 17); amp *= 0.5; f *= 2.03 }
+        return sum / 0.94
+    }
+
+    /// Ground height for the terrain: flat where the armies stand, rising into hills, ridges or dunes by biome.
+    private func groundHeight(_ x: Float, _ z: Float) -> Float {
+        let d = (x * x + z * z * 1.25).squareRoot()
+        let t = min(max((d - 75) / 90, 0), 1), flat = t * t * (3 - 2 * t)
+        let edge = 1 - min(max((d - 250) / 50, 0), 1)
+        let s = Int(replay.seed % 997)
+        var h: Float
+        switch replay.terrain {
+        case "mountain":
+            let r = 1 - abs(Self.fbm(x * 0.007 + 40, z * 0.007, s, octaves: 5) * 2 - 1)
+            h = pow(r, 2.2) * 38 + (Self.fbm(x * 0.05, z * 0.05, s + 5) - 0.5) * 3
+        case "desert":
+            let r = 1 - abs(Self.fbm(x * 0.011, z * 0.011 + 9, s, octaves: 5) * 2 - 1)
+            h = pow(r, 2) * 15 + sin(x * 0.05 + Self.fbm(z * 0.02, 0, s) * 6) * 1.6
+        case "plains": h = (Self.fbm(x * 0.012, z * 0.012, s) - 0.45) * 12
+        case "tundra": h = (Self.fbm(x * 0.01, z * 0.01, s) - 0.4) * 16
+        default: h = (Self.fbm(x * 0.012, z * 0.012, s) - 0.45) * 18   // forest, jungle
+        }
+        return (h * flat + (Self.fbm(x * 0.09, z * 0.09, s + 11) - 0.5) * 0.6 * flat) * edge
+    }
+
+    /// Smooth-shaded mesh from positions, uvs and triangle indices.
+    private func shapedMesh(_ pos: [SIMD3<Float>], _ uv: [SIMD2<Float>], _ idx: [UInt32]) -> MeshResource? {
+        var nrm = [SIMD3<Float>](repeating: .zero, count: pos.count)
+        var k = 0
+        while k + 2 < idx.count {
+            let a = Int(idx[k]), b = Int(idx[k + 1]), c = Int(idx[k + 2])
+            let n = simd_cross(pos[b] - pos[a], pos[c] - pos[a])
+            nrm[a] += n; nrm[b] += n; nrm[c] += n
+            k += 3
+        }
+        for i in nrm.indices { nrm[i] = simd_length(nrm[i]) > 1e-6 ? simd_normalize(nrm[i]) : [0, 1, 0] }
+        var d = MeshDescriptor(name: "shape")
+        d.positions = MeshBuffers.Positions(pos)
+        d.normals = MeshBuffers.Normals(nrm)
+        d.textureCoordinates = MeshBuffers.TextureCoordinates(uv)
+        d.primitives = .triangles(idx)
+        return try? MeshResource.generate(from: [d])
+    }
+
+    private func terrainMesh(size: Float, cells n: Int) -> MeshResource? {
+        var pos = [SIMD3<Float>](), uv = [SIMD2<Float>](), idx = [UInt32]()
+        for j in 0...n { for i in 0...n {
+            let x = (Float(i) / Float(n) - 0.5) * size, z = (Float(j) / Float(n) - 0.5) * size
+            pos.append([x, groundHeight(x, z), z]); uv.append([Float(i) / Float(n), Float(j) / Float(n)])
+        } }
+        for j in 0..<n { for i in 0..<n {
+            let a = UInt32(j * (n + 1) + i), b = a + 1, c = a + UInt32(n + 1), d = c + 1
+            idx += [a, c, b, b, c, d]
+        } }
+        return shapedMesh(pos, uv, idx)
+    }
+
+    /// A lumpy boulder: displaced sphere with a flat base, so rocks and crags read as stone, not domes.
+    private func rockMesh(seed: Int) -> MeshResource? {
+        let rings = 12, segs = 16
+        var pos = [SIMD3<Float>](), uv = [SIMD2<Float>](), idx = [UInt32]()
+        for r in 0...rings { for q in 0...segs {
+            let phi = Float(r) / Float(rings) * .pi, th = Float(q) / Float(segs) * 2 * .pi
+            let dir = SIMD3<Float>(sin(phi) * cos(th), cos(phi), sin(phi) * sin(th))
+            let lump = 0.62 + 0.55 * Self.fbm(dir.x * 1.7 + 5, dir.z * 1.7 + dir.y * 1.3, seed, octaves: 4)
+            let ridge = 1 - 0.25 * abs(sin(th * 3 + Float(seed)))   // vertical facets
+            var p = dir * lump * ridge
+            p.y = max(p.y, -0.25)
+            p.x *= 1.25
+            pos.append(p); uv.append([Float(q) / Float(segs) * 2, Float(r) / Float(rings) * 2])
+        } }
+        for r in 0..<rings { for q in 0..<segs {
+            let a = UInt32(r * (segs + 1) + q), b = a + 1, c = a + UInt32(segs + 1), d = c + 1
+            idx += [a, b, c, b, d, c]
+        } }
+        return shapedMesh(pos, uv, idx)
+    }
+
     private func buildWorld() {
         let sun = DirectionalLight()
         sun.light.intensity = 5200
@@ -224,11 +319,12 @@ final class BattleDirector {
         case "jungle": ("forest_ground_04", UIColor(red: 0.75, green: 0.95, blue: 0.7, alpha: 1))
         case "forest": ("forest_ground_04", UIColor(white: 0.95, alpha: 1))
         case "tundra": ("snow_02", UIColor(white: 0.92, alpha: 1))
-        case "mountain": ("dark_rock", UIColor(white: 1, alpha: 1))
+        case "mountain": ("dry_ground_rocks", UIColor(red: 0.85, green: 0.82, blue: 0.78, alpha: 1))
         default: ("leafy_grass", UIColor(white: 0.95, alpha: 1))
         }
         let width: Float = shore ? 130 : 600
-        let land = ModelEntity(mesh: .generatePlane(width: width, depth: shore ? 120 : 600, cornerRadius: shore ? 30 : 0), materials: [ground(style.0, tiles: width / 14, tint: style.1)])
+        let landMesh = shore ? MeshResource.generatePlane(width: width, depth: 120, cornerRadius: 30) : (terrainMesh(size: 600, cells: 150) ?? .generatePlane(width: 600, depth: 600))
+        let land = ModelEntity(mesh: landMesh, materials: [ground(style.0, tiles: width / 14, tint: style.1)])
         land.position = [shore ? 12 : 0, 0, 0]
         root.addChild(land)
         if !shore {   // the ground carries on to the haze instead of stopping at the edge of the field
@@ -247,7 +343,6 @@ final class BattleDirector {
         }
         let leaves = SimpleMaterial(color: leafColor, roughness: 1, isMetallic: false)
         let rock = SimpleMaterial(color: UIColor(white: 0.42, alpha: 1), roughness: 1, isMetallic: false)
-        let stone = MeshResource.generateSphere(radius: 1)
         let trees = ["forest": 90, "jungle": 130, "plains": 34, "tundra": 30, "island": 24, "mountain": 16, "desert": 0][replay.terrain] ?? 34
         // (name, height m, width/height) for the photographic cards rendered from CC0 scans; matches web TREE_CARD_META
         let conifer: [(String, Float, Float)] = [("fir_tall", 9, 0.648), ("fir_small", 6, 0.635)]
@@ -274,7 +369,7 @@ final class BattleDirector {
                 let c = ModelEntity(mesh: MeshResource.generateCone(height: 5, radius: 2), materials: [leaves]); c.position.y = 4.2
                 tree.addChild(t); tree.addChild(c)
             }
-            tree.position = [x, 0, z]; tree.scale = .init(repeating: s)
+            tree.position = [x, shore ? 0 : groundHeight(x, z) - 0.1, z]; tree.scale = .init(repeating: s)
             tree.orientation = simd_quatf(angle: rot, axis: [0, 1, 0])
             root.addChild(tree)
         }
@@ -289,16 +384,34 @@ final class BattleDirector {
                 root.addChild(tree)
             }
         }
-        for i in 0..<(replay.terrain == "mountain" || replay.terrain == "desert" ? 46 : 16) {
-            let x = (random(&seed) - 0.5) * (shore ? 100 : 180) + (shore ? 14 : 0)
-            var z = (random(&seed) - 0.5) * (shore ? 96 : 180)
-            if abs(x) < 55 && abs(z) < 28 { z = z < 0 ? z - 28 : z + 28 }
-            let big = replay.terrain == "mountain" && i < 8
-            let r = ModelEntity(mesh: stone, materials: [rock])
-            let s = big ? 9 + random(&seed) * 12 : 0.5 + random(&seed) * 1.8
-            r.scale = [s * 1.3, s * 0.7, s]
-            r.position = [x, s * 0.15, big ? (z < 0 ? -95 : 95) : z]
-            root.addChild(r)
+        let rockMat = ground(replay.terrain == "desert" ? "dense_sand" : "dry_ground_rocks", tiles: 3, tint: UIColor(white: replay.terrain == "tundra" ? 0.95 : 0.8, alpha: 1))
+        let rockMeshes = (0..<4).compactMap { rockMesh(seed: $0 * 7 + Int(replay.seed % 50)) }
+        if !rockMeshes.isEmpty {
+            let count = replay.terrain == "mountain" || replay.terrain == "desert" ? 46 : 16
+            for i in 0..<count {
+                let x = (random(&seed) - 0.5) * (shore ? 100 : 180) + (shore ? 14 : 0)
+                var z = (random(&seed) - 0.5) * (shore ? 96 : 180)
+                if abs(x) < 55 && abs(z) < 28 { z = z < 0 ? z - 28 : z + 28 }
+                let k = 0.6 + random(&seed) * random(&seed) * 3
+                let r = ModelEntity(mesh: rockMeshes[i % rockMeshes.count], materials: [rockMat])
+                r.scale = [k * 1.2, k * (0.7 + random(&seed) * 0.6), k]
+                r.orientation = simd_quatf(angle: random(&seed) * 6.28, axis: [0, 1, 0])
+                r.position = [x, (shore ? 0 : groundHeight(x, z)) + k * 0.1, z]
+                root.addChild(r)
+            }
+            // crags and massifs on the skyline of arid and mountain regions
+            if !shore && (replay.terrain == "mountain" || replay.terrain == "desert") {
+                for i in 0..<(replay.terrain == "mountain" ? 22 : 9) {
+                    let a = random(&seed) * 2 * .pi, d = 120 + random(&seed) * 170
+                    let x = cos(a) * d, z = sin(a) * d
+                    let k = 14 + random(&seed) * 26
+                    let r = ModelEntity(mesh: rockMeshes[i % rockMeshes.count], materials: [rockMat])
+                    r.scale = [k * 1.3, k * (0.8 + random(&seed) * 0.9), k]
+                    r.orientation = simd_quatf(angle: random(&seed) * 6.28, axis: [0, 1, 0])
+                    r.position = [x, groundHeight(x, z) - k * 0.1, z]
+                    root.addChild(r)
+                }
+            }
         }
     }
 
