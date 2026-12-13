@@ -2,7 +2,7 @@ export * from "./types";
 export * from "./data";
 export * from "./query";
 export { newGame, apply, simulateBattle, type SimResult } from "./engine";
-export { bombardShips, bombardOptions, bombardChoices, isAmphibious, battleSides, previewBattle, retreatOptions, retreatFor } from "./combat";
+export { bombardShips, bombardOptions, bombardChoices, isAmphibious, battleSides, previewBattle, retreatOptions, retreatFor, seaRetreatAir, attackersHarmless } from "./combat";
 export * from "./stats";
 export * from "./losses";
 export { battleLuck, powerLuck, type Luck, type BattleLuck } from "./luck";
