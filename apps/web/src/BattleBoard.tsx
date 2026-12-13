@@ -1,7 +1,7 @@
 // The per-unit battle board: one row per unit with the die it rolled this round (green hit, red miss), a
 // crossed-out row for the fallen, and running hit and loss totals for each side.
 import { Coin } from "./Coin";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { RULES, battleLuck, battleLoss, roundLoss, boardRows, sideHits, def, type BoardRow, type DieRoll, type PowerId, type RoundDetail, type SideLoss, type UnitSnap, type UnitType } from "@game/engine";
 import { powerColor, unitAbbr } from "./MapView";
 
@@ -64,7 +64,7 @@ export function LuckLine({ l, title }: { l: { dice: number; hits: number; expect
   );
 }
 
-function Tile({ icon, value, label, tone, sub }: { icon: string; value: string; label: string; tone?: "good" | "bad"; sub?: string }) {
+function Tile({ icon, value, label, tone, sub }: { icon: ReactNode; value: ReactNode; label: string; tone?: "good" | "bad"; sub?: string }) {
   return (
     <div className={`stile ${tone ?? ""}`}>
       <i aria-hidden>{icon}</i><b>{value}</b><span>{label}</span>{sub && <small>{sub}</small>}
@@ -78,7 +78,7 @@ export function LossTiles({ l, luck }: { l: SideLoss; luck: { dice: number; hits
   return (
     <div className="tiles">
       <Tile icon="🪖" value={String(l.units)} label={l.units === 1 ? "unit lost" : "units lost"} tone={l.units ? "bad" : undefined} sub={l.damaged ? `${l.damaged} damaged` : undefined} />
-      <Tile icon="💰" value={`${l.cost}¢`} label="cost lost" />
+      <Tile icon={<Coin />} value={<>{l.cost}<Coin /></>} label="cost lost" />
       <Tile icon="⚔️" value={`−${l.atk}`} label="attack lost" />
       <Tile icon="🛡️" value={`−${l.def}`} label="defence lost" />
       {luck.dice > 0 && <Tile icon="🎲" value={`${luck.luck > 0.05 ? "+" : ""}${luck.luck.toFixed(1)}`} label="luck" tone={lk} sub={`${luck.hits} hit${luck.hits === 1 ? "" : "s"} / ${luck.expected.toFixed(1)} exp.`} />}
@@ -111,7 +111,7 @@ export function BattleBoard({ owners, live, history, start, rolling, finished }:
           <>
             <div className="tileshead">{whole ? "Losses" : "Losses this round"}</div>
             <LossTiles l={whole ? total[side] : loss[side]} luck={whole ? luck[side] : lastLuck[side]} />
-            {!whole && <div className="tileshead sub">Whole battle: {total[side].units} unit{total[side].units === 1 ? "" : "s"} · {total[side].cost}¢ · −{total[side].atk} attack · −{total[side].def} defence</div>}
+            {!whole && <div className="tileshead sub">Whole battle: {total[side].units} unit{total[side].units === 1 ? "" : "s"} · {total[side].cost}<Coin /> · −{total[side].atk} attack · −{total[side].def} defence</div>}
           </>
         )}
         <div className="tileshead">Units</div>
@@ -143,9 +143,9 @@ export function OutcomeBanner({ outcome, place, kind, rounds }: { outcome: strin
 export function CostTable({ att, def: dfn, attName, defName, lAtt, lDef }: { att: SideLoss; def: SideLoss; attName: string; defName: string; lAtt: { luck: number; hits: number; expected: number; dice: number }; lDef: { luck: number; hits: number; expected: number; dice: number } }) {
   const fmt = (l: { luck: number }) => `${l.luck > 0.05 ? "+" : ""}${l.luck.toFixed(1)}`;
   const cls = (l: { luck: number }) => (l.luck > 0.05 ? "good" : l.luck < -0.05 ? "bad" : "");
-  const rows: [string, string, string, string, string, string][] = [
+  const rows: [ReactNode, string, ReactNode, ReactNode, string, string][] = [
     ["🪖", "Units lost", String(att.units), String(dfn.units), "", ""],
-    ["💰", "Cost lost", `${att.cost}¢`, `${dfn.cost}¢`, "", ""],
+    [<Coin />, "Cost lost", <>{att.cost}<Coin /></>, <>{dfn.cost}<Coin /></>, "", ""],
     ["⚔️", "Attack lost", `−${att.atk}`, `−${dfn.atk}`, "", ""],
     ["🛡️", "Defence lost", `−${att.def}`, `−${dfn.def}`, "", ""],
     ["🎲", "Luck factor", fmt(lAtt), fmt(lDef), cls(lAtt), cls(lDef)],

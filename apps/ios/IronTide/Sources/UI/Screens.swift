@@ -241,7 +241,7 @@ struct BattleBoard: View {
                 sectionLabel(whole ? "Losses" : "Losses this round")
                 tiles(loss, luck)
                 if !whole, let total {
-                    Text("Whole battle: \(total.units) unit\(total.units == 1 ? "" : "s") · \(total.cost)¢ · −\(total.atk) attack · −\(total.def) defence")
+                    Text("Whole battle: \(total.units) unit\(total.units == 1 ? "" : "s") · \(total.cost)\(Coin.glyph) · −\(total.atk) attack · −\(total.def) defence")
                         .font(.caption2).foregroundStyle(Theme.dim)
                 }
             }
@@ -260,27 +260,31 @@ struct BattleBoard: View {
     }
 
     private func tiles(_ l: BattleVM.Loss, _ luck: BattleVM.Luck?) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 66), spacing: 6)], spacing: 6) {
-            tile("person.fill", "\(l.units)", l.units == 1 ? "unit lost" : "units lost", tone: l.units > 0 ? Theme.miss : nil, sub: l.damaged > 0 ? "\(l.damaged) damaged" : nil)
-            tile("dollarsign.circle.fill", "\(l.cost)¢", "cost lost")
-            tile("flame.fill", "−\(l.atk)", "attack lost")
-            tile("shield.fill", "−\(l.def)", "defence lost")
+        // one row of equal tiles at every width (a grid wrapped the fifth onto its own line on the open Duo)
+        HStack(alignment: .top, spacing: 5) {
+            tile(Image(systemName: "person.fill"), Text("\(l.units)"), l.units == 1 ? "unit lost" : "units lost", tone: l.units > 0 ? Theme.miss : nil, sub: l.damaged > 0 ? "\(l.damaged) damaged" : nil)
+            tile(Coin.glyph, Text("\(l.cost)\(Coin.glyph)"), "cost lost")
+            tile(Image(systemName: "flame.fill"), Text("−\(l.atk)"), "attack lost")
+            tile(Image(systemName: "shield.fill"), Text("−\(l.def)"), "defence lost")
             if let luck, luck.dice > 0 {
-                tile("dice.fill", "\(luck.luck > 0.05 ? "+" : "")\(String(format: "%.1f", luck.luck))", "luck",
+                tile(Image(systemName: "dice.fill"), Text("\(luck.luck > 0.05 ? "+" : "")\(String(format: "%.1f", luck.luck))"), "luck",
                      tone: luck.luck > 0.05 ? Theme.hit : luck.luck < -0.05 ? Theme.miss : nil,
                      sub: "\(luck.hits) hit\(luck.hits == 1 ? "" : "s") / \(String(format: "%.1f", luck.expected)) exp.")
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func tile(_ icon: String, _ value: String, _ label: String, tone: Color? = nil, sub: String? = nil) -> some View {
+    private func tile(_ icon: Image, _ value: Text, _ label: String, tone: Color? = nil, sub: String? = nil) -> some View {
         VStack(spacing: 1) {
-            Image(systemName: icon).font(.subheadline).foregroundStyle(tone ?? Theme.brass)
-            Text(value).font(.headline.monospacedDigit()).foregroundStyle(tone ?? Theme.text)
-            Text(label).font(.system(size: 9, weight: .semibold)).textCase(.uppercase).foregroundStyle(Theme.dim)
-            if let sub { Text(sub).font(.system(size: 9)).foregroundStyle(Theme.dim) }
+            icon.font(.subheadline).foregroundStyle(tone ?? Theme.brass)
+            value.font(.headline.monospacedDigit()).foregroundStyle(tone ?? Theme.text)
+            // one word per line, shrinking when the tile is narrow, so a word never splits (folded Duo)
+            Text(label.replacingOccurrences(of: " ", with: "\n")).font(.system(size: 9, weight: .semibold)).textCase(.uppercase).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                .lineLimit(label.contains(" ") ? 2 : 1).minimumScaleFactor(0.7)
+            if let sub { Text(sub).font(.system(size: 9)).foregroundStyle(Theme.dim).multilineTextAlignment(.center) }
         }
-        .frame(maxWidth: .infinity).padding(.vertical, 6).padding(.horizontal, 2)
+        .frame(maxWidth: .infinity, minHeight: 72, maxHeight: .infinity, alignment: .top).padding(.vertical, 6).padding(.horizontal, 2)
         .background(Theme.ink3, in: .rect(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder((tone ?? Theme.line).opacity(tone == nil ? 0.6 : 0.8)))
     }
@@ -317,24 +321,24 @@ struct BattleBoard: View {
                 Text("").frame(maxWidth: .infinity)
                 Text(store.powerName(battle.defender)).frame(maxWidth: .infinity)
             }.font(.caption.bold()).foregroundStyle(Theme.brass).padding(.bottom, 4)
-            costRow("person.fill", "Units lost", "\(t.att.units)", "\(t.def.units)")
-            costRow("dollarsign.circle.fill", "Cost lost", "\(t.att.cost)¢", "\(t.def.cost)¢")
-            costRow("flame.fill", "Attack lost", "−\(t.att.atk)", "−\(t.def.atk)")
-            costRow("shield.fill", "Defence lost", "−\(t.att.def)", "−\(t.def.def)")
-            costRow("dice.fill", "Luck factor", luckText(lk?.att), luckText(lk?.def), left: luckTone(lk?.att), right: luckTone(lk?.def))
+            costRow(Image(systemName: "person.fill"), "Units lost", Text("\(t.att.units)"), Text("\(t.def.units)"))
+            costRow(Coin.glyph, "Cost lost", Text("\(t.att.cost)\(Coin.glyph)"), Text("\(t.def.cost)\(Coin.glyph)"))
+            costRow(Image(systemName: "flame.fill"), "Attack lost", Text("−\(t.att.atk)"), Text("−\(t.def.atk)"))
+            costRow(Image(systemName: "shield.fill"), "Defence lost", Text("−\(t.att.def)"), Text("−\(t.def.def)"))
+            costRow(Image(systemName: "dice.fill"), "Luck factor", Text(luckText(lk?.att)), Text(luckText(lk?.def)), left: luckTone(lk?.att), right: luckTone(lk?.def))
         }
         .padding(12)
         .background(Theme.ink.opacity(0.55), in: .rect(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
     }
 
-    private func costRow(_ icon: String, _ label: String, _ a: String, _ d: String, left: Color = Theme.text, right: Color = Theme.text) -> some View {
+    private func costRow(_ icon: Image, _ label: String, _ a: Text, _ d: Text, left: Color = Theme.text, right: Color = Theme.text) -> some View {
         VStack(spacing: 0) {
             Divider().overlay(Theme.line.opacity(0.6))
             HStack {
-                Text(a).font(.headline.monospacedDigit()).foregroundStyle(left).frame(maxWidth: .infinity)
-                Label(label, systemImage: icon).font(.system(size: 10, weight: .semibold)).textCase(.uppercase).foregroundStyle(Theme.dim).frame(maxWidth: .infinity)
-                Text(d).font(.headline.monospacedDigit()).foregroundStyle(right).frame(maxWidth: .infinity)
+                a.font(.headline.monospacedDigit()).foregroundStyle(left).frame(maxWidth: .infinity)
+                Label { Text(label) } icon: { icon }.font(.system(size: 10, weight: .semibold)).textCase(.uppercase).foregroundStyle(Theme.dim).frame(maxWidth: .infinity)
+                d.font(.headline.monospacedDigit()).foregroundStyle(right).frame(maxWidth: .infinity)
             }.padding(.vertical, 6)
         }
     }
