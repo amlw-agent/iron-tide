@@ -206,6 +206,13 @@ export function isAttackMove(s: GameState, units: Unit[], to: string): boolean {
   if (isSea(to)) return hostile && !units.every((u) => def(u.type).dom === "land" && !u.loadedOn);
   return hostile || s.owners[to] === "N";
 }
+/** May these units fly a bombing raid on `to`? Bombers only, against an enemy-owned industrial facility. */
+export function canRaid(s: GameState, units: Unit[], to: string): boolean {
+  if (isSea(to) || !units.length || !units.every((u) => u.type === "bomber" && !u.loadedOn)) return false;
+  return hasFacility(s, to) && s.owners[to] !== "N" && regionTeam(s, to) !== powerTeam(s.active);
+}
+/** Raids declared this turn that wait for the combat phase. */
+export const pendingRaids = (s: GameState) => s.units.filter((u) => u.raidPending && u.owner === s.active);
 /** Destinations a unit may pick right now, honouring the attack-move limit. */
 export function moveTargets(s: GameState, u: Unit): Map<string, Reach> {
   const out = reachable(s, u);

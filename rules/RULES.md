@@ -35,7 +35,7 @@ A unit **hits** when its roll is at or below its attack (attacking) or defense (
 | Tank | 8 | 6 | 5 | 2 | 2 | blitz: may pass through an empty enemy region and capture it |
 | Anti-Air Gun | 6 | 0 | 2 | 1 | 1 | one pre-combat shot (hits on 4 or less) at each attacking aircraft |
 | Fighter | 10 | 7 | 8 | 4 | 1 | must end turn in a friendly region or on a carrier |
-| Bomber | 13 | 6 | 2 | 6 | 1 | may raid a hub instead of fighting |
+| Bomber | 13 | 6 | 2 | 6 | 1 | may raid a hub instead of fighting (choose "Bombing raid" when moving in; flak shoots first) |
 | Submarine | 8 | 5 | 3 | 2 | 1 | first strike; may submerge; cannot hit aircraft |
 | Transport | 7 | 0 | 1 | 2 | 1 | carries 2 land units |
 | Destroyer | 9 | 5 | 5 | 3 | 1 | cancels submarine first strike and submerging |

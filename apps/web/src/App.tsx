@@ -4,7 +4,7 @@ import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
+  RULES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
@@ -200,7 +200,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
     }
     if (plan) { if (id !== plan) { setPlan(null); } else return; }
     if (picked.length && targets.has(id)) {
-      const isAttack = mode !== "uk" && isAttackMove(game, pickedUnits, id);
+      const isAttack = mode !== "uk" && (isAttackMove(game, pickedUnits, id) || (game.phase === "combat_move" && canRaid(game, pickedUnits, id)));
       if (isAttack) { setPlan(id); setSelected(id); return; }
       const ok = mode === "uk"
         ? act({ type: "ukShip", unitId: picked[0]!, to: id })
@@ -407,13 +407,17 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
     const pend = pendingBattles(game);
     const bombers = game.units.filter((u) => u.owner === p && u.type === "bomber" && !isSea(u.loc) && hasFacility(game, u.loc) && game.owners[u.loc] !== "N" && powerTeam(game.owners[u.loc] as PowerId) !== powerTeam(p) && !u.raiding);
     return <>
+      {(game.raidLog ?? []).map((r, i) => <div key={i} className={`note raidrep ${r.shotDown ? "lost" : ""}`}>
+        <b>✈ Bombing raid on {nm(r.loc)}</b>
+        <div>{r.aaRoll !== undefined && <>Anti-air rolled {r.aaRoll} (needs ≤{r.aaNeed}): {r.shotDown ? "bomber shot down." : "missed. "}</>}{!r.shotDown && <>Bombs: d6 = {r.dice} → {r.damage} damage. Capacity now {r.capacity}/{r.max}.</>}</div>
+      </div>)}
       {!pend.length && <div className="note">No battles pending.</div>}
       {pend.map((loc) => <BattleRow key={loc} game={game} loc={loc} open={() => openBattle(loc)} />)}
       {bombardChoices(game).map((c) => <div key={c.shipId} className="note">
         <div>⚓ {c.type} in {nm(c.at)} can shell one landing:</div>
         <div className="row">{c.options.map((l) => <button key={l} className={c.pick === l ? "on" : ""} onClick={() => act({ type: "bombardTarget", shipId: c.shipId, loc: l })}>{nm(l)}</button>)}</div>
       </div>)}
-      {bombers.map((b) => <button key={b.id} onClick={() => act({ type: "raid", unitId: b.id })}>Bomb the facility at {nm(b.loc)}</button>)}
+      {bombers.map((b) => <button key={b.id} onClick={() => act({ type: "raid", unitId: b.id })}>Bombing raid on the facility at {nm(b.loc)}</button>)}
       <button className="primary" onClick={endPhase} disabled={pend.length > 0}>{pend.length ? "Resolve battles first" : "Continue"}</button>
     </>;
   }
@@ -477,7 +481,23 @@ function PlanCard({ game, picked, to, act, done, cancel }: { game: GameState; pi
   const from = units[0]?.loc ?? "";
   const hypo = useMemo(() => { try { return apply(game, { type: "move", unitIds: picked, to, lossOrder: order }); } catch { return null; } }, [game, picked, to, order]);
   const sim = useSim(hypo ?? game, to, 250);
+  const raidOk = game.phase === "combat_move" && canRaid(game, units, to);
+  const fightOk = isAttackMove(game, units, to);
+  const [mission, setMission] = useState<"raid" | "attack">(raidOk ? "raid" : "attack");
+  useEffect(() => { setMission(raidOk ? "raid" : "attack"); }, [raidOk, to]);
+  if (raidOk && mission === "raid") {
+    const guns = hostileAt(game, to, powerTeam(game.active)).filter((x) => x.type === "aa_gun").length;
+    const dmg = facilityDamage(game, to), max = facilityMax(game, to);
+    return <section className="plan raid">
+      <h3>Bombers over {nm(to)}</h3>
+      {fightOk && <div className="row mission"><button className="on">Bombing raid on the facility</button><button onClick={() => setMission("attack")}>Attack the defenders</button></div>}
+      <p className="note">Strategic bombing raid on the industrial facility at {nm(to)} (capacity {hubCapacity(game, to)}/{max}{dmg ? `, ${dmg} damage already` : ""}). Each bomber rolls a d6 for damage, which cuts the enemy's deploy capacity and costs 1 credit per point to repair. The bombers don't fight the ground battle.</p>
+      <p className="note">{guns ? `⚠ ${guns} anti-air gun${guns > 1 ? "s" : ""} defend it: each raider is shot down on a 1–4 before it can bomb.` : "No anti-air guns there: the raid is safe from flak."} The result appears at the start of combat.</p>
+      <div className="row"><button className="primary" onClick={() => { if (act({ type: "move", unitIds: picked, to, raid: true })) done(); }}>Launch bombing raid</button><button onClick={cancel}>Cancel</button></div>
+    </section>;
+  }
   return <section className="plan">
+    {raidOk && <div className="row mission"><button onClick={() => setMission("raid")}>Bombing raid on the facility</button><button className="on">Attack the defenders</button></div>}
     <h3>Plan attack on {nm(to)}</h3>
     <LossOrderEditor units={units} order={order} onChange={setOrder} title={`Army from ${nm(from)}`} />
     {hypo ? <BattleCalc game={hypo} loc={to} act={act} sim={sim} /> : <div className="note">That attack isn't legal.</div>}

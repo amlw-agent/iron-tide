@@ -145,7 +145,13 @@ struct PanelView: View {
                     HStack { ForEach(c.options) { o in Button(o.name) { store.send(["kind": "bombardTarget", "shipId": c.shipId, "loc": o.loc]) }.buttonStyle(.brass(on: c.pick == o.loc)) } }
                 }
             }
-            ForEach(game.panel.raids ?? []) { r in Button("Bomb the facility at \(r.name)") { store.send(["kind": "raid", "unitId": r.unitId]) }.buttonStyle(.brass) }
+            ForEach(game.panel.raidLog ?? []) { r in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Bombing raid on \(r.name)").font(.caption.bold())
+                    Text(r.text).font(.caption).foregroundStyle(r.lost ? Theme.bad : Theme.dim)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(game.panel.raids ?? []) { r in Button("Bombing raid on the facility at \(r.name)") { store.send(["kind": "raid", "unitId": r.unitId]) }.buttonStyle(.brass) }
             Button { store.send(["kind": "endPhase"]) } label: { Text(battles.isEmpty ? "Continue" : "Resolve battles first").frame(maxWidth: .infinity) }
                 .buttonStyle(.brassProminent).disabled(!battles.isEmpty)
         }
@@ -267,6 +273,25 @@ struct PanelView: View {
 
     private func planCard(_ plan: PanelVM.Plan) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let r = plan.raid {
+                Text("Bombers over \(plan.name)").font(.headline)
+                if r.canFight {
+                    HStack {
+                        Button("Bombing raid on the facility") { store.send(["kind": "planMission", "raid": true]) }.buttonStyle(.brass(on: r.on))
+                        Button("Attack the defenders") { store.send(["kind": "planMission", "raid": false]) }.buttonStyle(.brass(on: !r.on))
+                    }
+                }
+                if r.on {
+                    Text("Strategic bombing raid on the industrial facility (capacity \(r.capacity)/\(r.max)\(r.damage > 0 ? ", \(r.damage) damage already" : "")). Each bomber rolls a d6 for damage; repairs cost 1 credit per point. Bombers don't fight the ground battle.").font(.caption)
+                    Text(r.guns > 0 ? "Warning: \(r.guns) anti-air gun\(r.guns > 1 ? "s" : "") defend it. Each raider is shot down on a 1-4." : "No anti-air guns there: the raid is safe from flak. The result appears at the start of combat.").font(.caption2)
+                    Text(plan.army).font(.caption)
+                    HStack {
+                        Button { store.send(["kind": "planConfirm"]) } label: { Text("Launch bombing raid").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
+                        Button("Cancel") { store.send(["kind": "planCancel"]) }.buttonStyle(.brass)
+                    }
+                }
+            }
+            if plan.raid?.on != true {
             Text("Attack \(plan.name)").font(.headline)
             Text(plan.army).font(.caption)
             if let odds = plan.odds { OddsBar(odds: odds).padding(8).background(Theme.ink, in: .rect(cornerRadius: 8)) }
@@ -284,6 +309,7 @@ struct PanelView: View {
             HStack {
                 Button { store.send(["kind": "planConfirm"]) } label: { Text("Confirm attack").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent).disabled(!plan.legal)
                 Button("Cancel") { store.send(["kind": "planCancel"]) }.buttonStyle(.brass)
+            }
             }
         }
         .foregroundStyle(Theme.paperInk)
