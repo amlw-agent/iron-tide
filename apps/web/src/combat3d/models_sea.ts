@@ -12,7 +12,7 @@ function hullGeos(len: number, beam: number, depth: number, free: number, bowLen
     let w = 1; if (s > 1 - bowLen) { const t = (s - (1 - bowLen)) / bowLen; w = Math.pow(1 - t, 0.7); } if (s < 0.14) { const t = s / 0.14; w = sternFull + (1 - sternFull) * Math.sin(t * Math.PI / 2); }
     const half = hb * w; const row: THREE.Vector3[][] = [];
     for (let j = 0; j <= J; j++) {
-      const f = j / J, y = -depth + (depth + free) * f; const flare = 0.32 + 0.68 * Math.pow(f, 0.62);
+      const f = j / J, sheer = free * 0.14 * Math.pow(Math.abs(s - 0.5) * 2, 2) * f, y = -depth + (depth + free) * f + sheer; const flare = 0.32 + 0.68 * Math.pow(f, 0.62);
       const rake = s > 1 - bowLen ? (f * 1.8 * bowLen * len * 0.35) * (1 - (1 - (s - (1 - bowLen)) / bowLen) * 0.0) : 0;
       row.push([new THREE.Vector3(x + rake * (s > 1 - bowLen ? 1 : 0), y, -half * flare), new THREE.Vector3(x + rake * (s > 1 - bowLen ? 1 : 0), y, half * flare)]);
     }

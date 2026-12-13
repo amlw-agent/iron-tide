@@ -48,7 +48,12 @@ export function plane(ctx: Ctx, kind: "fighter" | "bomber"): Model {
   const fin = extrude([[0, 0], [2.3, 0], [1.6, big ? 3.0 : 2.5], [0.2, big ? 3.0 : 2.5]], 0.16, 0.04); P.add(fin, upper, -L / 2 + 0.8, 0.4, 0, 0, 0, 0); P.box(0.5, big ? 1.6 : 1.3, 0.18, band, -L / 2 + 0.7, big ? 2.6 : 2.1, 0, 0.03); // faction-coloured rudder tip
   if (big) { for (const z of [-5.2, 5.2]) { P.add(wingGeo(2.4, 1.2, 0.01, 0.2, 0.1), upper, 0, 0, 0); P.add(extrude([[0, 0], [2.0, 0], [1.4, 2.4], [0.2, 2.4]], 0.14, 0.04), upper, -L / 2 + 0.8, 0.4, z * 0.7); } }
   // canopy and cockpit frame
-  const cx = big ? 5.2 : 0.8; P.add(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), glass(), cx, R * 0.75, 0, 0, 0, 0, big ? 1.6 : 1.9, big ? 0.9 : 0.62, big ? 1.0 : 0.6);
+  const cx = big ? 5.2 : 0.8; if (big) P.add(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), glass(), cx, R * 0.75, 0, 0, 0, 0, 1.6, 0.9, 1.0);
+  else { // teardrop bubble canopy with a faired spine running back to the fin
+    const prof: [number, number][] = [[0, -1], [0.38, -0.78], [0.62, -0.4], [0.7, 0.05], [0.55, 0.55], [0.28, 0.9], [0, 1.1]];
+    P.add(lathe(prof, 18).rotateZ(-Math.PI / 2), glass(), cx + 0.1, R * 0.82, 0, 0, 0, 0, 1.55, 0.5, 0.52);
+    P.add(extrude([[0, 0], [3.4, 0], [3.0, 0.38], [0.6, 0.26]], 0.5, 0.08).rotateX(0), upper, cx - 3.6, R * 0.78, -0.25, 0, 0, 0);
+  }
   for (const x of [-0.6, 0, 0.7]) P.box(0.06, big ? 0.9 : 0.62, big ? 1.9 : 1.2, dark, cx + x * (big ? 1.2 : 1.1), R * 0.75 + 0.05, 0, 0.01); P.box(1.8, 0.05, 0.05, dark, cx, R * 0.75 + (big ? 0.9 : 0.62) * 0.95, 0, 0.01);
   // nose / engines, cowlings, exhausts, undercarriage
   const eng = (x: number, z: number, r: number) => { P.add(lathe([[r * 0.8, -0.9], [r * 0.9, -0.5], [r * 0.92, 0.5], [r * 0.7, 0.95], [0.25, 1.05]], 18).rotateZ(-Math.PI / 2), steel, x, 0, z); P.cyl(r * 0.55, r * 0.7, 0.9, dark, x + 1.0, 0, z, 0, 0, -Math.PI / 2, 12); for (let i = 0; i < 6; i++) P.cyl(0.07, 0.07, 0.5, dark, x - 0.1, r * Math.sin(i * 1.0 + 0.5) * 0.95, z + r * Math.cos(i * 1.0 + 0.5) * 0.95, 0, 0, Math.PI / 2, 5); };
