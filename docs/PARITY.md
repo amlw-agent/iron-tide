@@ -69,3 +69,5 @@ Battle dice bar sizing (iOS): rows hug their cards instead of stretching across 
 Battle screen title ("Battle for X" / "Sea battle · X") is shown on both web and iOS, all size classes.
 
 Battle top cards: each power's card sits above its own forces (mirrored when the attackers come from the east, same `atkEast` flag as the 3D scene). On large displays (web ≥900px wide, iOS regular height) the cards also show live attack and defence strength of the units still fighting; compact iPhones keep the short card. Strengths come from the engine unit stats via `RUnit.atk/def` in the replay.
+
+Cancel individual planned orders: engine `cancelOrder` / `plannedOrders` (packages/engine/src/orders.ts) drive both the web "Planned orders" list and the iOS panel list (× per row, every phase with planned orders). Dependent orders are cancelled with it and reported in a toast. No gap. The Swift row is unbuilt on a Mac as of this change; the Mac thread builds it.
