@@ -1,0 +1,107 @@
+import RealityKit
+import XCTest
+@testable import IronTide
+
+/// These run the real app code: the bundled rules engine, the view-model decoding, the baked map and
+/// the battle director.
+@MainActor
+final class IronTideTests: XCTestCase {
+    private func send(_ engine: EngineHost, _ event: [String: any Sendable]) async -> ViewModel {
+        await withCheckedContinuation { c in engine.send(event) { c.resume(returning: $0) } }
+    }
+
+    private func controllers(_ engine: EngineHost, human: Set<String>) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: engine.rules().powers.map { ($0.id, human.contains($0.id) ? "human" : "bot") })
+    }
+
+    /// Every view model of a whole war must decode, and the war must end.
+    func testBotsPlayAFullWar() async {
+        let engine = EngineHost()
+        var view = await send(engine, ["kind": "newGame", "seed": 5, "controllers": controllers(engine, human: []), "toggles": [String: Bool]()])
+        var steps = 0
+        let start = Date()
+        while let game = view.game, game.header.winner == nil, steps < 4000 {
+            view = await send(engine, view.replay == nil ? ["kind": "botStep"] : ["kind": "replayDone"])
+            XCTAssertNil(view.toast)
+            steps += 1
+        }
+        XCTAssertNotNil(view.game?.header.winner, "no winner after \(steps) steps")
+        print("war: \(steps) bot actions, \(String(format: "%.1f", Date().timeIntervalSince(start) * 1000 / Double(max(1, steps)))) ms each")
+    }
+
+    /// Plays Japan's first turn through the same events the touch UI sends, fighting what it starts.
+    func testHumanTurnWithAttackAndBattle() async throws {
+        let engine = EngineHost()
+        var view = await send(engine, ["kind": "newGame", "seed": 1942, "controllers": controllers(engine, human: ["J"]), "toggles": [String: Bool]()])
+        XCTAssertEqual(view.game?.header.phase, "research")
+        view = await send(engine, ["kind": "research", "attempts": 0])
+        XCTAssertEqual(view.game?.header.phase, "purchase")
+        view = await send(engine, ["kind": "buy", "unit": "infantry"])
+        XCTAssertEqual(view.game?.panel.shop?.reserve, 1)
+        view = await send(engine, ["kind": "endPhase"])
+        XCTAssertEqual(view.game?.header.phase, "combat_move")
+
+        // try every Japanese stack until one can attack something
+        let stacks = try XCTUnwrap(view.game?.map.stacks).filter { $0.owner == "J" }
+        var planned = false
+        search: for loc in Set(stacks.map(\.loc)).sorted() {
+            _ = await send(engine, ["kind": "tap"])
+            view = await send(engine, ["kind": "tap", "loc": loc])
+            for row in view.game?.panel.location?.rows.filter({ $0.movable && ["infantry", "tank", "artillery"].contains($0.type) }) ?? [] {
+                for _ in 0..<row.max { view = await send(engine, ["kind": "bump", "key": row.key, "delta": 1]) }
+            }
+            guard (view.game?.panel.location?.picked ?? 0) > 0 else { continue }
+            for target in view.game?.map.targets ?? [] where view.game?.map.owners[target] != nil && view.game?.map.owners[target] != "J" {
+                let tried = await send(engine, ["kind": "tap", "loc": target])
+                if tried.game?.panel.plan?.legal == true { view = tried; planned = true; break search }
+                _ = await send(engine, ["kind": "planCancel"])
+            }
+        }
+        XCTAssertTrue(planned, "found no land attack for Japan")
+        XCTAssertNotNil(view.game?.panel.plan?.odds)
+        view = await send(engine, ["kind": "planConfirm"])
+        XCTAssertFalse(view.game?.map.arrows.isEmpty ?? true)
+        XCTAssertEqual(view.game?.header.canUndo, true)
+        view = await send(engine, ["kind": "endPhase"])
+        XCTAssertEqual(view.game?.header.phase, "combat")
+        let battle = try XCTUnwrap(view.game?.battle, "battle board should open")
+        view = await send(engine, ["kind": "fight", "loc": battle.loc, "mode": "all"])
+        let item = try XCTUnwrap(view.replay, "a fought battle queues a 3D scene")
+        XCTAssertFalse(item.replay.rounds.isEmpty)
+        let save = try XCTUnwrap(view.save)
+
+        // the director must end with exactly the units the engine says are left
+        let store = GameStore()
+        let hud = BattleHUD()
+        let director = BattleDirector(replay: item.replay, store: store, hud: hud)
+        hud.speed = 4
+        for _ in 0..<20000 where !hud.finished { director.update(1.0 / 60) }
+        XCTAssertTrue(hud.finished)
+        let dead = Set(item.replay.rounds.flatMap(\.beats).filter(\.destroyed).map(\.targetId))
+        let defenders = item.replay.units.filter { $0.side == "def" && !dead.contains($0.id) }.count
+        XCTAssertEqual(hud.defenders, defenders)
+
+        // a save reloads into the same position
+        let again = await send(EngineHost(), ["kind": "load", "data": save])
+        XCTAssertEqual(again.game?.header.phase, "combat")
+        XCTAssertEqual(again.game?.map.owners, view.game?.map.owners)
+    }
+
+    func testEveryTerritoryAndSeaIsTappable() {
+        let map = MapData.shared
+        var missed: [String] = []
+        for r in map.regions where map.location(at: [r.x, r.y], slop: 6) != r.id { missed.append(r.id) }
+        for s in map.seas where map.location(at: [s.x, s.y], slop: 6) != s.id { missed.append(s.id) }
+        XCTAssertEqual(missed, [], "anchors that do not hit their own territory")
+    }
+
+    func testAllUnitModelsBuild() {
+        for type in ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"] {
+            for (owner, allies) in [("A", true), ("G", false)] {
+                let e = ModelLibrary.shared.make(type, owner: owner, accent: .red, allies: allies)
+                let bounds = e.visualBounds(relativeTo: nil).extents
+                XCTAssertGreaterThan(bounds.x, 0.5, "\(type) has no body")
+            }
+        }
+    }
+}

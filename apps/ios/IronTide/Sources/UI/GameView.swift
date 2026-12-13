@@ -1,0 +1,141 @@
+// Adaptive by window size alone, never by device model: a folded phone, an unfolded one, an iPad and a
+// split-screen column all get the layout that fits, and switch live without losing state.
+import SwiftUI
+
+struct GameView: View {
+    let store: GameStore
+    let game: GameVM
+
+    @State private var barHeight: CGFloat = 56
+    @State private var sheet: Sheet?
+    @State private var panelHidden = false
+    @State private var drawer = Drawer.peek
+    @GestureState private var drag: CGFloat = 0
+
+    enum Sheet: String, Identifiable { case diary, settings; var id: String { rawValue } }
+    enum Drawer { case peek, half, full }
+
+    var body: some View {
+        GeometryReader { geo in
+            let safe = geo.safeAreaInsets
+            let wide = geo.size.width >= 660
+            let panelWidth = min(360, max(290, geo.size.width * 0.32))
+            let height = drawerHeight(geo.size.height)
+            let covered = UIEdgeInsets(
+                top: safe.top + barHeight, left: safe.leading,
+                bottom: safe.bottom + (wide ? 0 : drawerHeight(geo.size.height, .peek)),
+                right: safe.trailing + (wide && !panelHidden ? panelWidth : 0))
+
+            ZStack(alignment: .top) {
+                MapView(store: store, vm: game.map, covered: covered, focus: store.focus)
+                    .ignoresSafeArea()
+
+                TopBar(store: store, game: game, compact: geo.size.width < 700, sheet: $sheet, panelHidden: wide ? $panelHidden : nil)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+
+                if wide {
+                    if !panelHidden {
+                        ScrollView { PanelView(store: store, game: game).padding(12) }
+                            .frame(width: panelWidth)
+                            .background(Theme.ink2.opacity(0.97), ignoresSafeAreaEdges: [.bottom, .trailing])
+                            .padding(.top, barHeight)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        Capsule().fill(Theme.dim.opacity(0.6)).frame(width: 40, height: 5)
+                            .frame(maxWidth: .infinity, minHeight: 28)
+                            .contentShape(.rect)
+                            .onTapGesture { withAnimation(.snappy) { drawer = drawer == .peek ? .half : drawer == .half ? .full : .peek } }
+                            .gesture(DragGesture(minimumDistance: 8).updating($drag) { v, s, _ in s = v.translation.height }
+                                .onEnded { v in snap(height - v.predictedEndTranslation.height, total: geo.size.height) })
+                            .accessibilityLabel("Resize command panel")
+                            .accessibilityAddTraits(.isButton)
+                        ScrollView { PanelView(store: store, game: game).padding(.horizontal, 10).padding(.bottom, 12) }
+                    }
+                    .frame(height: max(80, min(geo.size.height - barHeight, height - drag)))
+                    .background(Theme.ink2.opacity(0.97), in: UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18))
+                    .background(alignment: .bottom) { Theme.ink2.frame(height: safe.bottom).offset(y: safe.bottom) }
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+        }
+        .onChange(of: game.panel.location?.id) { _, id in
+            if id != nil, drawer == .peek { withAnimation(.snappy) { drawer = .half } }
+        }
+        .onChange(of: game.map.targets.isEmpty) { _, none in
+            // make room to tap a destination once units are picked
+            if !none, drawer != .peek, (game.panel.location?.picked ?? 0) > 0 || game.header.phase == "deploy" { withAnimation(.snappy) { drawer = .peek } }
+        }
+        .onChange(of: game.panel.plan != nil) { _, planning in
+            if planning { withAnimation(.snappy) { drawer = .half } }
+        }
+        .sheet(item: $sheet) { s in
+            switch s {
+            case .diary: DiaryView(store: store, entries: game.diary) { sheet = nil }
+            case .settings: SettingsView(store: store, game: game) { sheet = nil }
+            }
+        }
+    }
+
+    private func drawerHeight(_ total: CGFloat, _ d: Drawer? = nil) -> CGFloat {
+        switch d ?? drawer {
+        case .peek: min(190, total * 0.3)
+        case .half: total * 0.5
+        case .full: total - barHeight
+        }
+    }
+
+    private func snap(_ h: CGFloat, total: CGFloat) {
+        let options: [Drawer] = [.peek, .half, .full]
+        withAnimation(.snappy) { drawer = options.min { abs(drawerHeight(total, $0) - h) < abs(drawerHeight(total, $1) - h) }! }
+    }
+}
+
+struct TopBar: View {
+    let store: GameStore
+    let game: GameVM
+    let compact: Bool
+    @Binding var sheet: GameView.Sheet?
+    var panelHidden: Binding<Bool>?
+
+    var body: some View {
+        let h = game.header
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                Circle().fill(store.color(h.active)).frame(width: 22, height: 22).overlay(Circle().stroke(Theme.text.opacity(0.4), lineWidth: 1.5))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(h.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text("Round \(h.round)/\(h.turnLimit) · \(h.winter ? "❄ " : "")\(h.season)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text("\(h.credits)¢  +\(h.income)").font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1)
+                    Text("★ Axis \(h.axis) · Allies \(h.allies) of \(h.vpTarget)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
+                }
+                Button("War diary", systemImage: "book.closed") { sheet = .diary }.labelStyle(.iconOnly).buttonStyle(.brass)
+                Button("Settings", systemImage: "gearshape") { sheet = .settings }.labelStyle(.iconOnly).buttonStyle(.brass)
+                if let panelHidden {
+                    Button(panelHidden.wrappedValue ? "Show panel" : "Hide panel", systemImage: "sidebar.right") { withAnimation(.snappy) { panelHidden.wrappedValue.toggle() } }
+                        .labelStyle(.iconOnly).buttonStyle(.brass)
+                }
+            }
+            HStack(spacing: 2) {
+                ForEach(h.phases, id: \.id) { p in
+                    let on = p.id == h.phase
+                    if compact && !on {
+                        Capsule().fill(Theme.line).frame(height: 5).frame(maxWidth: 30).accessibilityHidden(true)
+                    } else {
+                        Text(p.label).font(.caption2.weight(on ? .bold : .regular)).lineLimit(1)
+                            .foregroundStyle(on ? Color(hex: "#231806") : Theme.dim)
+                            .padding(.horizontal, 10).padding(.vertical, 3)
+                            .background(on ? Theme.brass : .clear, in: .capsule)
+                    }
+                }
+            }
+        }
+        .foregroundStyle(Theme.text)
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(Theme.ink.opacity(0.96), ignoresSafeAreaEdges: [.top, .horizontal])
+    }
+}

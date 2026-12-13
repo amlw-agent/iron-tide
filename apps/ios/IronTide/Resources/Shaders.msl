@@ -1,0 +1,144 @@
+#include <metal_stdlib>
+using namespace metal;
+
+struct Uniforms {
+    float2 viewport;   // points
+    float2 offset;     // points
+    float scale;       // points per map unit
+    float pixel;       // points per device pixel
+    float2 world;      // map size in units
+};
+
+static float4 clip(float2 screen, constant Uniforms &u) {
+    return float4(screen.x / u.viewport.x * 2 - 1, 1 - screen.y / u.viewport.y * 2, 0, 1);
+}
+
+// ---------- filled polygons ----------
+struct FillVertex { float2 pos; uint style; uint pad; };
+struct FillStyle { float4 base; float4 tint; float4 wash; };
+struct FillOut { float4 position [[position]]; float2 world; uint style [[flat]]; };
+
+vertex FillOut fill_vertex(uint vid [[vertex_id]], constant FillVertex *v [[buffer(0)]], constant Uniforms &u [[buffer(1)]], constant float2 &shift [[buffer(2)]]) {
+    FillOut o;
+    float2 p = v[vid].pos + shift;
+    o.position = clip(p * u.scale + u.offset, u);
+    o.world = p;
+    o.style = v[vid].style;
+    return o;
+}
+
+fragment float4 fill_fragment(FillOut in [[stage_in]], constant FillStyle *styles [[buffer(0)]], constant Uniforms &u [[buffer(1)]],
+                              constant float &reliefAmount [[buffer(2)]], texture2d<float> relief [[texture(0)]]) {
+    constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);
+    FillStyle st = styles[in.style];
+    float4 c = st.base;
+    if (reliefAmount > 0) {
+        float3 r = relief.sample(s, in.world / u.world).rgb;
+        c.rgb *= mix(float3(1), r, reliefAmount);
+    }
+    c.rgb = mix(c.rgb, c.rgb * st.tint.rgb, st.tint.a);          // owner colour soaks into the parchment
+    c.rgb = mix(c.rgb, st.wash.rgb, st.wash.a);                  // selection / target wash
+    return float4(c.rgb * c.a, c.a);
+}
+
+// ---------- screen-space strokes (borders, rivers, arrows) ----------
+struct Segment { float2 a; float2 b; float dist; uint style; };
+struct LineStyle { float4 color; float width; float dash; float gap; float layer; };
+struct LineOut { float4 position [[position]]; float2 local; float length; float half_; float dist; uint style [[flat]]; };
+
+vertex LineOut line_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant Segment *segs [[buffer(0)]],
+                           constant Uniforms &u [[buffer(1)]], constant LineStyle *styles [[buffer(2)]], constant float &layer [[buffer(3)]]) {
+    Segment sg = segs[iid];
+    LineStyle st = styles[sg.style];
+    LineOut o;
+    if (st.width <= 0 || st.layer != layer) { o.position = float4(0, 0, -2, 1); return o; }
+    float2 a = sg.a * u.scale + u.offset, b = sg.b * u.scale + u.offset;
+    float2 d = b - a;
+    float len = max(length(d), 1e-4);
+    float2 t = d / len, n = float2(-t.y, t.x);
+    float h = st.width * 0.5;
+    float pad = h + u.pixel;
+    float2 corner = float2((vid & 1) ? 1 : 0, (vid & 2) ? 1 : -1);
+    float along = corner.x > 0 ? len + pad : -pad;
+    float across = corner.y * pad;
+    o.position = clip(a + t * along + n * across, u);
+    o.local = float2(along, across);
+    o.length = len;
+    o.half_ = h;
+    o.dist = sg.dist * u.scale;
+    o.style = sg.style;
+    return o;
+}
+
+fragment float4 line_fragment(LineOut in [[stage_in]], constant LineStyle *styles [[buffer(0)]], constant Uniforms &u [[buffer(1)]]) {
+    LineStyle st = styles[in.style];
+    float x = clamp(in.local.x, 0.0, in.length);
+    float d = length(float2(in.local.x - x, in.local.y));         // round caps and joins
+    float a = saturate((in.half_ - d) / u.pixel + 0.5);
+    if (st.gap > 0) {
+        float phase = fmod(in.dist + x, st.dash + st.gap);
+        a *= saturate((st.dash - phase) / u.pixel + 0.5);
+    }
+    a *= st.color.a;
+    return float4(st.color.rgb * a, a);
+}
+
+// ---------- sprites: labels, markers and unit pieces, sized in points ----------
+struct Sprite { float2 anchor; float2 offset; float2 size; float2 uv0; float2 uv1; float4 tint; };
+struct SpriteOut { float4 position [[position]]; float2 uv; float4 tint; };
+
+vertex SpriteOut sprite_vertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant Sprite *sprites [[buffer(0)]], constant Uniforms &u [[buffer(1)]]) {
+    Sprite sp = sprites[iid];
+    float2 c = float2((vid & 1) ? 1 : 0, (vid & 2) ? 1 : 0);
+    float2 origin = sp.anchor * u.scale + u.offset + sp.offset;
+    origin = round(origin / u.pixel) * u.pixel;                  // keep text on the pixel grid
+    SpriteOut o;
+    o.position = clip(origin + c * sp.size, u);
+    o.uv = mix(sp.uv0, sp.uv1, c);
+    o.tint = sp.tint;
+    return o;
+}
+
+fragment float4 sprite_fragment(SpriteOut in [[stage_in]], texture2d<float> atlas [[texture(0)]]) {
+    constexpr sampler s(filter::linear, address::clamp_to_edge);
+    return atlas.sample(s, in.uv) * in.tint;                      // atlas is premultiplied
+}
+
+// ---------- whole-map quads: ocean, coastal shallows, paper grain ----------
+struct QuadOut { float4 position [[position]]; float2 world; };
+
+vertex QuadOut quad_vertex(uint vid [[vertex_id]], constant Uniforms &u [[buffer(1)]]) {
+    float2 c = float2((vid & 1) ? 1 : 0, (vid & 2) ? 1 : 0);
+    float2 screen = c * u.viewport;
+    QuadOut o;
+    o.position = clip(screen, u);
+    o.world = (screen - u.offset) / u.scale;
+    return o;
+}
+
+fragment float4 ocean_fragment(QuadOut in [[stage_in]], constant Uniforms &u [[buffer(1)]]) {
+    float2 p = (in.world / u.world - float2(0.5, 0.45)) / 0.75;
+    float t = saturate(length(p));
+    float3 c = mix(float3(0.737, 0.827, 0.839), float3(0.561, 0.694, 0.733), t);
+    return float4(c, 1);
+}
+
+fragment float4 shallows_fragment(QuadOut in [[stage_in]], constant Uniforms &u [[buffer(1)]], texture2d<float> tex [[texture(0)]]) {
+    constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_zero);
+    float a = tex.sample(s, in.world / u.world).r;
+    float3 c = float3(0.839, 0.902, 0.894);
+    return float4(c * a, a);
+}
+
+static float hash(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+static float noise(float2 p) {
+    float2 i = floor(p), f = fract(p);
+    float2 w = f * f * (3 - 2 * f);
+    return mix(mix(hash(i), hash(i + float2(1, 0)), w.x), mix(hash(i + float2(0, 1)), hash(i + float2(1, 1)), w.x), w.y);
+}
+
+fragment float4 paper_fragment(QuadOut in [[stage_in]]) {
+    float n = noise(in.world * 0.9) * 0.6 + noise(in.world * 0.11) * 0.4;
+    float a = saturate(n - 0.35) * 0.16;
+    return float4(float3(0.35, 0.27, 0.12) * a, a);
+}

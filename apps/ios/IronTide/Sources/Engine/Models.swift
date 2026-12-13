@@ -1,0 +1,124 @@
+// The view model produced by bridge/bridge.ts. Field names match its JSON one for one.
+import Foundation
+
+struct Rules: Decodable, Sendable {
+    struct Power: Decodable, Sendable, Identifiable { let id, name, team, color: String }
+    struct Region: Decodable, Sendable { let name: String; let income, vp: Int; let terrain: String }
+    let powers: [Power]
+    let regions: [String: Region]
+    let seaNames: [String: String]
+}
+
+struct ViewModel: Decodable, Sendable {
+    let toast: String?
+    let game: GameVM?
+    let replay: ReplayItem?
+    let save: String?
+}
+
+struct GameVM: Decodable, Sendable {
+    let header: Header
+    let controllers: [String: String]
+    let map: MapVM
+    let panel: PanelVM
+    let battle: BattleVM?
+    let diary: [DiaryVM]
+}
+
+struct Header: Decodable, Sendable, Equatable {
+    struct Phase: Decodable, Sendable, Equatable { let id, label: String }
+    let active, name, team, season, phase, phaseLabel: String
+    let round, turnLimit, credits, income, axis, allies, vpTarget: Int
+    let winter, human, bot, canUndo, watch3d: Bool
+    let phases: [Phase]
+    let winner, winReason: String?
+}
+
+struct MapVM: Decodable, Sendable, Equatable {
+    struct Arrow: Decodable, Sendable, Equatable { let from, to, color: String; let n: Int; let plan: Bool }
+    struct Stack: Decodable, Sendable, Equatable { let loc, owner, type: String; let n, dmg, cargo: Int }
+    struct Facility: Decodable, Sendable, Equatable { let id: String; let capacity, max, damage: Int }
+    struct Canal: Decodable, Sendable, Equatable { let id, owner: String; let open: Bool }
+    let owners: [String: String]
+    let selected: String?
+    let sources, targets, battles, warn: [String]
+    let costs: [String: Int]
+    let arrows: [Arrow]
+    let stacks: [Stack]
+    let facilities: [Facility]
+    let frozen, barriersOn: Bool
+    let canals: [Canal]
+}
+
+struct Odds: Decodable, Sendable { let win, draw, lose, rounds, attLoss, defLoss: Double }
+
+struct PanelVM: Decodable, Sendable {
+    struct Research: Decodable, Sendable, Identifiable { let n: Int; let title: String; let enabled: Bool; var id: Int { n } }
+    struct ShopRow: Decodable, Sendable, Identifiable { let unit, label, stats: String; let cost, count: Int; let canBuy: Bool; var id: String { unit } }
+    struct Facility: Decodable, Sendable, Identifiable { let id, name, capacity: String; let damage, repair: Int }
+    struct Shop: Decodable, Sendable { let capacity, reserve, buildCost: Int; let rows: [ShopRow]; let facilities: [Facility]; let building, canBuild: Bool }
+    struct Battle: Decodable, Sendable, Identifiable { let loc, name, attackers, defenders: String; let win: Double?; var id: String { loc } }
+    struct Raid: Decodable, Sendable, Identifiable { let unitId, name: String; var id: String { unitId } }
+    struct DeployType: Decodable, Sendable, Identifiable { let unit, label: String; let count: Int; let selected: Bool; var id: String { unit } }
+    struct Capacity: Decodable, Sendable, Identifiable { let id, name: String; let left, of: Int }
+    struct Deploy: Decodable, Sendable { let types: [DeployType]; let capacity: [Capacity]; let hint: String? }
+    struct Move: Decodable, Sendable, Identifiable { let index: Int; let text, sub: String; var id: Int { index } }
+    struct Unlanded: Decodable, Sendable { let loc, text: String }
+    struct UnitRow: Decodable, Sendable, Identifiable {
+        let key, owner, type, label, detail, stats: String
+        let selected, max: Int
+        let movable, mine: Bool
+        var id: String { key }
+    }
+    struct Location: Decodable, Sendable { let id, name, subtitle: String; let barriers: [String]; let rows: [UnitRow]; let canSelect, ukAvailable, ukOn: Bool; let picked: Int }
+    struct OrderItem: Decodable, Sendable, Identifiable { let unit, label: String; var id: String { unit } }
+    struct Plan: Decodable, Sendable { let name, army: String; let legal, keepLand: Bool; let order: [OrderItem]; let odds: Odds? }
+    struct Report: Decodable, Sendable { let name: String; let lines: [String] }
+
+    let help: String
+    let research: [Research]?
+    let shop: Shop?
+    let battles: [Battle]?
+    let raids: [Raid]?
+    let deploy: Deploy?
+    let moves: [Move]?
+    let unlanded: [Unlanded]?
+    let location: Location?
+    let plan: Plan?
+    let report: Report?
+}
+
+struct BattleVM: Decodable, Sendable {
+    struct Units: Decodable, Sendable, Identifiable { let key, owner, type, label: String; let need, n: Int; let damaged: Bool; var id: String { key } }
+    struct Die: Decodable, Sendable, Identifiable { let id, need, roll: Int; let type, owner: String; let hit: Bool }
+    struct Round: Decodable, Sendable { let n: Int; let att, def: [Die]; let attLost, defLost: String }
+    let loc, name, attacker, defender: String
+    let sea, amphib, pending, canRetreat, keepLand: Bool
+    let round: Int
+    let attUnits, defUnits: [Units]
+    let odds: Odds?
+    let last: Round?
+    let result, next: String?
+}
+
+struct DiaryVM: Decodable, Sendable, Identifiable { let id, round: Int; let power, text: String; let loc: String? }
+
+struct ReplayItem: Decodable, Sendable {
+    struct Unit: Decodable, Sendable { let id, type, owner, side: String; let dmg: Int }
+    struct Beat: Decodable, Sendable {
+        let round: Int
+        let kind, shooterId, shooterType, shooterSide, targetId, targetType, targetSide: String
+        let need, roll: Int
+        let hit, destroyed: Bool
+    }
+    struct Round: Decodable, Sendable { let round: Int; let beats: [Beat] }
+    struct Replay: Decodable, Sendable {
+        let key, loc, name, terrain, attackerOwner, defenderOwner: String
+        let sea, amphib: Bool
+        let units: [Unit]
+        let rounds: [Round]
+        let seed: UInt32
+    }
+    let replay: Replay
+    let outcome: String
+}
