@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Parts, V3, clothMat, decal, decalFor, decalMat, extrude, lathe, paintMat, solid, trackMat, woodMat, type Model } from "./mb";
 import type { Quality } from "./gfx";
 import { realTank } from "./tankModels";
+import { realSoldier } from "./soldierModel";
 
 export interface Ctx { q: Quality; accent: number; allies: boolean; owner: string; single?: boolean }
 const barrelGeo = (len: number, r0: number, r1: number) => { const g = new THREE.CylinderGeometry(r1, r0, len, 14); g.rotateZ(-Math.PI / 2); g.translate(len / 2, 0, 0); return g; };
@@ -53,9 +54,12 @@ function soldierParts(ctx: Ctx, variant: number) {
 export function infantry(ctx: Ctx): Model {
   const group = new THREE.Group(); const soldiers: THREE.Object3D[] = [];
   (ctx.single ? [[0, 0]] : [[0, -0.5], [-1.9, 1.5], [1.9, 1.7]]).forEach(([x, z], i) => {
-    const s = soldierParts(ctx, i).build(); s.position.set(x!, 0, z!); s.rotation.y = (Math.random() - 0.5) * 0.4; s.scale.setScalar(1.45); group.add(s); soldiers.push(s);
+    // the licensed model faces +X like every other unit; the procedural soldier is built facing +Z, so it is turned to match
+    const real = realSoldier(2.6); const s = real ?? soldierParts(ctx, i).build();
+    s.position.set(z!, 0, -x!); s.rotation.y = (real ? 0 : Math.PI / 2) + (Math.random() - 0.5) * 0.3; if (!real) s.scale.setScalar(1.45); group.add(s); soldiers.push(s);
   });
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0.5, 2.1, 2.9); group.add(muzzle);
+  // the lead soldier's rifle (forward along +X)
+  const muzzle = new THREE.Object3D(); muzzle.position.set(2.9, 2.1, -0.5); group.add(muzzle);
   return { group, recoil: [], muzzle, soldiers, height: 2.7, radius: 3 };
 }
 

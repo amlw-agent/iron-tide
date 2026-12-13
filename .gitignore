@@ -8,4 +8,10 @@ dist/
 screenshots/
 
 # balance dataset (grows with every batch)
-data/
+/data/
+
+# paid art from the private iron-tide-assets repo (pnpm assets:fetch): never commit it to this public repo
+.licensed-assets/
+apps/web/public/models/infantry/
+apps/ios/IronTide/Resources/Licensed/*
+!apps/ios/IronTide/Resources/Licensed/README.md

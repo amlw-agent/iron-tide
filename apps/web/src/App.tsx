@@ -275,7 +275,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
                 <p>{hint ?? PHASE_HELP[game.phase]}</p>
                 {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} build={build} setBuild={setBuild} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
                   selected={selected} setSelected={setSelected} say={say} openBattle={setBattleLoc} />}
-                {human && (game.phase === "combat_move" || game.phase === "noncombat") && <MoveList session={session} game={game} cancelAt={cancelAt} undo={undo} />}
+                {human && <MoveList session={session} game={game} cancelAt={cancelAt} undo={undo} />}
                 {human && game.phase === "noncombat" && <AircraftList game={game} onFocus={(id) => setFocus({ id, n: Date.now() })} />}
                 {human && game.phase === "deploy" && <label className="trailtoggle"><input type="checkbox" checked={trail} onChange={(e) => setTrail(e.target.checked)} /> Show this turn's moves on the map</label>}
               </section>

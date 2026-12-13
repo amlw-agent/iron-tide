@@ -13,9 +13,10 @@ Workflow details: [CONTRIBUTING.md](CONTRIBUTING.md). Parity list: [docs/PARITY.
 
 ## Every PR
 
+- Never commit licensed or paid art (models, textures) to this public repo. It lives in the private `iron-tide-assets` repo; run `pnpm assets:fetch` before building, and keep a free fallback (see CONTRIBUTING.md).
 - Keep `pnpm parity` green.
 - After engine, bridge or map changes, run `pnpm ios:assets` and commit the Generated output.
-- Keep a mild Axis edge (about 55-60% Axis wins in bot games).
+- Balance: Axis wins at most 52% of bot games (Allies 48%). Check with `node packages/balance/cli.mjs run` (see packages/balance/README.md).
 - Git author/committer email: services@johntyler.nyc.
 
 ## iOS

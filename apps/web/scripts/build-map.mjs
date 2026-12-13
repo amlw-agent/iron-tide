@@ -120,7 +120,8 @@ used.add("Indonesia");
 for (const f of idxA1("Russia")) {
   const n = f.properties.name, lon = f.properties.longitude, lat = f.properties.latitude;
   let r;
-  if (RU_CAUC.has(n)) r = "caucasian_spine";
+  if (n === "Kaliningrad") r = "vistula"; // 1942: East Prussia, German-held; touches the Poland region, not Moscow
+  else if (RU_CAUC.has(n)) r = "caucasian_spine";
   else if (RU_BLACK.has(n)) r = "black_earth";
   else if (lon > 128) r = "kamchatka";
   else if (lon > 84) r = "siberian_waste";

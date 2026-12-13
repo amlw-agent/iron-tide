@@ -75,6 +75,7 @@
 		A11A3590FAE3E06156FF1EE6 /* piece_B_carrier.png in Resources */ = {isa = PBXBuildFile; fileRef = FD7B06EB828232A81F97E002 /* piece_B_carrier.png */; };
 		A18510886FFD502A5D1D4DBA /* piece_J_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = 279D915CAB969D6B7BBE08BA /* piece_J_submarine.png */; };
 		A39E1E25BCCDA65B24835666 /* piece_J_destroyer.png in Resources */ = {isa = PBXBuildFile; fileRef = 35A6D2E39EF6575D23C0FEF0 /* piece_J_destroyer.png */; };
+		A7E6B09D34B902EDE9D07B2C /* Licensed in Resources */ = {isa = PBXBuildFile; fileRef = 55A5F8FECF9877355CA2C36F /* Licensed */; };
 		A9753AC4F7623C09EB10535C /* models.json in Resources */ = {isa = PBXBuildFile; fileRef = D5B3FEB8418AEB8E83EAF5E3 /* models.json */; };
 		A9A4317B28F023AB7E57D966 /* sherman.usdz in Resources */ = {isa = PBXBuildFile; fileRef = BE7077DCE45C25777DC513EE /* sherman.usdz */; };
 		A9F95312C9D435909269EA43 /* MapData.swift in Sources */ = {isa = PBXBuildFile; fileRef = D07CE2F8C870D319363DB911 /* MapData.swift */; };
@@ -181,6 +182,7 @@
 		50563CD332C325C0C5CAD505 /* piece_A_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_bomber.png; sourceTree = "<group>"; };
 		50A8FDA125469B9731E1BF7E /* piece_G_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_infantry.png; sourceTree = "<group>"; };
 		53C5D3DD3C5F299FEB140F29 /* piece_G_cruiser.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_cruiser.png; sourceTree = "<group>"; };
+		55A5F8FECF9877355CA2C36F /* Licensed */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Licensed; path = IronTide/Resources/Licensed; sourceTree = SOURCE_ROOT; };
 		580713834943FF97262F5B42 /* piece_R_artillery.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_artillery.png; sourceTree = "<group>"; };
 		59E3E22FE346B0D94DA04ACE /* piece_R_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_bomber.png; sourceTree = "<group>"; };
 		5DE0B513AC3457A7AD3D0C2B /* models.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = models.bin; sourceTree = "<group>"; };
@@ -458,6 +460,7 @@
 		AE050170B324FB8C8114EC7D = {
 			isa = PBXGroup;
 			children = (
+				55A5F8FECF9877355CA2C36F /* Licensed */,
 				350FC23E9A1566A11C0347A1 /* scenarios */,
 				AAD2652D2E09F6F8D583860C /* IronTideTests */,
 				48C5DBDB59FDCBC599245055 /* Resources */,
@@ -598,6 +601,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B165C43BFE54D757216E0062 /* Assets.xcassets in Resources */,
+				A7E6B09D34B902EDE9D07B2C /* Licensed in Resources */,
 				5258C34D914BCD82014DAB84 /* Shaders.msl in Resources */,
 				B1A62C7E8EC71DBC9B4BF73A /* engine.js in Resources */,
 				34C4FD24C28EDB4CEFE656D8 /* env_biomes.json in Resources */,

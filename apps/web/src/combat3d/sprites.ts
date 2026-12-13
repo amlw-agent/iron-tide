@@ -48,8 +48,8 @@ export function renderAll(powers = Object.keys(POWERS), types = TYPES, only?: { 
       const m = buildModel(type, 0x999999, p !== "G" && p !== "J" && p !== "N", p === "N" ? "R" : p, "high", true); hideDecals(m.group);
       plasticize(m.group, new THREE.Color(POWERS[p]));
       const holder = new THREE.Group(); holder.add(m.group); scene.add(holder);
-      // facing: infantry model faces +Z, everything else +X. Turn so the nose points screen-right, a touch toward the camera.
-      m.group.rotation.y = type === "infantry" ? Math.PI / 2 : 0; holder.rotation.y = type === "infantry" ? -0.5 : -0.38;
+      // facing: every model faces +X. Turn so the nose points screen-right, a touch toward the camera.
+      m.group.rotation.y = 0; holder.rotation.y = type === "infantry" ? -0.5 : -0.38;
       const el = SEA.has(type) ? 50 : AIR.has(type) ? 42 : 30; const ev = (el * Math.PI) / 180;
       const box = new THREE.Box3().setFromObject(holder); const c = box.getCenter(new THREE.Vector3()); const half = box.getSize(new THREE.Vector3()).length() * 0.62;
       const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 4000); const d = 400;
