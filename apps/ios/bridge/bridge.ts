@@ -348,7 +348,7 @@ function panel(game: GameState) {
     out.location = {
       id: loc, name: nm(loc),
       subtitle: reg ? `${owner(game.owners[loc]!)} · income ${reg.income}${reg.vp ? " · victory point" : ""}${hasFacility(game, loc) ? ` · facility ${hubCapacity(game, loc)}/${facilityMax(game, loc)}` : ""} · ${reg.terrain}` : `Sea zone${ice}`,
-      barriers: reg && game.toggles.impassable_borders !== false ? RULES.impassable.filter((b) => b.link.includes(loc)).map((b) => `${b.name}: no land route to ${nm(b.link[0] === loc ? b.link[1] : b.link[0])}.`) : [],
+      barriers: reg?.closed ? ["Sealed desert: no land unit can enter, cross or land here. Aircraft may fly over but cannot stop."] : reg && game.toggles.impassable_borders !== false ? RULES.impassable.filter((b) => b.link.includes(loc)).map((b) => `${b.name}: no land route to ${nm(b.link[0] === loc ? b.link[1] : b.link[0])}.`) : [],
       rows: rows.map(({ ids: _ids, ...r }) => r),
       canSelect: rows.some((r) => r.movable), picked: ui.picked.length,
       ukAvailable: me && p === "B" && game.toggles.power_abilities && ph === "noncombat" && !game.ukSeaUsed && ui.picked.length === 1, ukOn: ui.mode === "uk",

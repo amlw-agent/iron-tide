@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bombardShips, bombardOptions, bombardChoices, hubsBesideSea, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
+import { bombardShips, bombardOptions, bombardChoices, hubsBesideSea, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -245,17 +245,35 @@ describe("impassable borders", () => {
   it("stop land units but not aircraft", () => {
     const s = combatMove();
     s.active = "B";
-    const t = put(s, "tank", "B", "sahara", 1);
-    const f = put(s, "fighter", "B", "sahara", 4);
-    s.owners["sahara"] = "B";
-    expect(reachable(s, t).has("congo_basin")).toBe(false);
-    expect(reachable(s, f).has("congo_basin")).toBe(true);
+    const t = put(s, "tank", "B", "verdant_basin", 1);
+    const f = put(s, "fighter", "B", "verdant_basin", 4);
+    s.owners["verdant_basin"] = "B";
+    s.owners["condor_range"] = "B";
+    expect(reachable(s, t).has("condor_range")).toBe(false);
+    expect(reachable(s, f).has("condor_range")).toBe(true);
     s.toggles.impassable_borders = false;
-    expect(reachable(s, t).has("congo_basin")).toBe(true);
+    expect(reachable(s, t).has("condor_range")).toBe(true);
     // India does not touch China by land at all; Kazakhstan to Interior China is open
     expect(isImpassable("raj", "inland_dynasty")).toBe(true);
     expect(isImpassable("steppe_khanate", "inland_dynasty")).toBe(false);
     expect(landNeighbors("inland_dynasty")).toContain("steppe_khanate");
+  });
+  it("seal the Sahara: nobody starts there, nobody enters, boards, lands or crosses it", () => {
+    expect(RULES.regions["sahara"]!.closed).toBe(true);
+    expect(RULES.setupLand["sahara"]).toBeUndefined();
+    const s = combatMove();
+    s.active = "B";
+    for (const toggle of [true, false]) {
+      s.toggles.impassable_borders = toggle;
+      const t = put(s, "tank", "B", "nile_delta", 2);
+      expect(reachable(s, t).has("sahara")).toBe(false);
+      expect(reachable(s, t).has("atlas_coast")).toBe(false);
+    }
+    expect(coastRegions("med_e")).not.toContain("sahara");
+    const f = put(s, "fighter", "B", "nile_delta", 4);
+    const r = reachable(s, f);
+    expect(r.has("sahara")).toBe(false);
+    expect(r.has("atlas_coast")).toBe(true); // overflight still works
   });
   it("leave every land region still connected to the rest by some route", () => {
     const seen = new Set<string>(["rhineland"]);

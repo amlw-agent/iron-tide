@@ -14,6 +14,8 @@ export interface UnitDef {
 export interface RegionDef {
   name: string; owner: Owner; income: number; vp: number; hub: boolean;
   terrain: string; coast: string[];
+  /** Sealed terrain (the Sahara): no land unit may enter, cross or land there; aircraft may only overfly it. */
+  closed?: boolean;
 }
 export interface Toggles {
   research: boolean; power_abilities: boolean; loot: boolean; neutral_penalty: boolean;
