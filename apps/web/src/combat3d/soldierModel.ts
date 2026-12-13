@@ -20,12 +20,13 @@ export function preloadSoldier(): Promise<void> {
   return load;
 }
 
-// The model wears the US uniform; other powers get it tinted (multiplied into the albedo): field grey, khaki, brown.
-const UNIFORM: Record<string, [number, number, number]> = { A: [1, 1, 1], B: [0.96, 0.9, 0.74], G: [0.8, 0.87, 0.98], R: [1, 0.86, 0.58], J: [1, 0.94, 0.6] };
+// One US-uniform model for every power, tinted into its albedo: US olive, UK tan, German field grey,
+// Russian brown, Japanese mustard. The same sRGB values are in the iOS ModelLibrary.
+const UNIFORM: Record<string, [number, number, number]> = { A: [0.82, 0.95, 0.76], B: [1, 0.98, 0.9], G: [0.64, 0.76, 0.95], R: [1, 0.76, 0.56], J: [1, 0.9, 0.4] };
 const dressed = new Map<string, THREE.Material>();
 function uniform(owner: string): THREE.Material {
   const t = UNIFORM[owner]; if (!t) return src!.mesh.material as THREE.Material;
-  let m = dressed.get(owner); if (!m) { const c = (src!.mesh.material as THREE.MeshStandardMaterial).clone(); c.color.multiply(new THREE.Color(t[0], t[1], t[2])); m = c; dressed.set(owner, m); }
+  let m = dressed.get(owner); if (!m) { const c = (src!.mesh.material as THREE.MeshStandardMaterial).clone(); c.color.multiply(new THREE.Color().setRGB(t[0], t[1], t[2], THREE.SRGBColorSpace)); m = c; dressed.set(owner, m); }
   return m;
 }
 /** One licensed soldier, `height` world units tall, facing +X, with an M1 rifle in his hands; null until loaded. */

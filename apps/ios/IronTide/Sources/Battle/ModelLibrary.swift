@@ -45,12 +45,13 @@ final class ModelLibrary {
                     muzzle: [info.muzzle[0], info.muzzle[1], info.muzzle[2]])
     }
 
-    /// The licensed soldier (Resources/Licensed, from the private assets repo), three to a unit as on the web;
-    /// nil when the app was built without it.
-    /// The soldier wears the US uniform; other powers get it tinted (same table as web soldierModel.ts).
+    /// The soldier wears a US uniform; each power gets it tinted (same table as web soldierModel.ts).
     private static let uniforms: [String: UIColor] = [
-        "B": UIColor(red: 0.96, green: 0.90, blue: 0.74, alpha: 1), "G": UIColor(red: 0.80, green: 0.87, blue: 0.98, alpha: 1),
-        "R": UIColor(red: 1.0, green: 0.86, blue: 0.58, alpha: 1), "J": UIColor(red: 1.0, green: 0.94, blue: 0.60, alpha: 1),
+        "A": UIColor(red: 0.82, green: 0.95, blue: 0.76, alpha: 1),
+        "B": UIColor(red: 1, green: 0.98, blue: 0.9, alpha: 1),
+        "G": UIColor(red: 0.64, green: 0.76, blue: 0.95, alpha: 1),
+        "R": UIColor(red: 1, green: 0.76, blue: 0.56, alpha: 1),
+        "J": UIColor(red: 1, green: 0.9, blue: 0.4, alpha: 1),
     ]
 
     private func dress(_ e: Entity, _ c: UIColor) {
@@ -65,6 +66,8 @@ final class ModelLibrary {
         for child in e.children { dress(child, c) }
     }
 
+    /// The licensed soldier (Resources/Licensed, from the private assets repo), three to a unit as on the web;
+    /// nil when the app was built without it.
     private func licensedInfantry(owner: String) -> Unit? {
         if scans["soldier"] == nil {
             guard let url = Bundle.main.url(forResource: "soldier", withExtension: "usdz", subdirectory: "Licensed"),
