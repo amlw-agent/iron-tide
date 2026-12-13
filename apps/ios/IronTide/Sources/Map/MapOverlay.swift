@@ -348,7 +348,7 @@ struct MapOverlay {
         for (id, c) in vm.costs.sorted(by: { $0.key < $1.key }) { if let a = map.anchor(id) { out.sprites.append(sprite(badge("\(c)", diameter: 15, fill: UIColor(red: 0.85, green: 0.54, blue: 0.07, alpha: 1), textColor: .white, stroke: Self.parchment), at: a, dx: 14, dy: -14)) } }
 
         // cartouche
-        let title = text("THE IRON TIDE", font: serif(max(8, CGFloat(scale) * 19), .bold), fill: Self.ink, halo: nil, tracking: 2)
+        let title = text("THE IRON TIDE", font: serif(min(34, max(8, CGFloat(scale) * 19)), .bold), fill: Self.ink, halo: nil, tracking: 2)
         out.sprites.append(sprite(title, at: [map.w - 190, map.h - 52], alpha: 0.8))
         return out
     }

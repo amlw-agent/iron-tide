@@ -57,6 +57,7 @@ struct CoverView: View {
     private var topRow: some View {
         HStack(spacing: 8) {
             Menu {
+                Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }
                 Button("War diary", systemImage: "book.closed") { sheet = .diary }
                 Button("Settings", systemImage: "gearshape") { sheet = .settings }
             } label: {
@@ -72,7 +73,7 @@ struct CoverView: View {
                 .padding(.horizontal, 10).frame(height: 44)
                 .background(Theme.ink.opacity(0.92), in: .capsule)
             }
-            .accessibilityLabel("\(h.name), \(h.phaseLabel). War diary and settings")
+            .accessibilityLabel("\(h.name), \(h.phaseLabel). War report, war diary and settings")
             Spacer(minLength: 0)
             if h.canUndo, !cardOpen {
                 Button("Undo", systemImage: "arrow.uturn.backward") { store.send(["kind": "undo"]) }.labelStyle(.iconOnly).buttonStyle(.brass)

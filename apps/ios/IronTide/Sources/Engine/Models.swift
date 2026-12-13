@@ -23,6 +23,7 @@ struct GameVM: Decodable, Sendable {
     let panel: PanelVM
     let battle: BattleVM?
     let diary: [DiaryVM]
+    let report: WarReportVM
 }
 
 struct Header: Decodable, Sendable, Equatable {
@@ -149,4 +150,20 @@ struct ReplayItem: Decodable, Sendable {
     }
     let replay: Replay
     let outcome: String
+}
+
+/// The war report dashboard (the web's Report.tsx): balance of power, per-power table, breakthroughs, trends.
+struct WarReportVM: Decodable, Sendable {
+    struct Team: Decodable, Sendable, Identifiable { let team: String; let vp, vpToWin, income, regions, hubs, value, land, air, sea: Int; var id: String { team } }
+    struct Power: Decodable, Sendable, Identifiable {
+        let id, name, team: String; let active: Bool
+        let income, credits, regions, vp, hubs, units, value: Int
+        let byType: [String: Int]
+    }
+    struct Tech: Decodable, Sendable, Identifiable { let id: String; let known, secret: [String]; let mine: Bool }
+    struct Point: Decodable, Sendable { let round: Int; let power: String; let income, regions, value, vp: Int }
+    let teams: [Team]
+    let powers: [Power]
+    let tech: [Tech]?
+    let history: [Point]
 }

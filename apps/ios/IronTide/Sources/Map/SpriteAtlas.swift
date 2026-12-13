@@ -31,6 +31,10 @@ final class SpriteAtlas {
 
     func entry(_ key: String, size: CGSize, draw: (CGContext) -> Void) -> Entry {
         if let e = cache[key] { return e }
+        // A sprite wider than the texture would write past its edge and show up as clipped fragments; shrink it to fit.
+        let limit = CGFloat(side - 4)
+        let fit = min(1, limit / max(size.width * displayScale, 1), limit / max(size.height * displayScale, 1))
+        let size = fit < 1 ? CGSize(width: size.width * fit, height: size.height * fit) : size
         let w = max(1, Int((size.width * displayScale).rounded(.up))), h = max(1, Int((size.height * displayScale).rounded(.up)))
         if x + w + 1 > side { x = 1; y += rowHeight + 1; rowHeight = 0 }
         if y + h + 1 > side { reset(); overflowed = true }

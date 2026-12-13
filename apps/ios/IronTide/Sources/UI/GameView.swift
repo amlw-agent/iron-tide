@@ -15,7 +15,7 @@ struct GameView: View {
     @Environment(\.preferredPencilDoubleTapAction) private var doubleTapAction
     @Environment(\.preferredPencilSqueezeAction) private var squeezeAction
 
-    enum Sheet: String, Identifiable { case diary, settings; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case diary, report, settings; var id: String { rawValue } }
     enum Drawer { case peek, half, full }
 
     var body: some View {
@@ -42,6 +42,7 @@ struct GameView: View {
         .sheet(item: $sheet) { s in
             switch s {
             case .diary: DiaryView(store: store, entries: game.diary) { sheet = nil }
+            case .report: WarReportView(store: store, report: game.report) { sheet = nil }
             case .settings: SettingsView(store: store, game: game) { sheet = nil }
             }
         }
@@ -150,6 +151,7 @@ struct TopBar: View {
                     Text("\(h.credits)\(Coin.glyph)  +\(h.income)").font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1)
                     Text(compact ? "★ Axis \(h.axis) Allies \(h.allies)/\(h.vpTarget)" : "★ Axis \(h.axis) · Allies \(h.allies) of \(h.vpTarget)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
                 }
+                Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }.labelStyle(.iconOnly).buttonStyle(.brass)
                 Button("War diary", systemImage: "book.closed") { sheet = .diary }.labelStyle(.iconOnly).buttonStyle(.brass)
                 Button("Settings", systemImage: "gearshape") { sheet = .settings }.labelStyle(.iconOnly).buttonStyle(.brass)
                 if let panelHidden {
