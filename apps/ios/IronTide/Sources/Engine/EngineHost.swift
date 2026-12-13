@@ -38,6 +38,11 @@ final class EngineHost: @unchecked Sendable {
         queue.sync { try! JSONDecoder().decode(Rules.self, from: raw(["kind": "rules"])) }
     }
 
+    /// Replays a recorded cross-platform scenario (packages/scenarios) on this engine. Takes and returns raw JSON.
+    func runScenario(_ scenarioJSON: String) -> String {
+        queue.sync { dispatchFn.call(withArguments: ["{\"kind\":\"scenario\",\"scenario\":" + scenarioJSON + "}"])?.toString() ?? "{}" }
+    }
+
     /// Events are applied in the order they are sent; `completion` runs on the main queue.
     func send(_ event: [String: any Sendable], completion: @escaping @MainActor @Sendable (ViewModel) -> Void) {
         queue.async { [self] in

@@ -1,0 +1,14 @@
+{
+  "name": "@game/design",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/tokens.ts",
+  "exports": { ".": "./src/tokens.ts", "./tokens.css": "./src/tokens.css" },
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": { "typescript": "^5.9.0" }
+}

@@ -19,7 +19,12 @@ The Xcode project is generated from `project.yml` with XcodeGen (`cd apps/ios &&
 `IronTide.xcodeproj`. Debug builds accept `-demo solo`, `-demo hotseat` or `-demo battle` as launch
 arguments to skip setup.
 
-Tests play a full bot war and a human turn with a battle, and check that every territory can be tapped.
+Tests replay the recorded scenarios shared with the web (`packages/scenarios`, must give identical state digests), play a full bot war and a human turn with a battle, and check that every territory can be tapped.
+
+## Parity with the web
+
+See `docs/PARITY.md`. Colours come from `packages/design/tokens.json` (generated `Tokens.swift`). After pulling, run
+`xcodegen` so new source files and the scenario test resources are in the Xcode project.
 
 ## Foldable iPhone
 

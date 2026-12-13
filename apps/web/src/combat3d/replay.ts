@@ -1,7 +1,7 @@
 // Turns the engine's per-round battle detail (RoundDetail) into a "replay" the 3D scene can depict.
 // The engine stays the source of truth: nothing here decides an outcome, it only pairs
 // each die with the unit the engine says it struck (or went wide of).
-import { RULES, type BattleReport, type Casualty, type DieRoll, type Owner, type RoundDetail, type UnitSnap, type UnitType } from "@game/engine";
+import { RULES, type BattleReport, type GameState, type PowerId, type Casualty, type DieRoll, type Owner, type RoundDetail, type UnitSnap, type UnitType } from "@game/engine";
 
 export type Side = "atk" | "def";
 export interface RUnit { id: string; type: UnitType; owner: Owner; side: Side; dmg: number }
@@ -66,4 +66,29 @@ export function replayFromReport(report: BattleReport, from = 0, owners?: { atk?
     terrain: reg?.terrain ?? "sea", amphib: !!report.amphib, units, rounds, seed: hash(`${report.loc}:${from}:${report.rounds}`),
     attackerOwner: owners?.atk ?? att[0]?.owner ?? report.attacker, defenderOwner: owners?.def ?? dfn[0]?.owner ?? "N",
   };
+}
+
+const OUTCOME: Record<string, string> = { attacker_won: "Victory", defender_won: "Attack repelled", retreated: "Retreat", draw: "Mutual destruction", stalemate: "Stalemate", ongoing: "" };
+export interface BattleScene { replay: Replay; outcome: string }
+export const battleKey = (game: GameState, r: BattleReport) => `${r.loc}|${game.round}|${game.active}`;
+/** Seed `played` from a loaded game so its last battle is not shown again. */
+export function markPlayed(game: GameState, played: Map<string, number>) {
+  const r = game.lastReport; if (r?.history) played.set(battleKey(game, r), r.history.length);
+}
+/**
+ * The ONE rule for "does this game state owe the player a 3D battle scene": used by the web host and the iOS bridge alike,
+ * so the two clients cannot drift. The last report outlives its turn, so only the power that fought it may queue it;
+ * `played` counts the rounds already shown per battle.
+ */
+export function freshBattleScene(game: GameState, controllers: Record<PowerId, "human" | "bot">, played: Map<string, number>, watching: boolean): BattleScene | null {
+  const r = game.lastReport;
+  if (!r?.history?.length || r.attacker !== game.active) return null;
+  const key = battleKey(game, r), done = played.get(key) ?? 0;
+  if (r.history.length <= done) return null;
+  played.set(key, r.history.length);
+  const replay = replayFromReport(r, done);
+  if (!replay || !replay.rounds.length) return null;
+  const seen = controllers[game.active] === "human" || (replay.defenderOwner !== "N" && controllers[replay.defenderOwner as PowerId] === "human");
+  if (!seen || !watching) return null;
+  return { replay, outcome: r.history.length === done + replay.rounds.filter((x) => x.round > 0).length ? OUTCOME[r.outcome] ?? "" : "" };
 }
