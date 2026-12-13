@@ -90,7 +90,9 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
   if (d.dom === "land" && u.loadedOn) {
     if (!(cm || nc || cb)) return out;
     if (hostileAt(s, u.loc, team).length) return out;
+    const ferry = u.loadedOn ? s.units.find((x) => x.id === u.loadedOn) : undefined;
     for (const r of coastRegions(u.loc)) {
+      if (ferry?.landedAt && ferry.landedAt !== r) continue; // one landing territory per turn
       const hostile = hostileAt(s, r, team).length > 0;
       const friendly = regionTeam(s, r) === team && !hostile;
       if (friendly || cm || cb) out.set(r, { cost: 1, prev: u.loc });
@@ -130,7 +132,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
         for (const sz of regionCoast(loc)) {
           // an enemy ship in the zone only starts a sea battle; boarding is fine during attack moves
           if (!cm && hostileAt(s, sz, team).length) continue;
-          const t = unitsAt(s, sz).find((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land"));
+          const t = unitsAt(s, sz).find((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land") && (!x.loadedFrom || x.loadedFrom === loc));
           if (t) offer(sz, c + 1, loc);
         }
       }
@@ -373,11 +375,16 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
     if (hostileAt(s, u.loc, team).length || regionTeam(s, u.loc) !== team) return "Troops can only board from territory you hold with no enemy units in it.";
     if (!unitsAt(s, to).some((x) => unitTeam(x) === team && x.type === "transport")) return `There is no friendly transport in ${nm(to)} to board.`;
     if (hostileAt(s, to, team).length && s.phase !== "combat_move") return `An enemy ship is in ${nm(to)}. Troops can board there only during the attack-move phase, which starts the sea battle.`;
+    const tt = unitsAt(s, to).filter((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land"));
+    const f = tt.find((x) => x.loadedFrom && x.loadedFrom !== u.loc);
+    if (tt.length && f) return `A transport loads from only one territory per turn: this one already took troops from ${nm(f.loadedFrom!)}.`;
     return `Every transport in ${nm(to)} is full.`;
   }
   if (d.dom === "land" && u.loadedOn) {
     if (hostileAt(s, u.loc, team).length) return `Enemy ships are in ${nm(u.loc)}. Troops can't disembark until that sea battle is won.`;
     if (!regionCoast(to).includes(u.loc)) return `${nm(to)} doesn't border ${nm(u.loc)}, so the troops can't land there.`;
+    const fy = s.units.find((x) => x.id === u.loadedOn);
+    if (fy?.landedAt && fy.landedAt !== to) return `A transport unloads into only one territory per turn: this one already landed troops in ${nm(fy.landedAt)}.`;
     return `Troops can land only on territory you hold during the support move; to land on enemy or neutral ground do it in the attack-move phase.`;
   }
   if (u.type === "transport" && isSea(to) && hostileAt(s, to, team).length) return `${nm(to)} holds enemy ships; a transport can't sail into them outside the attack-move phase.`;

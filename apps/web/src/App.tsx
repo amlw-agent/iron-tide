@@ -5,7 +5,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RULES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
-  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
+  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadAction, unitById,
   OPTION_INFO, POWER_ABILITIES, type OptionKey,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
@@ -287,7 +287,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
                 <p>{hint ?? PHASE_HELP[game.phase]}</p>
                 {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} build={build} setBuild={setBuild} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
                   selected={selected} setSelected={setSelected} say={say} openBattle={setBattleLoc} />}
-                {human && <MoveList session={session} game={game} cancelAt={cancelAt} undo={undo} />}
+                {human && <MoveList session={session} game={game} undo={undo} cancelAt={cancelAt ? (i) => cancelAt(i, (tid, g) => { clearPick(); const t = unitById(g, tid); if (t) setSelected(t.loc); }) : undefined} />}
                 {human && game.phase === "noncombat" && <AircraftList game={game} onFocus={(id) => setFocus({ id, n: Date.now() })} />}
                 {human && game.phase === "deploy" && <label className="trailtoggle"><input type="checkbox" checked={trail} onChange={(e) => setTrail(e.target.checked)} /> Show this turn's moves on the map</label>}
               </section>
@@ -543,6 +543,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
     setPicked([...base, ...ids.slice(0, n)]);
   };
   const movable = (g: Unit[]) => mine(g[0]!) && canMove && (g[0]!.moves > 0 || (g[0]!.loadedOn && def(g[0]!.type).dom === "land"));
+  const autos = canMove && isSea(loc) ? here.filter((u) => mine(u) && u.type === "transport").flatMap((u) => autoLoadOptions(game, u.id)) : [];
   const allMovable = sorted.filter(movable).flat().filter((u) => !(u.loadedOn && def(u.type).dom !== "land") && !(u.loadedOn && def(u.type).dom === "air" ? false : false));
   return <section className="loc">
     <h3 style={{ ["--c" as string]: powerColor((game.owners[loc] ?? "N") as PowerId | "N") }}>
@@ -570,6 +571,17 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
         </span> : null}
       </div>;
     })}
+    {autos.length > 0 && (
+      <div className="autoload">
+        <h4>⚓ Auto-load transport</h4>
+        {autos.map((o) => (
+          <button key={o.transportId + o.from} onClick={() => act(autoLoadAction(o, game))}>
+            Load {o.text}<em>from {o.fromName}</em>
+          </button>
+        ))}
+        <div className="note">A transport loads from one territory per turn and unloads into one.</div>
+      </div>
+    )}
     {canMove && allMovable.length > 0 && (
       <div className="row">
         <button onClick={() => setPicked(allMovable.map((u) => u.id))}>Select all</button>

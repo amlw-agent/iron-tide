@@ -273,22 +273,51 @@ struct PanelView: View {
     }
 
     /// Every cancellable order of this phase; the × removes it (and any order that depended on it).
+    /// A transport's load, sail and unload orders sit together in one framed trip.
     @ViewBuilder private var plannedOrders: some View {
         if let moves = game.panel.moves, !moves.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Planned orders").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
-                ForEach(moves) { m in
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 1) { Text(m.text).font(.caption); Text(m.sub).font(.caption2).foregroundStyle(Theme.dim) }
-                        Spacer(minLength: 0)
-                        Button { store.send(["kind": "cancelOrder", "index": m.index]) } label: { Image(systemName: "xmark.circle.fill").font(.title3).frame(minWidth: 44, minHeight: 44) }
-                            .buttonStyle(.plain).foregroundStyle(Theme.dim)
-                            .accessibilityLabel("Cancel \(m.text), \(m.sub)")
+                ForEach(orderBlocks(moves), id: \.id) { block in
+                    if let trip = block.trip {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(trip, systemImage: "ferry").font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
+                            Text("Cancelling a step cancels the steps after it").font(.caption2).foregroundStyle(Theme.dim)
+                            ForEach(block.moves) { orderRow($0) }
+                        }
+                        .padding(6)
+                        .overlay(alignment: .leading) { Rectangle().fill(Theme.brass).frame(width: 3) }
+                        .background(Theme.brass.opacity(0.08), in: .rect(cornerRadius: 8))
+                    } else {
+                        ForEach(block.moves) { orderRow($0) }
                     }
-                    .padding(.horizontal, 8).background(Theme.ink.opacity(0.5), in: .rect(cornerRadius: 8))
                 }
             }
         }
+    }
+
+    private struct OrderBlock: Identifiable { let id: String; let trip: String?; let moves: [PanelVM.Move] }
+    /// Consecutive orders of one trip become one block; the engine already lists a trip's orders together.
+    private func orderBlocks(_ moves: [PanelVM.Move]) -> [OrderBlock] {
+        var out: [OrderBlock] = []
+        for m in moves {
+            if let t = m.trip, let last = out.last, last.trip == t {
+                out[out.count - 1] = OrderBlock(id: last.id, trip: t, moves: last.moves + [m])
+            } else { out.append(OrderBlock(id: "\(m.index)", trip: m.trip, moves: [m])) }
+        }
+        return out
+    }
+
+    private func orderRow(_ m: PanelVM.Move) -> some View {
+        HStack(spacing: 8) {
+            if m.step > 0 { Text("\(m.step)").font(.caption2.weight(.bold)).frame(width: 20, height: 20).background(Theme.brass.opacity(0.35), in: .circle) }
+            VStack(alignment: .leading, spacing: 1) { Text(m.text).font(.caption); Text(m.sub).font(.caption2).foregroundStyle(Theme.dim) }
+            Spacer(minLength: 0)
+            Button { store.send(["kind": "cancelOrder", "index": m.index]) } label: { Image(systemName: "xmark.circle.fill").font(.title3).frame(minWidth: 44, minHeight: 44) }
+                .buttonStyle(.plain).foregroundStyle(Theme.dim)
+                .accessibilityLabel("Cancel \(m.text), \(m.sub)")
+        }
+        .padding(.horizontal, 8).background(Theme.ink.opacity(0.5), in: .rect(cornerRadius: 8))
     }
 
     // MARK: - Attack plan
@@ -368,6 +397,20 @@ struct PanelView: View {
                     }
                 }
                 .opacity(row.mine ? 1 : 0.75)
+            }
+            if !loc.autoLoad.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Auto-load transport", systemImage: "ferry").font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
+                    ForEach(loc.autoLoad) { o in
+                        Button { store.send(["kind": "autoLoad", "transportId": o.transportId, "from": o.from]) } label: {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("Load \(o.text)").font(.subheadline)
+                                Text("from \(o.fromName)").font(.caption2).foregroundStyle(Theme.dim)
+                            }.frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44)
+                        }.buttonStyle(.brass)
+                    }
+                    Text("A transport loads from one territory per turn and unloads into one.").font(.caption2).foregroundStyle(Theme.dim)
+                }
             }
             if loc.canSelect {
                 HStack {

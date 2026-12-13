@@ -73,7 +73,8 @@ struct PanelVM: Decodable, Sendable {
     struct DeployOption: Decodable, Sendable, Identifiable { let hub, name: String; let left, of: Int; let ok: Bool; let reason: String?; let seas: [DeploySea]; var id: String { hub } }
     struct DeploySelected: Decodable, Sendable { let unit, label: String; let count: Int; let ship: Bool }
     struct Deploy: Decodable, Sendable { let types: [DeployType]; let capacity: [Capacity]; let hint: String?; let selected: DeploySelected?; let options: [DeployOption] }
-    struct Move: Decodable, Sendable, Identifiable { let index: Int; let text, sub: String; var id: Int { index } }
+    struct Move: Decodable, Sendable, Identifiable { let index: Int; let text, sub: String; let trip: String?; let step: Int; var id: Int { index } }
+    struct AutoLoad: Decodable, Sendable, Identifiable { let transportId, from, fromName, text: String; var id: String { transportId + from } }
     struct Unlanded: Decodable, Sendable { let loc, text: String }
     struct UnitRow: Decodable, Sendable, Identifiable {
         let key, owner, type, label, detail, stats: String
@@ -81,7 +82,7 @@ struct PanelVM: Decodable, Sendable {
         let movable, mine: Bool
         var id: String { key }
     }
-    struct Location: Decodable, Sendable { let id, name, subtitle: String; let barriers: [String]; let rows: [UnitRow]; let canSelect, ukAvailable, ukOn: Bool; let picked: Int }
+    struct Location: Decodable, Sendable { let id, name, subtitle: String; let barriers: [String]; let rows: [UnitRow]; let canSelect, ukAvailable, ukOn: Bool; let picked: Int; let autoLoad: [AutoLoad] }
     struct OrderItem: Decodable, Sendable, Identifiable { let unit, label: String; var id: String { unit } }
     struct RaidPlan: Decodable, Sendable { let on, canFight: Bool; let capacity, max, damage, guns: Int }
     struct RaidResult: Decodable, Sendable, Identifiable { let name, text: String; let lost: Bool; var id: String { name + text } }

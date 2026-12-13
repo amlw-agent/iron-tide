@@ -3,7 +3,7 @@ import { roll } from "./rng";
 import {
   def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, unitById, reachable, maxMoves, canLand, freeSlot, airSeaBlock, hasReturn,
   incomeOf, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
-  hasFacility, seasonOf, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids,
+  hasFacility, seasonOf, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
 } from "./query";
 import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions } from "./combat";
 import { luckOf } from "./luck";
@@ -76,7 +76,7 @@ function beginTurn(s: GameState) {
   delete s.bombardPick; s.takenThisTurn = []; s.deployed = {}; s.lossOrders = {}; s.neutralPaid = []; s.battles = {}; s.ukSeaUsed = false; s.researchTried = false; s.raidLog = [];
   for (const u of s.units) {
     if (u.owner !== p) continue;
-    u.dmg = 0; u.raiding = false; u.raidPending = false; u.unloaded = false; u.offloaded = false; u.bombarded = false; u.navalFought = false; u.from = u.loc;
+    u.dmg = 0; u.raiding = false; u.raidPending = false; u.unloaded = false; u.offloaded = false; delete u.loadedFrom; delete u.landedAt; u.bombarded = false; u.navalFought = false; u.from = u.loc;
     u.moves = maxMoves(s, u);
     if (def(u.type).dom === "land" && has(s, p, "logistics") && s.owners[u.loc] === p) u.moves += 1;
     u.m0 = u.moves;
@@ -123,6 +123,10 @@ function applyNeutralPenalty(s: GameState, region: string) {
 
 const OFFLOADED_MSG = "This transport has already unloaded troops this turn, so it can't move again.";
 
+const nameOf = (id: string) => RULES.regions[id]?.name ?? id;
+const LOAD_ONE_MSG = (_t: Unit, from: string) => `A transport loads from only one territory per turn, and this one already took troops from ${nameOf(from)}.`;
+const LAND_ONE_MSG = (at: string) => `A transport unloads into only one territory per turn, and this one already landed troops in ${nameOf(at)}.`;
+
 function doMove(s: GameState, unitIds: string[], to: string, onto?: string, lossOrder?: UnitType[], raid?: boolean) {
   if (s.phase !== "combat_move" && s.phase !== "noncombat" && s.phase !== "combat") fail("You can't move in this phase");
   if (!unitIds.length) fail("No units selected");
@@ -135,7 +139,7 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
   const plans = movers.map((u) => {
     if (u.offloaded) fail(OFFLOADED_MSG);
     const r = reachable(s, u).get(to);
-    if (!r) fail(`${def(u.type).dom === "air" ? "Aircraft" : "Unit"} can't reach ${RULES.regions[to]?.name ?? to}`);
+    if (!r) fail(whyCantMove(s, u, to) ?? `${def(u.type).dom === "air" ? "Aircraft" : "Unit"} can't reach ${RULES.regions[to]?.name ?? to}`);
     const why = u.offloaded ? OFFLOADED_MSG : attackMoveBlock(s, u, to);
     if (why) fail(why);
     return { u, r: r!, used: ((u.m0 ?? u.moves) - u.moves) + r!.cost };
@@ -167,12 +171,17 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
     if (d.dom === "land" && isSea(to)) {
       // load
       const tr = (onto ? unitById(s, onto) : null) ??
-        unitsAt(s, to).find((x) => unitTeam(x) === unitTeam(u) && x.type === "transport" && freeSlot(s, x, "land"));
+        unitsAt(s, to).find((x) => unitTeam(x) === unitTeam(u) && x.type === "transport" && freeSlot(s, x, "land") && (!x.loadedFrom || x.loadedFrom === u.loc));
       if (!tr || tr.loc !== to || !freeSlot(s, tr, "land")) fail("No room on a transport there");
+      if (tr!.loadedFrom && tr!.loadedFrom !== u.loc) fail(LOAD_ONE_MSG(tr!, tr!.loadedFrom!));
+      tr!.loadedFrom = u.loc;
       u.loc = to; u.loadedOn = tr!.id; u.moves = 0;
     } else if (d.dom === "land" && wasLoaded) {
       const ferry = wasLoaded ? unitById(s, wasLoaded) : undefined;
-      if (ferry && ferry.type === "transport") { ferry.moves = 0; ferry.offloaded = true; }
+      if (ferry && ferry.type === "transport") {
+        if (ferry.landedAt && ferry.landedAt !== to) fail(LAND_ONE_MSG(ferry.landedAt));
+        ferry.moves = 0; ferry.offloaded = true; ferry.landedAt = to;
+      }
       u.loc = to; delete u.loadedOn; u.moves = 0; u.unloaded = true;
       if (hostileAt(s, to, t).length && !s.battles[to]) s.battles[to] = { round: 0, done: false, amphibFrom: from };
       else if (hostileAt(s, to, t).length && s.battles[to] && !s.battles[to]!.amphibFrom) s.battles[to]!.amphibFrom = from;

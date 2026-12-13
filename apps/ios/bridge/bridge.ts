@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, groupPlannedOrders, autoLoadOptions, autoLoadAction,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import { runScenario } from "../../../packages/scenarios/src/run";
@@ -264,8 +264,16 @@ function handle(e: any) {
         const r = cancelOrder(session.game, session.history, session.acts, e.index);
         const before = session.game;
         session.game = r.game; session.history = r.history; session.acts = r.acts; clearPick(); dirty = true;
+        const back = r.returnTo ? unitById(r.game, r.returnTo) : null;
+        if (back) ui.selected = back.loc; // back to the load step: the transport's zone, with auto-load offered
         if (r.dropped.length) say(droppedSummary(before, r.dropped));
       } catch (err) { say(err instanceof EngineError ? err.message : "That order can't be cancelled"); }
+      break;
+    }
+    case "autoLoad": {
+      if (!human()) break;
+      const o = autoLoadOptions(session.game, e.transportId).find((x) => x.from === e.from);
+      if (o) act(autoLoadAction(o, session.game));
       break;
     }
     case "planOrder": if (ui.planOrder) {
@@ -356,7 +364,9 @@ function panel(game: GameState) {
     };
   }
   if (me) {
-    out.moves = plannedOrders(session!.history, session!.acts, ph).map((o) => ({ index: o.index, ...describeOrder(o) }));
+    const planned = plannedOrders(session!.history, session!.acts, ph, game);
+    // A transport's load, sail and unload orders come out together; `trip` names the group and `step` numbers the order in it.
+    out.moves = groupPlannedOrders(planned).flatMap((g) => g.orders.map((o, k) => ({ index: o.index, ...describeOrder(o), trip: g.transportId ? g.title : null, step: g.transportId ? k + 1 : 0 })));
   }
   if (me && ph === "noncombat") out.unlanded = unlandedAir(game).map((u) => ({ loc: u.loc, text: `${label(u.type)} at ${nm(u.loc)}` }));
 
@@ -371,6 +381,9 @@ function panel(game: GameState) {
       barriers: reg?.closed ? ["Sealed desert: no land unit can enter, cross or land here. Aircraft may fly over but cannot stop."] : reg && game.toggles.impassable_borders !== false ? RULES.impassable.filter((b) => b.link.includes(loc)).map((b) => `${b.name}: no land route to ${nm(b.link[0] === loc ? b.link[1] : b.link[0])}.`) : [],
       rows: rows.map(({ ids: _ids, ...r }) => r),
       canSelect: rows.some((r) => r.movable), picked: ui.picked.length,
+      autoLoad: me && isSea(loc) && (ph === "combat_move" || ph === "noncombat")
+        ? game.units.filter((u) => u.owner === p && u.type === "transport" && u.loc === loc).flatMap((u) => autoLoadOptions(game, u.id)).map((o) => ({ transportId: o.transportId, from: o.from, fromName: o.fromName, text: o.text }))
+        : [],
       ukAvailable: me && p === "B" && game.toggles.power_abilities && ph === "noncombat" && !game.ukSeaUsed && ui.picked.length === 1, ukOn: ui.mode === "uk",
     };
   }
