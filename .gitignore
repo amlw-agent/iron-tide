@@ -6,3 +6,6 @@ dist/
 *.log
 .DS_Store
 screenshots/
+
+# licensed infantry model: generated locally by scripts/infantry-from-fbx.mjs, must not be redistributed
+apps/web/public/models/infantry/
