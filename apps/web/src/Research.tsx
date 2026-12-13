@@ -1,14 +1,9 @@
-import { RULES, type Breakthrough, type ResearchResult } from "@game/engine";
+import { RULES, TECH_INFO, techText, type Breakthrough, type ResearchResult } from "@game/engine";
 import { powerColor } from "./MapView";
 
-export const TECH: Record<Breakthrough, { name: string; text: string }> = {
-  long_range: { name: "Long-range aircraft", text: "All your aircraft gain +1 movement." },
-  heavy_tanks: { name: "Heavy tanks", text: "Your tanks attack at +1." },
-  radar: { name: "Radar", text: "Your AA guns hit on 5 or less instead of 4." },
-  logistics: { name: "Logistics", text: "Your land units move +1 inside your own territory." },
-  sonar: { name: "Improved sonar", text: "Your destroyers hit submarines at +1." },
-  fortified_hubs: { name: "Fortified facilities", text: "Your infantry defend at +1 in territories with an industrial facility." },
-};
+export const TECH: Record<Breakthrough, { name: string; text: string }> = Object.fromEntries(
+  (Object.keys(TECH_INFO) as Breakthrough[]).map((t) => [t, { name: TECH_INFO[t].name, text: techText(t, "Your") }]),
+) as Record<Breakthrough, { name: string; text: string }>;
 
 /** Shown right after research is rolled: every die, what was gained, what it does. */
 export function ResearchModal({ r, onClose }: { r: ResearchResult; onClose: () => void }) {

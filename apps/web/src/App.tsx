@@ -4,11 +4,13 @@ import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
-  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
+  RULES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
+  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadAction, unitById,
+  OPTION_INFO, POWER_ABILITIES, type OptionKey,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
 import { MapView, powerColor, unitAbbr } from "./MapView";
+import { powerInk } from "@game/design";
 import { BattleModal } from "./BattleModal";
 import { Combat3DHost, watch3dKey, watching3d } from "./combat3d/Combat3DHost";
 import { BattleCalc, useSim } from "./BattleCalc";
@@ -87,6 +89,13 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
     researchSeen.current = lr.id;
     if (speakers.includes(lr.power)) setResearchShow(lr);
   }, [game.lastResearch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Primary buttons wear the colour of the power whose turn it is
+  useEffect(() => {
+    const st = document.documentElement.style;
+    st.setProperty("--active-power", powerColor(game.active));
+    st.setProperty("--active-power-ink", powerInk(game.active));
+  }, [game.active]);
 
   // Bots speak up now and then (local games only)
   const prevActive = useRef<{ p: PowerId; round: number }>({ p: game.active, round: game.round });
@@ -200,7 +209,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
     }
     if (plan) { if (id !== plan) { setPlan(null); } else return; }
     if (picked.length && targets.has(id)) {
-      const isAttack = mode !== "uk" && isAttackMove(game, pickedUnits, id);
+      const isAttack = mode !== "uk" && (isAttackMove(game, pickedUnits, id) || (game.phase === "combat_move" && canRaid(game, pickedUnits, id)));
       if (isAttack) { setPlan(id); setSelected(id); return; }
       const ok = mode === "uk"
         ? act({ type: "ukShip", unitId: picked[0]!, to: id })
@@ -209,7 +218,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
       return;
     }
     if (picked.length && (game.phase === "combat_move" || game.phase === "noncombat") && !targets.has(id)) {
-      const why = pickedUnits.map((u) => whyCantMove(game, u, id)).find(Boolean);
+      const why = pickedUnits.map((u) => whyCantMove(game, u, id, pickedUnits)).find(Boolean);
       if (why) { say(why); return; }
     }
     setSelected(id); clearPick();
@@ -270,12 +279,15 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
           {game.winner ? <Winner game={game} onNew={quit} /> : (
             <>
+              {(game.vpPending ?? []).length > 0 && (
+                <section className="phase pending" role="status"><h2>Victory pending end of round</h2><p>{(game.vpPending ?? []).join(" and ")} hold{(game.vpPending ?? []).length === 1 ? "s" : ""} {game.toggles.victory_vp} victory points. The round finishes first; they win only if they still hold the threshold when it ends.</p></section>
+              )}
               <section className="phase">
                 <h2>{PHASE_LABEL[game.phase]}{!remote && isBot ? <span className="botbadge"> · bot thinking…</span> : null}{remote && !human ? <span className="botbadge"> · waiting for {remote.names[game.active] ?? "bot"}</span> : null}</h2>
                 <p>{hint ?? PHASE_HELP[game.phase]}</p>
                 {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} build={build} setBuild={setBuild} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
                   selected={selected} setSelected={setSelected} say={say} openBattle={setBattleLoc} />}
-                {human && <MoveList session={session} game={game} cancelAt={cancelAt} undo={undo} />}
+                {human && <MoveList session={session} game={game} undo={undo} cancelAt={cancelAt ? (i) => cancelAt(i, (tid, g) => { clearPick(); const t = unitById(g, tid); if (t) setSelected(t.loc); }) : undefined} />}
                 {human && game.phase === "noncombat" && <AircraftList game={game} onFocus={(id) => setFocus({ id, n: Date.now() })} />}
                 {human && game.phase === "deploy" && <label className="trailtoggle"><input type="checkbox" checked={trail} onChange={(e) => setTrail(e.target.checked)} /> Show this turn's moves on the map</label>}
               </section>
@@ -373,10 +385,10 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
     ))}</div>;
   }
   if (game.phase === "purchase") {
-    const cap = game.heldHubs.reduce((a, h) => a + hubCapacity(game, h), 0);
+    const cap = deployCapacity(game, p), room = purchaseRoom(game, p);
     const counts = (t: UnitType) => game.reserve[p].filter((x) => x === t).length;
     return <>
-      <div className="note">Reserve {game.reserve[p].length} units · production capacity {cap}/turn</div>
+      <div className="note">Bought {game.reserve[p].length} of {cap} · {room} more can be deployed this turn (facility capacity)</div>
       <div className="shop">{UNIT_ORDER.map((t) => {
         const d = def(t), cost = unitCost(game, p, t);
         return <div key={t} className="shoprow">
@@ -384,7 +396,7 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
           <span className="st">{cost}<Coin /> · {d.atk}/{d.def_} · mv {d.move}{d.hp > 1 ? " · 2hp" : ""}{cost > game.credits[p] ? ` · need ${cost - game.credits[p]} more` : ""}</span>
           <button disabled={!counts(t)} onClick={() => act({ type: "unbuy", unit: t, n: 1 })}>−</button>
           <b>{counts(t)}</b>
-          <button disabled={cost > game.credits[p]} onClick={() => act({ type: "buy", unit: t, n: 1 })}>+</button>
+          <button disabled={cost > game.credits[p] || room < 1} title={room < 1 ? "Your facilities can't deploy any more units this turn" : undefined} onClick={() => act({ type: "buy", unit: t, n: 1 })}>+</button>
         </div>;
       })}</div>
       <div className="industry">
@@ -407,13 +419,17 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
     const pend = pendingBattles(game);
     const bombers = game.units.filter((u) => u.owner === p && u.type === "bomber" && !isSea(u.loc) && hasFacility(game, u.loc) && game.owners[u.loc] !== "N" && powerTeam(game.owners[u.loc] as PowerId) !== powerTeam(p) && !u.raiding);
     return <>
+      {(game.raidLog ?? []).map((r, i) => <div key={i} className={`note raidrep ${r.shotDown ? "lost" : ""}`}>
+        <b>✈ Bombing raid on {nm(r.loc)}</b>
+        <div>{r.aaRoll !== undefined && <>Anti-air rolled {r.aaRoll} (needs ≤{r.aaNeed}): {r.shotDown ? "bomber shot down." : "missed. "}</>}{!r.shotDown && <>Bombs: d6 = {r.dice} → {r.damage} damage. Capacity now {r.capacity}/{r.max}.</>}</div>
+      </div>)}
       {!pend.length && <div className="note">No battles pending.</div>}
       {pend.map((loc) => <BattleRow key={loc} game={game} loc={loc} open={() => openBattle(loc)} />)}
       {bombardChoices(game).map((c) => <div key={c.shipId} className="note">
         <div>⚓ {c.type} in {nm(c.at)} can shell one landing:</div>
         <div className="row">{c.options.map((l) => <button key={l} className={c.pick === l ? "on" : ""} onClick={() => act({ type: "bombardTarget", shipId: c.shipId, loc: l })}>{nm(l)}</button>)}</div>
       </div>)}
-      {bombers.map((b) => <button key={b.id} onClick={() => act({ type: "raid", unitId: b.id })}>Bomb the facility at {nm(b.loc)}</button>)}
+      {bombers.map((b) => <button key={b.id} onClick={() => act({ type: "raid", unitId: b.id })}>Bombing raid on the facility at {nm(b.loc)}</button>)}
       <button className="primary" onClick={endPhase} disabled={pend.length > 0}>{pend.length ? "Resolve battles first" : "Continue"}</button>
     </>;
   }
@@ -477,7 +493,23 @@ function PlanCard({ game, picked, to, act, done, cancel }: { game: GameState; pi
   const from = units[0]?.loc ?? "";
   const hypo = useMemo(() => { try { return apply(game, { type: "move", unitIds: picked, to, lossOrder: order }); } catch { return null; } }, [game, picked, to, order]);
   const sim = useSim(hypo ?? game, to, 250);
+  const raidOk = game.phase === "combat_move" && canRaid(game, units, to);
+  const fightOk = isAttackMove(game, units, to);
+  const [mission, setMission] = useState<"raid" | "attack">(raidOk ? "raid" : "attack");
+  useEffect(() => { setMission(raidOk ? "raid" : "attack"); }, [raidOk, to]);
+  if (raidOk && mission === "raid") {
+    const guns = hostileAt(game, to, powerTeam(game.active)).filter((x) => x.type === "aa_gun").length;
+    const dmg = facilityDamage(game, to), max = facilityMax(game, to);
+    return <section className="plan raid">
+      <h3>Bombers over {nm(to)}</h3>
+      {fightOk && <div className="row mission"><button className="on">Bombing raid on the facility</button><button onClick={() => setMission("attack")}>Attack the defenders</button></div>}
+      <p className="note">Strategic bombing raid on the industrial facility at {nm(to)} (capacity {hubCapacity(game, to)}/{max}{dmg ? `, ${dmg} damage already` : ""}). Each bomber rolls a d6 for damage, which cuts the enemy's deploy capacity and costs 1 credit per point to repair. The bombers don't fight the ground battle.</p>
+      <p className="note">{guns ? `⚠ ${guns} anti-air gun${guns > 1 ? "s" : ""} defend it: each raider is shot down on a 1–4 before it can bomb.` : "No anti-air guns there: the raid is safe from flak."} The result appears at the start of combat.</p>
+      <div className="row"><button className="primary" onClick={() => { if (act({ type: "move", unitIds: picked, to, raid: true })) done(); }}>Launch bombing raid</button><button onClick={cancel}>Cancel</button></div>
+    </section>;
+  }
   return <section className="plan">
+    {raidOk && <div className="row mission"><button onClick={() => setMission("raid")}>Bombing raid on the facility</button><button className="on">Attack the defenders</button></div>}
     <h3>Plan attack on {nm(to)}</h3>
     <LossOrderEditor units={units} order={order} onChange={setOrder} title={`Army from ${nm(from)}`} />
     {hypo ? <BattleCalc game={hypo} loc={to} act={act} sim={sim} /> : <div className="note">That attack isn't legal.</div>}
@@ -511,6 +543,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
     setPicked([...base, ...ids.slice(0, n)]);
   };
   const movable = (g: Unit[]) => mine(g[0]!) && canMove && (g[0]!.moves > 0 || (g[0]!.loadedOn && def(g[0]!.type).dom === "land"));
+  const autos = canMove && isSea(loc) ? here.filter((u) => mine(u) && u.type === "transport").flatMap((u) => autoLoadOptions(game, u.id)) : [];
   const allMovable = sorted.filter(movable).flat().filter((u) => !(u.loadedOn && def(u.type).dom !== "land") && !(u.loadedOn && def(u.type).dom === "air" ? false : false));
   return <section className="loc">
     <h3 style={{ ["--c" as string]: powerColor((game.owners[loc] ?? "N") as PowerId | "N") }}>
@@ -526,7 +559,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
       const sel = pickedHere(g);
       const m = movable(g);
       return <div key={i} className={`urow ${mine(u) ? "mine" : "other"}`}>
-        <i style={{ background: powerColor(u.owner as PowerId | "N") }} />
+        <Piece owner={u.owner as PowerId} type={u.type} size={22} />
         <span className="un">{g.length}× {label(u.type)}{u.dmg ? " (damaged)" : ""}
           {!mine(u) && <em className="own"> · {u.owner === "N" ? "Neutral" : RULES.factions[u.owner as PowerId].name}</em>}
           {(() => { const c = u.loadedOn ? game.units.find((x) => x.id === u.loadedOn) : null; return c ? <em className="own"> · aboard {c.owner === u.owner ? "own" : RULES.factions[c.owner as PowerId].name} {label(c.type).toLowerCase()}{mine(u) ? (game.phase === "combat" || game.phase === "noncombat" || game.phase === "combat_move" ? " · can disembark now" : "") : ` · stays aboard until ${RULES.factions[u.owner as PowerId]?.name ?? "its owner"}'s turn`}</em> : null; })()}
@@ -538,6 +571,17 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
         </span> : null}
       </div>;
     })}
+    {autos.length > 0 && (
+      <div className="autoload">
+        <h4>⚓ Auto-load transport</h4>
+        {autos.map((o) => (
+          <button key={o.transportId + o.from} onClick={() => act(autoLoadAction(o, game))}>
+            Load {o.text}<em>from {o.fromName}</em>
+          </button>
+        ))}
+        <div className="note">A transport loads from one territory per turn and unloads into one.</div>
+      </div>
+    )}
     {canMove && allMovable.length > 0 && (
       <div className="row">
         <button onClick={() => setPicked(allMovable.map((u) => u.id))}>Select all</button>
@@ -553,22 +597,30 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
 }
 
 function Setup({ cfg, setCfg, onStart }: { cfg: NewGameConfig; setCfg: (c: NewGameConfig) => void; onStart: () => void }) {
-  const tg = (k: keyof NewGameConfig["toggles"], label: string) => (
-    <label key={k} className="chk"><input type="checkbox" checked={cfg.toggles[k]} onChange={(e) => setCfg({ ...cfg, toggles: { ...cfg.toggles, [k]: e.target.checked } })} /> {label}</label>
-  );
+  const [openInfo, setOpenInfo] = useState<string | null>(null);
+  const tg = (k: OptionKey) => {
+    const o = OPTION_INFO.find((x) => x.key === k)!;
+    return (
+      <div key={k} className="optrow">
+        <label className="chk"><input type="checkbox" checked={cfg.toggles[k]} onChange={(e) => setCfg({ ...cfg, toggles: { ...cfg.toggles, [k]: e.target.checked } })} /> {o.label}</label>
+        <button type="button" className="info" aria-label={`About ${o.label}`} aria-expanded={openInfo === k} title={o.text} onClick={() => setOpenInfo(openInfo === k ? null : k)}>i</button>
+        {openInfo === k && <p className="infotext">{o.text}</p>}
+      </div>
+    );
+  };
   return <div className="setup">
     <h1>IRON TIDE</h1>
     {staleSave && <div className="note" style={{ border: "1px solid #c9a227", padding: 10, borderRadius: 6, margin: "8px 0" }}><b>Your saved game is from an older version.</b> Rules and starting fleets have changed (new carriers, map and unit updates), so it can't be resumed. Start a new game with the latest rules below.</div>}
     <p className="sub">Five powers. One world. Hold nine of thirteen victory points to win.</p>
     <div className="players">{POWERS.map((p) => (
       <div key={p} className="prow">
-        <i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}<small> {RULES.factions[p].team}</small></span>
+        <i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}<small> {RULES.factions[p].team}</small>{cfg.toggles.power_abilities && <small className="ability"><b>{POWER_ABILITIES[p].name}.</b> {POWER_ABILITIES[p].text}</small>}</span>
         <select value={cfg.controllers[p]} onChange={(e) => setCfg({ ...cfg, controllers: { ...cfg.controllers, [p]: e.target.value as any } })}>
           <option value="human">Human</option><option value="bot">Bot</option>
         </select>
       </div>))}</div>
     <div className="toggles">
-      {tg("research", "Research breakthroughs")}{tg("power_abilities", "Power abilities")}{tg("loot", "Hub loot")}{tg("neutral_penalty", "Neutral attack penalty")}{tg("panama_canal", "Panama canal")}{tg("suez_canal", "Suez canal")}{tg("impassable_borders", "Impassable terrain")}{tg("arctic_winter", "Arctic winter ice")}
+      {OPTION_INFO.map((o) => tg(o.key))}
     </div>
     <div className="row">
       <button className="primary big" onClick={onStart}>Start game</button>

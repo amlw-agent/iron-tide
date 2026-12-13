@@ -56,8 +56,11 @@ const BaseLayer = memo(function BaseLayer({ owners, selected, targets, sources, 
         <path d={landAll} className="landshadow" transform="translate(1.2 2)" />
         {/* sea zones */}
         <g>{seaCells.map((c) => (
-          <path key={c.id} data-id={c.id} d={c.path} className={`cell sea ${selected === c.id ? "sel" : ""} ${targets.has(c.id) ? "tgt" : ""} ${sources.has(c.id) ? "src" : ""} ${battles.has(c.id) ? "bat" : ""} ${frozen && isIceZone(c.id) ? "frozen" : ""}`}
-            onClick={() => click(c.id)} />
+          <g key={c.id}>
+            <path data-id={c.id} d={c.path} className={`cell sea fillonly ${selected === c.id ? "sel" : ""} ${targets.has(c.id) ? "tgt" : ""} ${sources.has(c.id) ? "src" : ""} ${battles.has(c.id) ? "bat" : ""} ${frozen && isIceZone(c.id) ? "frozen" : ""}`}
+              onClick={() => click(c.id)} />
+            <path d={c.edge} className={`cell sea edge ${selected === c.id ? "sel" : ""} ${targets.has(c.id) ? "tgt" : ""} ${sources.has(c.id) ? "src" : ""} ${battles.has(c.id) ? "bat" : ""} ${frozen && isIceZone(c.id) ? "frozen" : ""}`} pointerEvents="none" />
+          </g>
         ))}</g>
         {/* land */}
         <path d={world_.land} className="wild" />

@@ -5,7 +5,7 @@ export type Phase = "research" | "purchase" | "combat_move" | "combat" | "noncom
 export type UnitType =
   | "infantry" | "artillery" | "tank" | "aa_gun" | "fighter" | "bomber"
   | "submarine" | "destroyer" | "cruiser" | "carrier" | "battleship" | "transport";
-export type Breakthrough = "long_range" | "heavy_tanks" | "radar" | "logistics" | "sonar" | "fortified_hubs";
+export type Breakthrough = "long_range" | "heavy_tanks" | "radar" | "logistics" | "sonar" | "fortified_hubs" | "kamikaze";
 
 export interface UnitDef {
   cost: number; atk: number; def_: number; move: number; hp: number;
@@ -33,11 +33,20 @@ export interface Unit {
   m0?: number;            // movement allowance at the start of this turn
   from: string;           // where it started this turn (retreat target)
   loadedOn?: string;      // transport / carrier id
-  raiding?: boolean;
+  raiding?: boolean;      // on a bombing raid (or has raided): stays out of the ground battle
+  raidPending?: boolean;  // declared a raid in the attack moves; resolved when combat begins
   unloaded?: boolean;
   offloaded?: boolean;    // transport that unloaded cargo this turn: it cannot move again
+  loadedFrom?: string;    // transport: the one territory it took cargo from this turn
+  landedAt?: string;      // transport: the one territory it put cargo ashore in this turn
   bombarded?: boolean;    // already shelled a coast this turn
   navalFought?: boolean;  // fought a sea battle this turn (cannot bombard)
+}
+/** One strategic bombing raid, as shown in the combat panel and the report. */
+export interface RaidReport {
+  loc: string; power: PowerId; unitId: string;
+  aaNeed?: number; aaRoll?: number; shotDown: boolean;
+  dice?: number; damage: number; capacity: number; max: number;
 }
 export interface DieRoll { unitId: string; type: UnitType; owner: Owner; need: number; roll: number; hit: boolean; note?: string; targetId?: string }
 export interface Casualty { unitId: string; type: UnitType; owner: Owner; fate: "destroyed" | "damaged" }
@@ -87,6 +96,7 @@ export interface GameState {
   units: Unit[];
   nextId: number;
   tech: Record<PowerId, Breakthrough[]>;
+  raidLog?: RaidReport[];  // raids resolved by the active power this turn
   bombardPick?: Record<string, string>; // ship id -> landing it shells (only matters when two landings are in reach)
   lossOrders?: LossOrders;   // attacker casualty order per army (units that entered from the same origin)
   revealed?: Partial<Record<PowerId, Breakthrough[]>>; // breakthroughs other powers have seen in use
@@ -101,6 +111,8 @@ export interface GameState {
   policy: CasualtyPolicy;
   winner: Team | "draw" | null;
   winReason?: string;
+  /** Alliances holding the victory-point threshold right now; they win only if they still hold it when the round ends. */
+  vpPending?: Team[];
   lastReport?: BattleReport;
   log: string[];
   diary?: DiaryEntry[];
@@ -119,7 +131,7 @@ export type Action =
   | { type: "research"; attempts: number }
   | { type: "buy"; unit: UnitType; n: number }
   | { type: "unbuy"; unit: UnitType; n: number }
-  | { type: "move"; unitIds: string[]; to: string; onto?: string; lossOrder?: UnitType[] }
+  | { type: "move"; unitIds: string[]; to: string; onto?: string; lossOrder?: UnitType[]; raid?: boolean }
   | { type: "fight"; loc: string; mode: "round" | "all" }
   | { type: "retreat"; loc: string; to?: string }
   | { type: "chat"; from: PowerId; channel: ChatChannel; text: string }

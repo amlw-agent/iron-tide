@@ -8,7 +8,7 @@ recorded behaviour are shared. Only the layout and the gestures are native to ea
 1. **One rules engine.** `packages/engine` is the only place game rules live. The iOS app runs the same engine
    (bundled for JavaScriptCore by `apps/ios/scripts/build-assets.mjs`). A rule or mechanic change goes into the
    engine, never into a web or iOS UI layer.
-2. **Shared design tokens.** Power colours, chrome colours, fonts and radii live in `packages/design/tokens.json`.
+2. **Shared design tokens.** Power colours, team colours (Allies blue, Axis black with a light edge; used for team-level stats in the war report), chrome colours, fonts and radii live in `packages/design/tokens.json`.
    `pnpm tokens` generates the web CSS and TypeScript and the iOS `Tokens.swift` from it. The currency mark (cog-coin) is a token too: web draws it with `<Coin />`, iOS with `Coin.glyph`; never write ¢ in UI text. Unit art, icons and map
    geometry already come from the web sources through `build-assets.mjs`. Layouts and gestures stay native.
 3. **Shared recorded scenarios.** `packages/scenarios/scenarios/*.json` are recorded games (a seed, the toggles, the
@@ -55,7 +55,10 @@ one-sided change; remove it in the change that closes the gap.
 | Region biomes (`packages/design/biomes.json`, cosmetic) | web + iOS | - | both read the same table; iOS Swift unbuilt as of PR 37 |
 | Turn flow (selection, attack planning, undo, bot pacing) | web `store.ts` / `App.tsx` | iOS `bridge/bridge.ts` has its own copy | structural debt: extract into a shared package so only rendering differs |
 | 3D battle infantry: licensed rigged soldier | web + iOS | - | paid art from the private iron-tide-assets repo (`pnpm assets:fetch`); builds without it, including CI with no token, show the procedural soldiers. Web `soldierModel.ts`, iOS `ModelLibrary.licensedInfantry` (USDZ from `scripts/soldier-to-usdz.mjs`). Every nation wears the US kit for now |
+| Sea zones at the map seam: cut exactly at x=0/W (`seazones.json`), seam edges left out of the stroke | web + iOS | - | web: `seamFreeEdges` in `src/data/seam.mjs`; iOS: `seamWidth` in `MapRenderer.segments`. iOS Swift unbuilt as of this change |
 | Battle compass orientation (`bearing.ts`, `bearings.json`) | web + iOS | - | both mirror the layout by the attackers' real bearing; N/S-dominant bearings only choose east or west for now. Regenerate with `node apps/web/scripts/build-bearings.mjs` if the map changes. iOS Swift unbuilt |
+| Bombing raid choice + raid report (PR: make bombing raids playable) | web + iOS | - | both written in the same change; iOS Swift (`PanelView.planCard`, `Models.RaidPlan`) unbuilt until the Mac thread builds it |
+| Option help (ⓘ) and national abilities (setup, war report) | web + iOS | - | text lives in `packages/engine/src/info.ts` (`OPTION_INFO`, `POWER_ABILITIES`); iOS reads it via the bridge `rules` call. iOS Swift unbuilt |
 
 Fixed in the setup of this pipeline: the web replayed the previous power's 3D battle (fixed on iOS only).
 `freshBattleScene` in `apps/web/src/combat3d/replay.ts` is now the single rule, used by both.
@@ -71,3 +74,10 @@ Battle screen title ("Battle for X" / "Sea battle · X") is shown on both web an
 Battle top cards: each power's card sits above its own forces (mirrored when the attackers come from the east, same `atkEast` flag as the 3D scene). On large displays (web ≥900px wide, iOS regular height) the cards also show live attack and defence strength of the units still fighting; compact iPhones keep the short card. Strengths come from the engine unit stats via `RUnit.atk/def` in the replay.
 
 Cancel individual planned orders: engine `cancelOrder` / `plannedOrders` (packages/engine/src/orders.ts) drive both the web "Planned orders" list and the iOS panel list (× per row, every phase with planned orders). Dependent orders are cancelled with it and reported in a toast. No gap. The Swift row is unbuilt on a Mac as of this change; the Mac thread builds it.
+Unit picker: both platforms now show the unit's miniature plus its name and attack/defence on each pick row (web: location list row; iOS: tray tile 92x82pt with name, A/D and picked/total). No gap. iOS Swift unbuilt as of this change.
+
+War report breakthroughs: tap/click a chip to see what it does (web `Report.tsx`, iOS `Screens.swift`). Wording comes from `TECH_INFO`/`techText` in `packages/engine/src/reveal.ts`, so both match; secret ones are shown only to their owner. iOS Swift unbuilt as of this change.
+Primary action buttons (Done buying, Go to combat, ...) are filled with the active power colour and use a per-power label colour (`powerInk` in tokens.json): web via `--active-power`/`--active-power-ink` set from `game.active`, iOS via the `activePower` environment value read by `BrassButton`. No gap. Swift unbuilt in the cloud; the Mac thread builds it.
+Aircraft landing rules (carrier slots at sea, fighters must keep fuel to land, Kamikaze sorties breakthrough): all in the engine (`airSeaBlock`, `attackMoveBlock`, `hasReturn`). Web and iOS show the engine's `whyCantMove` reason (the picked group is passed in), and iOS takes the breakthrough name from the shared `TECH_NAME`. No gap.
+End-of-round victory: engine decides it (`vpPending` in state, resolved when the last power finishes the round); web and iOS both show a "Victory pending end of round" card in the side panel. iOS Swift unbuilt on Linux, so simulator check is pending via the Mac thread.
+Transport trips: a transport loads from one territory and unloads into one territory per turn (engine, `Unit.loadedFrom` / `landedAt`). The "Planned orders" panel frames a transport's load, sail and unload orders as one numbered trip on web and iOS; cancelling a load or sail also cancels the later steps that depended on it and returns the player to that transport's zone, where "Auto-load transport" offers one button per adjoining territory (engine `autoLoadOptions`). No gap. The Swift trip frame and auto-load card are unbuilt on a Mac as of this change; the Mac thread builds it.

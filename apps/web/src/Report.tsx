@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { RULES, POWERS, powerStats, teamStats, powerLuck, knownTech, type GameState, type PowerId, type RoundStat, type UnitType } from "@game/engine";
+import { RULES, POWERS, powerStats, teamStats, powerLuck, knownTech, TECH_INFO, techText, type Breakthrough, type GameState, type PowerId, type RoundStat, type UnitType, POWER_ABILITIES } from "@game/engine";
 import { powerColor } from "./MapView";
-import { TECH } from "./Research";
+import { teamColors } from "@game/design";
 
-const TEAM_COLOR = { Axis: "#e0b050", Allies: "#6fb1ff" } as const;
+const TEAM_COLOR = { Axis: teamColors.Axis, Allies: teamColors.Allies } as const;
+const Swatch = ({ team }: { team: "Axis" | "Allies" }) => <i className="tsw" style={{ background: TEAM_COLOR[team] }} />;
 const TYPES: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
 const SHORT: Record<UnitType, string> = { infantry: "Inf", artillery: "Art", tank: "Tank", aa_gun: "AA", fighter: "Ftr", bomber: "Bmb", submarine: "Sub", destroyer: "DD", cruiser: "CA", carrier: "CV", battleship: "BB", transport: "TR" };
 
@@ -11,8 +12,8 @@ function Duel({ label, a, b, fmt = (n: number) => String(n) }: { label: string; 
   const t = a + b || 1;
   return (
     <div className="duel">
-      <div className="dl"><b style={{ color: TEAM_COLOR.Axis }}>{fmt(a)}</b><span>{label}</span><b style={{ color: TEAM_COLOR.Allies }}>{fmt(b)}</b></div>
-      <div className="bar"><i style={{ width: `${(a / t) * 100}%`, background: TEAM_COLOR.Axis }} /><i style={{ width: `${(b / t) * 100}%`, background: TEAM_COLOR.Allies }} /></div>
+      <div className="dl"><b>{fmt(a)}</b><span>{label}</span><b>{fmt(b)}</b></div>
+      <div className="bar"><i className="tb" style={{ width: `${(a / t) * 100}%`, background: TEAM_COLOR.Axis }} /><i style={{ width: `${(b / t) * 100}%`, background: TEAM_COLOR.Allies }} /></div>
     </div>
   );
 }
@@ -48,13 +49,23 @@ export function Report({ game, viewer = null }: { game: GameState; viewer?: Powe
   const ps = powerStats(game), ts = teamStats(game);
   const [ax, al] = [ts[0]!, ts[1]!];
   const [metric, setMetric] = useState<Metric>("income");
+  const [openTech, setOpenTech] = useState<{ p: PowerId; t: Breakthrough; secret: boolean } | null>(null);
+  const chip = (p: PowerId, t: Breakthrough, secret: boolean) => {
+    const on = openTech?.p === p && openTech.t === t;
+    return (
+      <button key={t} type="button" className={`tchip ${secret ? "secret" : "known"}${on ? " on" : ""}`} aria-expanded={on}
+        title="Tap to see what it does" onClick={() => setOpenTech(on ? null : { p, t, secret })}>
+        {TECH_INFO[t].name}<em>{secret ? "secret · not yet used" : "revealed"}</em><span aria-hidden>ⓘ</span>
+      </button>
+    );
+  };
   const hist = game.history ?? [];
   const row = (p: PowerId) => ps.find((x) => x.power === p)!;
   return (
     <div className="report">
       <section>
         <h4>The balance of power</h4>
-        <div className="vsh"><b style={{ color: TEAM_COLOR.Axis }}>Axis</b><b style={{ color: TEAM_COLOR.Allies }}>Allies</b></div>
+        <div className="vsh"><b><Swatch team="Axis" />Axis</b><b>Allies<Swatch team="Allies" /></b></div>
         <Duel label={`Victory points (${ax.vpToWin} to win)`} a={ax.vp} b={al.vp} />
         <Duel label="Income / turn" a={ax.income} b={al.income} />
         <Duel label="Territories" a={ax.regions} b={al.regions} />
@@ -77,6 +88,16 @@ export function Report({ game, viewer = null }: { game: GameState; viewer?: Powe
           </table>
         </div>
       </section>
+      {game.toggles.power_abilities && (
+        <section>
+          <h4>National abilities <small className="hint">Each power's built-in edge in this game</small></h4>
+          <div className="techlist">{POWERS.map((p) => (
+            <div key={p} className="techrow">
+              <span className="tname"><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}</span>
+              <span className="abil"><b>{POWER_ABILITIES[p].name}.</b> {POWER_ABILITIES[p].text}</span>
+            </div>))}</div>
+        </section>
+      )}
       {game.toggles.research && (
         <section>
           <h4>Breakthroughs <small className="hint">A breakthrough becomes known to other powers only once it is used</small></h4>
@@ -87,13 +108,20 @@ export function Report({ game, viewer = null }: { game: GameState; viewer?: Powe
               <div key={p} className="techrow">
                 <span className="tname"><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}</span>
                 <span className="techchips">
-                  {kn.known.map((t) => <span key={t} className="tchip known" title={TECH[t].text}>{TECH[t].name}<em>revealed</em></span>)}
-                  {mineView && kn.secret.map((t) => <span key={t} className="tchip secret" title={TECH[t].text}>{TECH[t].name}<em>secret · not yet used</em></span>)}
+                  {kn.known.map((t) => chip(p, t, false))}
+                  {mineView && kn.secret.map((t) => chip(p, t, true))}
                   {!kn.known.length && !(mineView && kn.secret.length) && <span className="tnone">{mineView ? "No breakthroughs yet" : "Nothing revealed"}</span>}
                 </span>
               </div>
             );
           })}</div>
+          {openTech && (
+            <div className="techdetail" role="note">
+              <b>{TECH_INFO[openTech.t].name}</b> <small>{RULES.factions[openTech.p].name}{openTech.secret ? " · secret until first used" : " · revealed"}</small>
+              <p>{techText(openTech.t, viewer === openTech.p ? "Your" : `${RULES.factions[openTech.p].name}'s`)}</p>
+              {viewer !== openTech.p && <p className="hint">{TECH_INFO[openTech.t].counter}</p>}
+            </div>
+          )}
         </section>
       )}
       <section>

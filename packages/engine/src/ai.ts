@@ -1,7 +1,7 @@
 import { RULES, landNeighbors, regionCoast, isSea, coastRegions, seaNeighbors } from "./data";
 import { landNeighbors as landNbrs } from "./data";
 import { apply } from "./engine";
-import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, cargoOf, freeSlot, walkNeighbors, canLand } from "./query";
+import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, cargoOf, freeSlot, walkNeighbors, canLand, facilityMax, canRaid, attackMoveBlock, deployCapacity } from "./query";
 import type { Action, GameState, PowerId, Unit, UnitType } from "./types";
 
 function enemyDist(s: GameState): Map<string, number> {
@@ -50,17 +50,38 @@ function amphibStep(s: GameState): Action | null {
         if (opts[0]) return { type: "move", unitIds: [tr.id], to: opts[0][0] };
       }
     } else if (freeSlot(s, tr, "land") && hostileAt(s, tr.loc, t).length === 0) {
-      const pool: Unit[] = [];
+      // A transport loads from one territory per turn: take the coast with the most troops to spare.
+      let pool: Unit[] = [];
       for (const r of coastRegions(tr.loc)) {
-        if (s.owners[r] !== p) continue;
+        if (s.owners[r] !== p || (tr.loadedFrom && tr.loadedFrom !== r)) continue;
         const here = unitsAt(s, r).filter((u) => u.owner === p && u.moves > 0 && ["infantry", "artillery", "tank"].includes(u.type));
         const keep = hasFacility(s, r) ? 2 : 0;
-        pool.push(...here.slice(0, Math.max(0, here.length - keep)).filter((u) => reachable(s, u).has(tr.loc)));
+        const avail = here.slice(0, Math.max(0, here.length - keep)).filter((u) => reachable(s, u).has(tr.loc));
+        if (avail.length > pool.length) pool = avail;
       }
-      if (pool.length >= 2 || (pool.length === 1 && false)) return { type: "move", unitIds: pool.slice(0, 2).map((u) => u.id), to: tr.loc };
+      if (pool.length >= 2) return { type: "move", unitIds: pool.slice(0, 2).map((u) => u.id), to: tr.loc };
     }
   }
   return null;
+}
+/** Send one idle bomber to wreck the best reachable enemy facility (needs fuel to come home). */
+function raidStep(s: GameState): Action | null {
+  const p = s.active, t = powerTeam(p);
+  let best: { u: Unit; loc: string; score: number } | null = null;
+  for (const u of s.units) {
+    if (u.owner !== p || u.type !== "bomber" || u.loadedOn || u.raiding || isSea(u.loc) || u.moves <= 0) continue;
+    for (const [loc, r] of reachable(s, u)) {
+      if (r.cost * 2 + ((u.m0 ?? u.moves) - u.moves) > u.moves) continue; // must be able to fly home
+      if (!canRaid(s, [u], loc) || attackMoveBlock(s, u, loc)) continue;
+      const room = facilityMax(s, loc) * 2 - facilityDamage(s, loc);
+      if (room <= 0) continue;
+      const guns = hostileAt(s, loc, t).filter((x) => x.type === "aa_gun").length;
+      if (guns) continue; // AA downs a raider on 1-4: not worth it
+      const score = facilityMax(s, loc) * 2 + Math.min(room, 3.5) - r.cost * 0.5;
+      if (score > 0 && (!best || score > best.score)) best = { u, loc, score };
+    }
+  }
+  return best ? { type: "move", unitIds: [best.u.id], to: best.loc, raid: true } : null;
 }
 function seaDistHome(s: GameState): Map<string, number> {
   const d = new Map<string, number>(); const q: string[] = [];
@@ -78,7 +99,7 @@ export function botAction(s: GameState): Action {
     case "purchase": {
       const hurt = s.heldHubs.find((h) => facilityDamage(s, h) > 0 && s.credits[p] > 0);
       if (hurt) return { type: "repair", at: hurt, points: Math.min(facilityDamage(s, hurt), s.credits[p]) };
-      const cap = s.heldHubs.reduce((a, h) => a + hubCapacity(s, h), 0) + 0;
+      const cap = deployCapacity(s, p);
       const queued = s.reserve[p].length;
       const menu: UnitType[] = ["infantry", "tank", "infantry", "artillery", "tank", "fighter", "infantry", "tank"];
       const trCount = s.units.filter((u) => u.owner === p && u.type === "transport").length + s.reserve[p].filter((x) => x === "transport").length;
@@ -95,7 +116,9 @@ export function botAction(s: GameState): Action {
     case "combat_move": {
       const am = amphibStep(s);
       if (am) return am;
-      const mine = s.units.filter((u) => u.owner === p && !u.loadedOn && def(u.type).dom !== "sea" && u.moves > 0);
+      const raid = raidStep(s);
+      if (raid) return raid;
+      const mine = s.units.filter((u) => u.owner === p && !u.loadedOn && def(u.type).dom !== "sea" && u.moves > 0 && !u.raiding);
       const targets = new Map<string, Unit[]>();
       for (const u of mine) {
         for (const [loc, r] of reachable(s, u)) {

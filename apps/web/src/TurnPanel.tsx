@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { canLand, def, plannedOrders, describeOrder, isSea, RULES, unitById, type GameState, type Unit } from "@game/engine";
+import { canLand, def, plannedOrders, describeOrder, groupPlannedOrders, isSea, RULES, unitById, type GameState, type Unit } from "@game/engine";
 import type { Session } from "./store";
 
 const NAME: Record<string, string> = { infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "AA gun", fighter: "Fighter", bomber: "Bomber", submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport" };
@@ -35,22 +35,29 @@ export function AircraftList({ game, onFocus }: { game: GameState; onFocus: (loc
   );
 }
 
-/** This phase's planned orders (moves, deployments, facilities, bombardments), each cancellable. */
+/** This phase's planned orders (moves, deployments, facilities, bombardments), each cancellable. A transport's load, sail and unload orders sit together as one trip. */
 export function MoveList({ session, game, cancelAt, undo }: { session: Session; game: GameState; cancelAt?: (i: number) => boolean; undo: () => void }) {
-  const items = plannedOrders(session.history, session.acts ?? [], game.phase);
+  const items = plannedOrders(session.history, session.acts ?? [], game.phase, game);
   if (!items.length) return null;
+  const row = (o: (typeof items)[number], step?: number) => {
+    const d = describeOrder(o);
+    return (
+      <div key={o.index} className={`mrow${o.chain ? ` trip ${o.chain.role}` : ""}`}>
+        {step ? <b className="stepno" aria-hidden>{step}</b> : null}
+        <span className="tx">{d.text}<em>{d.sub}</em></span>
+        {cancelAt && <button aria-label={`Cancel: ${d.text}, ${d.sub}`} title={o.chain?.role === "load" ? "Cancel this load (later steps of this trip are cancelled too)" : "Cancel this order"} onClick={() => cancelAt(o.index)}>×</button>}
+      </div>
+    );
+  };
   return (
     <div className="movelist">
       <h5>Planned orders <button className="undo1" onClick={undo}>↶ Undo last</button></h5>
-      {items.map((o) => {
-        const d = describeOrder(o);
-        return (
-          <div key={o.index} className="mrow">
-            <span className="tx">{d.text}<em>{d.sub}</em></span>
-            {cancelAt && <button aria-label={`Cancel: ${d.text}, ${d.sub}`} title="Cancel this order" onClick={() => cancelAt(o.index)}>×</button>}
-          </div>
-        );
-      })}
+      {groupPlannedOrders(items).map((g, i) => g.transportId ? (
+        <div key={g.transportId} className="tripbox" role="group" aria-label={g.title}>
+          <div className="triphead">⚓ {g.title}<small>Cancelling a step cancels the steps after it</small></div>
+          {g.orders.map((o, k) => row(o, k + 1))}
+        </div>
+      ) : row(g.orders[0]!))}
     </div>
   );
 }

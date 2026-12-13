@@ -14,6 +14,7 @@ export const project = (lon: number, lat: number): [number, number] => P([lon, l
 // water-only polygons and label anchors into data/seazones.json.
 import seaAnchorData from "./data/seaanchors.json";
 import seaZones from "./data/seazones.json";
+import { seamFreeEdges } from "./data/seam.mjs";
 const SEA = seaAnchorData as unknown as Record<string, [number, number, string]>;
 const ZONES = seaZones as unknown as { zones: Record<string, string>; anchors: Record<string, [number, number]> };
 
@@ -25,9 +26,10 @@ const PLACE: Record<string, [number, number]> = {
 export const seaAnchors: Anchor[] = Object.keys(SEA).map((id) => { const p = PLACE[id] ?? ZONES.anchors[id]!; return { id, x: p[0], y: p[1] }; });
 export const seaName = (id: string) => SEA[id]?.[2] ?? id;
 
-export interface SeaCell extends Anchor { path: string }
+export interface SeaCell extends Anchor { path: string; edge: string }
 export function buildSeaCells(): SeaCell[] {
-  return seaAnchors.map((a) => ({ ...a, path: ZONES.zones[a.id] ?? "" }));
+  // `path` fills and hit-tests the zone; `edge` strokes it without the straight cut where a zone meets the seam
+  return seaAnchors.map((a) => { const path = ZONES.zones[a.id] ?? ""; return { ...a, path, edge: seamFreeEdges(path, world.w) }; });
 }
 
 export interface RegionGeo { id: string; d: string; x: number; y: number; size: number }
