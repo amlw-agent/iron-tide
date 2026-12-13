@@ -71,23 +71,12 @@ struct BattleCinematic: View {
                 Text(role).font(.caption2.bold())
             }
             .frame(width: 84, alignment: .leading)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
-                    ForEach(rolls) { r in
-                        VStack(spacing: 1) {
-                            PieceIcon(owner: r.owner, type: r.shooter, size: 14)
-                            Text("\(r.roll)").font(.headline.monospacedDigit())
-                            Text("≤\(r.need)").font(.system(size: 9))
-                        }
-                        .frame(width: 40, height: 52)
-                        .background((r.hit ? Theme.hit : Theme.miss).opacity(0.9), in: .rect(cornerRadius: 8))
-                        .overlay(alignment: .topTrailing) { Image(systemName: r.hit ? "checkmark" : "xmark").font(.system(size: 8, weight: .heavy)).padding(3) }
-                        .accessibilityLabel("\(role) rolled \(r.roll), needed \(r.need), \(r.hit ? "hit" : "miss")")
-                    }
+            DiceFlow {
+                ForEach(rolls) { r in
+                    DieCard(roll: r, role: role)
                 }
             }
-            .defaultScrollAnchor(.leading, for: .alignment)
-            .frame(height: 54)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(.black.opacity(0.4), in: .rect(cornerRadius: 10))
@@ -148,5 +137,63 @@ struct BattleSceneView: UIViewRepresentable {
         coordinator.updates?.cancel()
         uiView.scene.anchors.removeAll()
         coordinator.director = nil
+    }
+}
+
+/// One die: the card grows with the space the layout gives it.
+private struct DieCard: View {
+    let roll: BattleHUD.Roll
+    let role: String
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            VStack(spacing: 1) {
+                PieceIcon(owner: roll.owner, type: roll.shooter, size: w * 0.36)
+                Text("\(roll.roll)").font(.system(size: w * 0.42, weight: .semibold).monospacedDigit())
+                Text("≤\(roll.need)").font(.system(size: max(9, w * 0.2)))
+            }
+            .frame(width: w, height: g.size.height)
+            .background((roll.hit ? Theme.hit : Theme.miss).opacity(0.9), in: .rect(cornerRadius: w * 0.2))
+            .overlay(alignment: .topTrailing) { Image(systemName: roll.hit ? "checkmark" : "xmark").font(.system(size: max(8, w * 0.2), weight: .heavy)).padding(3) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(role) rolled \(roll.roll), needed \(roll.need), \(roll.hit ? "hit" : "miss")")
+    }
+}
+
+/// Lays dice across the full width: as few lines as possible, each card as large as fits up to `maxCard`,
+/// shrinking to `minCard` before another line is started (at most `maxLines`, then they shrink further).
+private struct DiceFlow: Layout {
+    var gap: CGFloat = 5
+    var minCard: CGFloat = 36
+    var maxCard: CGFloat = 76
+    var maxLines = 3
+    var aspect: CGFloat = 1.3
+
+    private func plan(_ n: Int, _ width: CGFloat) -> (card: CGFloat, cols: Int) {
+        guard n > 0, width > 0 else { return (minCard, 1) }
+        for lines in 1...maxLines {
+            let cols = Int((Double(n) / Double(lines)).rounded(.up))
+            let card = min(maxCard, (width - gap * CGFloat(cols - 1)) / CGFloat(cols))
+            if card >= minCard || lines == maxLines { return (max(card, 20), cols) }
+        }
+        return (minCard, n)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 400
+        let p = plan(subviews.count, width)
+        let lines = max(1, Int((Double(subviews.count) / Double(p.cols)).rounded(.up)))
+        return CGSize(width: width, height: CGFloat(lines) * p.card * aspect + CGFloat(lines - 1) * gap)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let p = plan(subviews.count, bounds.width)
+        for (i, v) in subviews.enumerated() {
+            let x = bounds.minX + CGFloat(i % p.cols) * (p.card + gap)
+            let y = bounds.minY + CGFloat(i / p.cols) * (p.card * aspect + gap)
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: p.card, height: p.card * aspect))
+        }
     }
 }
