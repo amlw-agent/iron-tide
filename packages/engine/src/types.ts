@@ -14,6 +14,8 @@ export interface UnitDef {
 export interface RegionDef {
   name: string; owner: Owner; income: number; vp: number; hub: boolean;
   terrain: string; coast: string[];
+  /** Sealed terrain (the Sahara): no land unit may enter, cross or land there; aircraft may only overfly it. */
+  closed?: boolean;
 }
 export interface Toggles {
   research: boolean; power_abilities: boolean; loot: boolean; neutral_penalty: boolean;
@@ -81,6 +83,7 @@ export interface GameState {
   units: Unit[];
   nextId: number;
   tech: Record<PowerId, Breakthrough[]>;
+  bombardPick?: Record<string, string>; // ship id -> landing it shells (only matters when two landings are in reach)
   lossOrders?: LossOrders;   // attacker casualty order per army (units that entered from the same origin)
   revealed?: Partial<Record<PowerId, Breakthrough[]>>; // breakthroughs other powers have seen in use
   heldHubs: string[];
@@ -120,6 +123,7 @@ export type Action =
   | { type: "deploy"; unit: UnitType; at: string; sea?: string }
   | { type: "ukShip"; unitId: string; to: string }
   | { type: "policy"; policy: Partial<CasualtyPolicy> }
+  | { type: "bombardTarget"; shipId: string; loc: string }
   | { type: "lossOrder"; loc: string; from: string; order: UnitType[] }
   | { type: "endPhase" };
 

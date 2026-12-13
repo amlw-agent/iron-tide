@@ -3,7 +3,7 @@ import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, POWERS, apply, def, reachable, moveTargets, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
+  RULES, POWERS, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
@@ -192,7 +192,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
     }
     if (plan) { if (id !== plan) { setPlan(null); } else return; }
     if (picked.length && targets.has(id)) {
-      const isAttack = mode !== "uk" && (isSea(id) ? hostileAt(game, id, powerTeam(game.active)).length > 0 : hostileAt(game, id, powerTeam(game.active)).length > 0 || game.owners[id] === "N");
+      const isAttack = mode !== "uk" && isAttackMove(game, pickedUnits, id);
       if (isAttack) { setPlan(id); setSelected(id); return; }
       const ok = mode === "uk"
         ? act({ type: "ukShip", unitId: picked[0]!, to: id })
@@ -200,7 +200,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
       if (ok) { clearPick(); setSelected(id); }
       return;
     }
-    if (picked.length && game.phase === "combat_move" && !targets.has(id)) {
+    if (picked.length && (game.phase === "combat_move" || game.phase === "noncombat") && !targets.has(id)) {
       const why = pickedUnits.map((u) => whyCantMove(game, u, id)).find(Boolean);
       if (why) { say(why); return; }
     }
@@ -391,6 +391,10 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
     return <>
       {!pend.length && <div className="note">No battles pending.</div>}
       {pend.map((loc) => <BattleRow key={loc} game={game} loc={loc} open={() => openBattle(loc)} />)}
+      {bombardChoices(game).map((c) => <div key={c.shipId} className="note">
+        <div>⚓ {c.type} in {nm(c.at)} can shell one landing:</div>
+        <div className="row">{c.options.map((l) => <button key={l} className={c.pick === l ? "on" : ""} onClick={() => act({ type: "bombardTarget", shipId: c.shipId, loc: l })}>{nm(l)}</button>)}</div>
+      </div>)}
       {bombers.map((b) => <button key={b.id} onClick={() => act({ type: "raid", unitId: b.id })}>Bomb the facility at {nm(b.loc)}</button>)}
       <button className="primary" onClick={endPhase} disabled={pend.length > 0}>{pend.length ? "Resolve battles first" : "Continue"}</button>
     </>;
@@ -474,6 +478,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
       {reg ? nm(loc) : seaName(loc)}
       {reg && <small>{game.owners[loc] === "N" ? "Neutral" : RULES.factions[game.owners[loc] as PowerId].name} · income {reg.income}{reg.vp ? " · ★ victory point" : ""}{hasFacility(game, loc) ? ` · industrial facility ${hubCapacity(game, loc)}/${facilityMax(game, loc)}${facilityDamage(game, loc) ? ` (${facilityDamage(game, loc)} damage)` : ""}` : ""} · {reg.terrain}</small>}
       {!reg && <small>Sea zone{isIceZone(loc) && game.toggles.arctic_winter !== false ? (arcticFrozen(game) ? " · ❄ frozen: ships cannot enter until spring" : arcticFreezesNext(game) ? " · open now, freezes next round" : " · open to ships") : ""}</small>}
+    {reg?.closed && <div className="note barriernote">⛰ Sealed desert: no land unit can enter, cross or land here. Aircraft may fly over but cannot stop.</div>}
     {reg && game.toggles.impassable_borders !== false && RULES.impassable.filter((b) => b.link.includes(loc)).map((b) => <div key={b.name} className="note barriernote">⛰ {b.name}: no land route to {nm(b.link[0] === loc ? b.link[1] : b.link[0])}. Aircraft may cross.</div>)}
     </h3>
     {!sorted.length && <div className="note">No units.</div>}

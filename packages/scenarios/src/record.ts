@@ -57,3 +57,20 @@ save("bot-war-all-toggles", "Every optional rule on (research, abilities, loot, 
 save("bot-war-no-toggles", "Every optional rule off: the bare base game.", ALL_OFF, war(77, ALL_OFF, 2500), 100);
 save("amphibious-landing", "The first amphibious assault of a bot war, plus the turns after it.", ALL_ON, moment(ALL_ON, (g, p) => newReport(g, p) && !!g.lastReport!.amphib, 40), 10);
 save("aircraft-out-of-fuel", "The first aircraft lost for ending a turn with nowhere to land.", ALL_ON, moment(ALL_ON, (g, p) => fuelLine(g) && !fuelLine(p), 30), 10);
+
+/** A scripted ferry: Japan sails an empty transport, loads troops, sails again and lands them, all in one attack-move phase. */
+const ferry = () => {
+  const seed = 3; let g = newGame(seed, ALL_ON as Partial<GameState["toggles"]>);
+  const acts: Action[] = [];
+  const go = (a: Action) => { g = apply(g, a); acts.push(a); };
+  while (g.active !== "J" || g.phase !== "combat_move") go({ type: "endPhase" });
+  const tr = g.units.find((u) => u.owner === "J" && u.type === "transport" && u.loc === "japan_sea")!;
+  const inf = g.units.find((u) => u.owner === "J" && u.type === "infantry" && u.loc === "rising_isles")!;
+  go({ type: "move", unitIds: [tr.id], to: "jp_east" });
+  go({ type: "move", unitIds: [inf.id], to: "jp_east" });
+  go({ type: "move", unitIds: [tr.id], to: "e_china" });
+  go({ type: "move", unitIds: [inf.id], to: "formosa" });
+  for (let i = 0; i < 12; i++) go({ type: "endPhase" });
+  return { seed, actions: acts };
+};
+save("transport-ferry", "Transport sails empty, loads troops, sails again and unloads in one attack-move phase.", ALL_ON, ferry, 5);
