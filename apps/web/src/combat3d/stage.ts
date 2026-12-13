@@ -21,7 +21,7 @@ interface Unit {
   sink?: { t: number; tilt: number; dur: number }; ragdoll?: { o: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; done: boolean }[]; aim?: number; recoilT: number[];
   offshore?: boolean; bob: number;
 }
-interface Proj { kind: "shell" | "tracer" | "bomb" | "torpedo" | "flak"; p: THREE.Vector3; v: THREE.Vector3; g: number; t: number; max: number; mesh?: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; arc: number; side: Side; land: () => void; trail: number }
+interface Proj { style?: "tank" | "artillery" | "naval"; w?: number; col?: number; kind: "shell" | "tracer" | "bomb" | "torpedo" | "flak"; p: THREE.Vector3; v: THREE.Vector3; g: number; t: number; max: number; mesh?: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; arc: number; side: Side; land: () => void; trail: number }
 export interface StageCallbacks { onRound(n: number, total: number): void; onCounts(atk: number, def: number): void; onDone(): void; onBanner?(txt: string): void; onRoll?(b: Beat): void; onFire?(b: Beat): void; onDeath?(id: string): void }
 type Ev = { t: number; fn: () => void };
 
@@ -31,7 +31,7 @@ export class Stage {
   center = V(); S = 1; ts = 1; slow = 0; done = false; finished = false; trauma = 0; clock = 0; paused = false;
   cam = { pos: V(0, 40, 90), look: V(), tpos: V(0, 40, 90), tlook: V(), drift: V(), ease: 3, fov: 45, tfov: 45, follow: undefined as undefined | (() => THREE.Vector3) };
   private tracerMesh: THREE.Mesh; private shellGeo = new THREE.SphereGeometry(0.35, 8, 6); private shellMat = new THREE.MeshBasicMaterial({ color: 0xfff1c0 });
-  private tracerGeo = new THREE.BoxGeometry(0.1, 0.1, 2); private tracerMats = { atk: new THREE.MeshBasicMaterial({ color: 0xffd45a }), def: new THREE.MeshBasicMaterial({ color: 0xff7a5a }) };
+  private tracerGeo = new THREE.BoxGeometry(0.1, 0.1, 2); private tracerMats = { atk: new THREE.MeshBasicMaterial({ color: 0xffffff }), def: new THREE.MeshBasicMaterial({ color: 0xffffff }) }; private tc = new THREE.Color();
   private tracers: THREE.InstancedMesh; private tracerMax = 400; private roundEnd = 0;
   private disposeList: { dispose(): void }[] = []; private objs: THREE.Object3D[] = []; private rand: () => number;
   private lastCut = -9; private heroCount = 0; private total = 0;
@@ -297,9 +297,25 @@ export class Stage {
   }
 
   // ---------- projectiles ----------
-  private spawn(kind: Proj["kind"], from: THREE.Vector3, to: THREE.Vector3, time: number, arc: number, side: Side, land: () => void) {
-    const p: Proj = { kind, p: from.clone(), v: V(), g: 0, t: 0, max: time, from: from.clone(), to: to.clone(), arc, side, land, trail: 0 };
-    if (kind === "shell" || kind === "bomb") { const m = new THREE.Mesh(kind === "bomb" ? new THREE.CapsuleGeometry(0.4, 1.2, 4, 8) : this.shellGeo, kind === "bomb" ? new THREE.MeshStandardMaterial({ color: 0x23262a }) : this.shellMat); this.scene.add(m); p.mesh = m; if (kind === "bomb") m.rotation.z = Math.PI / 2; }
+  private spawn(kind: Proj["kind"], from: THREE.Vector3, to: THREE.Vector3, time: number, arc: number, side: Side, land: () => void, opt: { style?: Proj["style"]; w?: number; col?: number } = {}) {
+    const p: Proj = { kind, p: from.clone(), v: V(), g: 0, t: 0, max: time, from: from.clone(), to: to.clone(), arc, side, land, trail: 0, ...opt };
+    if (kind === "shell") {
+      // tank rounds are thin glowing penetrators, field guns throw a dark brass shell, naval guns a long heavy one
+      const st = opt.style ?? "tank"; const r = st === "naval" ? 0.5 : st === "artillery" ? 0.32 : 0.16, len = st === "naval" ? 2.2 : st === "artillery" ? 1.5 : 1.0;
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 8).rotateX(Math.PI / 2), st === "tank" ? new THREE.MeshBasicMaterial({ color: 0xffe0a0 }) : new THREE.MeshStandardMaterial({ color: st === "naval" ? 0x2c2f33 : 0x8a6a30, metalness: 0.8, roughness: 0.35, emissive: 0x401800 }));
+      this.scene.add(m); p.mesh = m;
+    } else if (kind === "bomb") {
+      // finned aerial bomb: teardrop body, cruciform tail
+      const g = new THREE.Group(); const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 1.3, 4, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a3f33, metalness: 0.5, roughness: 0.5 })); g.add(body);
+      for (let i = 0; i < 2; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(i ? 1.1 : 0.05, i ? 0.05 : 1.1, 0.7), new THREE.MeshStandardMaterial({ color: 0x23262a })); f.position.z = -1.0; g.add(f); }
+      this.scene.add(g); p.mesh = g;
+    } else if (kind === "torpedo") {
+      // long steel fish with a red warhead band, running just under the surface
+      const g = new THREE.Group(); const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 4.2, 4, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6b7378, metalness: 0.8, roughness: 0.35 })); g.add(hull);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.4, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb02a1e })); band.position.z = 1.4; g.add(band);
+      for (let i = 0; i < 2; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(i ? 1.0 : 0.05, i ? 0.05 : 1.0, 0.5), new THREE.MeshStandardMaterial({ color: 0x23262a })); f.position.z = -2.3; g.add(f); }
+      this.scene.add(g); p.mesh = g;
+    }
     this.projs.push(p);
   }
   private updateProjs(dt: number) {
@@ -307,18 +323,19 @@ export class Stage {
     for (let i = this.projs.length - 1; i >= 0; i--) {
       const p = this.projs[i]!; p.t += dt; const k = clamp(p.t / p.max, 0, 1); const prev = p.p.clone();
       p.p.lerpVectors(p.from, p.to, p.kind === "bomb" ? k * k * 0.4 + k * 0.6 : k);
-      if (p.kind === "bomb") { p.p.y = lerp(p.from.y, p.to.y, k * k); } else if (p.kind === "torpedo") { p.p.y = -1.0; } else p.p.y += Math.sin(k * Math.PI) * p.arc;
+      if (p.kind === "bomb") { p.p.y = lerp(p.from.y, p.to.y, k * k); } else if (p.kind === "torpedo") { p.p.y = -0.15; } else p.p.y += Math.sin(k * Math.PI) * p.arc;
       const dir = p.p.clone().sub(prev); const l = dir.length(); if (l > 1e-4) dir.divideScalar(l);
-      if (p.mesh) { p.mesh.position.copy(p.p); if (p.kind === "shell") p.mesh.scale.set(1 + Math.min(4, l / Math.max(dt, 0.001) / 60), 1, 1); if (l > 1e-4) p.mesh.lookAt(p.p.clone().add(dir)); if (p.kind === "bomb") { p.mesh.lookAt(p.p.clone().add(dir)); p.mesh.rotateY(Math.PI / 2); } }
-      if (p.kind === "shell" || p.kind === "flak") { this.fire.emit(p.p.x, p.p.y, p.p.z, 0, 0, 0, 0.18, 1.7, 0.2, 0xffb050, 0xff4010, 0.9); this.smoke.emit(p.p.x, p.p.y, p.p.z, rnd(-0.3, 0.3), rnd(0, 0.4), rnd(-0.3, 0.3), 0.9, 0.9, 2.6, 0xd0ccc4, 0xa09c94, 0.28); }
+      if (p.mesh) { p.mesh.position.copy(p.p); if (l > 1e-4) p.mesh.lookAt(p.p.clone().add(dir)); if (p.kind === "shell" && p.style === "tank") p.mesh.scale.set(1, 1, 1 + Math.min(3, l / Math.max(dt, 0.001) / 80)); }
+      if (p.kind === "shell" && p.style === "tank") { this.fire.emit(p.p.x, p.p.y, p.p.z, 0, 0, 0, 0.1, 0.9, 0.12, 0xffe6a8, 0xff8a30, 0.9); }
+      else if (p.kind === "shell" || p.kind === "flak") { this.fire.emit(p.p.x, p.p.y, p.p.z, 0, 0, 0, 0.18, 1.7, 0.2, 0xffb050, 0xff4010, 0.9); this.smoke.emit(p.p.x, p.p.y, p.p.z, rnd(-0.3, 0.3), rnd(0, 0.4), rnd(-0.3, 0.3), 0.9, 0.9, 2.6, 0xd0ccc4, 0xa09c94, 0.28); }
       if (p.kind === "bomb") this.smoke.emit(p.p.x, p.p.y, p.p.z, 0, 0, 0, 0.7, 0.8, 2, 0xbfbab0, 0x9a968e, 0.2);
       if (p.kind === "torpedo") { this.smoke.emit(p.p.x, 0.3, p.p.z, rnd(-0.4, 0.4), 0.5, rnd(-0.4, 0.4), 1.8, 1.2, 3.2, 0xe8f6ff, 0xb0d4e6, 0.5); this.fire.emit(p.p.x, 0.2, p.p.z, 0, 0, 0, 0.15, 1.1, 0.5, 0xbfe9ff, 0x80c0ff, 0.7); }
       if (p.kind === "tracer") { // instanced streak
-        if (ti < this.tracerMax) { q.setFromUnitVectors(V(0, 0, 1), dir.lengthSq() ? dir : V(0, 0, 1)); sc.set(1, 1, 1 + Math.min(2.5, l * 0.5)); m4.compose(p.p, q, sc); this.tracers.setMatrixAt(ti++, m4); }
+        if (ti < this.tracerMax) { q.setFromUnitVectors(V(0, 0, 1), dir.lengthSq() ? dir : V(0, 0, 1)); const w = p.w ?? 1; sc.set(w, w, 1 + Math.min(2.5, l * 0.5)); m4.compose(p.p, q, sc); this.tracers.setColorAt(ti, this.tc.setHex(p.col ?? 0xffd45a)); this.tracers.setMatrixAt(ti++, m4); }
       }
-      if (k >= 1) { if (p.mesh) { this.scene.remove(p.mesh); if (p.kind === "bomb") (p.mesh as THREE.Mesh).geometry.dispose(); } this.projs.splice(i, 1); p.land(); }
+      if (k >= 1) { if (p.mesh) { this.scene.remove(p.mesh); p.mesh.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); } this.projs.splice(i, 1); p.land(); }
     }
-    this.tracers.count = ti; this.tracers.instanceMatrix.needsUpdate = true; void up;
+    this.tracers.count = ti; this.tracers.instanceMatrix.needsUpdate = true; if (this.tracers.instanceColor) this.tracers.instanceColor.needsUpdate = true; void up;
   }
 
   // ---------- firing a beat ----------
@@ -355,7 +372,7 @@ export class Stage {
       const to = land(water ? "ship" : "ground"); const t = flight(sh.ru.type === "artillery" ? 70 : sh.ru.type === "tank" ? 120 : 95);
       const arc = sh.ru.type === "artillery" ? sh.pos.distanceTo(to) * 0.35 : sh.ru.type === "tank" ? 1.5 : sh.pos.distanceTo(to) * 0.12;
       const from = muz.getWorldPosition(V()); if (!b.hit) to.y = water ? 0 : to.y;
-      this.spawn("shell", from, b.hit ? target : to, t, arc, b.shooterSide, () => doLand(b.hit ? target : to, sizeOf(tg.ru.type), water ? (tg.ru.type === "submarine" ? "water" : "ship") : "ground"));
+      this.spawn("shell", from, b.hit ? target : to, t, arc, b.shooterSide, () => doLand(b.hit ? target : to, sizeOf(tg.ru.type), water ? (tg.ru.type === "submarine" ? "water" : "ship") : "ground"), { style: sh.ru.type === "tank" ? "tank" : sh.ru.type === "artillery" ? "artillery" : "naval" });
       if (hero && b.hit && b.destroyed) this.heroImpact(t);
     } else if (kind === "tracerBurst" || kind === "aaBurst") {
       const aa = kind === "aaBurst"; const n = aa ? 9 : sh.ru.type === "infantry" ? 7 : 8; const from = muz.getWorldPosition(V());
@@ -363,14 +380,14 @@ export class Stage {
       const end = land(AIR.has(tg.ru.type) ? "air" : "ground");
       for (let i = 0; i < n; i++) {
         const dly = i * (aa ? 0.07 : 0.09); const spread = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(aa ? 2.2 : 1.6);
-        this.later.push({ t: this.head + dly, fn: () => { const f0 = muz.getWorldPosition(V()); this.muzzleFlash(sh, muz, aa ? 1 : 0.5); const to = (b.hit ? target : end).clone().add(spread); this.spawn("tracer", f0, to, clamp(f0.distanceTo(to) / 150, 0.12, 0.9), 0, b.shooterSide, () => { if (!b.hit) { this.puffDirt(to, water); return; } if (i === n - 1) doLand(target, sizeOf(tg.ru.type), AIR.has(tg.ru.type) ? "air" : water ? "ship" : "ground"); else this.sparks(to); }); } });
+        this.later.push({ t: this.head + dly, fn: () => { const f0 = muz.getWorldPosition(V()); this.muzzleFlash(sh, muz, aa ? 1 : 0.5); const to = (b.hit ? target : end).clone().add(spread); this.spawn("tracer", f0, to, clamp(f0.distanceTo(to) / 150, 0.12, 0.9), 0, b.shooterSide, () => { if (!b.hit) { this.puffDirt(to, water); return; } if (i === n - 1) doLand(target, sizeOf(tg.ru.type), AIR.has(tg.ru.type) ? "air" : water ? "ship" : "ground"); else this.sparks(to); }, aa ? { w: 1.7, col: 0xff5a30 } : { w: 0.6, col: 0xffe27a }); } });
       }
       void from;
       if (aa) this.later.push({ t: this.head + 0.5, fn: () => { const bp = (b.hit ? target : end); for (let i = 0; i < 3; i++) { const q = bp.clone().add(V(rnd(-3, 3), rnd(-2, 3), rnd(-3, 3))); this.smoke.emit(q.x, q.y, q.z, 0, 1, 0, 2.2, 3, 9, 0x2a2927, 0x6a6862, 0.8); this.fire.emit(q.x, q.y, q.z, 0, 0, 0, 0.14, 7, 1, 0xfff0b0, 0xffa040, 0.9); } } });
     } else if (kind === "strafe") {
       const from = sh.pos.clone(); sfx.rattle(1.4, this.camera.position.distanceTo(sh.pos) / S);
       const end = land("ground"); const n = 14;
-      for (let i = 0; i < n; i++) this.later.push({ t: this.head + i * 0.035, fn: () => { const f0 = sh.pos.clone().add(V(0, -1, i % 2 ? 4 : -4)); const to = (b.hit ? target : end).clone().add(V(rnd(-3, 3), 0, rnd(-3, 3))); this.fire.emit(f0.x, f0.y, f0.z, 0, 0, 0, 0.06, 3, 0.5, 0xfff0a0, 0xff9a40, 1); this.spawn("tracer", f0, to, clamp(f0.distanceTo(to) / 170, 0.15, 1), 0, b.shooterSide, () => { if (i === n - 1) doLand(target, sizeOf(tg.ru.type), water ? "ship" : "ground"); else this.puffDirt(to, water); }); } });
+      for (let i = 0; i < n; i++) this.later.push({ t: this.head + i * 0.035, fn: () => { const f0 = sh.pos.clone().add(V(0, -1, i % 2 ? 4 : -4)); const to = (b.hit ? target : end).clone().add(V(rnd(-3, 3), 0, rnd(-3, 3))); this.fire.emit(f0.x, f0.y, f0.z, 0, 0, 0, 0.06, 3, 0.5, 0xfff0a0, 0xff9a40, 1); this.spawn("tracer", f0, to, clamp(f0.distanceTo(to) / 170, 0.15, 1), 0, b.shooterSide, () => { if (i === n - 1) doLand(target, sizeOf(tg.ru.type), water ? "ship" : "ground"); else this.puffDirt(to, water); }, { w: 1.1, col: 0xfff3b0 }); } });
       void from;
     } else if (kind === "bomb") {
       const from = sh.pos.clone().add(V(0, -2, 0)); const to = land(water ? "ship" : "ground"); const t = clamp((from.y - to.y) / 20 + 0.5, 1.0, 2.6);
