@@ -186,12 +186,24 @@ export function attackMoveBlock(s: GameState, u: Unit, to: string): string | nul
   if (isSea(to)) {
     if (hostileHere) return null;
     if (d.dom === "land") return null; // boarding a transport
-    if (u.type === "transport" && cargoOf(s, u.id).length) return null;
+    // transports are non-combatants: they may ferry (load, sail, load more, sail, unload) during the attack-move phase
+    if (u.type === "transport") return null;
     if (d.dom === "sea" && (u.type === "cruiser" || u.type === "battleship") && coastRegions(to).some((r) => regionTeam(s, r) !== team)) return null;
     return ATTACK_MOVE_MSG;
   }
   if (hostileHere || regionTeam(s, to) !== team) return null;
+  if (d.dom === "land" && u.loadedOn) return null; // landing troops on your own coast completes a ferry
   return ATTACK_MOVE_MSG;
+}
+/**
+ * Would moving these units to `to` start a fight the player must confirm (the attack panel)?
+ * Troops boarding a transport in a sea zone are never an attack, even if an enemy ship sits there:
+ * the sea battle is fought later, in the combat phase.
+ */
+export function isAttackMove(s: GameState, units: Unit[], to: string): boolean {
+  const hostile = hostileAt(s, to, powerTeam(s.active)).length > 0;
+  if (isSea(to)) return hostile && !units.every((u) => def(u.type).dom === "land" && !u.loadedOn);
+  return hostile || s.owners[to] === "N";
 }
 /** Destinations a unit may pick right now, honouring the attack-move limit. */
 export function moveTargets(s: GameState, u: Unit): Map<string, Reach> {
@@ -284,8 +296,15 @@ export function whyCantMove(s: GameState, u: Unit, to: string): string | null {
     if (u.moves < 1) return "That unit has no movement left to board.";
     if (hostileAt(s, u.loc, team).length || regionTeam(s, u.loc) !== team) return "Troops can only board from territory you hold with no enemy units in it.";
     if (!unitsAt(s, to).some((x) => unitTeam(x) === team && x.type === "transport")) return `There is no friendly transport in ${nm(to)} to board.`;
+    if (hostileAt(s, to, team).length && s.phase !== "combat_move") return `An enemy ship is in ${nm(to)}. Troops can board there only during the attack-move phase, which starts the sea battle.`;
     return `Every transport in ${nm(to)} is full.`;
   }
+  if (d.dom === "land" && u.loadedOn) {
+    if (hostileAt(s, u.loc, team).length) return `Enemy ships are in ${nm(u.loc)}. Troops can't disembark until that sea battle is won.`;
+    if (!regionCoast(to).includes(u.loc)) return `${nm(to)} doesn't border ${nm(u.loc)}, so the troops can't land there.`;
+    return `Troops can land only on territory you hold during the support move; to land on enemy or neutral ground do it in the attack-move phase.`;
+  }
+  if (u.type === "transport" && isSea(to) && hostileAt(s, to, team).length) return `${nm(to)} holds enemy ships; a transport can't sail into them outside the attack-move phase.`;
   if (u.moves < 1) return "That unit has no movement left this phase.";
   return `${nm(to)} is out of reach for that unit this phase (distance, closed borders, or blocked terrain).`;
 }
