@@ -270,6 +270,9 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
           {game.winner ? <Winner game={game} onNew={quit} /> : (
             <>
+              {(game.vpPending ?? []).length > 0 && (
+                <section className="phase pending" role="status"><h2>Victory pending end of round</h2><p>{(game.vpPending ?? []).join(" and ")} hold{(game.vpPending ?? []).length === 1 ? "s" : ""} {game.toggles.victory_vp} victory points. The round finishes first; they win only if they still hold the threshold when it ends.</p></section>
+              )}
               <section className="phase">
                 <h2>{PHASE_LABEL[game.phase]}{!remote && isBot ? <span className="botbadge"> · bot thinking…</span> : null}{remote && !human ? <span className="botbadge"> · waiting for {remote.names[game.active] ?? "bot"}</span> : null}</h2>
                 <p>{hint ?? PHASE_HELP[game.phase]}</p>

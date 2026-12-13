@@ -325,6 +325,31 @@ function endPhase(s: GameState) {
   if (s.phase === "combat" && !pendingBattles(s).length) { s.phase = "combat"; }
 }
 
+const vpMet = (s: GameState, tm: Team) => s.round >= 4 && vpOf(s, tm) >= s.toggles.victory_vp;
+
+/** Teams that currently hold the victory-point threshold. They only win if they still hold it when the round ends. */
+function updateVpPending(s: GameState) {
+  const now = (["Axis", "Allies"] as Team[]).filter((tm) => vpMet(s, tm));
+  for (const tm of now) if (!(s.vpPending ?? []).includes(tm)) s.log.push(`${tm} hold ${vpOf(s, tm)} victory points. Victory is pending the end of the round.`);
+  for (const tm of s.vpPending ?? []) if (!now.includes(tm)) s.log.push(`${tm} lost the victory-point threshold before the round ended.`);
+  s.vpPending = now;
+}
+
+/** End of a full round: a team that still holds the threshold wins. If both do, more points wins, then income, else a draw. */
+function resolveVpVictory(s: GameState): boolean {
+  const ax = vpMet(s, "Axis"), al = vpMet(s, "Allies");
+  if (!ax && !al) return false;
+  const a = vpOf(s, "Axis"), b = vpOf(s, "Allies");
+  let w: Team | "draw";
+  if (ax && al) {
+    const ia = grossTeamIncome(s, "Axis"), ib = grossTeamIncome(s, "Allies");
+    w = a !== b ? (a > b ? "Axis" : "Allies") : ia !== ib ? (ia > ib ? "Axis" : "Allies") : "draw";
+  } else w = ax ? "Axis" : "Allies";
+  s.winner = w;
+  s.winReason = ax && al ? `both alliances held the threshold at round end (${a} to ${b} victory points)` : `held ${w === "Axis" ? a : b} victory points at the end of the round`;
+  return true;
+}
+
 function endTurn(s: GameState) {
   const p = s.active;
   // income
@@ -341,7 +366,7 @@ function endTurn(s: GameState) {
   s.log.push(`${RULES.factions[p].name} collects ${inc} credits.`);
   // victory
   const t = powerTeam(p);
-  if (s.round >= 4 && vpOf(s, t) >= s.toggles.victory_vp) { s.winner = t; s.winReason = `holds ${vpOf(s, t)} victory points`; return; }
+  updateVpPending(s);
   const other: Team = t === "Axis" ? "Allies" : "Axis";
   const hubsOf = (tm: Team) => Object.keys(facilityMap(s)).filter((id) => s.owners[id] !== "N" && powerTeam(s.owners[id] as PowerId) === tm).length;
   if (hubsOf(other) === 0) { s.winner = t; s.winReason = "eliminated the enemy's hubs"; return; }
@@ -357,6 +382,7 @@ function endTurn(s: GameState) {
     if (incomeOf(s, np) > 0 || s.units.some((u) => u.owner === np)) break;
   }
   if (ni <= idx) {
+    if (resolveVpVictory(s)) return;
     s.round += 1;
     if (s.round > s.toggles.turn_limit) {
       const a = grossTeamIncome(s, "Axis"), b = grossTeamIncome(s, "Allies");

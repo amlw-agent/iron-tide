@@ -101,6 +101,8 @@ export interface GameState {
   policy: CasualtyPolicy;
   winner: Team | "draw" | null;
   winReason?: string;
+  /** Alliances holding the victory-point threshold right now; they win only if they still hold it when the round ends. */
+  vpPending?: Team[];
   lastReport?: BattleReport;
   log: string[];
   diary?: DiaryEntry[];

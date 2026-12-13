@@ -700,3 +700,20 @@ describe("Manchuria to the Russian Far East", () => {
     expect(isImpassable("manchu_steppe", "kamchatka")).toBe(false);
   });
 });
+
+describe("victory points are decided at the end of the round", () => {
+  it("marks victory pending mid-round and resolves it after every power has played", () => {
+    let s = newGame(3, { victory_vp: 6 });
+    s.round = 4;
+    let seenPending = false;
+    for (let i = 0; i < POWERS.length - 1; i++) {
+      s = botTurn(s);
+      expect(s.winner).toBeNull();
+      if ((s.vpPending ?? []).length) seenPending = true;
+    }
+    expect(seenPending).toBe(true);
+    s = botTurn(s);
+    expect(s.winner).not.toBeNull();
+    expect(s.winReason).toMatch(/round|threshold/);
+  });
+});

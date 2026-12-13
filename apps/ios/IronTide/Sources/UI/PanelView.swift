@@ -11,6 +11,7 @@ struct PanelView: View {
     var body: some View {
         VStack(spacing: 12) {
             if let winner = game.header.winner { winnerCard(winner) } else {
+                if let pending = game.header.vpPending, !pending.isEmpty { pendingCard(pending) }
                 if let plan = game.panel.plan { planCard(plan) }
                 if showsLocation, prefersLocationFirst, let loc = game.panel.location { locationCard(loc); phaseCard }
                 else { phaseCard; if showsLocation, let loc = game.panel.location { locationCard(loc) } }
@@ -43,6 +44,14 @@ struct PanelView: View {
     /// While picking units the territory list is what the player needs; keep it on top.
     private var prefersLocationFirst: Bool {
         ["combat_move", "noncombat"].contains(game.header.phase) && (game.panel.location?.canSelect ?? false)
+    }
+
+    private func pendingCard(_ teams: [String]) -> some View {
+        Card {
+            Text("Victory pending end of round").font(.headline)
+            Text("\(teams.joined(separator: " and ")) hold \(game.header.vpTarget) victory points. The round finishes first; they win only if they still hold the threshold when it ends.")
+                .font(.footnote).foregroundStyle(Theme.dim)
+        }
     }
 
     private func winnerCard(_ winner: String) -> some View {

@@ -487,7 +487,7 @@ function view() {
         phases: Object.keys(PHASE_LABEL).filter((x) => game.toggles.research || x !== "research").map((x) => ({ id: x, label: PHASE_LABEL[x] })),
         credits: game.credits[p], income: incomeOf(game, p), axis: vpOf(game, "Axis"), allies: vpOf(game, "Allies"), vpTarget: game.toggles.victory_vp,
         human: me, bot: !game.winner && session.controllers[p] === "bot", canUndo: me && session.history.length > 0,
-        winner: game.winner, winReason: game.winReason ?? null, watch3d: ui.watch3d,
+        vpPending: game.vpPending ?? [], winner: game.winner, winReason: game.winReason ?? null, watch3d: ui.watch3d,
       },
       controllers: session.controllers,
       map: {
