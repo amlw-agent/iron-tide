@@ -73,7 +73,7 @@ export function useGame() {
   }, []);
 
   /** Cancel one planned order; later orders that depend on it are cancelled too and the player is told which. */
-  const cancelAt = useCallback((i: number): boolean => {
+  const cancelAt = useCallback((i: number, onLoadCancelled?: (transportId: string, game: GameState) => void): boolean => {
     const cur = ref.current;
     if (!cur) return false;
     try {
@@ -81,6 +81,7 @@ export function useGame() {
       const next = { ...cur, game: r.game, history: r.history, acts: r.acts };
       ref.current = next; setSession(next);
       if (r.dropped.length) say(droppedSummary(cur.game, r.dropped));
+      if (r.returnTo) onLoadCancelled?.(r.returnTo, r.game);
       return true;
     } catch (e) { say(e instanceof EngineError ? e.message : "That order can't be cancelled"); return false; }
   }, [say]);
@@ -119,6 +120,6 @@ export function useGame() {
 
 export interface RemoteInfo { mine: PowerId[]; names: Record<PowerId, string | null>; deadline: string | null; inviteCode?: string; onExit: () => void }
 export interface GameApi {
-  session: Session | null; act: (a: Action, quiet?: boolean) => boolean; undo: () => void; cancelAt?: (i: number) => boolean; quit: () => void;
+  session: Session | null; act: (a: Action, quiet?: boolean) => boolean; undo: () => void; cancelAt?: (i: number, onLoadCancelled?: (transportId: string, game: GameState) => void) => boolean; quit: () => void;
   toast: string | null; say: (m: string) => void; setController: (p: PowerId, c: Controller) => void; isBot: boolean;
 }

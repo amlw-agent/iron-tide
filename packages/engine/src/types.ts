@@ -36,6 +36,8 @@ export interface Unit {
   raiding?: boolean;
   unloaded?: boolean;
   offloaded?: boolean;    // transport that unloaded cargo this turn: it cannot move again
+  loadedFrom?: string;    // transport: the one territory it took cargo from this turn
+  landedAt?: string;      // transport: the one territory it put cargo ashore in this turn
   bombarded?: boolean;    // already shelled a coast this turn
   navalFought?: boolean;  // fought a sea battle this turn (cannot bombard)
 }

@@ -50,14 +50,16 @@ function amphibStep(s: GameState): Action | null {
         if (opts[0]) return { type: "move", unitIds: [tr.id], to: opts[0][0] };
       }
     } else if (freeSlot(s, tr, "land") && hostileAt(s, tr.loc, t).length === 0) {
-      const pool: Unit[] = [];
+      // A transport loads from one territory per turn: take the coast with the most troops to spare.
+      let pool: Unit[] = [];
       for (const r of coastRegions(tr.loc)) {
-        if (s.owners[r] !== p) continue;
+        if (s.owners[r] !== p || (tr.loadedFrom && tr.loadedFrom !== r)) continue;
         const here = unitsAt(s, r).filter((u) => u.owner === p && u.moves > 0 && ["infantry", "artillery", "tank"].includes(u.type));
         const keep = hasFacility(s, r) ? 2 : 0;
-        pool.push(...here.slice(0, Math.max(0, here.length - keep)).filter((u) => reachable(s, u).has(tr.loc)));
+        const avail = here.slice(0, Math.max(0, here.length - keep)).filter((u) => reachable(s, u).has(tr.loc));
+        if (avail.length > pool.length) pool = avail;
       }
-      if (pool.length >= 2 || (pool.length === 1 && false)) return { type: "move", unitIds: pool.slice(0, 2).map((u) => u.id), to: tr.loc };
+      if (pool.length >= 2) return { type: "move", unitIds: pool.slice(0, 2).map((u) => u.id), to: tr.loc };
     }
   }
   return null;

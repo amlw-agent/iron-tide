@@ -1,32 +1,86 @@
 import { apply } from "./engine";
 import { EngineError } from "./types";
-import { RULES } from "./data";
-import type { Action, GameState, Phase, Unit } from "./types";
+import { RULES, isSea, coastRegions } from "./data";
+import { cargoOf, carrierCap, def, hostileAt, powerTeam, reachable, regionTeam, unitById, unitTeam } from "./query";
+import type { Action, GameState, Phase, PowerId, Team, Unit } from "./types";
 
 /** Orders a player can plan and later cancel one by one. Fights and research roll dice and can never be taken back. */
 const PLANNED = new Set<Action["type"]>(["move", "deploy", "ukShip", "buildFacility", "repair", "bombardTarget", "lossOrder"]);
 
+/** The part an order plays in one transport's trip: take troops aboard, sail, or put them ashore. */
+export type ChainRole = "load" | "sail" | "unload";
 export interface PlannedOrder {
   /** Position in the undo stack (pass to cancelOrder). */
   index: number;
   act: Action;
   /** The units the order moves or places, as they stood before it ran. */
   units: Unit[];
+  /** Set when the order belongs to a transport's trip (load, sail, unload); all such orders of one transport form one chain. */
+  chain?: { transportId: string; role: ChainRole };
+  /** For a transport chain: the transport's cargo before a sail, or the landing target is hostile (unload = assault). */
+  assault?: boolean;
+  /** Troops aboard when a transport sails. */
+  aboard?: number;
 }
 
 /** An action log is replayable only when it lines up one-to-one with the undo stack. */
 export const canCancelOrders = (history: GameState[], acts: Action[]): boolean => acts.length === history.length;
 
 /** The cancellable orders of the current phase, oldest first. */
-export function plannedOrders(history: GameState[], acts: Action[], phase: Phase): PlannedOrder[] {
+export function plannedOrders(history: GameState[], acts: Action[], phase: Phase, current?: GameState): PlannedOrder[] {
   if (!canCancelOrders(history, acts)) return [];
   const out: PlannedOrder[] = [];
   acts.forEach((act, index) => {
     const before = history[index]!;
     if (!PLANNED.has(act.type) || before.phase !== phase) return;
     const ids = act.type === "move" ? act.unitIds : act.type === "ukShip" ? [act.unitId] : act.type === "bombardTarget" ? [act.shipId] : [];
-    out.push({ index, act, units: ids.map((id) => before.units.find((u) => u.id === id)).filter(Boolean) as Unit[] });
+    const units = ids.map((id) => before.units.find((u) => u.id === id)).filter(Boolean) as Unit[];
+    const o: PlannedOrder = { index, act, units };
+    if (act.type === "move") Object.assign(o, chainOf(before, history[index + 1] ?? current, act, units));
+    out.push(o);
   });
+  return out;
+}
+
+/** Which transport trip, if any, a move belongs to. `after` is the state the move produced. */
+function chainOf(before: GameState, after: GameState | undefined, act: Extract<Action, { type: "move" }>, units: Unit[]): Partial<PlannedOrder> {
+  const first = units[0];
+  if (!first) return {};
+  if (first.type === "transport") return { chain: { transportId: first.id, role: "sail" }, aboard: cargoOf(before, first.id).length };
+  if (def(first.type).dom !== "land") return {};
+  if (first.loadedOn) {
+    const team = unitTeam(first) as Team;
+    return { chain: { transportId: first.loadedOn, role: "unload" }, assault: hostileAt(before, act.to, team).length > 0 || (regionTeam(before, act.to) as string) !== team };
+  }
+  if (isSea(act.to)) {
+    const tid = after?.units.find((u) => u.id === first.id)?.loadedOn;
+    if (tid) return { chain: { transportId: tid, role: "load" } };
+  }
+  return {};
+}
+
+export interface OrderGroup {
+  /** Set for a transport trip; plain orders sit alone with no transport id. */
+  transportId?: string;
+  title: string;
+  orders: PlannedOrder[];
+}
+
+/**
+ * Planned orders as the panels show them: all orders of one transport's trip together under one heading, in the order
+ * they were given, placed where the trip's first order stood. Other orders stay as single rows.
+ */
+export function groupPlannedOrders(orders: PlannedOrder[]): OrderGroup[] {
+  const out: OrderGroup[] = [], trips = new Map<string, OrderGroup>();
+  for (const o of orders) {
+    const id = o.chain?.transportId;
+    if (!id) { out.push({ title: "", orders: [o] }); continue; }
+    let g = trips.get(id);
+    if (!g) { g = { transportId: id, title: "", orders: [] }; trips.set(id, g); out.push(g); }
+    g.orders.push(o);
+  }
+  const n = [...trips.values()].length;
+  [...trips.values()].forEach((g, i) => { g.title = n > 1 ? `Transport trip ${i + 1}` : "Transport trip"; });
   return out;
 }
 
@@ -36,6 +90,8 @@ export interface CancelResult {
   acts: Action[];
   /** Later orders that no longer made sense without the cancelled one and were cancelled with it (original order). */
   dropped: Action[];
+  /** A load order was cancelled: the transport whose cargo the player should pick again. */
+  returnTo?: string;
 }
 
 /**
@@ -48,17 +104,33 @@ export function cancelOrder(game: GameState, history: GameState[], acts: Action[
   const act = acts[index];
   if (!canCancelOrders(history, acts) || !act || !PLANNED.has(act.type) || history[index]!.phase !== game.phase)
     throw new EngineError("That order can't be cancelled");
+  const plan = plannedOrders(history, acts, game.phase, game), role = new Map(plan.map((o) => [o.index, o.chain] as const));
+  const mine = role.get(index);
+  // Orders of the same transport that only make sense because of the cancelled one.
+  const gone = new Set<number>();
+  const cut = (from: number, tid: string, roles: ChainRole[]) => {
+    for (let j = from + 1; j < acts.length; j++) { const c = role.get(j); if (c && c.transportId === tid && roles.includes(c.role)) gone.add(j); }
+  };
+  // Without the load there is no cargo to sail or land; without a sail, everything the transport did after it is moot.
+  if (mine?.role === "load") cut(index, mine.transportId, ["sail", "unload"]);
+  else if (mine?.role === "sail") cut(index, mine.transportId, ["load", "sail", "unload"]);
   let g = history[index]!;
   const hist = history.slice(0, index), kept = acts.slice(0, index), dropped: Action[] = [];
   for (let j = index + 1; j < acts.length; j++) {
     const a = acts[j]!;
+    if (gone.has(j)) { dropped.push(a); continue; }
     try {
       const next = apply(g, a);
       hist.push(g); kept.push(a); g = next;
-    } catch { dropped.push(a); }
+    } catch {
+      dropped.push(a);
+      // A load that no longer works takes the rest of that trip with it.
+      const c = role.get(j);
+      if (c?.role === "load") cut(j, c.transportId, ["sail", "unload"]);
+    }
   }
   // chat is not part of the replay; keep the live conversation.
-  return { game: { ...g, chat: game.chat }, history: hist, acts: kept, dropped };
+  return { game: { ...g, chat: game.chat }, history: hist, acts: kept, dropped, returnTo: mine?.role === "load" ? mine.transportId : undefined };
 }
 
 const LABEL: Record<string, string> = { aa_gun: "AA gun" };
@@ -70,7 +142,13 @@ const tally = (us: { type: string }[]) => { const c = new Map<string, number>();
 export function describeOrder(o: PlannedOrder): { text: string; sub: string } {
   const a = o.act;
   switch (a.type) {
-    case "move": return { text: tally(o.units) || "Units", sub: `${place(o.units[0]?.loc ?? "")} → ${place(a.to)}` };
+    case "move": {
+      const route = `${place(o.units[0]?.loc ?? "")} → ${place(a.to)}`;
+      if (o.chain?.role === "load") return { text: `Load ${tally(o.units)}`, sub: `from ${place(o.units[0]?.loc ?? "")}` };
+      if (o.chain?.role === "sail") return { text: o.aboard ? `Sail with ${o.aboard} aboard` : "Sail empty", sub: route };
+      if (o.chain?.role === "unload") return { text: `${o.assault ? "Land (assault)" : "Land"} ${tally(o.units)}`, sub: `onto ${place(a.to)}` };
+      return { text: tally(o.units) || "Units", sub: route };
+    }
     case "deploy": return { text: `Deploy ${label(a.unit)}`, sub: place(a.sea ?? a.at) };
     case "ukShip": return { text: tally(o.units) || "Ship", sub: `UK fleet → ${place(a.to)}` };
     case "buildFacility": return { text: "Build facility", sub: place(a.at) };
@@ -87,3 +165,47 @@ export function droppedSummary(game: GameState, dropped: Action[]): string {
   const names = dropped.map((a) => describeOrder({ index: -1, act: a, units: (a.type === "move" ? a.unitIds : []).map((id) => game.units.find((u) => u.id === id)).filter(Boolean) as Unit[] }));
   return `Also cancelled ${dropped.length === 1 ? "a dependent order" : `${dropped.length} dependent orders`}: ${names.map((n) => `${n.text} (${n.sub})`).join("; ")}.`;
 }
+
+
+// ---- Auto-load: fill a transport from the territory beside it -------------------------------------------------------
+
+export interface AutoLoadOption {
+  transportId: string;
+  /** The territory the troops come from. */
+  from: string;
+  fromName: string;
+  unitIds: string[];
+  /** e.g. "2 Infantry" */
+  text: string;
+}
+
+const FILL_ORDER = ["infantry", "artillery", "tank"];
+
+/**
+ * Ways to fill a transport from land beside its sea zone, one option per territory (a transport takes cargo from a
+ * single territory per turn). Empty when the transport can't be loaded now.
+ */
+export function autoLoadOptions(game: GameState, transportId: string): AutoLoadOption[] {
+  const tr = unitById(game, transportId);
+  if (!tr || tr.type !== "transport" || tr.owner !== game.active || !isSea(tr.loc)) return [];
+  if (game.phase !== "combat_move" && game.phase !== "noncombat") return [];
+  const room = carrierCap(game, tr) - cargoOf(game, tr.id).length;
+  if (room <= 0) return [];
+  const team = powerTeam(game.active as PowerId);
+  if (hostileAt(game, tr.loc, team).length && game.phase !== "combat_move") return [];
+  const out: AutoLoadOption[] = [];
+  for (const r of coastRegions(tr.loc)) {
+    if (tr.loadedFrom && tr.loadedFrom !== r) continue;
+    if (regionTeam(game, r) !== team || hostileAt(game, r, team).length) continue;
+    const pool = game.units
+      .filter((u) => u.loc === r && !u.loadedOn && u.owner === game.active && FILL_ORDER.includes(u.type) && u.moves > 0 && reachable(game, u).has(tr.loc))
+      .sort((a, b) => FILL_ORDER.indexOf(a.type) - FILL_ORDER.indexOf(b.type));
+    const pick = pool.slice(0, room);
+    if (!pick.length) continue;
+    out.push({ transportId, from: r, fromName: place(r), unitIds: pick.map((u) => u.id), text: tally(pick) });
+  }
+  return out.sort((a, b) => b.unitIds.length - a.unitIds.length || a.fromName.localeCompare(b.fromName));
+}
+
+/** The one order that carries out an auto-load option. */
+export const autoLoadAction = (o: AutoLoadOption, game: GameState): Action => ({ type: "move", unitIds: o.unitIds, to: unitById(game, o.transportId)!.loc, onto: o.transportId });

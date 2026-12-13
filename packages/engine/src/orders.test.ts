@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apply, cancelOrder, newGame, plannedOrders, reachable, isSea, RULES, type Action, type GameState } from "./index";
+import { SEA_NAMES, apply, autoLoadAction, autoLoadOptions, cancelOrder, newGame, plannedOrders, reachable, isSea, RULES, type Action, type GameState } from "./index";
 
 const put = (s: GameState, type: any, owner: any, loc: string, moves: number) => {
   const id = `t${s.nextId++}`;
@@ -59,5 +59,61 @@ describe("cancelling one planned order", () => {
     expect(() => cancelOrder({ ...game, phase: "deploy" }, history, acts, 0)).toThrow();
     expect(() => cancelOrder(game, history, acts, 5)).toThrow();
     expect(() => cancelOrder(game, history, [], 0)).toThrow();
+  });
+});
+
+describe("transport trips", () => {
+  /** A sea zone with two coasts the active power holds, and a sea next to it. */
+  function setup() {
+    const s = base("noncombat");
+    const coastsOf = (z: string) => Object.entries(RULES.regions).filter(([id, r]) => r.coast.includes(z) && s.owners[id] === "A").map(([id]) => id);
+    const zone = Object.keys(SEA_NAMES).find((z) => coastsOf(z).length >= 2) ?? Object.keys(s.units).length.toString();
+    const [x, y] = coastsOf(zone);
+    const tr = put(s, "transport", "A", zone, 2);
+    return { s, zone, x: x!, y: y!, tr };
+  }
+
+  it("loads from only one territory per turn", () => {
+    const { s, zone, x, y, tr } = setup();
+    const a = put(s, "infantry", "A", x, 1), b = put(s, "infantry", "A", y, 1);
+    const g = apply(s, { type: "move", unitIds: [a], to: zone, onto: tr });
+    expect(reachable(g, g.units.find((u) => u.id === b)!).has(zone)).toBe(false);
+    expect(() => apply(g, { type: "move", unitIds: [b], to: zone, onto: tr })).toThrow(/one territory/);
+  });
+
+  it("groups load, sail and cancelling the load keeps the sail", () => {
+    const { s, zone, x, tr } = setup();
+    const a = put(s, "infantry", "A", x, 1);
+    const sea2 = [...reachable(s, s.units.find((u) => u.id === tr)!).keys()].find((k) => isSea(k) && k !== zone)!;
+    const r = play(s, [{ type: "move", unitIds: [tr], to: sea2 }, { type: "move", unitIds: [a], to: sea2, onto: tr }]);
+    const orders = plannedOrders(r.history, r.acts, "noncombat", r.game);
+    expect(orders.map((o) => o.chain?.role)).toEqual(["sail", "load"]);
+    const c = cancelOrder(r.game, r.history, r.acts, 1);
+    expect(c.acts.length).toBe(1);
+    expect(c.returnTo).toBe(tr);
+  });
+
+  it("cancelling the load drops the later sail and unload", () => {
+    const { s, zone, x, tr } = setup();
+    const a = put(s, "infantry", "A", x, 1);
+    const g1 = apply(s, { type: "move", unitIds: [a], to: zone, onto: tr });
+    const sea2 = [...reachable(g1, g1.units.find((u) => u.id === tr)!).keys()].find((k) => isSea(k) && k !== zone)!;
+    const r = play(s, [{ type: "move", unitIds: [a], to: zone, onto: tr }, { type: "move", unitIds: [tr], to: sea2 }]);
+    const c = cancelOrder(r.game, r.history, r.acts, 0);
+    expect(c.acts.length).toBe(0);
+    expect(c.dropped.length).toBe(1);
+    expect(c.returnTo).toBe(tr);
+  });
+
+  it("auto-load offers one option per territory", () => {
+    const { s, zone, x, y, tr } = setup();
+    put(s, "infantry", "A", x, 1); put(s, "tank", "A", x, 1); put(s, "infantry", "A", y, 1);
+    const opts = autoLoadOptions(s, tr);
+    expect(opts.map((o) => o.from).sort()).toEqual([x, y].sort());
+    expect(opts[0]!.from).toBe(x);
+    expect(opts[0]!.unitIds.length).toBe(2);
+    const g = apply(s, autoLoadAction(opts[0]!, s));
+    expect(g.units.filter((u) => u.loadedOn === tr).length).toBe(2);
+    void zone;
   });
 });
