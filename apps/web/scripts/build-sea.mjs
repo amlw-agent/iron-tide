@@ -26,7 +26,7 @@ const cacheF = "/tmp/sea-raster.json";
 let raster;
 if (fs.existsSync(cacheF) && !process.env.NOCACHE) raster = JSON.parse(fs.readFileSync(cacheF, "utf8"));
 else {
-const browser = await chromium.launch(); const page = await browser.newPage();
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] } : {}); const page = await browser.newPage();
 raster = await page.evaluate(({ GW, GH, S, land, regs }) => {
   const c = document.createElement("canvas"); c.width = GW; c.height = GH; const g = c.getContext("2d", { willReadFrequently: true });
   g.scale(S, S); g.fillStyle = "#000"; g.fill(new Path2D(land));
@@ -54,6 +54,9 @@ function geodesic(L, gw, gh, sc, T) {
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { let l = 2 * k + 1, r = l + 1, m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
   const snapped = ids.map((id) => { const t = T[id] ?? { dx: 0, dy: 0, w: 0 }; const [x, y] = P([SEA[id][0], SEA[id][1]]); return near([Math.round((x + t.dx) * sc), Math.round((y + t.dy) * sc)]); });
   snapped.forEach(([x, y], k) => { const i = y * gw + x; const w0 = Math.round(-(T[ids[k]]?.w ?? 0) * sc * 10); dist[i] = w0; lab[i] = k; push(w0, i); });
+  // extra anchors in raw map units (4th element of an entry in seaanchors.json): one zone seeded at several places, e.g. both
+  // corners of the map outline at the Bering Strait, where the flat map cuts the Pacific.
+  ids.forEach((id, k) => { for (const [mx, my] of SEA[id][3] ?? []) { const [x, y] = near([Math.round(mx * sc), Math.round(my * sc)]); const i = y * gw + x; const w0 = Math.round(-(T[id]?.w ?? 0) * sc * 10); if (w0 < dist[i]) { dist[i] = w0; lab[i] = k; push(w0, i); } } });
   while (heap.length) { const [d, i] = pop(); if (d > dist[i]) continue; const x = i % gw, y = (i / gw) | 0;
     for (const [dx, dy, w] of nb) { let xx = x + dx; const yy = y + dy; if (yy < 0 || yy >= gh) continue; if (xx < 0) xx += gw; else if (xx >= gw) xx -= gw; const j = yy * gw + xx; if (!wat(j)) continue; const nd = d + w; if (nd < dist[j]) { dist[j] = nd; lab[j] = lab[i]; push(nd, j); } } }
   return { lab, snapped };
@@ -94,6 +97,7 @@ const MINTOUCH = 4; // diagonal-only slivers of fewer pixels do not make two zon
 const tp = touchPairs();
 const linkSet = new Set(); for (const [k, n] of tp) if (n >= MINTOUCH) linkSet.add(k);
 for (const [za, zb] of EXTRAS.straits) linkSet.add(Math.min(ids.indexOf(za), ids.indexOf(zb)) + "," + Math.max(ids.indexOf(za), ids.indexOf(zb)));
+for (const [za, zb] of EXTRAS.noLinks ?? []) linkSet.delete(Math.min(ids.indexOf(za), ids.indexOf(zb)) + "," + Math.max(ids.indexOf(za), ids.indexOf(zb))); // pinched or unwanted raster contacts
 const canalPairs = new Set((EXTRAS.canals ?? []).map(([a, b]) => Math.min(ids.indexOf(a), ids.indexOf(b)) + "," + Math.max(ids.indexOf(a), ids.indexOf(b))));
 const seaLinks = [...linkSet].filter((k) => !canalPairs.has(k)).map((k) => k.split(",").map((n) => ids[n])).sort((p, q) => ids.indexOf(p[0]) - ids.indexOf(q[0]) || ids.indexOf(p[1]) - ids.indexOf(q[1]));
 const RC = 3; // a region borders every zone with a real stretch of shore within 3 raster px (6 map units); landlocked regions stay landlocked

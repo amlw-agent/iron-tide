@@ -517,7 +517,7 @@ describe("ocean scale", () => {
   it("makes oceans take real time to cross", () => {
     expect(crossing("atl_seaboard", "brit_isles")).toBeGreaterThanOrEqual(3);  // US to Britain: 2 turns for 2-move ships
     expect(crossing("atl_seaboard", "brit_isles")).toBeLessThanOrEqual(4);
-    expect(crossing("pacific_slope", "rising_isles")).toBeGreaterThanOrEqual(5); // US west coast to Japan: 3 turns
+    expect(crossing("pacific_slope", "rising_isles")).toBeGreaterThanOrEqual(4); // US west coast to Japan: 2-3 turns (the Aleutian great-circle route is one zone shorter since Bering Sea is a single zone)
     expect(crossing("pacific_slope", "rising_isles")).toBeLessThanOrEqual(7);
     expect(crossing("sunward_isles", "rising_isles")).toBeGreaterThanOrEqual(4);  // Hawaii to Japan
     expect(crossing("gaulmark", "cape_colony")).toBeGreaterThanOrEqual(4);
