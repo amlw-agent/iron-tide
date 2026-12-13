@@ -256,7 +256,7 @@ struct BattleBoard: View {
         Group {
             if l.units == 0 && l.damaged == 0 { Text("\(title): no losses").foregroundStyle(Theme.dim) }
             else {
-                Text("\(title): \(l.units) unit\(l.units == 1 ? "" : "s") · \(l.cost)¢ · −\(l.atk) attack · −\(l.def) defence\(l.damaged > 0 ? " · \(l.damaged) damaged" : "")")
+                Text("\(title): \(l.units) unit\(l.units == 1 ? "" : "s") · \(l.cost)\(Coin.glyph) · −\(l.atk) attack · −\(l.def) defence\(l.damaged > 0 ? " · \(l.damaged) damaged" : "")")
                     .foregroundStyle(Color(hex: "#ffb59b"))
             }
         }.font(.caption)

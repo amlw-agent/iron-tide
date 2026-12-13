@@ -9,7 +9,7 @@ recorded behaviour are shared. Only the layout and the gestures are native to ea
    (bundled for JavaScriptCore by `apps/ios/scripts/build-assets.mjs`). A rule or mechanic change goes into the
    engine, never into a web or iOS UI layer.
 2. **Shared design tokens.** Power colours, chrome colours, fonts and radii live in `packages/design/tokens.json`.
-   `pnpm tokens` generates the web CSS and TypeScript and the iOS `Tokens.swift` from it. Unit art, icons and map
+   `pnpm tokens` generates the web CSS and TypeScript and the iOS `Tokens.swift` from it. The currency mark (cog-coin) is a token too: web draws it with `<Coin />`, iOS with `Coin.glyph`; never write ¢ in UI text. Unit art, icons and map
    geometry already come from the web sources through `build-assets.mjs`. Layouts and gestures stay native.
 3. **Shared recorded scenarios.** `packages/scenarios/scenarios/*.json` are recorded games (a seed, the toggles, the
    exact actions played and the engine state digest at checkpoints). The web test suite replays them in Node, the

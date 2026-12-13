@@ -1,5 +1,6 @@
 // The per-unit battle board: one row per unit with the die it rolled this round (green hit, red miss), a
 // crossed-out row for the fallen, and running hit and loss totals for each side.
+import { Coin } from "./Coin";
 import { useEffect, useState } from "react";
 import { RULES, battleLuck, battleLoss, roundLoss, boardRows, sideHits, def, type BoardRow, type DieRoll, type PowerId, type RoundDetail, type SideLoss, type UnitSnap, type UnitType } from "@game/engine";
 import { powerColor, unitAbbr } from "./MapView";
@@ -44,7 +45,7 @@ export function LossLine({ l, title }: { l: SideLoss; title?: string }) {
     <div className="lossline">
       {title && <b>{title}: </b>}
       {l.units} unit{l.units === 1 ? "" : "s"} lost
-      <span title="Purchase value of the units destroyed">💰 {l.cost}¢</span>
+      <span title="Purchase value of the units destroyed">{l.cost}<Coin /></span>
       <span title="Attack strength removed from the army">⚔ −{l.atk} atk</span>
       <span title="Defence strength removed from the army">🛡 −{l.def} def</span>
       {l.damaged > 0 && <small> · {l.damaged} damaged</small>}

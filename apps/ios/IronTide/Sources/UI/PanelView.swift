@@ -98,7 +98,7 @@ struct PanelView: View {
                     PieceIcon(owner: game.header.active, type: row.unit)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(row.label).font(.subheadline.weight(.medium))
-                        Text("\(row.cost)¢ · \(row.stats)").font(.caption2).foregroundStyle(Theme.dim)
+                        Text("\(row.cost)\(Coin.glyph) · \(row.stats)").font(.caption2).foregroundStyle(Theme.dim)
                     }
                     Spacer(minLength: 4)
                     stepper(count: row.count, minus: row.count > 0, plus: row.canBuy, name: row.label,
@@ -111,10 +111,10 @@ struct PanelView: View {
                     Button(f.name) { store.focus(on: f.id) }.buttonStyle(.plain).font(.subheadline)
                     Spacer()
                     Text(f.capacity).font(.caption.monospacedDigit()).foregroundStyle(f.damage > 0 ? Theme.bad : Theme.dim)
-                    if f.damage > 0 { Button("Repair \(f.repair)¢") { store.send(["kind": "repair", "at": f.id, "points": f.repair]) }.buttonStyle(.brass).disabled(f.repair < 1) }
+                    if f.damage > 0 { Button { store.send(["kind": "repair", "at": f.id, "points": f.repair]) } label: { Text("Repair \(f.repair)\(Coin.glyph)") }.buttonStyle(.brass).disabled(f.repair < 1) }
                 }
             }
-            Button(shop.building ? "Cancel, or tap a territory" : "Build a facility · \(shop.buildCost)¢") { store.send(["kind": "toggleBuild"]) }
+            Button { store.send(["kind": "toggleBuild"]) } label: { shop.building ? Text("Cancel, or tap a territory") : Text("Build a facility · \(shop.buildCost)\(Coin.glyph)") }
                 .buttonStyle(.brass(on: shop.building)).disabled(!shop.canBuild)
         }
     }
