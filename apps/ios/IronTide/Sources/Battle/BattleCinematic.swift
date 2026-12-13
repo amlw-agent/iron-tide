@@ -44,20 +44,26 @@ struct BattleCinematic: View {
         .accessibilityAddTraits(.isModal)
     }
 
+    /// Each power's card sits above its own forces: the scene is mirrored when the attackers come from the east.
     private var header: some View {
-        HStack {
-            side(item.replay.attackerOwner, hud.attackers, "Attacking")
-            Spacer()
-            side(item.replay.defenderOwner, hud.defenders, "Defending")
+        let atk = side(item.replay.attackerOwner, hud.attackers, "Attacking", hud.attackerPower)
+        let def = side(item.replay.defenderOwner, hud.defenders, "Defending", hud.defenderPower)
+        return HStack {
+            if item.replay.atkEast == true { def; Spacer(); atk } else { atk; Spacer(); def }
         }
     }
 
-    private func side(_ owner: String, _ n: Int, _ role: String) -> some View {
+    private func side(_ owner: String, _ n: Int, _ role: String, _ power: (atk: Int, def: Int)) -> some View {
         HStack(spacing: 8) {
             Circle().fill(store.color(owner)).frame(width: 14, height: 14)
             VStack(alignment: .leading, spacing: 0) {
                 Text(store.powerName(owner)).font(.subheadline.bold())
                 Text("\(role) · \(n)").font(.caption2).opacity(0.8)
+                if !compact {
+                    Label("\(power.atk) attack · \(power.def) defence", systemImage: "shield.lefthalf.filled")
+                        .font(.caption2.monospacedDigit()).opacity(0.9)
+                        .accessibilityLabel("Attack strength \(power.atk), defence strength \(power.def)")
+                }
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)

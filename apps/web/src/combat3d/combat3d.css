@@ -49,3 +49,9 @@
   .c3d-chip { min-width: 17px; height: 17px; font-size: 10.5px; }
 }
 @media (max-height: 520px) and (orientation: landscape) { .c3d-board { inset: 58px 6px auto 6px; max-height: 52%; } .c3d-bd-col { width: min(200px, 30vw); } }
+
+/* power cards: each power sits above its own forces (the scene is mirrored when the attackers come from the east) */
+.c3d-title .c3d-vs { position: fixed; top: calc(7vh + 8px); left: 12px; right: 12px; display: flex; justify-content: space-between; margin: 0; }
+.c3d-pw { display: flex; flex-direction: column; gap: 2px; padding: 5px 12px; border-radius: 10px; background: rgba(10,14,22,.55); }
+.c3d-pw em { font-style: normal; opacity: .85; font-size: .85em; display: none; }
+@media (min-width: 900px) { .c3d-pw em { display: block; } }

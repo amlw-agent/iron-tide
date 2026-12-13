@@ -2,10 +2,10 @@
 // The engine stays the source of truth: nothing here decides an outcome, it only pairs
 // each die with the unit the engine says it struck (or went wide of).
 import { battleBearing } from "./bearing";
-import { RULES, type BattleReport, type GameState, type PowerId, type Casualty, type DieRoll, type Owner, type RoundDetail, type UnitSnap, type UnitType } from "@game/engine";
+import { RULES, def as unitDef, type BattleReport, type GameState, type PowerId, type Casualty, type DieRoll, type Owner, type RoundDetail, type UnitSnap, type UnitType } from "@game/engine";
 
 export type Side = "atk" | "def";
-export interface RUnit { id: string; type: UnitType; owner: Owner; side: Side; dmg: number }
+export interface RUnit { id: string; type: UnitType; owner: Owner; side: Side; dmg: number; atk?: number; def?: number }
 export interface Beat {
   round: number; kind: "aa" | "bombard" | "strike" | "main";
   shooterId: string; shooterType: UnitType; shooterSide: Side;
@@ -46,11 +46,12 @@ export function replayFromReport(report: BattleReport, from = 0, owners?: { atk?
   const hist = report.history ?? []; const start = report.start;
   if (!start || from >= hist.length) return null;
   const att: UnitSnap[] = from > 0 ? hist[from - 1]!.attLeft : start.att, dfn: UnitSnap[] = from > 0 ? hist[from - 1]!.defLeft : start.def;
-  const units: RUnit[] = [...att.map((u) => ({ ...u, side: "atk" as Side })), ...dfn.map((u) => ({ ...u, side: "def" as Side }))];
+  const stats = (t: UnitType) => { const d = unitDef(t); return { atk: d.atk, def: d.def_ }; };
+  const units: RUnit[] = [...att.map((u) => ({ ...u, ...stats(u.type), side: "atk" as Side })), ...dfn.map((u) => ({ ...u, ...stats(u.type), side: "def" as Side }))];
   const known = new Set(units.map((u) => u.id));
   // shore-bombardment ships are not in the battle's own unit list; add them from their rolls
   const rounds: RoundReplay[] = [];
-  const addShooters = (rolls: DieRoll[], side: Side) => { for (const r of rolls) if (!known.has(r.unitId)) { known.add(r.unitId); units.push({ id: r.unitId, type: r.type, owner: r.owner, side, dmg: 0 }); } };
+  const addShooters = (rolls: DieRoll[], side: Side) => { for (const r of rolls) if (!known.has(r.unitId)) { known.add(r.unitId); units.push({ id: r.unitId, type: r.type, owner: r.owner, side, dmg: 0, ...stats(r.type) }); } };
   for (const d of hist.slice(from) as RoundDetail[]) {
     const pre: Beat[] = [];
     for (const pe of d.pre) {
