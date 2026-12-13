@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
+import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -604,5 +604,45 @@ describe("ocean scale", () => {
       expect(reachable(s, ship).has(z)).toBe(false);
       s.round = 1; expect(reachable(s, ship).has(z)).toBe(true); s.round = 4;
     }
+  });
+});
+
+describe("deployOptions", () => {
+  it("lists facilities with the reason when unusable, and sea zones for ships", () => {
+    let s = newGame(5);
+    const p = s.active;
+    s = { ...s, phase: "deploy", reserve: { ...s.reserve, [p]: ["infantry", "destroyer"] } } as any;
+    const land = deployOptions(s, "infantry");
+    expect(land.length).toBeGreaterThan(0);
+    expect(land.every((o) => o.seas.length === 0)).toBe(true);
+    const first = land.find((o) => o.ok)!;
+    expect(first.left).toBe(first.of);
+    s = apply(s, { type: "deploy", unit: "infantry", at: first.hub });
+    const after = deployOptions(s, "infantry").find((o) => o.hub === first.hub)!;
+    expect(after.left).toBe(first.of - 1);
+    const ships = deployOptions(s, "destroyer");
+    for (const o of ships) { if (o.ok) { expect(o.seas.some((z) => z.ok)).toBe(true); expect(() => apply(s, { type: "deploy", unit: "destroyer", at: o.hub, sea: o.seas.find((z) => z.ok)!.id })).not.toThrow(); } else expect(o.reason).toBeTruthy(); }
+  });
+});
+
+describe("border refusals and real borders", () => {
+  const move = (from: string, to: string) => {
+    let s = newGame(3);
+    s = { ...s, active: "R" as PowerId, phase: "noncombat" } as typeof s;
+    const u = Object.values((s as any).units ?? {}).flat().find((x: any) => x.loc === from && x.owner === "R") as any;
+    if (u) u.moves = 1;
+    return { s, u };
+  };
+  it("links Siberia-Kazakhstan, Moscow-Scandinavia and Korea-Far East", () => {
+    for (const [a, b] of [["siberian_waste", "steppe_khanate"], ["muscovy", "northlands"], ["hermit_peninsula", "kamchatka"]]) {
+      expect(landNeighbors(a!)).toContain(b);
+      expect(landNeighbors(b!)).toContain(a);
+    }
+  });
+  it("names the exact reason for a refused land move", () => {
+    const { s, u } = move("siberian_waste", "gobi_khanate");
+    expect(u).toBeTruthy();
+    expect(whyCantMove(s, u, "gobi_khanate")).toMatch(/Sayan Mountains/);
+    expect(whyCantMove(s, u, "volga")).toMatch(/No border between Siberia and Volga/);
   });
 });

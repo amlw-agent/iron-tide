@@ -152,22 +152,94 @@ struct PanelView: View {
     }
 
     private func deploy(_ d: PanelVM.Deploy) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if d.types.isEmpty { Text("Nothing in reserve.").font(.caption).foregroundStyle(Theme.dim) }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130))], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140))], spacing: 10) {
                 ForEach(d.types) { t in
                     Button { store.send(["kind": "deployType", "unit": t.unit]) } label: {
-                        HStack { PieceIcon(owner: game.header.active, type: t.unit, size: 20); Text("×\(t.count)") }.frame(maxWidth: .infinity)
-                    }.buttonStyle(.brass(on: t.selected)).accessibilityLabel("\(t.label), \(t.count)")
+                        HStack(spacing: 8) {
+                            PieceIcon(owner: game.header.active, type: t.unit, size: 26)
+                            // count under the name: side by side, "Transport" was cut off in a two-column panel
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(t.label).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                                Text("×\(t.count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(t.selected ? Theme.brass : Theme.dim)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 50)
+                        .background(t.selected ? Color(hex: "#3a2e18") : Theme.ink3, in: .rect(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(t.selected ? Theme.brass : Theme.line, lineWidth: t.selected ? 2.5 : 1))
+                        .overlay(alignment: .topTrailing) {
+                            if t.selected {
+                                Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Color(hex: "#231806"), Theme.brass).offset(x: 6, y: -6)
+                            }
+                        }
+                    }.buttonStyle(.plain).accessibilityLabel("\(t.label), \(t.count)").accessibilityAddTraits(t.selected ? .isSelected : [])
                 }
             }
-            if let hint = d.hint { Text(hint).font(.caption).foregroundStyle(Theme.brass) }
-            if !d.types.isEmpty {
-                ForEach(d.capacity) { c in
-                    HStack { Button(c.name) { store.focus(on: c.id) }.buttonStyle(.plain); Spacer(); Text("\(c.left) of \(c.of) left").foregroundStyle(Theme.dim) }.font(.caption)
+            if let sel = d.selected {
+                HStack(spacing: 10) {
+                    PieceIcon(owner: game.header.active, type: sel.unit, size: 24)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Deploying \(sel.label)").font(.subheadline.weight(.semibold))
+                        Text("\(sel.count) left in reserve").font(.caption).foregroundStyle(Theme.brass)
+                    }
+                    Spacer()
                 }
+                .padding(10).background(Theme.brass.opacity(0.14), in: .rect(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.brass.opacity(0.6)))
+                ForEach(d.options) { o in deployRow(o, ship: sel.ship) }
+            } else if !d.types.isEmpty {
+                Text("Pick a unit above, then choose where it goes, here or on the map.").font(.caption).foregroundStyle(Theme.brass)
             }
             EndTurnButton(title: "End turn", warning: d.types.isEmpty ? nil : "Keep them in reserve and end turn") { store.send(["kind": "endPhase"]) }
+        }
+    }
+
+    private func pips(_ o: PanelVM.DeployOption) -> some View {
+        let count = Text("\(o.left) of \(o.of) left").font(.caption.monospacedDigit()).foregroundStyle(Theme.dim).fixedSize()
+        // the dots are dropped where they would squeeze the count onto two lines (folded Duo)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                HStack(spacing: 3) { ForEach(0..<min(o.of, 12), id: \.self) { i in Circle().fill(i < o.left ? Theme.brass : Theme.line).frame(width: 6, height: 6) } }
+                count
+            }
+            count
+        }.accessibilityElement(children: .ignore).accessibilityLabel("\(o.left) of \(o.of) left")
+    }
+
+    @ViewBuilder private func deployRow(_ o: PanelVM.DeployOption, ship: Bool) -> some View {
+        if ship {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack { Text(o.name).font(.subheadline.weight(.semibold)); Spacer(); pips(o) }
+                if !o.seas.isEmpty {
+                    FlowRow(spacing: 6) {
+                        ForEach(o.seas) { z in
+                            Button { store.send(["kind": "deployAt", "hub": o.hub, "sea": z.id]) } label: {
+                                // an SF Symbol: the ⚓ character drew as a missing-glyph box
+                                Label("\(z.name)" + (z.reason.map { " · \($0)" } ?? ""), systemImage: "water.waves").font(.caption)
+                            }.buttonStyle(.brass).disabled(!o.ok || !z.ok)
+                        }
+                    }
+                }
+                if let r = o.reason { Text(r).font(.caption).foregroundStyle(Theme.dim) }
+            }
+            .padding(10).background(Theme.ink2, in: .rect(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1, dash: o.ok ? [] : [4, 3])))
+            .opacity(o.ok ? 1 : 0.55)
+        } else {
+            Button { store.send(["kind": "deployAt", "hub": o.hub]) } label: {
+                HStack {
+                    Text(o.name).font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if o.ok { pips(o); Text("Place ›").font(.caption.weight(.semibold)).foregroundStyle(Theme.brass) }
+                    else if let r = o.reason { Text(r).font(.caption).foregroundStyle(Theme.dim).multilineTextAlignment(.trailing) }
+                }
+                .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 48)
+                .background(Theme.ink2, in: .rect(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1, dash: o.ok ? [] : [4, 3])))
+                .contentShape(.rect)
+            }.buttonStyle(.plain).disabled(!o.ok).opacity(o.ok ? 1 : 0.55)
         }
     }
 

@@ -6,7 +6,7 @@ import {
 import { powerColor, unitAbbr } from "./MapView";
 import { BattleCalc, useSim } from "./BattleCalc";
 import { stageRegistry } from "./battleStage";
-import { BattleBoard, LossLine, LuckLine } from "./BattleBoard";
+import { BattleBoard, CostTable, LossLine, OutcomeBanner, SpecialEvents } from "./BattleBoard";
 
 const nm = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const label = (t: UnitType) => (t === "aa_gun" ? "AA gun" : t.replace("_", " "));
@@ -58,23 +58,23 @@ export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameSta
           <button onClick={onClose} aria-label="Close">✕</button>
         </header>
 
-        <div className="oddsbar" title="Estimated chance the attacker wins, from simulating the battle 150 times">
+        {finished && report ? <OutcomeBanner outcome={report.outcome} place={nm(loc)} kind={`${report.amphib ? "Amphibious assault · " : ""}${live.sea ? "Naval battle" : "Land battle"}`} rounds={report.rounds} /> : <div className="oddsbar" title="Estimated chance the attacker wins, from simulating the battle 150 times">
           <div style={{ width: `${Math.round(p * 100)}%`, background: powerColor(game.active) }} />
           <span>{finished ? (report!.outcome === "attacker_won" ? "Attacker victorious" : report!.outcome === "retreated" ? "Attackers retreated" : "Defenders held") : `Attacker win chance ≈ ${Math.round(p * 100)}%`}</span>
-        </div>
+        </div>}
 
         {!finished && live.att.length > 0 && live.def.length > 0 && (<>
           <ArmiesEditor game={game} loc={loc} act={act} />
           <details className="calcwrap"><summary>Battle calculator</summary><BattleCalc game={game} loc={loc} act={act} sim={sim} compact /></details>
         </>)}
         {stageRegistry.Component && <div className="stage"><stageRegistry.Component game={game} loc={loc} detail={last} rolling={rolling} fast={fast} /></div>}
-        <BattleBoard owners={{ att: game.active, def: (defOwner ?? "N") as PowerId | "N" }} live={{ att: live.att, def: live.def }} history={history} start={report?.start ?? game.battles[loc]?.start} rolling={rolling} />
-        <div className="legend">Each row is one unit. "≤N": it hits on a d10 roll of N or lower. Green = hit, red = miss; fallen units are crossed out.</div>
+        <BattleBoard owners={{ att: game.active, def: (defOwner ?? "N") as PowerId | "N" }} live={{ att: live.att, def: live.def }} history={history} start={report?.start ?? game.battles[loc]?.start} rolling={rolling} finished={!!finished} />
+        <div className="legend">ℹ️ Each row is one unit. "≤N" means it hits on a d10 roll of N or lower. Green = hit, red = miss; fallen units are crossed out.</div>
 
         {live.aa && !last && <div className="special">⚠ Anti-air guns will fire at attacking aircraft before the first round.</div>}
         {live.bombard.length > 0 && !last && <div className="special">⚓ Shore bombardment before round one: {live.bombard.map((b) => `${b.type} (${b.shots} shot${b.shots > 1 ? "s" : ""} at ${b.need})`).join(", ")}. Hits remove defenders.</div>}
 
-        {last && showResult && last.pre.some((pe) => pe.casualties.length) && <div className="special">{last.pre.filter((pe) => pe.casualties.length).map((pe) => `${pe.label}: ${pe.casualties.length} lost`).join(" · ")}</div>}
+        {showResult && last && <SpecialEvents history={history} />}
 
         {history.length > 1 && (
           <details className="hist"><summary>Round by round ({history.length})</summary>
@@ -87,8 +87,7 @@ export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameSta
             })}
           </details>
         )}
-        {report && finished && <div className="verdict">{report.lines.slice(-1)[0]}</div>}
-        {report && finished && history.length > 0 && (() => { const t = battleLoss(history), lk = battleLuck(history); return <div className="losssum"><h4>Cost of the battle</h4><LossLine l={t.att} title={`Attacker (${attacker.name})`} /><LossLine l={t.def} title={`Defender (${defName})`} /><LuckLine l={lk.att} title="Attacker luck" /><LuckLine l={lk.def} title="Defender luck" /></div>; })()}
+        {report && finished && history.length > 0 && (() => { const t = battleLoss(history), lk = battleLuck(history); return <CostTable att={t.att} def={t.def} attName={attacker.name} defName={defName} lAtt={lk.att} lDef={lk.def} />; })()}
 
         <footer>
           {!finished && live.att.length > 0 && live.def.length > 0 ? (

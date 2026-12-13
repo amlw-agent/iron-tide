@@ -8,6 +8,7 @@ All maps in this folder are from [Poly Haven](https://polyhaven.com), released u
 | `coast_sand_01` | Coast Sand 01 | Rob Tuytel | https://polyhaven.com/a/coast_sand_01 |
 | `dark_rock` | Dark Rock | Amal Kumar | https://polyhaven.com/a/dark_rock |
 | `dense_sand` | Dense Sand | Dimitrios Savva | https://polyhaven.com/a/dense_sand |
+| `dry_ground_rocks` | Dry Ground Rocks | Poly Haven | https://polyhaven.com/a/dry_ground_rocks |
 | `forest_ground_04` | Forest Ground 04 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/forest_ground_04 |
 | `leafy_grass` | Leafy Grass | Charlotte Baglioni | https://polyhaven.com/a/leafy_grass |
 | `poly_wool_herringbone` | Poly Wool Herringbone | colormass, Rico Cilliers | https://polyhaven.com/a/poly_wool_herringbone |
