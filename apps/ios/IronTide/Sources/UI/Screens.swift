@@ -465,7 +465,7 @@ struct WarReportView: View {
     }
     private static let types = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"]
     private static let short = ["Inf", "Art", "Tank", "AA", "Ftr", "Bmb", "Sub", "DD", "CA", "CV", "BB", "TR"]
-    private let axisColor = Color(hex: "#e0b050"), alliesColor = Color(hex: "#6fb1ff")
+    private let axisColor = Color(hex: Tokens.teams["Axis"]!), alliesColor = Color(hex: Tokens.teams["Allies"]!), teamEdge = Color(hex: Tokens.teams["edge"]!)
 
     var body: some View {
         NavigationStack {
@@ -494,6 +494,13 @@ struct WarReportView: View {
         let ax = report.teams.first { $0.team == "Axis" }, al = report.teams.first { $0.team == "Allies" }
         return Card {
             Text("THE BALANCE OF POWER").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 3).fill(axisColor).frame(width: 11, height: 11).overlay(RoundedRectangle(cornerRadius: 3).stroke(teamEdge, lineWidth: 1))
+                Text("AXIS").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+                Spacer()
+                Text("ALLIES").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+                RoundedRectangle(cornerRadius: 3).fill(alliesColor).frame(width: 11, height: 11).overlay(RoundedRectangle(cornerRadius: 3).stroke(teamEdge, lineWidth: 1))
+            }
             if let ax, let al {
                 duel("Victory points (\(ax.vpToWin) to win)", ax.vp, al.vp)
                 duel("Income / turn", ax.income, al.income)
@@ -511,16 +518,16 @@ struct WarReportView: View {
         let t = max(1, a + b)
         return VStack(spacing: 3) {
             HStack {
-                Text("\(a)").bold().foregroundStyle(axisColor)
+                Text("\(a)").bold().foregroundStyle(Theme.text)
                 Spacer(); Text(label).font(.caption).foregroundStyle(Theme.dim); Spacer()
-                Text("\(b)").bold().foregroundStyle(alliesColor)
+                Text("\(b)").bold().foregroundStyle(Theme.text)
             }.font(.subheadline.monospacedDigit())
             GeometryReader { g in
                 HStack(spacing: 0) {
                     axisColor.frame(width: g.size.width * CGFloat(a) / CGFloat(t))
                     alliesColor.frame(width: g.size.width * CGFloat(b) / CGFloat(t))
                 }
-            }.frame(height: 6).clipShape(.capsule)
+            }.frame(height: 6).clipShape(.capsule).overlay(Capsule().stroke(teamEdge, lineWidth: 0.75))
         }
     }
 

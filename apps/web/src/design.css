@@ -122,7 +122,9 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .vsh { display: flex; justify-content: space-between; font: 600 12px var(--caps); letter-spacing: .1em; margin-bottom: 6px; }
 .duel { margin-bottom: 9px; } .dl { display: grid; grid-template-columns: 56px 1fr 56px; align-items: baseline; font-size: 12px; color: var(--dim); }
 .dl b { font: 600 15px Inter, sans-serif; } .dl b:last-child { text-align: right; } .dl span { text-align: center; }
-.bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--ink-3); margin-top: 3px; gap: 2px; } .bar i { display: block; }
+.bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--ink-3); margin-top: 3px; gap: 2px; } .bar i { display: block; } .bar i.tb { box-shadow: inset 0 0 0 1px var(--team-edge); }
+.tsw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin: 0 6px; vertical-align: -1px; box-shadow: 0 0 0 1px var(--team-edge); }
+.dl b { color: var(--text); }
 .tablewrap { overflow-x: auto; } .rtable { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .rtable th, .rtable td { padding: 6px 7px; text-align: right; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
 .rtable thead th { color: var(--dim); font-weight: 500; font-size: 11px; }

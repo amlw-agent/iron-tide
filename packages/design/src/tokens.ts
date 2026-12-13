@@ -23,6 +23,11 @@ export const powerColors = {
   "R": "#c0392b",
   "N": "#9a8f6c"
 } as const;
+export const teamColors = {
+  "Allies": "#2f6fe0",
+  "Axis": "#0a0a0b",
+  "edge": "#9b9279"
+} as const;
 export const fonts = {
   "ui": "Inter",
   "serif": "Cormorant Garamond",

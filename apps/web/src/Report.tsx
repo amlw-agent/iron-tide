@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { RULES, POWERS, powerStats, teamStats, powerLuck, knownTech, TECH_INFO, techText, type Breakthrough, type GameState, type PowerId, type RoundStat, type UnitType, POWER_ABILITIES } from "@game/engine";
 import { powerColor } from "./MapView";
+import { teamColors } from "@game/design";
 
-const TEAM_COLOR = { Axis: "#e0b050", Allies: "#6fb1ff" } as const;
+const TEAM_COLOR = { Axis: teamColors.Axis, Allies: teamColors.Allies } as const;
+const Swatch = ({ team }: { team: "Axis" | "Allies" }) => <i className="tsw" style={{ background: TEAM_COLOR[team] }} />;
 const TYPES: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
 const SHORT: Record<UnitType, string> = { infantry: "Inf", artillery: "Art", tank: "Tank", aa_gun: "AA", fighter: "Ftr", bomber: "Bmb", submarine: "Sub", destroyer: "DD", cruiser: "CA", carrier: "CV", battleship: "BB", transport: "TR" };
 
@@ -10,8 +12,8 @@ function Duel({ label, a, b, fmt = (n: number) => String(n) }: { label: string; 
   const t = a + b || 1;
   return (
     <div className="duel">
-      <div className="dl"><b style={{ color: TEAM_COLOR.Axis }}>{fmt(a)}</b><span>{label}</span><b style={{ color: TEAM_COLOR.Allies }}>{fmt(b)}</b></div>
-      <div className="bar"><i style={{ width: `${(a / t) * 100}%`, background: TEAM_COLOR.Axis }} /><i style={{ width: `${(b / t) * 100}%`, background: TEAM_COLOR.Allies }} /></div>
+      <div className="dl"><b>{fmt(a)}</b><span>{label}</span><b>{fmt(b)}</b></div>
+      <div className="bar"><i className="tb" style={{ width: `${(a / t) * 100}%`, background: TEAM_COLOR.Axis }} /><i style={{ width: `${(b / t) * 100}%`, background: TEAM_COLOR.Allies }} /></div>
     </div>
   );
 }
@@ -63,7 +65,7 @@ export function Report({ game, viewer = null }: { game: GameState; viewer?: Powe
     <div className="report">
       <section>
         <h4>The balance of power</h4>
-        <div className="vsh"><b style={{ color: TEAM_COLOR.Axis }}>Axis</b><b style={{ color: TEAM_COLOR.Allies }}>Allies</b></div>
+        <div className="vsh"><b><Swatch team="Axis" />Axis</b><b>Allies<Swatch team="Allies" /></b></div>
         <Duel label={`Victory points (${ax.vpToWin} to win)`} a={ax.vp} b={al.vp} />
         <Duel label="Income / turn" a={ax.income} b={al.income} />
         <Duel label="Territories" a={ax.regions} b={al.regions} />
