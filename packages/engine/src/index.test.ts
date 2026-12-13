@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
+import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -122,6 +122,12 @@ describe("industrial facilities and retreat", () => {
     };
     const out = apply(mk(), { type: "retreat", loc: x });
     expect(out.units.find((u) => u.id === "tA")!.loc).toBe(y);
+    // a second unit from another friendly neighbour narrows the choice to a territory both can reach; an unreachable pick is refused
+    const opts0 = retreatOptions(mk(), x);
+    expect(opts0).toContain(y);
+    expect(() => apply(mk(), { type: "retreat", loc: x, to: "no_such_place" })).toThrow();
+    const picked = apply(mk(), { type: "retreat", loc: x, to: opts0[opts0.length - 1]! });
+    expect(picked.units.find((u) => u.id === "tA")!.loc).toBe(opts0[opts0.length - 1]);
     const amph = mk(); amph.units.find((u) => u.id === "tA")!.unloaded = true;
     expect(() => apply(amph, { type: "retreat", loc: x })).toThrow();
     const fresh = mk(); fresh.battles[x] = { round: 0, done: false };

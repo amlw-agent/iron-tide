@@ -164,9 +164,9 @@ function sim(g: GameState, loc: string, trials: number) {
   return r;
 }
 
-function retreat(loc: string) {
-  const to = retreatOptions(session!.game, loc)[0];
-  act({ type: "retreat", loc, to: typeof to === "string" ? to : undefined });
+function retreat(loc: string, to?: string) {
+  const opts = retreatOptions(session!.game, loc);
+  act({ type: "retreat", loc, to: to && opts.includes(to) ? to : opts[0] });
 }
 
 function botStep() {
@@ -265,7 +265,7 @@ function handle(e: any) {
     case "openBattle": ui.battle = e.loc; break;
     case "closeBattle": ui.battle = null; break;
     case "fight": act({ type: "fight", loc: e.loc, mode: e.mode }); break;
-    case "retreat": retreat(e.loc); break;
+    case "retreat": retreat(e.loc, e.to); break;
     case "keepLand": act({ type: "policy", policy: { attLandLast: e.on } }); break;
     case "botStep": botStep(); break;
     case "replayDone": replays.shift(); break;
@@ -418,7 +418,8 @@ function battleView(game: GameState) {
     attacker: game.active, defender: live.def[0]?.owner ?? report?.start?.def[0]?.owner ?? "N",
     attUnits: units(live.att), defUnits: units(live.def),
     odds: pending ? sim(game, loc, 120) : null,
-    canRetreat: pending && (game.battles[loc]?.round ?? 0) > 0,
+    canRetreat: pending && (game.battles[loc]?.round ?? 0) > 0 && retreatOptions(game, loc).length > 0,
+    retreatTo: pending ? retreatOptions(game, loc).map((id: string) => ({ id, name: nm(id) })) : [],
     keepLand: game.policy.attLandLast,
     last: last ? {
       n: last.n,
