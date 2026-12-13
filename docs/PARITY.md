@@ -54,6 +54,7 @@ one-sided change; remove it in the change that closes the gap.
 | 3D battle scenery: scanned rocks (`rocks.glb`), fuller trees | web | iOS | iOS battle scene to load the same GLB (PR 23) |
 | 3D battle tanks: scanned WWII tanks (`public/models/tanks/*.glb`, WebP textures) for USA, UK, Germany, Russia | web | iOS | iOS needs the same files converted to USDZ/PNG textures; Japan keeps the procedural tank |
 | Turn flow (selection, attack planning, undo, bot pacing) | web `store.ts` / `App.tsx` | iOS `bridge/bridge.ts` has its own copy | structural debt: extract into a shared package so only rendering differs |
+| Projectiles by unit type: thin glowing tank rounds, brass field-gun shells, heavy naval shells, finned bombs, visible torpedoes, coloured tracers (infantry yellow, flak red-orange, strafing pale) | web `stage.ts` | iOS `BattleDirector.swift` | port the visual styles; behaviour and timing already come from the shared battle report |
 
 Fixed in the setup of this pipeline: the web replayed the previous power's 3D battle (fixed on iOS only).
 `freshBattleScene` in `apps/web/src/combat3d/replay.ts` is now the single rule, used by both.
