@@ -51,13 +51,14 @@ final class ModelLibrary {
         "B": UIColor(red: 1, green: 0.98, blue: 0.9, alpha: 1),
         "G": UIColor(red: 0.64, green: 0.76, blue: 0.95, alpha: 1),
         "R": UIColor(red: 1, green: 0.76, blue: 0.56, alpha: 1),
-        "J": UIColor(red: 1, green: 0.9, blue: 0.4, alpha: 1),
+        "J": UIColor(red: 1, green: 0.93, blue: 0.56, alpha: 1),
     ]
 
     private func dress(_ e: Entity, _ c: UIColor) {
         if var model = e.components[ModelComponent.self] {
             model.materials = model.materials.map { mat in
-                guard var p = mat as? PhysicallyBasedMaterial else { return mat }
+                // only the textured body: the rifle is plain colours and keeps its own wood and steel
+                guard var p = mat as? PhysicallyBasedMaterial, p.baseColor.texture != nil else { return mat }
                 p.baseColor.tint = c
                 return p
             }

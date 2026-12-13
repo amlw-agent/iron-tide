@@ -22,7 +22,7 @@ export function preloadSoldier(): Promise<void> {
 
 // One US-uniform model for every power, tinted into its albedo: US olive, UK tan, German field grey,
 // Russian brown, Japanese mustard. The same sRGB values are in the iOS ModelLibrary.
-const UNIFORM: Record<string, [number, number, number]> = { A: [0.82, 0.95, 0.76], B: [1, 0.98, 0.9], G: [0.64, 0.76, 0.95], R: [1, 0.76, 0.56], J: [1, 0.9, 0.4] };
+const UNIFORM: Record<string, [number, number, number]> = { A: [0.82, 0.95, 0.76], B: [1, 0.98, 0.9], G: [0.64, 0.76, 0.95], R: [1, 0.76, 0.56], J: [1, 0.93, 0.56] };
 const dressed = new Map<string, THREE.Material>();
 function uniform(owner: string): THREE.Material {
   const t = UNIFORM[owner]; if (!t) return src!.mesh.material as THREE.Material;
