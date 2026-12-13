@@ -52,7 +52,6 @@ one-sided change; remove it in the change that closes the gap.
 | Chat | web | iOS | needs online play first |
 | War report charts | web | iOS | |
 | 3D battle scenery: scanned rocks (`rocks.glb`), fuller trees | web | iOS | iOS battle scene to load the same GLB (PR 23) |
-| 3D battle tanks: scanned WWII tanks (`public/models/tanks/*.glb`, WebP textures) for USA, UK, Germany, Russia | web | iOS | iOS needs the same files converted to USDZ/PNG textures; Japan keeps the procedural tank |
 | Turn flow (selection, attack planning, undo, bot pacing) | web `store.ts` / `App.tsx` | iOS `bridge/bridge.ts` has its own copy | structural debt: extract into a shared package so only rendering differs |
 
 Fixed in the setup of this pipeline: the web replayed the previous power's 3D battle (fixed on iOS only).
