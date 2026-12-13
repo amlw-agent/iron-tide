@@ -693,3 +693,10 @@ describe("land borders follow real geography", () => {
     }
   });
 });
+
+describe("Manchuria to the Russian Far East", () => {
+  it("is open on foot (no mountain rule blocks it)", () => {
+    expect(landNeighbors("manchu_steppe")).toContain("kamchatka");
+    expect(isImpassable("manchu_steppe", "kamchatka")).toBe(false);
+  });
+});

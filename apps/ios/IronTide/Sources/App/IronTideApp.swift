@@ -15,11 +15,14 @@ struct IronTideApp: App {
 
 struct RootView: View {
     let store: GameStore
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
             Theme.ink.ignoresSafeArea()
-            if let game = store.game {
+            if store.recovering {
+                RecoveryView(store: store)
+            } else if let game = store.game {
                 GameView(store: store, game: game)
                 if let battle = game.battle, store.replay == nil {
                     BattleBoard(store: store, battle: battle)
@@ -37,6 +40,13 @@ struct RootView: View {
             if let toast = store.toast { toastView(toast) }
         }
         .animation(.snappy, value: store.toast)
+        // a launch counts as good once the game has been on screen for a few seconds, or the player leaves it
+        .task(id: store.game != nil) {
+            guard store.game != nil else { return }
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { store.launchSettled() }
+        }
+        .onChange(of: scenePhase) { _, phase in if phase != .active && !store.recovering { store.launchSettled() } }
     }
 
     /// Partly open like a book, the message keeps to one page instead of lying across the fold.
@@ -56,5 +66,23 @@ struct RootView: View {
         }
         .allowsHitTesting(false)
         .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
+/// Shown instead of the game when opening it last time ended in a crash. Kept deliberately plain.
+private struct RecoveryView: View {
+    let store: GameStore
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("Iron Tide closed unexpectedly").font(.system(.title2, design: .serif).bold())
+            Text("Your game is still saved. Resume it with any open battle closed, or set it aside and start a new one.")
+                .font(.subheadline).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+            Button("Resume my game") { store.resumeSavedGame() }.buttonStyle(.brassProminent)
+            Button("Start a new game") { store.setSaveAside() }.buttonStyle(.brass)
+        }
+        .foregroundStyle(Theme.text)
+        .frame(maxWidth: 420)
+        .padding(24)
     }
 }
