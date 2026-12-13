@@ -55,7 +55,7 @@ export function infantry(ctx: Ctx): Model {
   const group = new THREE.Group(); const soldiers: THREE.Object3D[] = [];
   (ctx.single ? [[0, 0]] : [[0, -0.5], [-1.9, 1.5], [1.9, 1.7]]).forEach(([x, z], i) => {
     // the licensed model faces +X like every other unit; the procedural soldier is built facing +Z, so it is turned to match
-    const real = realSoldier(2.6); const s = real ?? soldierParts(ctx, i).build();
+    const real = realSoldier(2.6, ctx.owner); const s = real ?? soldierParts(ctx, i).build();
     s.position.set(z!, 0, -x!); s.rotation.y = (real ? 0 : Math.PI / 2) + (Math.random() - 0.5) * 0.3; if (!real) s.scale.setScalar(1.45); group.add(s); soldiers.push(s);
   });
   // the lead soldier's rifle (forward along +X)
