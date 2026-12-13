@@ -5,7 +5,7 @@ import {
   incomeOf, vpOf, grossTeamIncome, hubCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, seasonOf, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock,
 } from "./query";
-import { bombardShips, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor } from "./combat";
+import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor } from "./combat";
 import { revealTech } from "./reveal";
 import { EngineError } from "./types";
 import type { Action, DiaryKind, DiaryEntry, ResearchResult, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
@@ -72,7 +72,7 @@ const countText = (types: string[]) => {
 function beginTurn(s: GameState) {
   const p = s.active;
   s.heldHubs = Object.keys(facilityMap(s)).filter((id) => s.owners[id] === p);
-  s.deployed = {}; s.lossOrders = {}; s.neutralPaid = []; s.battles = {}; s.ukSeaUsed = false; s.researchTried = false;
+  delete s.bombardPick; s.deployed = {}; s.lossOrders = {}; s.neutralPaid = []; s.battles = {}; s.ukSeaUsed = false; s.researchTried = false;
   for (const u of s.units) {
     if (u.owner !== p) continue;
     u.dmg = 0; u.raiding = false; u.unloaded = false; u.bombarded = false; u.navalFought = false; u.from = u.loc;
@@ -467,6 +467,13 @@ export function apply(prev: GameState, a: Action): GameState {
     case "ukShip": doUkShip(s, a.unitId, a.to); break;
     case "deploy": doDeploy(s, a.unit, a.at, a.sea); break;
     case "policy": s.policy = { ...s.policy, ...a.policy }; break;
+    case "bombardTarget": {
+      if (s.phase !== "combat_move" && s.phase !== "combat") fail("Choose a bombardment target before the battle");
+      const ship = unitById(s, a.shipId);
+      if (!ship || !bombardOptions(s, ship).includes(a.loc)) fail("That ship cannot shell there");
+      (s.bombardPick ??= {})[a.shipId] = a.loc;
+      break;
+    }
     case "lossOrder": {
       if (s.phase !== "combat_move" && s.phase !== "combat") fail("Loss orders are set before the battle");
       if ((s.battles[a.loc]?.round ?? 0) > 0) fail("The battle has already begun");

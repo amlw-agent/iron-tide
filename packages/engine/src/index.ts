@@ -2,7 +2,7 @@ export * from "./types";
 export * from "./data";
 export * from "./query";
 export { newGame, apply, simulateBattle, type SimResult } from "./engine";
-export { bombardShips, isAmphibious, battleSides, previewBattle, retreatOptions, retreatFor } from "./combat";
+export { bombardShips, bombardOptions, bombardChoices, isAmphibious, battleSides, previewBattle, retreatOptions, retreatFor } from "./combat";
 export * from "./stats";
 export { armiesAt, effectiveLossOrder, defaultLossOrder } from "./combat";
 export { revealTech, knownTech, TECH_NAME } from "./reveal";

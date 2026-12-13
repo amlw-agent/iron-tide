@@ -2,7 +2,7 @@
 // from apps/web (selection, attack planning, undo, bots), exposed as `IronTide.dispatch(json) -> json`.
 // Swift only draws the returned view model and reports what the player touched.
 import {
-  RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, reachable, whyCantMove, hubsBesideSea, pendingBattles,
+  RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, reachable, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices,
   hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
   canLand, unitById, simulateBattle, previewBattle, retreatOptions, canalState, EngineError,
@@ -243,6 +243,7 @@ function handle(e: any) {
       act({ type: "endPhase" }); break;
     }
     case "raid": act({ type: "raid", unitId: e.unitId }); break;
+    case "bombardTarget": act({ type: "bombardTarget", shipId: e.shipId, loc: e.loc }); break;
     case "undo": {
       const prev = session.history.pop();
       if (prev) { session.game = prev; session.acts.pop(); clearPick(); dirty = true; }
@@ -320,6 +321,7 @@ function panel(game: GameState) {
       const { atk, dfn } = battleSides(game, loc);
       return { loc, name: nm(loc), attackers: tally(atk), defenders: tally(dfn), win: (sim(game, loc, 80) as any)?.win ?? null };
     });
+    out.bombard = bombardChoices(game).map((c) => ({ shipId: c.shipId, ship: `${label(c.type)} in ${nm(c.at)}`, pick: c.pick ?? null, options: c.options.map((l) => ({ loc: l, name: nm(l) })) }));
     out.raids = game.units.filter((u) => u.owner === p && u.type === "bomber" && !isSea(u.loc) && hasFacility(game, u.loc) && game.owners[u.loc] !== "N" && powerTeam(game.owners[u.loc] as PowerId) !== powerTeam(p) && !u.raiding)
       .map((u) => ({ unitId: u.id, name: nm(u.loc) }));
   }
