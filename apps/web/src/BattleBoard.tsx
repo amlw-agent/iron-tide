@@ -69,7 +69,7 @@ export function BattleBoard({ owners, live, history, start, rolling }: {
     return (
       <section className="bcol">
         <h3 style={{ borderColor: o === "N" ? "#888" : powerColor(o) }}>{side === "att" ? "Attacking" : "Defending"} · {nm(o)}
-          {last && <span className="bhits" title="Hits scored this round / in the battle">{rolling ? "rolling…" : `${hits.round} hit${hits.round === 1 ? "" : "s"} this round · ${hits.total} total`}</span>}
+          {last && <span className="bhits" title="Hits scored this round / in the battle">{rolling ? "rolling…" : `${hits.round} hit${hits.round === 1 ? "" : "s"} this round · ${hits.total} total${hits.wasted > 0 ? ` (+${hits.wasted} wasted)` : ""}`}</span>}
         </h3>
         <div className="brows">
           {rows[side].length ? rows[side].map((r, i) => <Row key={r.id} r={r} rolling={rolling} targets={targets} idx={i} />) : <div className="note">None left</div>}

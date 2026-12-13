@@ -202,7 +202,7 @@ struct BattleBoard: View {
             HStack {
                 Text(title).font(.subheadline.weight(.semibold))
                 Spacer()
-                if battle.last != nil { Text("\(hits.round) hit\(hits.round == 1 ? "" : "s") · \(hits.total) total").font(.caption2.weight(.semibold)).foregroundStyle(Theme.brass) }
+                if battle.last != nil { Text("\(hits.round) hit\(hits.round == 1 ? "" : "s") · \(hits.total) total\(hits.wasted > 0 ? " (+\(hits.wasted) wasted)" : "")").font(.caption2.weight(.semibold)).foregroundStyle(Theme.brass) }
             }
             Rectangle().fill(store.color(owner)).frame(height: 2)
             if rows.isEmpty { Text("None left").font(.caption).foregroundStyle(Theme.dim) }

@@ -7,7 +7,11 @@ const round: RoundDetail = {
   n: 1,
   pre: [{ kind: "aa", label: "Anti-air fire", side: "defender", rolls: [{ unitId: "g1", type: "aa_gun", owner: "G", need: 4, roll: 2, hit: true, targetId: "f1" }], casualties: [{ unitId: "f1", type: "fighter", owner: "A", fate: "destroyed" }] }],
   attRolls: [{ unitId: "i1", type: "infantry", owner: "A", need: 3, roll: 9, hit: false }],
-  defRolls: [{ unitId: "i2", type: "infantry", owner: "G", need: 4, roll: 1, hit: true, targetId: "t1" }],
+  defRolls: [
+    { unitId: "i2", type: "infantry", owner: "G", need: 4, roll: 1, hit: true, targetId: "t1" },
+    { unitId: "i3", type: "infantry", owner: "G", need: 4, roll: 2, hit: true, targetId: "i1" },
+    { unitId: "i4", type: "infantry", owner: "G", need: 4, roll: 3, hit: true }, // nothing left to strike
+  ],
   attCas: [{ unitId: "t1", type: "tank", owner: "A", fate: "damaged" }, { unitId: "i1", type: "infantry", owner: "A", fate: "destroyed" }],
   defCas: [],
   attLeft: [snap("t1", "tank")], defLeft: [snap("i2", "infantry", "G")],
@@ -29,6 +33,6 @@ describe("battle losses", () => {
     expect(rows.find((r) => r.id === "i1")).toMatchObject({ need: 3, fate: "destroyed" });
     expect(rows.find((r) => r.id === "t1")?.fate).toBe("damaged");
     expect(rows.find((r) => r.id === "f1")?.fate).toBe("destroyed");
-    expect(sideHits([round], "def")).toEqual({ round: 2, total: 2 });
+    expect(sideHits([round], "def")).toEqual({ round: 3, total: 3, wasted: 1, wastedTotal: 1 });
   });
 });

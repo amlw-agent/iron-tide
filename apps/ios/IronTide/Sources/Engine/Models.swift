@@ -107,7 +107,7 @@ struct BattleVM: Decodable, Sendable {
         let rolls: [RowDie]
     }
     struct Sides<T: Decodable & Sendable>: Decodable, Sendable { let att, def: T }
-    struct Hits: Decodable, Sendable { let round, total: Int }
+    struct Hits: Decodable, Sendable { let round, total, wasted, wastedTotal: Int }
     /// What a side lost: units destroyed, their purchase value, and the attack and defence strength with them.
     struct Loss: Decodable, Sendable { let units, damaged, cost, atk, def: Int }
     struct Losses: Decodable, Sendable { let round: Sides<Loss>?; let battle: Sides<Loss>?; let multi: Bool }

@@ -79,10 +79,17 @@ export function boardRows(side: "att" | "def", live: LiveUnit[], history: RoundD
   return rows;
 }
 
-/** Hits scored by a side: in the last round and over the whole battle. */
-export function sideHits(history: RoundDetail[], side: "att" | "def"): { round: number; total: number } {
-  const of = (d: RoundDetail) => (side === "att" ? d.attRolls : d.defRolls).filter((r) => r.hit).length
-    + d.pre.filter((p) => (p.side === "attacker") === (side === "att")).reduce((a, p) => a + p.rolls.filter((r) => r.hit).length, 0);
+/**
+ * Hits by a side, counted the way the battle log counts them: hits that landed on a unit (a kill or damage).
+ * `wasted` are dice that hit when nothing was left to strike (the target fell to earlier hits in the same volley).
+ */
+export function sideHits(history: RoundDetail[], side: "att" | "def"): { round: number; total: number; wasted: number; wastedTotal: number } {
+  const mine = (p: { side: "attacker" | "defender" }) => (p.side === "attacker") === (side === "att");
+  const rolled = (d: RoundDetail) => (side === "att" ? d.attRolls : d.defRolls).filter((r) => r.hit).length + d.pre.filter(mine).reduce((a, p) => a + p.rolls.filter((r) => r.hit).length, 0);
+  const landed = (d: RoundDetail) => (side === "att" ? d.defCas : d.attCas).length + d.pre.filter(mine).reduce((a, p) => a + p.casualties.length, 0);
   const last = history[history.length - 1];
-  return { round: last ? of(last) : 0, total: history.reduce((a, d) => a + of(d), 0) };
+  return {
+    round: last ? landed(last) : 0, total: history.reduce((a, d) => a + landed(d), 0),
+    wasted: last ? rolled(last) - landed(last) : 0, wastedTotal: history.reduce((a, d) => a + rolled(d) - landed(d), 0),
+  };
 }
