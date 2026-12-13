@@ -64,7 +64,10 @@ struct PanelVM: Decodable, Sendable {
     struct Raid: Decodable, Sendable, Identifiable { let unitId, name: String; var id: String { unitId } }
     struct DeployType: Decodable, Sendable, Identifiable { let unit, label: String; let count: Int; let selected: Bool; var id: String { unit } }
     struct Capacity: Decodable, Sendable, Identifiable { let id, name: String; let left, of: Int }
-    struct Deploy: Decodable, Sendable { let types: [DeployType]; let capacity: [Capacity]; let hint: String? }
+    struct DeploySea: Decodable, Sendable, Identifiable { let id, name: String; let ok: Bool; let reason: String? }
+    struct DeployOption: Decodable, Sendable, Identifiable { let hub, name: String; let left, of: Int; let ok: Bool; let reason: String?; let seas: [DeploySea]; var id: String { hub } }
+    struct DeploySelected: Decodable, Sendable { let unit, label: String; let count: Int; let ship: Bool }
+    struct Deploy: Decodable, Sendable { let types: [DeployType]; let capacity: [Capacity]; let hint: String?; let selected: DeploySelected?; let options: [DeployOption] }
     struct Move: Decodable, Sendable, Identifiable { let index: Int; let text, sub: String; var id: Int { index } }
     struct Unlanded: Decodable, Sendable { let loc, text: String }
     struct UnitRow: Decodable, Sendable, Identifiable {
