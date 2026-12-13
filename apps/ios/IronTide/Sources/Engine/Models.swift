@@ -64,7 +64,10 @@ struct PanelVM: Decodable, Sendable {
     struct Raid: Decodable, Sendable, Identifiable { let unitId, name: String; var id: String { unitId } }
     struct DeployType: Decodable, Sendable, Identifiable { let unit, label: String; let count: Int; let selected: Bool; var id: String { unit } }
     struct Capacity: Decodable, Sendable, Identifiable { let id, name: String; let left, of: Int }
-    struct Deploy: Decodable, Sendable { let types: [DeployType]; let capacity: [Capacity]; let hint: String? }
+    struct DeploySea: Decodable, Sendable, Identifiable { let id, name: String; let ok: Bool; let reason: String? }
+    struct DeployOption: Decodable, Sendable, Identifiable { let hub, name: String; let left, of: Int; let ok: Bool; let reason: String?; let seas: [DeploySea]; var id: String { hub } }
+    struct DeploySelected: Decodable, Sendable { let unit, label: String; let count: Int; let ship: Bool }
+    struct Deploy: Decodable, Sendable { let types: [DeployType]; let capacity: [Capacity]; let hint: String?; let selected: DeploySelected?; let options: [DeployOption] }
     struct Move: Decodable, Sendable, Identifiable { let index: Int; let text, sub: String; var id: Int { index } }
     struct Unlanded: Decodable, Sendable { let loc, text: String }
     struct UnitRow: Decodable, Sendable, Identifiable {
@@ -93,6 +96,8 @@ struct PanelVM: Decodable, Sendable {
     struct PowerLuck: Decodable, Sendable, Identifiable { let power, name: String; let dice, hits: Int; let expected, luck: Double; var id: String { power } }
     let luck: [PowerLuck]?
 }
+
+struct RetreatDest: Decodable, Sendable, Identifiable { let id, name: String }
 
 struct BattleVM: Decodable, Sendable {
     struct Units: Decodable, Sendable, Identifiable { let key, owner, type, label: String; let need, n: Int; let damaged: Bool; var id: String { key } }
@@ -123,6 +128,7 @@ struct BattleVM: Decodable, Sendable {
     let loss: Losses
     let loc, name, attacker, defender: String
     let sea, amphib, pending, canRetreat, keepLand: Bool
+    let retreatTo: [RetreatDest]
     let round: Int
     let attUnits, defUnits: [Units]
     let odds: Odds?
@@ -161,9 +167,10 @@ struct WarReportVM: Decodable, Sendable {
         let byType: [String: Int]
     }
     struct Tech: Decodable, Sendable, Identifiable { let id: String; let known, secret: [String]; let mine: Bool }
-    struct Point: Decodable, Sendable { let round: Int; let power: String; let income, regions, value, vp: Int }
+    struct Point: Decodable, Sendable { let round: Int; let power: String; let income, regions, value, vp: Int; let luck: Double }
     let teams: [Team]
     let powers: [Power]
     let tech: [Tech]?
     let history: [Point]
+    let luck: [PanelVM.PowerLuck]
 }

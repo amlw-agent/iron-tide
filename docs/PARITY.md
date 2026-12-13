@@ -50,8 +50,9 @@ one-sided change; remove it in the change that closes the gap.
 | --- | --- | --- | --- |
 | Online play: accounts, server games, turn notifications | web | iOS | stage 2 (login from either must reach the same games) |
 | Chat | web | iOS | needs online play first |
-| War report luck trend line | web | iOS | iOS has the war report and the per-power luck table, not the trend line |
-| 3D battle scenery: scanned rocks (`rocks.glb`), fuller trees | web | iOS | iOS battle scene to load the same GLB (PR 23) |
+| 3D battle scenery: scanned rocks (`rocks.glb`) | web | iOS | iOS battle scene to load the same GLB (PR 23) |
+| Battle environment: per-mood procedural sky, fog, animated water | web | iOS | iOS has one daytime sky dome + haze ring, a static water normal map and no fog; tree cards, ground, rock and water texture are shared art in `public/env` |
+| Region biomes (`packages/design/biomes.json`, cosmetic) | web + iOS | - | both read the same table; iOS Swift unbuilt as of PR 37 |
 | Turn flow (selection, attack planning, undo, bot pacing) | web `store.ts` / `App.tsx` | iOS `bridge/bridge.ts` has its own copy | structural debt: extract into a shared package so only rendering differs |
 
 Fixed in the setup of this pipeline: the web replayed the previous power's 3D battle (fixed on iOS only).

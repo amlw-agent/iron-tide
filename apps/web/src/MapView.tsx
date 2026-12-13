@@ -100,6 +100,8 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
   const ppuRef = useRef(0.8);
   /** The world is one cylinder: panning east or west never stops. Keep the camera inside one world width (the tiles drawn
       cover it) by shifting by whole world widths, which looks identical. */
+  /** Smallest zoom: the world must span the whole viewport so no territory shows twice at once (endless scrolling still works). */
+  const minK = () => { const el = wrap.current; return el ? Math.max(1, el.clientWidth / (ppuRef.current * W)) : 1; };
   const wrapX = (x: number, k: number) => {
     const el = wrap.current; if (!el) return x;
     const tw = ppuRef.current * W * k, m = (el.clientWidth * k - tw) / 2;
@@ -133,8 +135,8 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
     const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); if (r.width) { ppuRef.current = Math.min(r.width / W, r.height / H); setPpu(ppuRef.current); setBoxW(r.width); if (autoFit.current) fit(); } });
     const fit = () => {
       const r = el.getBoundingClientRect();
-      const k = Math.max(1, r.height / ((r.width * H) / W));
-      setT(r.width / r.height < 1.1 && k > 1.05 ? { k, x: (r.width / 2) * (1 - k), y: (r.height / 2) * (1 - k) } : { k: 1, x: 0, y: 0 }, true);
+      const k = Math.max(1, r.height / ((r.width * H) / W)), k0 = minK();
+      setT(r.width / r.height < 1.1 && k > 1.05 ? { k, x: (r.width / 2) * (1 - k), y: (r.height / 2) * (1 - k) } : { k: k0, x: 0, y: Math.max(0, (r.height - r.height * k0) / 2) }, true);
     };
     ro.observe(el);
     fit();
@@ -142,13 +144,13 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
   }, []);
 
   const clamp = (n: { k: number; x: number; y: number }, rect: DOMRect) => {
-    const k = Math.min(6, Math.max(1, n.k));
+    const k = Math.min(6, Math.max(minK(), n.k));
     return { k, x: wrapX(n.x, k), y: Math.min(0, Math.max(rect.height - rect.height * k, n.y)) };
   };
   const zoomAt = (cx: number, cy: number, f: number) => {
     const rect = wrap.current!.getBoundingClientRect();
     setT((p) => {
-      const k = Math.min(6, Math.max(1, p.k * f));
+      const k = Math.min(6, Math.max(minK(), p.k * f));
       const r = k / p.k;
       return clamp({ k, x: cx - (cx - p.x) * r, y: cy - (cy - p.y) * r }, rect);
     });
@@ -174,7 +176,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
       d.moved = true;
       const k = d.k * (dist / d.dist);
       const mx = (pts[0]!.x + pts[1]!.x) / 2 - rect.left, my = (pts[0]!.y + pts[1]!.y) / 2 - rect.top;
-      setT((p) => { const r = Math.min(6, Math.max(1, k)) / p.k; return clamp({ k, x: mx - (mx - p.x) * r, y: my - (my - p.y) * r }, rect); });
+      setT((p) => { const r = Math.min(6, Math.max(minK(), k)) / p.k; return clamp({ k, x: mx - (mx - p.x) * r, y: my - (my - p.y) * r }, rect); });
       return;
     }
     const dx = e.clientX - d.sx, dy = e.clientY - d.sy;

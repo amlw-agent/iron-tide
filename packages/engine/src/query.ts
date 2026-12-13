@@ -1,5 +1,5 @@
 import type { CanalDef } from "./data";
-import { RULES, POWERS, teamOf, isSea, landNeighbors, landNeighborsAll, landNeighborsOpen, isClosed, seaNeighbors, coastRegions, regionCoast } from "./data";
+import { RULES, POWERS, SEA_NAMES, teamOf, isSea, landNeighbors, landNeighborsAll, landNeighborsOpen, isClosed, seaNeighbors, coastRegions, regionCoast } from "./data";
 import type { GameState, Phase, PowerId, Team, Unit, UnitDef, UnitType } from "./types";
 
 export const def = (t: UnitType): UnitDef => RULES.units[t];
@@ -307,10 +307,50 @@ export function whyCantMove(s: GameState, u: Unit, to: string): string | null {
   }
   if (u.type === "transport" && isSea(to) && hostileAt(s, to, team).length) return `${nm(to)} holds enemy ships; a transport can't sail into them outside the attack-move phase.`;
   if (u.moves < 1) return "That unit has no movement left this phase.";
+  if (d.dom === "land" && !isSea(to) && !isSea(u.loc)) {
+    const block = RULES.impassable.find((x) => (x.link[0] === u.loc && x.link[1] === to) || (x.link[1] === u.loc && x.link[0] === to));
+    if (block && s.toggles.impassable_borders) return `Blocked by the ${block.name}: ${block.why}`;
+    if (isClosed(to)) return `${nm(to)} is sealed terrain; no army can stop there.`;
+    if (!landNeighborsAll(u.loc).includes(to)) return `No border between ${nm(u.loc)} and ${nm(to)}.`;
+  }
   return `${nm(to)} is out of reach for that unit this phase (distance, closed borders, or blocked terrain).`;
 }
 
 /** Held facilities with capacity left that border sea zone `sea` (where a purchased ship could be placed). */
 export function hubsBesideSea(s: GameState, sea: string): string[] {
   return s.heldHubs.filter((h) => s.owners[h] === s.active && regionCoast(h).includes(sea) && (s.deployed[h] ?? 0) < hubCapacity(s, h));
+}
+
+export interface DeploySeaOption { id: string; name: string; ok: boolean; reason: string | null }
+export interface DeployOption {
+  hub: string; name: string; left: number; of: number;
+  ok: boolean; reason: string | null;
+  /** Ships only: the sea zones beside the facility. Empty for land units. */
+  seas: DeploySeaOption[];
+}
+/**
+ * Every facility the active power owns, as a possible place to put a purchased `unit`, with the reason it is
+ * unavailable when it is. Mirrors the checks in the deploy action (held since turn start, capacity, a sea zone
+ * beside the facility, no enemy ships) so UIs can list choices instead of making the player hunt on the map.
+ */
+export function deployOptions(s: GameState, unit: UnitType): DeployOption[] {
+  const p = s.active, team = powerTeam(p), ship = def(unit).dom === "sea";
+  const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id;
+  const out: DeployOption[] = [];
+  for (const hub of Object.keys(facilityMap(s))) {
+    if (s.owners[hub] !== p) continue;
+    const of = hubCapacity(s, hub), left = Math.max(0, of - (s.deployed[hub] ?? 0));
+    const seas: DeploySeaOption[] = ship ? regionCoast(hub).map((id) => {
+      const blocked = hostileAt(s, id, team).length > 0;
+      return { id, name: nm(id), ok: !blocked, reason: blocked ? "Enemy ships" : null };
+    }) : [];
+    let reason: string | null = null;
+    if (!s.heldHubs.includes(hub)) reason = "Taken this turn, usable next turn";
+    else if (of === 0) reason = "Too damaged to produce";
+    else if (left === 0) reason = "At capacity this turn";
+    else if (ship && !seas.length) reason = "Landlocked, ships need a coast";
+    else if (ship && !seas.some((z) => z.ok)) reason = "Enemy ships block every sea zone beside it";
+    out.push({ hub, name: nm(hub), left, of, ok: !reason, reason, seas });
+  }
+  return out.sort((a, b) => Number(b.ok) - Number(a.ok) || a.name.localeCompare(b.name));
 }

@@ -5,7 +5,7 @@ import {
   incomeOf, vpOf, grossTeamIncome, hubCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, seasonOf, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock,
 } from "./query";
-import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor } from "./combat";
+import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions } from "./combat";
 import { luckOf } from "./luck";
 import { revealTech } from "./reveal";
 import { EngineError } from "./types";
@@ -249,6 +249,7 @@ const nm = (loc: string) => RULES.regions[loc]?.name ?? SEA_NAMES[loc] ?? loc;
 function doRetreat(s: GameState, loc: string, forced = false, to?: string) {
   const movers = retreaters(s, loc);
   if (!forced && !movers.length) fail("Units that landed from ships cannot retreat");
+  if (to && !forced && !retreatOptions(s, loc).includes(to)) fail("Every retreating unit must be able to reach that territory (held by you or an ally, next to the battle)");
   const choice = new Map<string, string>();
   const tally = new Map<string, number>();
   for (const u of movers) {

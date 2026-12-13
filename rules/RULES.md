@@ -61,7 +61,7 @@ Async: a turn is one validated order submission. On timer expiry the engine subm
 1. **Pre-combat:** AA shots at attacking air; shore bombardment on amphibious landings (see below); submarine first strike (unless a destroyer is present).
 2. **Round:** both sides roll every unit simultaneously. Each hit deals 1 damage; **the receiving side chooses casualties**.
 3. Dead units are removed after the round (first-strike kills are removed before the defender rolls).
-4. After any round the attacker may retreat to the region units came from. Defenders never retreat.
+4. After any round the attacker may retreat, choosing the destination: any neighbouring territory held by their side that every retreating land or sea unit can reach (aircraft follow if they can, otherwise land where they can). Units that landed from ships cannot retreat. Defenders never retreat.
 5. Repeat until one side is out of units. A land attacker captures if at least one land unit survives.
 6. **Loot (on):** capturing a hub steals half the victim's current credits (rounded down).
 7. **Neutral penalty (on):** attacking a neutral region costs the attacker 3 credits (min 0), and every neutral region next to it gains 1 extra infantry.
