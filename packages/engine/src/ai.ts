@@ -100,7 +100,7 @@ export function botAction(s: GameState): Action {
       for (const u of mine) {
         for (const [loc, r] of reachable(s, u)) {
           if (isSea(loc)) continue;
-          if (def(u.type).dom === "air" && r.cost * 2 > u.moves) continue; // must be able to fly home
+          if (def(u.type).dom === "air" && r.cost * 2 + ((u.m0 ?? u.moves) - u.moves) > u.moves) continue; // must be able to fly home (counting hops already flown)
           if (regionTeam(s, loc) === t && !hostileAt(s, loc, t).length) continue;
           (targets.get(loc) ?? targets.set(loc, []).get(loc)!).push(u);
         }
