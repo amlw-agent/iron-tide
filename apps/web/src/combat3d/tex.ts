@@ -49,8 +49,17 @@ async function loadScan(id: string, q: Quality) {
 /** Decode all scans for a quality tier. Never rejects: a missing file just keeps the procedural fallback. */
 export function preloadScans(q: Quality): Promise<void> {
   const k = String(scanPx(q)); let p = scanLoads.get(k);
-  if (!p) { p = Promise.all([preloadRocks(), preloadTanks(), ...SCAN_IDS.map((id) => loadScan(id, q).catch(() => { /* keep procedural */ }))]).then(() => undefined); scanLoads.set(k, p); }
+  if (!p) { p = Promise.all([preloadRocks(), preloadTanks(), preloadTreeCards(), ...SCAN_IDS.map((id) => loadScan(id, q).catch(() => { /* keep procedural */ }))]).then(() => undefined); scanLoads.set(k, p); }
   return p;
+}
+// ---- Tree cards: photographic alpha renders of Poly Haven CC0 trees (fir_sapling_medium, tree_small_02, island_tree_02), public/env/tree_*.png.
+export type CardId = "fir_tall" | "fir_small" | "broadleaf" | "olive";
+export const TREE_CARD_META: Record<CardId, { height: number; aspect: number }> = { fir_tall: { height: 9, aspect: 0.648 }, fir_small: { height: 6, aspect: 0.635 }, broadleaf: { height: 6.5, aspect: 1.243 }, olive: { height: 4.5, aspect: 1.943 } };
+const cards = new Map<CardId, THREE.Texture>(); let cardLoad: Promise<void> | null = null;
+export const treeCard = (id: CardId) => cards.get(id) ?? null;
+export function preloadTreeCards(): Promise<void> {
+  cardLoad ||= Promise.all((Object.keys(TREE_CARD_META) as CardId[]).map((id) => loadImg(`${import.meta.env.BASE_URL}env/tree_${id}.png`).then((im) => { const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.generateMipmaps = true; t.needsUpdate = true; cards.set(id, t); }).catch(() => { /* keep procedural trees */ }))).then(() => undefined);
+  return cardLoad;
 }
 // ---- Scanned rock models (Poly Haven rock_moss_set_01, CC0, decimated to ~400 tris each, 512 px textures; see public/models/LICENSE.md)
 let rockGeos: THREE.BufferGeometry[] = []; let rockMat: THREE.Material | null = null; let rockLoad: Promise<void> | null = null;

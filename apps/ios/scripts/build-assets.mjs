@@ -16,6 +16,7 @@ const web = join(root, "apps/web");
 const out = join(here, "../IronTide/Resources/Generated");
 mkdirSync(join(out, "pieces"), { recursive: true });
 mkdirSync(join(out, "ground"), { recursive: true });
+mkdirSync(join(out, "env"), { recursive: true });
 
 // Tooling comes from the web app's own dependencies, so the iOS app adds none.
 const webRequire = createRequire(join(web, "package.json"));
@@ -206,4 +207,6 @@ rmSync(tmp, { recursive: true, force: true });
 for (const f of readdirSync(join(web, "public/pieces"))) if (f.endsWith(".png")) copyFileSync(join(web, "public/pieces", f), join(out, "pieces", `piece_${f}`));
 copyFileSync(join(web, "src/data/relief.jpg"), join(out, "relief.jpg"));
 for (const id of ["leafy_grass", "forest_ground_04", "dense_sand", "coast_sand_01", "snow_02", "dark_rock", "brown_mud_dry"]) copyFileSync(join(web, "public/tex", id, "diff.jpg"), join(out, "ground", `ground_${id}.jpg`));
+// Environment art shared with the web battle scene (public/env): sky dome, water normal map, photographic tree cards
+for (const f of readdirSync(join(web, "public/env"))) copyFileSync(join(web, "public/env", f), join(out, "env", `env_${f}`));
 console.log(`engine.js, map.json (${regions.length} regions, ${seas.length} seas), ${Object.keys(models).length} models (${(offset / 1e6).toFixed(1)} MB)`);

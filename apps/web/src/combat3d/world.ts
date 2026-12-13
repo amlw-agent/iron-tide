@@ -1,7 +1,7 @@
 // The battlefield itself: sky, light, terrain or ocean, scenery. All procedural.
 import * as THREE from "three";
 import { QUALITY, clamp, rnd, type Quality } from "./gfx";
-import { groundTex, waterTex, rockModels, type GroundKind } from "./tex";
+import { groundTex, waterTex, rockModels, treeCard, TREE_CARD_META, type CardId, type GroundKind } from "./tex";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { puffTex } from "./gfx";
 
@@ -154,7 +154,33 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
     };
     const T = biome.trees; const nT = T === "none" ? 0 : Math.round(Q.trees * (T === "dense" ? 2.4 : T === "oak" ? 0.7 : 1.4));
     const q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
-    if (nT) {
+    // photographic tree cards (crossed alpha quads) for conifers and broadleaf; palms stay modelled
+    const cardsReady = (["fir_tall", "fir_small", "broadleaf", "olive"] as CardId[]).every((c) => treeCard(c));
+    const useCards = cardsReady && nT > 0 && T !== "palm";
+    if (useCards) {
+      const mix: CardId[] = T === "pine" ? ["fir_tall", "fir_small"] : T === "dense" ? ["broadleaf", "fir_small", "broadleaf"] : terrain === "island" ? ["olive", "broadleaf"] : ["broadleaf", "olive"];
+      const tint = new THREE.Color(biome.snow ? 0xd8e2e6 : terrain === "jungle" ? 0xb8e8a8 : 0xffffff);
+      const mk = (id: CardId) => { const { height, aspect } = TREE_CARD_META[id]; const w = height * aspect; const a = new THREE.PlaneGeometry(w, height).translate(0, height / 2, 0); const b = a.clone().rotateY(Math.PI / 2); const geo = mergeGeometries([a, b])!; const mat = new THREE.MeshStandardMaterial({ map: treeCard(id)!, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, color: tint, emissive: 0x1a2a18, emissiveMap: treeCard(id)!, emissiveIntensity: 0.55 }); disposables.push(geo, mat); return { geo, mat }; };
+      const per = Math.ceil((nT * 1.1) / mix.length); const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), pp = new THREE.Vector3(), ss = new THREE.Vector3();
+      for (const id of mix) {
+        const { geo, mat } = mk(id); const im = new THREE.InstancedMesh(geo, mat, per); let k = 0;
+        for (let i = 0; i < per * 3 && k < per; i++) {
+          const a = rng() * Math.PI * 2, d = 56 + rng() * 280, x = Math.cos(a) * d * 1.1, z = Math.sin(a) * d; const y = groundY(x, z); if (y < 0.2) continue;
+          const s1 = 0.75 + rng() * 0.7; ee.set(0, rng() * 6, 0); qq.setFromEuler(ee); ss.set(s1, s1 * (0.9 + rng() * 0.25), s1); pp.set(x, y - 0.15, z); m4.compose(pp, qq, ss); im.setMatrixAt(k++, m4);
+        }
+        im.count = k; group.add(im);
+      }
+      // distant tree line on the horizon so the field does not end in a bare edge
+      if (!["desert", "mountain"].includes(terrain)) {
+        const ring = 24 + (quality === "low" ? 0 : 20);
+        for (const id of mix) {
+          const { geo, mat } = mk(id); const n = Math.ceil((ring * 5) / mix.length); const im = new THREE.InstancedMesh(geo, mat, n); let k = 0;
+          for (let i = 0; i < n; i++) { const a = rng() * Math.PI * 2, d = 330 + rng() * 55, x = Math.cos(a) * d * 1.1, z = Math.sin(a) * d; const y = groundY(x, z); if (y < 0.2) continue; const s1 = 2.2 + rng() * 1.6; ee.set(0, rng() * 6, 0); qq.setFromEuler(ee); ss.set(s1, s1, s1); pp.set(x, y - 0.5, z); m4.compose(pp, qq, ss); im.setMatrixAt(k++, m4); }
+          im.count = k; group.add(im);
+        }
+      }
+    }
+    if (nT && !useCards) {
       const kind = T === "pine" ? "pine" : T === "palm" ? "palm" : "oak";
       const crown = treeCrown(kind, rng);
       const trunk = new THREE.CylinderGeometry(0.35, 0.55, 8, 5).translate(0, 4, 0);

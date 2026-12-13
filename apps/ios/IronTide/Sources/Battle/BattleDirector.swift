@@ -121,6 +121,72 @@ final class BattleDirector {
         return m
     }
 
+    // MARK: - Environment (shared art from web public/env: sky dome, water normal map, tree cards)
+
+    private func envTexture(_ name: String, ext: String, semantic: TextureResource.Semantic, tiled: Bool = false) -> PhysicallyBasedMaterial.Texture? {
+        guard let url = Bundle.main.url(forResource: "env_\(name)", withExtension: ext), let image = UIImage(contentsOfFile: url.path)?.cgImage,
+              let t = try? TextureResource(image: image, options: .init(semantic: semantic)) else { return nil }
+        var sampler = MaterialParameters.Texture.Sampler()
+        if tiled { sampler.modify { $0.sAddressMode = .repeat; $0.tAddressMode = .repeat } }
+        return .init(t, sampler: sampler)
+    }
+
+    /// Photographic sky dome plus a horizon haze ring, so the field fades into the distance instead of ending in a flat band.
+    private func buildSky() {
+        var sky = UnlitMaterial()
+        if let t = envTexture("sky_dome", ext: "jpg", semantic: .color) { sky.color = .init(tint: .white, texture: .init(t.resource)) }
+        else { sky.color = .init(tint: UIColor(red: 0.55, green: 0.7, blue: 0.9, alpha: 1)) }
+        sky.faceCulling = .none
+        let dome = ModelEntity(mesh: .generateSphere(radius: 3000), materials: [sky])
+        dome.scale = [-1, 1, 1]
+        root.addChild(dome)
+
+        // vertical gradient: haze colour, opaque at the bottom, clear at the top
+        let size = CGSize(width: 4, height: 128)
+        let img = UIGraphicsImageRenderer(size: size).image { ctx in
+            let colors = [UIColor(red: 0.68, green: 0.69, blue: 0.74, alpha: 0).cgColor, UIColor(red: 0.68, green: 0.69, blue: 0.74, alpha: 0.55).cgColor, UIColor(red: 0.68, green: 0.69, blue: 0.74, alpha: 1).cgColor] as CFArray
+            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.55, 1]) {
+                ctx.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            }
+        }
+        guard let cg = img.cgImage, let tex = try? TextureResource(image: cg, options: .init(semantic: .color)) else { return }
+        var haze = UnlitMaterial()
+        haze.color = .init(tint: .white, texture: .init(tex))
+        haze.blending = .transparent(opacity: 1.0)
+        haze.faceCulling = .none
+        let n = 20, radius: Float = 1700, height: Float = 340
+        let quad = MeshResource.generatePlane(width: 2 * radius * tan(.pi / Float(n)) * 1.02, height: height)
+        for i in 0..<n {
+            let a = Float(i) / Float(n) * 2 * .pi
+            let q = ModelEntity(mesh: quad, materials: [haze])
+            q.position = [sin(a) * radius, height / 2 - 12, cos(a) * radius]
+            q.orientation = simd_quatf(angle: a + .pi, axis: [0, 1, 0])
+            root.addChild(q)
+        }
+    }
+
+    private func treeCard(_ name: String, height: Float, aspect: Float, tint: UIColor) -> (ModelEntity)? {
+        guard let t = envTexture("tree_\(name)", ext: "png", semantic: .color) else { return nil }
+        var m = PhysicallyBasedMaterial()
+        m.baseColor = .init(tint: tint, texture: .init(t.resource))
+        m.emissiveColor = .init(color: tint, texture: .init(t.resource))
+        m.emissiveIntensity = 0.35
+        m.roughness = 1
+        m.metallic = 0
+        m.blending = .transparent(opacity: 1.0)
+        m.opacityThreshold = 0.45
+        m.faceCulling = .none
+        let plane = MeshResource.generatePlane(width: height * aspect, height: height)
+        let card = ModelEntity()
+        for angle in [Float(0), .pi / 2] {
+            let p = ModelEntity(mesh: plane, materials: [m])
+            p.position.y = height / 2
+            p.orientation = simd_quatf(angle: angle, axis: [0, 1, 0])
+            card.addChild(p)
+        }
+        return card
+    }
+
     private func buildWorld() {
         let sun = DirectionalLight()
         sun.light.intensity = 5200
@@ -134,13 +200,19 @@ final class BattleDirector {
         fill.look(at: .zero, from: [-40, 30, -30], relativeTo: nil)
         root.addChild(fill)
 
+        buildSky()
         var water = PhysicallyBasedMaterial()
-        water.baseColor = .init(tint: UIColor(red: 0.11, green: 0.27, blue: 0.34, alpha: 1))
-        water.roughness = 0.22
-        water.metallic = 0.1
+        water.baseColor = .init(tint: UIColor(red: 0.09, green: 0.24, blue: 0.31, alpha: 1))
+        water.roughness = 0.12
+        water.metallic = 0.15
+        water.specular = .init(floatLiteral: 1.0)
+        if let n = envTexture("water_normal", ext: "png", semantic: .normal, tiled: true) {
+            water.normal = .init(texture: .init(n.resource, sampler: n.sampler))
+            water.textureCoordinateTransform = .init(scale: [260, 260])
+        }
         let shore = replay.amphib || replay.terrain == "island"
         if sea || shore {
-            let plane = ModelEntity(mesh: .generatePlane(width: 1400, depth: 1400), materials: [water])
+            let plane = ModelEntity(mesh: .generatePlane(width: 6000, depth: 6000), materials: [water])
             plane.position.y = sea ? 0 : -0.6
             root.addChild(plane)
         }
@@ -159,6 +231,11 @@ final class BattleDirector {
         let land = ModelEntity(mesh: .generatePlane(width: width, depth: shore ? 120 : 600, cornerRadius: shore ? 30 : 0), materials: [ground(style.0, tiles: width / 14, tint: style.1)])
         land.position = [shore ? 12 : 0, 0, 0]
         root.addChild(land)
+        if !shore {   // the ground carries on to the haze instead of stopping at the edge of the field
+            let far = ModelEntity(mesh: .generatePlane(width: 6000, depth: 6000), materials: [ground(style.0, tiles: 6000 / 14, tint: UIColor(white: 0.62, alpha: 1))])
+            far.position.y = -0.3
+            root.addChild(far)
+        }
 
         // scenery keeps clear of the fighting lanes
         var seed = replay.seed
@@ -170,19 +247,47 @@ final class BattleDirector {
         }
         let leaves = SimpleMaterial(color: leafColor, roughness: 1, isMetallic: false)
         let rock = SimpleMaterial(color: UIColor(white: 0.42, alpha: 1), roughness: 1, isMetallic: false)
-        let cone = MeshResource.generateCone(height: 5, radius: 2), stem = MeshResource.generateCylinder(height: 2, radius: 0.35), stone = MeshResource.generateSphere(radius: 1)
+        let stone = MeshResource.generateSphere(radius: 1)
         let trees = ["forest": 90, "jungle": 130, "plains": 34, "tundra": 30, "island": 24, "mountain": 16, "desert": 0][replay.terrain] ?? 34
-        for _ in 0..<trees {
+        // (name, height m, width/height) for the photographic cards rendered from CC0 scans; matches web TREE_CARD_META
+        let conifer: [(String, Float, Float)] = [("fir_tall", 9, 0.648), ("fir_small", 6, 0.635)]
+        let broad: [(String, Float, Float)] = [("broadleaf", 6.5, 1.243), ("olive", 4.5, 1.943)]
+        let mix = switch replay.terrain {
+        case "tundra", "mountain": conifer
+        case "forest": [conifer[1], broad[0], broad[0]]
+        case "island": [broad[1], broad[0]]
+        default: broad
+        }
+        let tint = replay.terrain == "tundra" ? UIColor(red: 0.85, green: 0.89, blue: 0.9, alpha: 1) : replay.terrain == "jungle" ? UIColor(red: 0.72, green: 0.92, blue: 0.66, alpha: 1) : .white
+        let cards = mix.compactMap { m in treeCard(m.0, height: m.1, aspect: m.2, tint: tint) }
+        for i in 0..<trees {
             let x = (random(&seed) - 0.5) * (shore ? 100 : 190) + (shore ? 14 : 0)
             var z = (random(&seed) - 0.5) * (shore ? 96 : 190)
             if abs(x) < 60 && abs(z) < 30 { z = z < 0 ? z - 30 : z + 30 }
-            let s = 0.8 + random(&seed) * 0.9
-            let tree = Entity()
-            let t = ModelEntity(mesh: stem, materials: [trunk]); t.position.y = 1
-            let c = ModelEntity(mesh: cone, materials: [leaves]); c.position.y = 4.2
-            tree.addChild(t); tree.addChild(c)
+            let s = 0.75 + random(&seed) * 0.7
+            let rot = random(&seed) * 6.28
+            let tree: Entity
+            if !cards.isEmpty { tree = cards[i % cards.count].clone(recursive: true) }
+            else {   // fallback when the card art is missing
+                tree = Entity()
+                let t = ModelEntity(mesh: MeshResource.generateCylinder(height: 2, radius: 0.35), materials: [trunk]); t.position.y = 1
+                let c = ModelEntity(mesh: MeshResource.generateCone(height: 5, radius: 2), materials: [leaves]); c.position.y = 4.2
+                tree.addChild(t); tree.addChild(c)
+            }
             tree.position = [x, 0, z]; tree.scale = .init(repeating: s)
+            tree.orientation = simd_quatf(angle: rot, axis: [0, 1, 0])
             root.addChild(tree)
+        }
+        // a distant tree line on the horizon
+        if !cards.isEmpty && !shore && !["desert", "mountain"].contains(replay.terrain) {
+            for i in 0..<70 {
+                let a = random(&seed) * 2 * .pi, d = 330 + random(&seed) * 70
+                let s = 2.4 + random(&seed) * 1.8
+                let tree = cards[i % cards.count].clone(recursive: true)
+                tree.position = [cos(a) * d, -0.5, sin(a) * d]; tree.scale = .init(repeating: s)
+                tree.orientation = simd_quatf(angle: random(&seed) * 6.28, axis: [0, 1, 0])
+                root.addChild(tree)
+            }
         }
         for i in 0..<(replay.terrain == "mountain" || replay.terrain == "desert" ? 46 : 16) {
             let x = (random(&seed) - 0.5) * (shore ? 100 : 180) + (shore ? 14 : 0)
