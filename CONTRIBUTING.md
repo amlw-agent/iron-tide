@@ -21,6 +21,14 @@ Never put rules logic in `apps/web` or `apps/ios`. If a UI needs a rule answer, 
 On a Mac also run `cd apps/ios && xcodegen` once after pulling (the Xcode project is generated from `project.yml`),
 then test from Xcode or `scripts/ci-ios.sh`.
 
+## Paid art
+
+Licensed models never go into this public repo. They live in the private `johntylernyc/iron-tide-assets` repo, with their licences.
+
+- `pnpm assets:fetch` clones or updates it into `.licensed-assets/` and copies the files to their git-ignored homes (`apps/web/public/models/infantry/`, `apps/ios/IronTide/Resources/Licensed/`). Without access it does nothing and the builds use the free models.
+- CI fetches them only if the `ASSETS_TOKEN` secret exists (a fine-grained token with read access to the assets repo's contents). Fork pull requests never get it.
+- To add an asset: put the original and its licence under `source/`, the files the builds read under `web-public/` or `ios/`, and keep a free fallback in the code. Soldier: `scripts/infantry-from-fbx.mjs`, then `scripts/soldier-to-usdz.mjs .licensed-assets/ios/soldier.usdz`.
+
 ## Release gate
 
 `docs/PARITY.md` must have no open gaps that John has not accepted.

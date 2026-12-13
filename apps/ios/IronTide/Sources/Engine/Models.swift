@@ -139,7 +139,7 @@ struct BattleVM: Decodable, Sendable {
 struct DiaryVM: Decodable, Sendable, Identifiable { let id, round: Int; let power, text: String; let loc: String? }
 
 struct ReplayItem: Decodable, Sendable {
-    struct Unit: Decodable, Sendable { let id, type, owner, side: String; let dmg: Int }
+    struct Unit: Decodable, Sendable { let id, type, owner, side: String; let dmg: Int; let atk, def: Int? }
     struct Beat: Decodable, Sendable {
         let round: Int
         let kind, shooterId, shooterType, shooterSide, targetId, targetType, targetSide: String

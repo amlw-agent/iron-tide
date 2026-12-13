@@ -22,6 +22,7 @@ export function defaultQuality(): Quality {
 }
 
 export interface CombatCinematicFailProps { onFail?: (e: unknown) => void }
+const SEA_TYPES = new Set(["submarine", "destroyer", "cruiser", "battleship", "carrier", "transport"]);
 interface Hud { round: number; total: number; atk: number; def: number; banner: string; done: boolean }
 
 const focus = new THREE.Vector3(); const dofRef: { current: any } = { current: null };
@@ -70,8 +71,11 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
   const Q = QUALITY[quality];
   const atkName = replay.attackerOwner === "N" ? "Neutral" : RULES.factions[replay.attackerOwner].name;
   const defName = replay.defenderOwner === "N" ? "Neutral" : RULES.factions[replay.defenderOwner].name;
+  const power = (side: "atk" | "def") => replay.units.filter((u) => u.side === side && !board.dead[u.id] && (side === "def" || replay.sea || !SEA_TYPES.has(u.type))).reduce((t, u) => ({ a: t.a + (u.atk ?? 0), d: t.d + (u.def ?? 0) }), { a: 0, d: 0 });
   const atkCol = RULES.factions[replay.attackerOwner as keyof typeof RULES.factions]?.color ?? "#999";
   const defCol = RULES.factions[replay.defenderOwner as keyof typeof RULES.factions]?.color ?? "#999";
+  const atkCard = { side: "atk", name: atkName, col: atkCol, n: hud.atk, a: power("atk").a, d: power("atk").d };
+  const defCard = { side: "def", name: defName, col: defCol, n: hud.def, a: power("def").a, d: power("def").d };
 
   return (
     <div className="c3d" role="dialog" aria-label="Battle">
@@ -98,9 +102,14 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
       </Canvas>}
       <div className="c3d-letter top" /><div className="c3d-letter bot" />
       <header className="c3d-title">
-        <div className="c3d-place">{replay.name}</div>
+        <div className="c3d-place">{replay.sea ? `Sea battle · ${replay.name}` : `Battle for ${replay.name}`}</div>
         <div className="c3d-vs">
-          <span style={{ color: `color-mix(in srgb, ${atkCol} 55%, white)` }}>{atkName}<b> {hud.atk}</b></span><i>attacks</i><span style={{ color: `color-mix(in srgb, ${defCol} 55%, white)` }}>{defName}<b> {hud.def}</b></span>
+          {(replay.atkEast ? [defCard, atkCard] : [atkCard, defCard]).map((c) => (
+            <span key={c.side} className={`c3d-pw ${c.side}`} style={{ color: `color-mix(in srgb, ${c.col} 55%, white)` }}>
+              <span className="n">{c.name}<b> {c.n}</b></span>
+              <em className="pw" title="Attack and defence strength of the units still fighting">⚔ {c.a} · 🛡 {c.d}</em>
+            </span>
+          ))}
         </div>
         <div className="c3d-round">{hud.round > 0 ? `Round ${hud.round}${hud.total > 1 ? ` of ${hud.total}` : ""}` : hud.banner ? "" : "Opening fire"}</div>
       </header>

@@ -103,8 +103,17 @@ export class Stage {
     if (!sea) {
       // the landing's transports lie moored just off the beach: scenery only, never targeted or counted
       if (this.replay.amphib) {
-        const owner = this.replay.attackerOwner; const accent = accentOf(this.colors[owner] ?? "#999999");
-        [-62, 0, 62].forEach((z, i) => { const model = buildModel("transport", accent, !!this.allies[owner], owner, this.quality); model.group.position.set(-88 - (i % 2) * 9, -0.8, z); model.group.rotation.y = Math.PI / 2 + (i - 1) * 0.08; this.root.add(model.group); this.decor.push({ model, y: -0.8, bob: i * 2.1 }); });
+        const owner = this.replay.attackerOwner; const accent = accentOf(this.colors[owner] ?? "#999999"); const al = !!this.allies[owner];
+        // landing craft beached on the shoreline, bow ramps down, with infantry storming off them at the start
+        [-30, 1, 31].forEach((z, i) => {
+          const cx = -64 - (i % 2) * 2.5, craft = buildModel("landing_craft", accent, al, owner, this.quality);
+          craft.group.position.set(cx, -0.45, z); craft.group.rotation.y = (i - 1) * 0.05; this.root.add(craft.group); this.decor.push({ model: craft, y: -0.45, bob: i * 2.1 });
+          for (let j = 0; j < 5; j++) {
+            const man = buildModel("infantry", accent, al, owner, this.quality); const x0 = cx - 4.5 + (j % 3) * 1.6, zz = z + ((j * 7) % 5 - 2) * 0.55;
+            man.group.position.set(x0, -0.2, zz); this.root.add(man.group);
+            this.decor.push({ model: man, y: 0, bob: 0, run: { x0, z: zz, t0: 0.3 + j * 0.45 + i * 0.25, dist: 15 + (j % 3) * 2.5 } });
+          }
+        });
       }
       let k = 0; for (const u of this.units.values()) if (u.side === "atk" && SEA.has(u.ru.type)) { u.offshore = true; u.home.set(-(165 + k * 9), 0, (k % 2 ? 1 : -1) * (26 + 26 * Math.floor(k / 2))); u.pos.copy(u.home); u.model.group.position.copy(u.home); k++; }
     }
@@ -193,7 +202,7 @@ export class Stage {
   private root: THREE.Group; private mirror = 1;
   /** World position of an object, in the unmirrored coordinates the staging logic works in. */
   private lw(o: THREE.Object3D) { return this.root.worldToLocal(o.getWorldPosition(V())); }
-  private decor: { model: Model; y: number; bob: number }[] = [];
+  private decor: { model: Model; y: number; bob: number; run?: { x0: number; z: number; t0: number; dist: number } }[] = [];
   private updateCamera(dt: number) {
     const c = this.cam; c.tpos.addScaledVector(c.drift, dt);
     if (c.follow) c.tlook.copy(c.follow());
@@ -480,7 +489,11 @@ export class Stage {
     for (let i = this.later.length - 1; i >= 0; i--) if (this.later[i]!.t <= this.head) { const e = this.later.splice(i, 1)[0]!; e.fn(); }
     this.world.update(this.clock, this.center);
     for (const u of this.units.values()) { this.syncUnit(u, dt); this.stepUnit(u, dt); this.burnEmit(u, dt); }
-    for (const d of this.decor) { d.bob += dt; const g = d.model.group; g.position.y = d.y + Math.sin(d.bob * 0.9) * 0.3; g.rotation.z = Math.sin(d.bob * 0.7) * 0.02; }
+    for (const d of this.decor) {
+      const g = d.model.group;
+      if (d.run) { const r = d.run, k = clamp((this.clock - r.t0) * 3.1, 0, r.dist), x = r.x0 + k; const moving = k > 0 && k < r.dist; g.position.set(x, Math.max(this.world.groundY(x, r.z), x < -57 ? -0.55 : -9) + (moving ? Math.abs(Math.sin(this.clock * 9 + r.z)) * 0.12 : 0), r.z); g.rotation.set(0, 0, moving ? -0.12 : 0); continue; }
+      d.bob += dt; g.position.y = d.y + Math.sin(d.bob * 0.9) * 0.12; g.rotation.z = Math.sin(d.bob * 0.7) * 0.01;
+    }
     this.updateProjs(dt);
     this.fire.update(dt); this.smoke.update(dt); this.debris.update(dt); this.rings.update(dt);
     for (let i = 0; i < this.lights.length; i++) { const l = this.lights[i]!; if (this.lightT[i]! > 0) { this.lightT[i]! -= dt; const k = Math.max(0, this.lightT[i]! / ((l as any)._max || 1)); l.intensity = ((l as any)._i || 0) * k * k; if (this.lightT[i]! <= 0) l.intensity = 0; } }

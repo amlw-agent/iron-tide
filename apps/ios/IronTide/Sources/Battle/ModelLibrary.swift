@@ -38,10 +38,33 @@ final class ModelLibrary {
 
     /// `variant` picks between a power's scanned tanks, so one unit always looks the same.
     func unit(_ type: String, owner: String, accent: UIColor, allies: Bool, variant: Int = 0) -> Unit {
+        if type == "infantry", let squad = licensedInfantry() { return squad }
         if type == "tank", let names = Self.tanks[owner], let tank = scan(names[abs(variant % names.count)]) { return tank }
         let info = info(type, allies: allies)
         return Unit(body: make(type, owner: owner, accent: accent, allies: allies), height: info.height, radius: info.radius,
                     muzzle: [info.muzzle[0], info.muzzle[1], info.muzzle[2]])
+    }
+
+    /// The licensed soldier (Resources/Licensed, from the private assets repo), three to a unit as on the web;
+    /// nil when the app was built without it.
+    private func licensedInfantry() -> Unit? {
+        if scans["soldier"] == nil {
+            guard let url = Bundle.main.url(forResource: "soldier", withExtension: "usdz", subdirectory: "Licensed"),
+                  let model = try? Entity.load(contentsOf: url) else { return nil }
+            let root = Entity()
+            let places: [(SIMD3<Float>, Float)] = [([-0.5, 0, 0], 0.1), ([1.5, 0, 1.9], -0.12), ([1.7, 0, -1.9], 0.05)]
+            for (position, yaw) in places {
+                let man = Entity()
+                man.addChild(model.clone(recursive: true))
+                man.position = position
+                man.scale = .init(repeating: 2.6)
+                man.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
+                root.addChild(man)
+            }
+            scans["soldier"] = root
+        }
+        // the lead soldier's rifle, where web's models_land.ts puts its muzzle
+        return Unit(body: scans["soldier"]!.clone(recursive: true), height: 2.7, radius: 3, muzzle: [2.9, 2.1, -0.5])
     }
 
     /// A scanned tank (already barrel along +X, standing on the ground), or nil if it is missing.
