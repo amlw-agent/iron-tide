@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
+import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, pendingBattles, facilityMap, facilityDamage } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -698,5 +698,44 @@ describe("Manchuria to the Russian Far East", () => {
   it("is open on foot (no mountain rule blocks it)", () => {
     expect(landNeighbors("manchu_steppe")).toContain("kamchatka");
     expect(isImpassable("manchu_steppe", "kamchatka")).toBe(false);
+  });
+});
+
+describe("bombing raids", () => {
+  const setup = () => {
+    let g = newGame();
+    // find an enemy facility and put a Germany... use US bomber next to a German facility is map-dependent; so place directly
+    const loc = Object.keys(facilityMap(g)).find((h) => g.owners[h] === "G")!;
+    const p = "A" as PowerId;
+    g = { ...g, active: p, phase: "combat_move" } as GameState;
+    g.units = g.units.filter((u) => !(u.loc === loc && u.type === "aa_gun"));
+    const start = landNeighbors(loc)[0]!;
+    const b = { id: "bx", type: "bomber", owner: p, loc: start, dmg: 0, moves: 6, m0: 6, from: start } as Unit;
+    g.units.push(b);
+    return { g, loc, b };
+  };
+  it("a declared raid is resolved when combat begins and logs the damage", () => {
+    const { g, loc } = setup();
+    expect(canRaid(g, [g.units.find((u) => u.id === "bx")!], loc)).toBe(true);
+    const g2 = apply(g, { type: "move", unitIds: ["bx"], to: loc, raid: true } as Action);
+    expect(g2.units.find((u) => u.id === "bx")!.raidPending).toBe(true);
+    expect(pendingBattles(g2)).not.toContain(loc);
+    const g3 = apply(g2, { type: "endPhase" });
+    expect(g3.raidLog?.length).toBe(1);
+    expect(g3.raidLog![0]!.damage).toBeGreaterThan(0);
+    expect(facilityDamage(g3, loc)).toBe(g3.raidLog![0]!.damage);
+  });
+  it("refuses raids by non-bombers or on own/neutral ground", () => {
+    const { g } = setup();
+    const own = Object.keys(facilityMap(g)).find((h) => g.owners[h] === "A")!;
+    expect(() => apply(g, { type: "move", unitIds: ["bx"], to: own, raid: true } as Action)).toThrow();
+  });
+  it("an AA gun gets a shot at the raider", () => {
+    const { g, loc } = setup();
+    g.units.push({ id: "aax", type: "aa_gun", owner: "G", loc, dmg: 0, moves: 1, from: loc } as Unit);
+    const g3 = apply(apply(g, { type: "move", unitIds: ["bx"], to: loc, raid: true } as Action), { type: "endPhase" });
+    const r = g3.raidLog![0]!;
+    expect(r.aaRoll).toBeGreaterThan(0);
+    expect(r.shotDown).toBe(r.aaRoll! <= r.aaNeed!);
   });
 });

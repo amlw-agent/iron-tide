@@ -56,6 +56,7 @@ one-sided change; remove it in the change that closes the gap.
 | Turn flow (selection, attack planning, undo, bot pacing) | web `store.ts` / `App.tsx` | iOS `bridge/bridge.ts` has its own copy | structural debt: extract into a shared package so only rendering differs |
 | 3D battle infantry: licensed rigged soldier | web + iOS | - | paid art from the private iron-tide-assets repo (`pnpm assets:fetch`); builds without it, including CI with no token, show the procedural soldiers. Web `soldierModel.ts`, iOS `ModelLibrary.licensedInfantry` (USDZ from `scripts/soldier-to-usdz.mjs`). Every nation wears the US kit for now |
 | Battle compass orientation (`bearing.ts`, `bearings.json`) | web + iOS | - | both mirror the layout by the attackers' real bearing; N/S-dominant bearings only choose east or west for now. Regenerate with `node apps/web/scripts/build-bearings.mjs` if the map changes. iOS Swift unbuilt |
+| Bombing raid choice + raid report (PR: make bombing raids playable) | web + iOS | - | both written in the same change; iOS Swift (`PanelView.planCard`, `Models.RaidPlan`) unbuilt until the Mac thread builds it |
 
 Fixed in the setup of this pipeline: the web replayed the previous power's 3D battle (fixed on iOS only).
 `freshBattleScene` in `apps/web/src/combat3d/replay.ts` is now the single rule, used by both.

@@ -1,7 +1,7 @@
 import { RULES, landNeighbors, regionCoast, isSea, coastRegions, seaNeighbors } from "./data";
 import { landNeighbors as landNbrs } from "./data";
 import { apply } from "./engine";
-import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, cargoOf, freeSlot, walkNeighbors, canLand } from "./query";
+import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, cargoOf, freeSlot, walkNeighbors, canLand, facilityMax, canRaid, attackMoveBlock } from "./query";
 import type { Action, GameState, PowerId, Unit, UnitType } from "./types";
 
 function enemyDist(s: GameState): Map<string, number> {
@@ -62,6 +62,25 @@ function amphibStep(s: GameState): Action | null {
   }
   return null;
 }
+/** Send one idle bomber to wreck the best reachable enemy facility (needs fuel to come home). */
+function raidStep(s: GameState): Action | null {
+  const p = s.active, t = powerTeam(p);
+  let best: { u: Unit; loc: string; score: number } | null = null;
+  for (const u of s.units) {
+    if (u.owner !== p || u.type !== "bomber" || u.loadedOn || u.raiding || isSea(u.loc) || u.moves <= 0) continue;
+    for (const [loc, r] of reachable(s, u)) {
+      if (r.cost * 2 + ((u.m0 ?? u.moves) - u.moves) > u.moves) continue; // must be able to fly home
+      if (!canRaid(s, [u], loc) || attackMoveBlock(s, u, loc)) continue;
+      const room = facilityMax(s, loc) * 2 - facilityDamage(s, loc);
+      if (room <= 0) continue;
+      const guns = hostileAt(s, loc, t).filter((x) => x.type === "aa_gun").length;
+      if (guns) continue; // AA downs a raider on 1-4: not worth it
+      const score = facilityMax(s, loc) * 2 + Math.min(room, 3.5) - r.cost * 0.5;
+      if (score > 0 && (!best || score > best.score)) best = { u, loc, score };
+    }
+  }
+  return best ? { type: "move", unitIds: [best.u.id], to: best.loc, raid: true } : null;
+}
 function seaDistHome(s: GameState): Map<string, number> {
   const d = new Map<string, number>(); const q: string[] = [];
   for (const [id, r] of Object.entries(RULES.regions)) if (hasFacility(s, id) && s.owners[id] === s.active) for (const z of r.coast) if (!d.has(z)) { d.set(z, 0); q.push(z); }
@@ -95,7 +114,9 @@ export function botAction(s: GameState): Action {
     case "combat_move": {
       const am = amphibStep(s);
       if (am) return am;
-      const mine = s.units.filter((u) => u.owner === p && !u.loadedOn && def(u.type).dom !== "sea" && u.moves > 0);
+      const raid = raidStep(s);
+      if (raid) return raid;
+      const mine = s.units.filter((u) => u.owner === p && !u.loadedOn && def(u.type).dom !== "sea" && u.moves > 0 && !u.raiding);
       const targets = new Map<string, Unit[]>();
       for (const u of mine) {
         for (const [loc, r] of reachable(s, u)) {

@@ -2,7 +2,7 @@
 // from apps/web (selection, attack planning, undo, bots), exposed as `IronTide.dispatch(json) -> json`.
 // Swift only draws the returned view model and reports what the player touched.
 import {
-  RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
+  RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
   canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_NAME,
@@ -16,7 +16,7 @@ type Controller = "human" | "bot";
 interface Session { game: GameState; history: GameState[]; acts: Action[]; controllers: Record<PowerId, Controller> }
 interface UI {
   selected: string | null; picked: string[]; mode: "move" | "uk"; deployUnit: UnitType | null; deployHub: string | null;
-  build: boolean; plan: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean;
+  build: boolean; raidMode: boolean; plan: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean;
 }
 
 const SAVE_REV = 3;
@@ -43,7 +43,7 @@ const tally = (us: { type: string }[]) => {
 };
 
 let session: Session | null = null;
-const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, plan: null, planOrder: null, battle: null, watch3d: true });
+const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true });
 let ui = freshUI();
 let toast: string | null = null;
 let replays: { replay: Replay; outcome: string }[] = [];
@@ -124,9 +124,10 @@ function tap(id: string | null) {
   const picked = pickedUnits();
   const targets = targetsFor(game, picked);
   if (picked.length && targets.has(id)) {
-    const attack = ui.mode !== "uk" && isAttackMove(game, picked, id);
+    const raidable = ui.mode !== "uk" && game.phase === "combat_move" && canRaid(game, picked, id);
+    const attack = ui.mode !== "uk" && (isAttackMove(game, picked, id) || raidable);
     if (attack) {
-      ui.plan = id; ui.selected = id;
+      ui.plan = id; ui.selected = id; ui.raidMode = raidable;
       ui.planOrder = defaultOrder(game);
       return;
     }
@@ -271,7 +272,8 @@ function handle(e: any) {
       const o = [...ui.planOrder], i = o.indexOf(e.unit);
       if (i > 0) { [o[i - 1], o[i]] = [o[i]!, o[i - 1]!]; ui.planOrder = o; }
     } break;
-    case "planConfirm": if (ui.plan && act({ type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined })) { const to = ui.plan; clearPick(); ui.selected = to; } break;
+    case "planMission": ui.raidMode = !!e.raid; break;
+    case "planConfirm": if (ui.plan && act({ type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined, raid: ui.raidMode && canRaid(game, pickedUnits(), ui.plan) || undefined })) { const to = ui.plan; clearPick(); ui.selected = to; } break;
     case "planCancel": ui.plan = null; ui.planOrder = null; break;
     case "openBattle": ui.battle = e.loc; break;
     case "closeBattle": ui.battle = null; break;
@@ -334,6 +336,7 @@ function panel(game: GameState) {
       building: ui.build, canBuild: ui.build || game.credits[p] >= FACILITY_COST, buildCost: FACILITY_COST,
     };
   }
+  out.raidLog = (game.raidLog ?? []).map((r) => ({ name: nm(r.loc), text: `${r.aaRoll !== undefined ? `Anti-air rolled ${r.aaRoll} (needs ${r.aaNeed} or less): ${r.shotDown ? "bomber shot down." : "missed. "}` : ""}${r.shotDown ? "" : `Bombs: d6 = ${r.dice}, ${r.damage} damage. Capacity now ${r.capacity}/${r.max}.`}`, lost: r.shotDown }));
   if (me && ph === "combat") {
     out.battles = pendingBattles(game).map((loc) => {
       const { atk, dfn } = battleSides(game, loc);
@@ -375,8 +378,13 @@ function panel(game: GameState) {
     let hypo: GameState | null = null;
     try { hypo = apply(slim(game), { type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined }); } catch { hypo = null; }
     const units = pickedUnits(), types = new Set(units.map((u) => u.type));
+    const raidOk = game.phase === "combat_move" && canRaid(game, units, ui.plan);
+    const raid = raidOk ? {
+      on: ui.raidMode, canFight: isAttackMove(game, units, ui.plan), capacity: hubCapacity(game, ui.plan), max: facilityMax(game, ui.plan), damage: facilityDamage(game, ui.plan),
+      guns: hostileAt(game, ui.plan, powerTeam(p)).filter((x) => x.type === "aa_gun").length,
+    } : null;
     out.plan = {
-      name: nm(ui.plan), army: tally(units), legal: !!hypo,
+      raid, name: nm(ui.plan), army: tally(units), legal: !!hypo || (raid?.on ?? false),
       order: (ui.planOrder ?? []).filter((t) => types.has(t)).map((t) => ({ unit: t, label: label(t) })),
       odds: hypo ? sim(hypo, ui.plan, 100) : null, keepLand: game.policy.attLandLast,
     };

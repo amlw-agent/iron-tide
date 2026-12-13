@@ -327,3 +327,5 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .dhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 12px 4px; }
 .dseas { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 10px 10px; } .dseas button { padding: 6px 10px; } .dseas button:disabled { opacity: .5; } .dseas i { color: var(--dim); font-style: normal; font-size: 11px; }
 .dopt .dwhy { padding: 0 12px 9px; }
+.mission { display: flex; gap: 6px; margin-bottom: 6px; } .mission button.on { background: linear-gradient(#e2b657, #c49433); color: #231806; font-weight: 600; }
+.raidrep { border-left: 3px solid var(--brass-2, #b9791a); } .raidrep.lost { border-left-color: #b63b3b; }
