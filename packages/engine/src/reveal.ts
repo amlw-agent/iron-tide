@@ -3,7 +3,7 @@ import type { Breakthrough, GameState, PowerId } from "./types";
 
 export const TECH_NAME: Record<Breakthrough, string> = {
   long_range: "Long-range aircraft", heavy_tanks: "Heavy tanks", radar: "Radar", logistics: "Logistics",
-  sonar: "Sonar", fortified_hubs: "Fortified hubs",
+  sonar: "Sonar", fortified_hubs: "Fortified hubs", kamikaze: "Kamikaze sorties",
 };
 
 /** Powers other than the developer learn a breakthrough only once it is first put to use. */

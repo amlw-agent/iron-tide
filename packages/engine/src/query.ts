@@ -172,6 +172,38 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
   return out;
 }
 
+export const KAMIKAZE_MSG = "Aircraft can only attack when they keep enough movement to land afterwards on friendly territory or a carrier. A one-way sortie needs the Kamikaze sorties breakthrough.";
+/** Does this aircraft have no safe landing within its remaining movement after reaching `to`? (true when it would be a one-way trip and the owner lacks the breakthrough) */
+export function isOneWay(s: GameState, u: Unit, to: string): boolean {
+  if (def(u.type).dom !== "air") return false;
+  if (has(s, u.owner as PowerId, "kamikaze")) return false;
+  return !hasReturn(s, u, to);
+}
+/** Is there a friendly landing within the aircraft's movement left after reaching `to`? */
+export function hasReturn(s: GameState, u: Unit, to: string): boolean {
+  const cost = reachable(s, u).get(to)?.cost;
+  if (cost === undefined) return true;
+  const team = unitTeam(u) as Team;
+  const left = u.moves - cost;
+  const seen = new Set([to]);
+  let frontier = [to];
+  for (let step = 0; step <= left && frontier.length; step++) {
+    const next: string[] = [];
+    for (const loc of frontier) {
+      {
+        if (!hostileAt(s, loc, team).length) {
+          if (isSea(loc)) { if (carrierRoom(s, loc, team, new Set([u.id])) > 0 || unitsAt(s, loc).some((c) => c.type === "carrier" && unitTeam(c) === team && cargoOf(s, c.id).some((x) => x.id === u.id))) return true; }
+          else if (regionTeam(s, loc) === team && !isClosed(loc) && !s.takenThisTurn?.includes(loc)) return true;
+        }
+      }
+      if (step === left) continue;
+      const ns = isSea(loc) ? [...seaEdges(s, loc, team, true), ...coastRegions(loc)] : [...landNeighborsAll(loc), ...regionCoast(loc)];
+      for (const n of ns) if (!seen.has(n)) { seen.add(n); next.push(n); }
+    }
+    frontier = next;
+  }
+  return false;
+}
 export const ATTACK_MOVE_MSG = "Attack moves must end in an enemy or neutral territory or sea zone (or load/ferry for an amphibious landing). Other repositioning waits for the support move.";
 /**
  * Attack-move limit: during the attack-move phase only units that engage in combat may move.
@@ -184,6 +216,7 @@ export function attackMoveBlock(s: GameState, u: Unit, to: string): string | nul
   const team = unitTeam(u) as Team;
   const d = def(u.type);
   const hostileHere = hostileAt(s, to, team).length > 0;
+  if (d.dom === "air" && (hostileHere || (!isSea(to) && regionTeam(s, to) !== team)) && isOneWay(s, u, to)) return KAMIKAZE_MSG;
   if (isSea(to)) {
     if (hostileHere) return null;
     if (d.dom === "land") return null; // boarding a transport
@@ -222,6 +255,31 @@ export function canLand(s: GameState, u: Unit, loc: string): boolean {
   return unitsAt(s, loc).some(
     (c) => unitTeam(c) === team && c.type === "carrier" && (cargoOf(s, c.id).some((x) => x.id === u.id) || freeSlot(s, c, "air")),
   );
+}
+
+/** Free carrier slots for aircraft at a sea zone, counting carriers of the unit's team (units in `ignore` don't occupy slots). */
+export function carrierRoom(s: GameState, loc: string, team: Team, ignore: Set<string> = new Set()): number {
+  return unitsAt(s, loc)
+    .filter((c) => unitTeam(c) === team && c.type === "carrier")
+    .reduce((n, c) => n + Math.max(0, carrierCap(s, c) - cargoOf(s, c.id).filter((x) => !ignore.has(x.id)).length), 0);
+}
+/**
+ * Group limit: aircraft ending a move in a friendly sea zone need a free carrier slot each.
+ * Returns the reason when `units` (all moving to `to`) would exceed the room, else null. Sea zones holding enemies
+ * are exempt (that's an attack; survivors must find a landing by the end of the support move).
+ */
+export function airSeaBlock(s: GameState, units: Unit[], to: string): string | null {
+  if (!isSea(to) || !units.length) return null;
+  const air = units.filter((u) => def(u.type).dom === "air");
+  if (!air.length) return null;
+  const team = unitTeam(air[0]!) as Team;
+  if (hostileAt(s, to, team).length) return null;
+  const room = carrierRoom(s, to, team, new Set(air.map((u) => u.id)));
+  if (air.length <= room) return null;
+  const nm = RULES.regions[to]?.name ?? to;
+  return room === 0
+    ? `No friendly carrier in ${nm} to land on, so aircraft can't end their move there.`
+    : `${nm} has room for only ${room} more aircraft on its carriers, but ${air.length} are moving there.`;
 }
 
 export const incomeOf = (s: GameState, p: PowerId) => {
@@ -283,7 +341,9 @@ export function pendingBattles(s: GameState): string[] {
 export const strongestDefense = (s: GameState, loc: string) => hostileAt(s, loc, powerTeam(s.active));
 
 /** Plain-language reason a unit cannot go to `to` right now (null when it can). Used so refusals always explain themselves. */
-export function whyCantMove(s: GameState, u: Unit, to: string): string | null {
+export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): string | null {
+  const grp = airSeaBlock(s, group?.length ? group : [u], to);
+  if (grp && def(u.type).dom === "air" && s.phase === "noncombat") return grp;
   const nm = (id: string) => RULES.regions[id]?.name ?? id;
   const team = unitTeam(u) as Team;
   const d = def(u.type);

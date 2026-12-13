@@ -1,7 +1,7 @@
 import { RULES, POWERS, SEA_NAMES, teamOf, isSea, regionCoast, landNeighbors, coastRegions } from "./data";
 import { roll } from "./rng";
 import {
-  def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, unitById, reachable, maxMoves, canLand, freeSlot,
+  def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, unitById, reachable, maxMoves, canLand, freeSlot, airSeaBlock, hasReturn,
   incomeOf, vpOf, grossTeamIncome, hubCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, seasonOf, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock,
 } from "./query";
@@ -11,7 +11,7 @@ import { revealTech } from "./reveal";
 import { EngineError } from "./types";
 import type { Action, DiaryKind, DiaryEntry, ResearchResult, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
 
-const BREAKTHROUGHS: Breakthrough[] = ["long_range", "heavy_tanks", "radar", "logistics", "sonar", "fortified_hubs"];
+const BREAKTHROUGHS: Breakthrough[] = ["long_range", "heavy_tanks", "radar", "logistics", "sonar", "fortified_hubs", "kamikaze"];
 const PHASE_ORDER: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
 const fail = (m: string): never => { throw new EngineError(m); };
 
@@ -136,6 +136,9 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
     if (why) fail(why);
     return { u, r: r!, used: ((u.m0 ?? u.moves) - u.moves) + r!.cost };
   });
+  if (s.phase === "combat_move") for (const u of movers) if (def(u.type).dom === "air" && has(s, u.owner as PowerId, "kamikaze") && !hasReturn(s, u, to)) revealTech(s, u.owner, "kamikaze", "aircraft flew a one-way sortie", to);
+  const airFull = airSeaBlock(s, movers, to);
+  if (airFull) fail(airFull);
   // loaded cargo moves with its carrier, so skip carried units when their carrier is also moving
   const moving = new Set(unitIds);
   const wasCargo = new Set(plans.filter(({ u }) => u.loadedOn).map(({ u }) => u.id));

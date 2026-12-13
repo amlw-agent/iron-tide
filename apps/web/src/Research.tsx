@@ -8,6 +8,7 @@ export const TECH: Record<Breakthrough, { name: string; text: string }> = {
   logistics: { name: "Logistics", text: "Your land units move +1 inside your own territory." },
   sonar: { name: "Improved sonar", text: "Your destroyers hit submarines at +1." },
   fortified_hubs: { name: "Fortified facilities", text: "Your infantry defend at +1 in territories with an industrial facility." },
+  kamikaze: { name: "Kamikaze sorties", text: "Your aircraft may attack even when they can't fly home afterwards (one-way sorties; survivors are lost if they can't land)." },
 };
 
 /** Shown right after research is rolled: every die, what was gained, what it does. */
