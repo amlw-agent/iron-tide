@@ -5,8 +5,8 @@ import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_NAME,
-  type Action, type GameState, type PowerId, type Unit, type UnitType,
+  canLand, unitById, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText,
+  type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import { runScenario } from "../../../packages/scenarios/src/run";
 import { powerColors } from "../../../packages/design/src/tokens";
@@ -516,7 +516,9 @@ function warReport(game: GameState, viewer: PowerId | null) {
     powers: ps.map((r) => ({ id: r.power, name: RULES.factions[r.power].name, team: r.team, active: game.active === r.power, income: r.income, credits: r.credits, regions: r.regions, vp: r.vp, hubs: r.hubs, units: r.units, value: r.value, byType: r.byType })),
     tech: game.toggles.research ? POWERS.map((q) => {
       const kn = knownTech(game, q, viewer ?? ("" as PowerId));
-      return { id: q, known: kn.known.map((t) => TECH_NAME[t]), secret: (viewer === q ? kn.secret : []).map((t) => TECH_NAME[t]), mine: viewer === q };
+      const mine = viewer === q;
+      const item = (t: Breakthrough) => ({ id: t, name: TECH_INFO[t].name, text: techText(t, mine ? "Your" : `${RULES.factions[q].name}'s`), counter: mine ? "" : TECH_INFO[t].counter });
+      return { id: q, known: kn.known.map(item), secret: (mine ? kn.secret : []).map(item), mine };
     }) : null,
     history: (game.history ?? []).map((h) => ({ round: h.round, power: h.power, income: h.income, regions: h.regions, value: h.value, vp: h.vp, luck: (h.luck ?? 0) / 10 })),
     luck: POWERS.map((q) => ({ power: q, name: RULES.factions[q].name, ...lk0(powerLuck(game, q)) })),
