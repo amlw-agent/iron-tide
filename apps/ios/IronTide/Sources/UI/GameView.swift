@@ -102,16 +102,16 @@ struct TopBar: View {
     var body: some View {
         let h = game.header
         VStack(spacing: 6) {
-            HStack(spacing: 10) {
+            HStack(spacing: compact ? 7 : 10) {
                 Circle().fill(store.color(h.active)).frame(width: 22, height: 22).overlay(Circle().stroke(Theme.text.opacity(0.4), lineWidth: 1.5))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(h.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text("Round \(h.round)/\(h.turnLimit) · \(h.winter ? "❄ " : "")\(h.season)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
+                    Text("\(compact ? "R" : "Round ")\(h.round)/\(h.turnLimit) · \(h.winter ? "❄ " : "")\(h.season)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 0) {
                     Text("\(h.credits)¢  +\(h.income)").font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1)
-                    Text("★ Axis \(h.axis) · Allies \(h.allies) of \(h.vpTarget)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
+                    Text(compact ? "★ Axis \(h.axis) Allies \(h.allies)/\(h.vpTarget)" : "★ Axis \(h.axis) · Allies \(h.allies) of \(h.vpTarget)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
                 }
                 Button("War diary", systemImage: "book.closed") { sheet = .diary }.labelStyle(.iconOnly).buttonStyle(.brass)
                 Button("Settings", systemImage: "gearshape") { sheet = .settings }.labelStyle(.iconOnly).buttonStyle(.brass)

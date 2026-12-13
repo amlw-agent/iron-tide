@@ -188,6 +188,10 @@ struct BattleBoard: View {
     private func round(_ r: BattleVM.Round) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Round \(r.n)").font(.headline)
+            // anti-air, shore bombardment and first strikes, which can settle a battle before the main volley
+            ForEach(r.pre) { e in
+                dice(e.label, e.dice, lost: e.lost, who: e.attacker ? "Defender lost" : "Attacker lost")
+            }
             dice("Attacker dice", r.att, lost: r.defLost, who: "Defender lost")
             dice("Defender dice", r.def, lost: r.attLost, who: "Attacker lost")
         }
@@ -196,7 +200,8 @@ struct BattleBoard: View {
     private func dice(_ title: String, _ rolls: [BattleVM.Die], lost: String, who: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption.weight(.semibold))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 38), spacing: 6)], alignment: .leading, spacing: 6) {
+            if rolls.isEmpty { Text("No dice").font(.caption).foregroundStyle(Theme.dim) }
+            else { LazyVGrid(columns: [GridItem(.adaptive(minimum: 38), spacing: 6)], alignment: .leading, spacing: 6) {
                 ForEach(rolls) { d in
                     VStack(spacing: 0) {
                         Text("\(d.roll)").font(.headline.monospacedDigit())
@@ -206,7 +211,7 @@ struct BattleBoard: View {
                     .background(d.hit ? Theme.bad : Theme.ink3, in: .rect(cornerRadius: 8))
                     .accessibilityLabel("Rolled \(d.roll), needed \(d.need), \(d.hit ? "hit" : "miss")")
                 }
-            }
+            } }
             Text("\(who): \(lost)").font(.caption).foregroundStyle(Theme.dim)
         }
     }

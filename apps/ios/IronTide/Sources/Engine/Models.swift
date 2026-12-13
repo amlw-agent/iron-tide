@@ -91,7 +91,8 @@ struct PanelVM: Decodable, Sendable {
 struct BattleVM: Decodable, Sendable {
     struct Units: Decodable, Sendable, Identifiable { let key, owner, type, label: String; let need, n: Int; let damaged: Bool; var id: String { key } }
     struct Die: Decodable, Sendable, Identifiable { let id, need, roll: Int; let type, owner: String; let hit: Bool }
-    struct Round: Decodable, Sendable { let n: Int; let att, def: [Die]; let attLost, defLost: String }
+    struct Opening: Decodable, Sendable, Identifiable { let id: Int; let label: String; let attacker: Bool; let dice: [Die]; let lost: String }
+    struct Round: Decodable, Sendable { let n: Int; let pre: [Opening]; let att, def: [Die]; let attLost, defLost: String }
     let loc, name, attacker, defender: String
     let sea, amphib, pending, canRetreat, keepLand: Bool
     let round: Int

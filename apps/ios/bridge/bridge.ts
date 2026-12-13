@@ -380,7 +380,10 @@ function battleView(game: GameState) {
     odds: pending ? sim(game, loc, 120) : null,
     canRetreat: pending && (game.battles[loc]?.round ?? 0) > 0,
     keepLand: game.policy.attLandLast,
-    last: last ? { n: last.n, att: dice(last.attRolls), def: dice(last.defRolls), attLost: lost(last.attCas), defLost: lost(last.defCas) } : null,
+    last: last ? {
+      n: last.n,
+      pre: (last.pre ?? []).map((e: any, i: number) => ({ id: i, label: e.label, attacker: e.side === "attacker", dice: dice(e.rolls), lost: lost(e.casualties) })),
+      att: dice(last.attRolls), def: dice(last.defRolls), attLost: lost(last.attCas), defLost: lost(last.defCas) } : null,
     result: pending ? null : report ? (OUTCOME[report.outcome] || "Battle over") : "Battle over",
     next: pendingBattles(game).find((l) => l !== loc) ?? null,
   };
