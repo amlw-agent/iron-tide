@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
+import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -547,6 +547,40 @@ describe("ship deploy and transport loading (regressions)", () => {
     s = apply(s, { type: "move", unitIds: [inf.id], to: "formosa" } as any);
     expect(s.units.find((u) => u.id === inf.id)!.loadedOn).toBeUndefined();
     expect(s.units.find((u) => u.id === inf.id)!.loc).toBe("formosa");
+  });
+
+  it("a transport that has unloaded cannot move again that turn", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "combat_move");
+    const tr = unitsAt(s, "japan_sea").find((u) => u.type === "transport" && u.owner === "J")!;
+    const inf = unitsAt(s, "rising_isles").find((u) => u.type === "infantry")!;
+    s = apply(s, { type: "move", unitIds: [tr.id], to: "jp_east" } as any);
+    s = apply(s, { type: "move", unitIds: [inf.id], to: "jp_east" } as any);
+    s = apply(s, { type: "move", unitIds: [tr.id], to: "e_china" } as any);
+    s = apply(s, { type: "move", unitIds: [inf.id], to: "formosa" } as any);
+    const t2 = s.units.find((u) => u.id === tr.id)!;
+    expect(t2.offloaded).toBe(true);
+    expect(reachable(s, t2).size).toBe(0);
+    expect(whyCantMove(s, t2, "jp_east")).toMatch(/already unloaded/);
+    expect(() => apply(s, { type: "move", unitIds: [tr.id], to: "jp_east" } as any)).toThrow(/already unloaded/);
+  });
+
+  it("aircraft can't land in a territory captured this turn", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "noncombat");
+    const home = Object.keys(RULES.regions).find((id) => s.owners[id] === "J" && !isSea(id) && unitsAt(s, id).every((u) => u.owner === "J"))!;
+    const fighter = { id: "tf1", type: "fighter", owner: "J", loc: home, dmg: 0, moves: 4, from: home, m0: 4 } as any;
+    s.units.push(fighter);
+    expect(canLand(s, fighter, home)).toBe(true);
+    s.takenThisTurn = [home];
+    expect(canLand(s, fighter, home)).toBe(false);
+    expect(reachable(s, fighter).has(home)).toBe(false);
+    expect(whyCantMove(s, fighter, home)).toMatch(/captured this turn/);
+    // stranded fighters are lost at the end of the phase unless they flew out
+    const s2 = apply(s, { type: "endPhase" } as any);
+    expect(s2.units.some((u) => u.id === fighter.id)).toBe(false);
   });
 
   it("boarding a zone with an enemy ship is not an attack panel; the UI helper agrees", () => {

@@ -1,7 +1,7 @@
 import { RULES, landNeighbors, regionCoast, isSea, coastRegions, seaNeighbors } from "./data";
 import { landNeighbors as landNbrs } from "./data";
 import { apply } from "./engine";
-import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, cargoOf, freeSlot, walkNeighbors } from "./query";
+import { def, powerTeam, hostileAt, reachable, unitsAt, pendingBattles, hubCapacity, hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, cargoOf, freeSlot, walkNeighbors, canLand } from "./query";
 import type { Action, GameState, PowerId, Unit, UnitType } from "./types";
 
 function enemyDist(s: GameState): Map<string, number> {
@@ -26,7 +26,7 @@ function targetValue(s: GameState, r: string) {
 /** Ferry land units with transports: load, sail, land. */
 function amphibStep(s: GameState): Action | null {
   const p = s.active, t = powerTeam(p);
-  const trs = s.units.filter((u) => u.owner === p && u.type === "transport");
+  const trs = s.units.filter((u) => u.owner === p && u.type === "transport" && !u.offloaded);
   const good = (r: string, cargo: Unit[]) => {
     if (regionTeam(s, r) === t && !hostileAt(s, r, t).length) return false;
     const d = strength(hostileAt(s, r, t), false);
@@ -156,7 +156,7 @@ export function botAction(s: GameState): Action {
       // aircraft home first
       for (const u of s.units) {
         if (u.owner !== p || def(u.type).dom !== "air") continue;
-        const ok = (isSea(u.loc) ? !!u.loadedOn : regionTeam(s, u.loc) === t && !hostileAt(s, u.loc, t).length);
+        const ok = (isSea(u.loc) ? !!u.loadedOn : canLand(s, u, u.loc));
         if (ok) continue;
         const opts = [...reachable(s, u)].filter(([l]) => !isSea(l)).sort((a, b) => a[1].cost - b[1].cost);
         if (opts[0]) return { type: "move", unitIds: [u.id], to: opts[0][0] };
