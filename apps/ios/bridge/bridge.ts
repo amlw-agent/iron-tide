@@ -4,7 +4,7 @@
 import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, reachable, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices,
   hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
-  incomeOf, vpOf, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
+  incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
   canLand, unitById, simulateBattle, previewBattle, retreatOptions, canalState, EngineError,
   type Action, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
@@ -383,7 +383,22 @@ function battleView(game: GameState) {
   };
   const dice = (rolls: any[]) => rolls.filter((r) => r.need > 0).map((r, i) => ({ id: i, type: r.type, owner: r.owner, need: r.need, roll: r.roll, hit: r.hit }));
   const lost = (cas: any[]) => cas.length ? tally(cas) : "none";
+  // the per-unit board, from the same engine helpers the web board uses
+  const startSides = report?.start ?? game.battles[loc]?.start;
+  const raw = { att: boardRows("att", live.att, history, startSides), def: boardRows("def", live.def, history, startSides) };
+  const typeOf = new Map([...raw.att, ...raw.def].map((r) => [r.id, r.type as string]));
+  const rowsOf = (side: "att" | "def") => raw[side].map((r) => ({
+    id: r.id, type: r.type, owner: r.owner, label: label(r.type), need: r.need, dmg: r.dmg, hp: def(r.type).hp,
+    fate: r.fate ?? null, support: !!r.support,
+    rolls: r.rolls.filter((d) => d.need > 0).map((d, i) => ({ id: i, need: d.need, roll: d.roll, hit: d.hit, target: (d.targetId && typeOf.get(d.targetId)) || null })),
+  }));
+  const hitsOf = (side: "att" | "def") => sideHits(history, side);
+  const lossOf = (l: any) => ({ units: l.units, damaged: l.damaged, cost: l.cost, atk: l.atk, def: l.def });
+  const roundL = last ? roundLoss(last) : null, totalL = battleLoss(history);
   return {
+    rows: { att: rowsOf("att"), def: rowsOf("def") },
+    hits: { att: hitsOf("att"), def: hitsOf("def") },
+    loss: { round: roundL ? { att: lossOf(roundL.att), def: lossOf(roundL.def) } : null, battle: history.length ? { att: lossOf(totalL.att), def: lossOf(totalL.def) } : null, multi: history.length > 1 },
     loc, name: nm(loc), sea: !!live.sea, amphib: !!live.amphib, pending, round: game.battles[loc]?.round ?? 0,
     attacker: game.active, defender: live.def[0]?.owner ?? report?.start?.def[0]?.owner ?? "N",
     attUnits: units(live.att), defUnits: units(live.def),

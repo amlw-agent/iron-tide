@@ -153,3 +153,20 @@ button.danger { border-color: #7a2d2d; color: #ff9b9b; }
   .sidetoggle { right: 300px; }
   .panel { padding: 10px; }
 }
+/* per-unit battle board */
+.bboard { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 8px 0; }
+.bcol h3 { font-size: 14px; margin: 0 0 6px; border-left: 4px solid; padding-left: 8px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.bhits { font: 600 11px Inter, sans-serif; color: #d9b84a; }
+.brows { display: flex; flex-direction: column; gap: 3px; }
+.brow { position: relative; display: flex; align-items: center; gap: 6px; background: #2a2012; border: 1px solid #5a4a2e; border-radius: 8px; padding: 3px 6px; font-size: 12px; min-height: 30px; }
+.brow.dead { opacity: .5; filter: grayscale(.7); } .brow.dead .bname { text-decoration: line-through; } .brow.hurt { border-color: #c0392b; }
+.bname { flex: 1; text-transform: capitalize; display: flex; align-items: center; gap: 6px; } .bneed { color: #b8a77f; font-weight: 700; min-width: 26px; text-align: right; }
+.bhp { display: inline-flex; gap: 2px; } .bhp i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid #b8a77f; } .bhp i.on { background: #d9b84a; }
+.brolls { display: flex; gap: 4px; min-width: 56px; justify-content: flex-end; }
+.rdie { display: inline-flex; align-items: baseline; gap: 3px; padding: 1px 6px; border-radius: 6px; border: 2px solid #5a4a2e; background: #2a2012; }
+.rdie b { font-size: 15px; } .rdie i { font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: .04em; } .rdie small { font-size: 9px; color: #b8a77f; }
+.rdie.hit { background: #1f4d2c; border-color: #3fb868; color: #bff0cc; } .rdie.miss { background: #4a1f1f; border-color: #c0504a; color: #ffc4bd; } .rdie.rolling { animation: shake .12s infinite; border-color: #e0b050; }
+.bx { font-size: 10px; color: #ff8a78; } .bx.dmg { color: #e0b050; }
+.lossline { font-size: 12px; color: #ffb59b; margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; } .lossline.none { color: #9aa889; }
+.losssum { border-top: 1px solid #5a4a2e; margin-top: 8px; padding-top: 6px; } .losssum h4, .histrow .lossline { margin: 2px 0; } .histrow { margin: 6px 0; }
+@media (max-width: 800px) { .bboard { grid-template-columns: 1fr; } }
