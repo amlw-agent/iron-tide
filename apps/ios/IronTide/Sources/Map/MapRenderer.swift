@@ -12,6 +12,27 @@ struct LineStyle { var color: SIMD4<Float> = .zero; var width: Float = 0; var da
 /// Where the map is on screen: `screen = map * scale + offset`, in points.
 struct Camera: Equatable { var scale: Float = 0; var offset: SIMD2<Float> = .zero }
 
+/// The world is a cylinder: its copies repeat east and west, each `world * scale` points wide.
+extension Camera {
+    /// The same picture, with the offset kept within one world width so it never grows while you keep scrolling.
+    func wrapped(world: Float) -> Camera {
+        let width = world * scale
+        guard width > 0 else { return self }
+        var c = self
+        c.offset.x = offset.x.truncatingRemainder(dividingBy: width)
+        if c.offset.x > 0 { c.offset.x -= width }
+        return c
+    }
+
+    /// The x offsets, in points, of the copies of the world that come within `margin` points of a view this wide.
+    func copies(world: Float, viewWidth: Float, margin: Float) -> [Float] {
+        let width = world * scale
+        guard width > 0 else { return [] }
+        let first = Int(((-margin - offset.x) / width).rounded(.down)), last = Int(((viewWidth + margin - offset.x) / width).rounded(.down))
+        return (first...max(first, last)).map { offset.x + Float($0) * width }
+    }
+}
+
 @MainActor
 final class MapRenderer: NSObject, MTKViewDelegate {
     let device: MTLDevice
@@ -205,8 +226,12 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             path.addLines(between: pts); path.closeSubpath()
         }
         ctx.setLineJoin(.round)
+        // the coasts on both neighbouring copies too, so the shallows carry on across the seam
         for (width, gray) in [(28.0, 0.14), (14.0, 0.38), (6.0, 0.7)] {
-            ctx.setLineWidth(width); ctx.setStrokeColor(gray: gray, alpha: 1); ctx.addPath(path); ctx.strokePath()
+            ctx.setLineWidth(width); ctx.setStrokeColor(gray: gray, alpha: 1)
+            for dx in [-CGFloat(map.w), 0, CGFloat(map.w)] {
+                ctx.saveGState(); ctx.translateBy(x: dx, y: 0); ctx.addPath(path); ctx.strokePath(); ctx.restoreGState()
+            }
         }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: w, height: h, mipmapped: false)
         shallows = device.makeTexture(descriptor: d)
@@ -293,6 +318,18 @@ final class MapRenderer: NSObject, MTKViewDelegate {
 
     private func encode(_ enc: MTLRenderCommandEncoder) {
         var u = Uniforms(viewport: viewSize, offset: camera.offset, scale: camera.scale, pixel: 1 / displayScale, world: [map.w, map.h])
+        // Each pass is drawn once per visible copy before the next pass starts, so no copy paints over its neighbour.
+        // Names and pieces overhang their anchors and arrows can reach half a world, so those look further out.
+        func copies(_ margin: Float) -> [Float] { camera.copies(world: map.w, viewWidth: viewSize.x, margin: margin) }
+        let ground = copies(16), markers = copies(240), reach = copies(map.w * camera.scale / 2)
+        func repeated(_ offsets: [Float], _ draw: () -> Void) {
+            for x in offsets {
+                u.offset.x = x
+                enc.setVertexBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 1)
+                draw()
+            }
+            u.offset = camera.offset
+        }
 
         func quad(_ pipe: MTLRenderPipelineState, _ texture: MTLTexture? = nil) {
             enc.setRenderPipelineState(pipe)
@@ -306,25 +343,23 @@ final class MapRenderer: NSObject, MTKViewDelegate {
             var shift = shift, amount = amount
             enc.setRenderPipelineState(fillPipe)
             enc.setVertexBuffer(mesh.buffer, offset: 0, index: 0)
-            enc.setVertexBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 1)
             enc.setVertexBytes(&shift, length: 8, index: 2)
             enc.setFragmentBuffer(override ?? fillStyleBuffer, offset: 0, index: 0)
             enc.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 1)
             enc.setFragmentBytes(&amount, length: 4, index: 2)
             enc.setFragmentTexture(relief, index: 0)
-            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: mesh.count)
+            repeated(ground) { enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: mesh.count) }
         }
-        func lines(_ buffer: MTLBuffer, _ count: Int, layer: Float = 0) {
+        func lines(_ buffer: MTLBuffer, _ count: Int, layer: Float = 0, across: [Float]? = nil) {
             guard count > 0 else { return }
             var layer = layer
             enc.setRenderPipelineState(linePipe)
             enc.setVertexBuffer(buffer, offset: 0, index: 0)
-            enc.setVertexBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 1)
             enc.setVertexBuffer(lineStyleBuffer, offset: 0, index: 2)
             enc.setVertexBytes(&layer, length: 4, index: 3)
             enc.setFragmentBuffer(lineStyleBuffer, offset: 0, index: 0)
             enc.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 1)
-            enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
+            repeated(across ?? ground) { enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count) }
         }
 
         quad(oceanPipe)
@@ -333,7 +368,11 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         // land drop shadow: the same triangles in one flat colour, nudged south-east
         var shadow = [FillStyle](repeating: FillStyle(base: fillStyles[R + S + 2].base), count: 1)
         let shadowBuffer = device.makeBuffer(bytes: &shadow, length: MemoryLayout<FillStyle>.stride)
-        fillShadow(enc, &u, shadowBuffer, [regionFill, wildFill])
+        for x in ground {
+            u.offset.x = x
+            fillShadow(enc, &u, shadowBuffer, [regionFill, wildFill])
+        }
+        u.offset = camera.offset
         fill(seaFill)
         lines(seaBorders.buffer, seaBorders.count, layer: 0)
         fill(wildFill, relief: 0.9)
@@ -346,13 +385,13 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         lines(regionBorders.buffer, regionBorders.count, layer: 1)
         if vm?.barriersOn ?? true { lines(barriers.buffer, barriers.count) }
         quad(paperPipe)
-        if let arrowBuffer { lines(arrowBuffer, arrowCount) }
+        if let arrowBuffer { lines(arrowBuffer, arrowCount, across: reach) }
         if let spriteBuffer {
             enc.setRenderPipelineState(spritePipe)
             enc.setVertexBuffer(spriteBuffer, offset: 0, index: 0)
-            enc.setVertexBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 1)
             enc.setFragmentTexture(atlas.texture, index: 0)
-            enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: spriteCount)
+            // arrow counts sit mid-way along arrows, so sprites follow the arrows as far as they go
+            repeated(reach.count > markers.count ? reach : markers) { enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: spriteCount) }
         }
     }
 

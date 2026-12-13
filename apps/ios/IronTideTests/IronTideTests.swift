@@ -131,6 +131,25 @@ final class IronTideTests: XCTestCase {
         XCTAssertEqual(missed, [], "anchors that do not hit their own territory")
     }
 
+    func testTheWorldWrapsEastAndWest() {
+        let map = MapData.shared
+        for r in map.regions {
+            for dx in [-map.w, map.w] { XCTAssertEqual(map.location(at: [r.x + dx, r.y], slop: 1), map.location(at: [r.x, r.y], slop: 1)) }
+        }
+        // the short way from just east of the seam to just west of it is across the seam
+        XCTAssertEqual(map.nearest(map.w - 10, to: 10), -10)
+
+        // however far you scroll, the offset stays within one world and the copies cover the whole view
+        for x: Float in [-12_345, -1, 0, 1, 9_876] {
+            let camera = Camera(scale: 0.5, offset: [x, 0]).wrapped(world: map.w)
+            XCTAssertLessThanOrEqual(camera.offset.x, 0)
+            XCTAssertGreaterThan(camera.offset.x, -map.w * 0.5)
+            let copies = camera.copies(world: map.w, viewWidth: 2500, margin: 0)
+            XCTAssertLessThanOrEqual(copies.first!, 0)
+            XCTAssertGreaterThanOrEqual(copies.last! + map.w * 0.5, 2500)
+        }
+    }
+
     func testAllUnitModelsBuild() {
         for type in ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"] {
             for (owner, allies) in [("A", true), ("G", false)] {

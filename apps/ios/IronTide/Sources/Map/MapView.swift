@@ -111,20 +111,17 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
     private func clamp(_ c: Camera) -> Camera {
         var c = c
         c.scale = min(7, max(fitScale, c.scale))
-        let content = world * c.scale
-        let pad: [Float] = [Float(covered.left), Float(covered.right), Float(covered.top), Float(covered.bottom)]
-        for axis in 0..<2 {
-            let lead = axis == 0 ? pad[0] : pad[2], trail = axis == 0 ? pad[1] : pad[3]
-            let room = size[axis] - lead - trail
-            if content[axis] <= room { c.offset[axis] = lead + (room - content[axis]) / 2 }
-            else { c.offset[axis] = min(lead, max(size[axis] - trail - content[axis], c.offset[axis])) }
-        }
+        // only north and south have edges: east and west the world goes round for ever
+        let content = world.y * c.scale
+        let top = Float(covered.top), bottom = Float(covered.bottom), room = size.y - top - bottom
+        if content <= room { c.offset.y = top + (room - content) / 2 }
+        else { c.offset.y = min(top, max(size.y - bottom - content, c.offset.y)) }
         return c
     }
 
     private func setCamera(_ c: Camera) {
         guard let renderer, size.x > 0 else { return }
-        renderer.camera = clamp(c)
+        renderer.camera = clamp(c).wrapped(world: world.x)
         renderer.rebuildIfZoomed()
         setNeedsDisplay()
     }
@@ -167,7 +164,7 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         let x = home.flatMap { MapData.shared.anchor($0) }?.x ?? 1090
         let target: SIMD2<Float> = tall ? [x, world.y / 2] : world / 2
         let c = Camera(scale: scale, offset: visibleCenter - target * scale)
-        renderer.camera = clamp(c)
+        renderer.camera = clamp(c).wrapped(world: world.x)
         renderer.rebuildOverlay()
         setNeedsDisplay()
     }
@@ -186,7 +183,10 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         guard let renderer, let a = MapData.shared.anchor(loc), renderer.camera.scale > 0 else { return }
         userMoved = true
         let scale = max(1.6, renderer.camera.scale)
-        let to = clamp(Camera(scale: scale, offset: visibleCenter - a * scale))
+        // fly the short way, which may be across the seam
+        let from = (visibleCenter - renderer.camera.offset) / renderer.camera.scale
+        let target = SIMD2<Float>(MapData.shared.nearest(a.x, to: from.x), a.y)
+        let to = clamp(Camera(scale: scale, offset: visibleCenter - target * scale))
         velocity = .zero
         flight = (renderer.camera, to, CACurrentMediaTime())
         startLink()
@@ -262,9 +262,12 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         let s = SIMD2<Float>(Float(p.x), Float(p.y))
         let c = renderer.camera
         // a tap on a stack of pieces means the territory they belong to
+        let width = world.x * c.scale
         let onPieces = renderer.hits.first { h in
             let o = h.anchor * c.scale + c.offset
-            return s.x >= o.x + h.min.x && s.x <= o.x + h.max.x && s.y >= o.y + h.min.y && s.y <= o.y + h.max.y
+            // whichever copy of the stack is under the finger
+            let x = s.x - ((s.x - o.x) / width).rounded() * width
+            return x >= o.x + h.min.x && x <= o.x + h.max.x && s.y >= o.y + h.min.y && s.y <= o.y + h.max.y
         }
         let at = (s - c.offset) / c.scale
         return onPieces?.loc ?? MapData.shared.location(at: at, slop: 14 / c.scale)
@@ -283,7 +286,10 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         guard let renderer, let anchor = MapData.shared.anchor(from) else { return }
         switch g.state {
         case .began, .changed:
-            let a = anchor * renderer.camera.scale + renderer.camera.offset
+            var a = anchor * renderer.camera.scale + renderer.camera.offset
+            // start the line at the copy of your territory nearest the Pencil
+            let width = world.x * renderer.camera.scale
+            a.x += ((Float(end.x) - a.x) / width).rounded() * width
             let path = UIBezierPath()
             path.move(to: CGPoint(x: CGFloat(a.x), y: CGFloat(a.y)))
             path.addLine(to: end)

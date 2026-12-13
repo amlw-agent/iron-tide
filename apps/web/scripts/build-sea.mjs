@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { contours } from "d3-contour";
-import { geoNaturalEarth1 } from "d3-geo";
+import { makeProjection } from "../src/data/proj.mjs";
 import polylabel from "polylabel";
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PW ?? "/opt/node22/lib/node_modules/playwright");
@@ -18,7 +18,7 @@ const world = rd("../src/data/world.json"), proj = rd("../src/data/projection.js
 const origGame = fs.readFileSync(new URL("../../../packages/engine/src/data/ironTide.json", import.meta.url), "utf8");
 const game = JSON.parse(origGame);
 const S = 0.5, GW = Math.round(world.w * S), GH = Math.round(world.h * S);
-const P = geoNaturalEarth1().rotate(proj.rotate).scale(proj.scale).translate(proj.translate);
+const P = makeProjection(proj);
 
 // 1. land raster (all land: game regions + unassigned land), plus per-region ids
 const regions = Object.entries(world.regions).filter(([id]) => game.regions[id]);
@@ -75,19 +75,22 @@ let front = eq; for (let step = 0; step < 5; step++) { const nf = []; for (const
 
 console.log("extended");
 // 5. vectorise
-const blur = (a) => { const o = new Float32Array(N); for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { let s = 0, c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue; s += a[yy * GW + xx]; c++; } o[y * GW + x] = s / c; } return o; };
+// The map wraps east-west, so zones are vectorised on a raster padded with PADX wrapped columns each side: a zone that crosses
+// the seam then extends past x=0 / x=W instead of ending in a straight cut, and neighbouring tiles overlap invisibly.
+const PADX = 6, PW = GW + 2 * PADX;
+const blur = (a) => { const o = new Float32Array(PW * GH); for (let y = 0; y < GH; y++) for (let x = 0; x < PW; x++) { let s = 0, c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= PW || yy >= GH) continue; s += a[yy * PW + xx]; c++; } o[y * PW + x] = s / c; } return o; };
 const out = {}; const anchorsOut = {};
 ids.forEach((id, k) => {
-  let ind = new Float32Array(N); for (let i = 0; i < N; i++) ind[i] = ext[i] === k ? 1 : 0;
+  let ind = new Float32Array(PW * GH); for (let y = 0; y < GH; y++) for (let x = 0; x < PW; x++) ind[y * PW + x] = ext[y * GW + (((x - PADX) % GW) + GW) % GW] === k ? 1 : 0;
   ind = blur(ind);
-  const mp = contours().size([GW, GH]).thresholds([0.5])(ind)[0];
-  const f = 1 / S, r1 = (v) => Math.round(v * f * 10) / 10;
-  let d = ""; for (const poly of mp.coordinates) for (const ring of poly) d += "M" + ring.map(([x, y]) => `${r1(x)},${r1(y)}`).join("L") + "Z";
+  const mp = contours().size([PW, GH]).thresholds([0.5])(ind)[0];
+  const f = 1 / S, r1 = (v) => Math.round(v * f * 10) / 10, sx = (x) => x - PADX;
+  let d = ""; for (const poly of mp.coordinates) for (const ring of poly) d += "M" + ring.map(([x, y]) => `${r1(sx(x))},${r1(y)}`).join("L") + "Z";
   out[id] = d; console.log("contour", id, mp.coordinates.length, d.length);
   // label anchor: pole of inaccessibility of the largest polygon, in map units
   let best = null, ba = 0; for (const poly of mp.coordinates) { const ar = Math.abs(poly[0].reduce((s, p, i, a) => s + (a[(i + 1) % a.length][0] - p[0]) * (a[(i + 1) % a.length][1] + p[1]), 0)); if (ar > ba) { ba = ar; best = poly; } }
-  const pl = best ? polylabel(best.map((ring) => ring.map(([x, y]) => [x * f, y * f])), 1.5) : snapped[k].map((v) => v * f);
-  anchorsOut[id] = [Math.round(pl[0] * 10) / 10, Math.round(pl[1] * 10) / 10];
+  const pl = best ? polylabel(best.map((ring) => ring.map(([x, y]) => [sx(x) * f, y * f])), 1.5) : snapped[k].map((v) => v * f);
+  anchorsOut[id] = [Math.round((((pl[0] % world.w) + world.w) % world.w) * 10) / 10, Math.round(pl[1] * 10) / 10];
 });
 fs.writeFileSync(new URL("../src/data/seazones.json", import.meta.url), JSON.stringify({ zones: out, anchors: anchorsOut }));
 console.log("wrote seazones.json", (JSON.stringify(out).length / 1024).toFixed(0) + "KB");

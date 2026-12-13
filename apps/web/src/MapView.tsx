@@ -31,22 +31,24 @@ interface Props {
   focus?: { id: string; n: number } | null;
 }
 
-interface BaseProps { owners: GameState["owners"]; selected: string | null; targets: Set<string>; sources: Set<string>; battles: Set<string>; frozen: boolean; seaCells: ReturnType<typeof buildSeaCells>; click: (id: string) => void; hover: (id: string | null) => void; landAll: string }
-const BaseLayer = memo(function BaseLayer({ owners, selected, targets, sources, battles, frozen, seaCells, click, hover, landAll }: BaseProps) {
-  const world_ = world as unknown as { land: string; lakes: string; rivers: string; graticule: string; frame: string };
+interface BaseProps { owners: GameState["owners"]; selected: string | null; targets: Set<string>; sources: Set<string>; battles: Set<string>; frozen: boolean; seaCells: ReturnType<typeof buildSeaCells>; click: (id: string) => void; hover: (id: string | null) => void; landAll: string; shoal: string | null }
+/** Coastal shallows are baked once into a bitmap: three wide strokes of the whole coastline are far too expensive to re-rasterise every time the camera settles. */
+function useShoal(landAll: string) {
   const [shoal, setShoal] = useState<string | null>(null);
-  // coastal shallows are baked once into a bitmap: three wide strokes of the whole coastline are far too
-  // expensive to re-rasterise every time the camera settles.
   useEffect(() => {
     const sc = 1.25, c = document.createElement("canvas"); c.width = Math.round(W * sc); c.height = Math.round(H * sc);
     const g = c.getContext("2d"); if (!g) return;
     const path = new Path2D(landAll); g.scale(sc, sc); g.lineJoin = "round"; g.strokeStyle = "#d6e6e4";
-    for (const [w, a] of [[28, 0.14], [14, 0.28], [6, 0.55]] as const) { g.lineWidth = w; g.globalAlpha = a; g.stroke(path); }
+    // the world wraps east-west: stroke the coast on both neighbours too so shallows continue across the seam
+    for (const [w, a] of [[28, 0.14], [14, 0.28], [6, 0.55]] as const) { g.lineWidth = w; g.globalAlpha = a; for (const dx of [-W, 0, W]) { g.save(); g.translate(dx, 0); g.stroke(path); g.restore(); } }
     c.toBlob((b) => { if (b) setShoal(URL.createObjectURL(b)); });
   }, [landAll]);
+  return shoal;
+}
+const BaseLayer = memo(function BaseLayer({ owners, selected, targets, sources, battles, frozen, seaCells, click, hover, landAll, shoal }: BaseProps) {
+  const world_ = world as unknown as { land: string; lakes: string; rivers: string; graticule: string; frame: string };
   return (
     <>
-        <clipPath id="landclip"><path d={landAll} /></clipPath>
         <rect width={W} height={H} fill="url(#ocean)" />
         <path d={world_.graticule} className="grat" />
         {/* coastal shallows */}
@@ -75,7 +77,6 @@ const BaseLayer = memo(function BaseLayer({ owners, selected, targets, sources, 
           );
         })}
         <path d={world_.lakes} className="lake" /><path d={world_.rivers} className="river" />
-        <rect width={W} height={H} filter="url(#paper)" pointerEvents="none" />
     </>
   );
 });
@@ -96,9 +97,18 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
   /** Camera updates are imperative (GPU transform in one rAF per frame); React state, labels and tokens
       only re-layout once the gesture settles, so panning and zooming never re-render the SVG tree. */
   const autoFit = useRef(true); // true until the player pans or zooms; the initial world fit then follows pane resizes
+  const ppuRef = useRef(0.8);
+  /** The world is one cylinder: panning east or west never stops. Keep the camera inside one world width (the tiles drawn
+      cover it) by shifting by whole world widths, which looks identical. */
+  const wrapX = (x: number, k: number) => {
+    const el = wrap.current; if (!el) return x;
+    const tw = ppuRef.current * W * k, m = (el.clientWidth * k - tw) / 2;
+    return -(m + ((((-x - m) % tw) + tw) % tw));
+  };
   const setT = (v: T | ((p: T) => T), auto = false) => {
     if (!auto) autoFit.current = false;
-    const next = typeof v === "function" ? v(tRef.current) : v;
+    const raw = typeof v === "function" ? v(tRef.current) : v;
+    const next = { ...raw, x: wrapX(raw.x, raw.k) };
     tRef.current = next;
     wrap.current?.classList.add("moving");
     if (!raf.current) raf.current = requestAnimationFrame(() => {
@@ -117,9 +127,10 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
   const drag = useRef<{ moved: boolean; sx: number; sy: number; tx: number; ty: number; dist: number; k: number; touch: boolean; lx: number; ly: number; lt: number; vx: number; vy: number } | null>(null);
 
   const [ppu, setPpu] = useState(0.8);
+  const [boxW, setBoxW] = useState(1000);
   useLayoutEffect(() => {
     const el = wrap.current; if (!el) return;
-    const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); if (r.width) { setPpu(Math.min(r.width / W, r.height / H)); if (autoFit.current) fit(); } });
+    const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); if (r.width) { ppuRef.current = Math.min(r.width / W, r.height / H); setPpu(ppuRef.current); setBoxW(r.width); if (autoFit.current) fit(); } });
     const fit = () => {
       const r = el.getBoundingClientRect();
       const k = Math.max(1, r.height / ((r.width * H) / W));
@@ -132,7 +143,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
 
   const clamp = (n: { k: number; x: number; y: number }, rect: DOMRect) => {
     const k = Math.min(6, Math.max(1, n.k));
-    return { k, x: Math.min(0, Math.max(rect.width - rect.width * k, n.x)), y: Math.min(0, Math.max(rect.height - rect.height * k, n.y)) };
+    return { k, x: wrapX(n.x, k), y: Math.min(0, Math.max(rect.height - rect.height * k, n.y)) };
   };
   const zoomAt = (cx: number, cy: number, f: number) => {
     const rect = wrap.current!.getBoundingClientRect();
@@ -225,10 +236,15 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
 
   const world_ = world as unknown as { land: string; lakes: string; rivers: string; graticule: string; frame: string };
   const landAll = useMemo(() => regionGeo.map((r) => r.d).join("") + world_.land, []);
+  const shoal = useShoal(landAll);
+  // tiles of the wrapping world that cover the viewport: from the left edge of the normalised camera, one world width each
+  const nT = Math.max(2, Math.min(5, Math.ceil(boxW / (ppu * W * t.k)) + 1));
+  const tiles = useMemo(() => Array.from({ length: nT }, (_, i) => i), [nT]);
   const sea = (id: string) => seaAnchors.find((a) => a.id === id)!;
   const anchor = (id: string): { x: number; y: number } => { const r = regionGeo.find((g) => g.id === id); return r ? { x: r.x, y: r.y } : sea(id); };
   const arc = (a: string, b: string, i: number) => {
-    const p = anchor(a), q = anchor(b);
+    const p = anchor(a); let q = anchor(b);
+    if (q.x - p.x > W / 2) q = { ...q, x: q.x - W }; else if (p.x - q.x > W / 2) q = { ...q, x: q.x + W }; // the short way round the globe
     const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1;
     const off = Math.min(60, len * 0.22) * (i % 2 ? -1 : 1);
     const cx = (p.x + q.x) / 2 - (dy / len) * off, cy = (p.y + q.y) / 2 + (dx / len) * off;
@@ -261,7 +277,8 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
 >
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="mapsvg" ref={svgRef} style={camStyle(tRef.current, wrap.current?.classList.contains("moving") ?? false)}>
-        <rect x={-W} y={-H} width={3 * W} height={3 * H} fill="#98b7bf" pointerEvents="none" />
+        <rect x={-2 * W} y={-H} width={(nT + 4) * W} height={3 * H} fill="#98b7bf" pointerEvents="none" />
+        <clipPath id="landclip"><path d={landAll} /></clipPath>
         <defs>
           <radialGradient id="ocean" cx="50%" cy="45%" r="75%"><stop offset="0%" stopColor="#bcd3d6" /><stop offset="100%" stopColor="#8fb1bb" /></radialGradient>
           <marker id="arr-done" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1b140a" /></marker>
@@ -273,7 +290,8 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
           <pattern id="p-for" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M3 9 l2-5 l2 5 z M9 5 l1.5-4 l1.5 4 z" fill="#4c7a4a" opacity=".35" /></pattern>
           <pattern id="p-tun" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M1 3 h3 M6 7 h3" stroke="#8aa0a8" strokeWidth=".8" opacity=".6" /></pattern>
         </defs>
-        <BaseLayer owners={game.owners} selected={selected} targets={targets} sources={sources} battles={battles} frozen={arcticFrozen(game)} seaCells={seaCells} click={click} hover={hover} landAll={landAll} />
+        {tiles.map((j) => <g key={j} transform={`translate(${j * W} 0)`}>
+        <BaseLayer owners={game.owners} selected={selected} targets={targets} sources={sources} battles={battles} frozen={arcticFrozen(game)} seaCells={seaCells} click={click} hover={hover} landAll={landAll} shoal={shoal} />
         {/* labels */}
         <g pointerEvents="none">
           {seaAnchors.map((a) => <text key={a.id} x={a.x} y={a.y - 6} className="sname" fontSize={11}>{seaName(a.id)}</text>)}
@@ -321,6 +339,8 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         <BarrierLayer game={game} sx={sx} selected={selected} />
         <CanalLayer game={game} color={powerColor} sx={sx} showText={t.k >= 4.5} />
         <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k * Math.min(1, (ppu * W) / 1080) >= 2.2} />
+        </g>)}
+        <rect x={0} y={0} width={nT * W} height={H} filter="url(#paper)" pointerEvents="none" />
         {/* neatline + cartouche */}
         <g transform={`translate(${W - 330} ${H - 70})`} pointerEvents="none">
           <rect width={310} height={52} rx={3} className="cart" />
