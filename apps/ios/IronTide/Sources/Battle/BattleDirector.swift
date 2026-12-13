@@ -507,8 +507,19 @@ final class BattleDirector {
         // bombarding ships supporting a landing sit offshore behind the attackers
         if !sea {
             for (k, a) in actors.values.filter({ $0.spec.side == "atk" && Self.seaTypes.contains($0.spec.type) }).sorted(by: { $0.spec.id < $1.spec.id }).enumerated() {
-                a.home = [m * (-95 - Float(k) * 8), -0.6, (k % 2 == 1 ? 1 : -1) * (14 + 20 * Float(k / 2))]
+                a.home = [m * (-165 - Float(k) * 9), -0.6, (k % 2 == 1 ? 1 : -1) * (26 + 26 * Float(k / 2))]
                 a.body.position = a.home
+            }
+            // the landing's transports lie moored just off the beach: scenery only, never targeted or counted
+            if replay.amphib {
+                let power = store.power(replay.attackerOwner)
+                for (i, z) in [Float(-62), 0, 62].enumerated() {
+                    let model = ModelLibrary.shared.unit("transport", owner: replay.attackerOwner, accent: UIColor(hex: power?.color ?? "#9a8f6c"),
+                                                         allies: power?.team == "Allies", variant: i)
+                    model.body.position = [m * (-88 - Float(i % 2) * 9), -0.6, z]
+                    model.body.orientation = simd_quatf(angle: .pi / 2 + Float(i - 1) * 0.08, axis: [0, 1, 0])
+                    root.addChild(model.body)
+                }
             }
         }
         for a in actors.values { sync(a, 0) }

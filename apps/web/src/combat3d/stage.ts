@@ -101,7 +101,12 @@ export class Stage {
     place("atk"); place("def");
     // bombarding ships supporting a landing sit offshore on the attacker's side
     if (!sea) {
-      let k = 0; for (const u of this.units.values()) if (u.side === "atk" && SEA.has(u.ru.type)) { u.offshore = true; u.home.set(-(100 + k * 6), 0, (k % 2 ? 1 : -1) * (14 + 18 * Math.floor(k / 2))); u.pos.copy(u.home); u.model.group.position.copy(u.home); k++; }
+      // the landing's transports lie moored just off the beach: scenery only, never targeted or counted
+      if (this.replay.amphib) {
+        const owner = this.replay.attackerOwner; const accent = accentOf(this.colors[owner] ?? "#999999");
+        [-62, 0, 62].forEach((z, i) => { const model = buildModel("transport", accent, !!this.allies[owner], owner, this.quality); model.group.position.set(-88 - (i % 2) * 9, -0.8, z); model.group.rotation.y = Math.PI / 2 + (i - 1) * 0.08; this.root.add(model.group); this.decor.push({ model, y: -0.8, bob: i * 2.1 }); });
+      }
+      let k = 0; for (const u of this.units.values()) if (u.side === "atk" && SEA.has(u.ru.type)) { u.offshore = true; u.home.set(-(165 + k * 9), 0, (k % 2 ? 1 : -1) * (26 + 26 * Math.floor(k / 2))); u.pos.copy(u.home); u.model.group.position.copy(u.home); k++; }
     }
     this.center.set(0, sea ? 0 : 2, 0);
     for (const u of this.units.values()) this.syncUnit(u, 0);
@@ -188,6 +193,7 @@ export class Stage {
   private root: THREE.Group; private mirror = 1;
   /** World position of an object, in the unmirrored coordinates the staging logic works in. */
   private lw(o: THREE.Object3D) { return this.root.worldToLocal(o.getWorldPosition(V())); }
+  private decor: { model: Model; y: number; bob: number }[] = [];
   private updateCamera(dt: number) {
     const c = this.cam; c.tpos.addScaledVector(c.drift, dt);
     if (c.follow) c.tlook.copy(c.follow());
@@ -474,6 +480,7 @@ export class Stage {
     for (let i = this.later.length - 1; i >= 0; i--) if (this.later[i]!.t <= this.head) { const e = this.later.splice(i, 1)[0]!; e.fn(); }
     this.world.update(this.clock, this.center);
     for (const u of this.units.values()) { this.syncUnit(u, dt); this.stepUnit(u, dt); this.burnEmit(u, dt); }
+    for (const d of this.decor) { d.bob += dt; const g = d.model.group; g.position.y = d.y + Math.sin(d.bob * 0.9) * 0.3; g.rotation.z = Math.sin(d.bob * 0.7) * 0.02; }
     this.updateProjs(dt);
     this.fire.update(dt); this.smoke.update(dt); this.debris.update(dt); this.rings.update(dt);
     for (let i = 0; i < this.lights.length; i++) { const l = this.lights[i]!; if (this.lightT[i]! > 0) { this.lightT[i]! -= dt; const k = Math.max(0, this.lightT[i]! / ((l as any)._max || 1)); l.intensity = ((l as any)._i || 0) * k * k; if (this.lightT[i]! <= 0) l.intensity = 0; } }
@@ -502,6 +509,7 @@ export class Stage {
   dispose() {
     this.finished = true; this.world.dispose(); this.dice.dispose();
     for (const u of this.units.values()) this.scene.remove(u.model.group);
+    for (const d of this.decor) this.root.remove(d.model.group);
     for (const o of [this.fire.points, this.smoke.points, this.debris.mesh, this.rings.group, this.decals.group, this.tracers, ...this.lights, this.camera]) this.scene.remove(o);
     this.fire.dispose(); this.smoke.dispose(); this.tracerGeo.dispose(); this.shellGeo.dispose(); this.shellMat.dispose();
     for (const d of this.disposeList) d.dispose(); disposeModels(); for (const o of this.objs) this.scene.remove(o);
