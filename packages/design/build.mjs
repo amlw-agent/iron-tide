@@ -11,6 +11,7 @@ const BANNER = "GENERATED from packages/design/tokens.json by `pnpm tokens`. Do 
 const ts = `// ${BANNER}
 export const chrome = ${JSON.stringify(t.chrome, null, 2)} as const;
 export const powerColors = ${JSON.stringify(t.powers, null, 2)} as const;
+export const teamColors = ${JSON.stringify(t.teams, null, 2)} as const;
 export const fonts = ${JSON.stringify(t.fonts, null, 2)} as const;
 export const radius = ${JSON.stringify(t.radius)} as const;
 /** The currency mark (cog-coin): one even-odd path in a ${t.currency.viewBox}x${t.currency.viewBox} box. */
@@ -23,6 +24,7 @@ const css = `/* ${BANNER} */
 :root {
 ${Object.entries(t.chrome).map(([k, v]) => `  --${kebab(k)}: ${v};`).join("\n")}
 ${Object.entries(t.powers).map(([k, v]) => `  --power-${k.toLowerCase()}: ${v};`).join("\n")}
+${Object.entries(t.teams).map(([k, v]) => `  --team-${k.toLowerCase()}: ${v};`).join("\n")}
   --r: ${t.radius.default}px; --r-sm: ${t.radius.small}px;
 }
 `;
@@ -34,6 +36,7 @@ import SwiftUI
 enum Tokens {
 ${Object.entries(t.chrome).map(([k, v]) => `    static let ${k} = "${v}"`).join("\n")}
     static let powers: [String: String] = [${Object.entries(t.powers).map(([k, v]) => `"${k}": "${v}"`).join(", ")}]
+    static let teams: [String: String] = [${Object.entries(t.teams).map(([k, v]) => `"${k}": "${v}"`).join(", ")}]
     static let fontUI = "${t.fonts.ui}"
     static let fontSerif = "${t.fonts.serif}"
     static let fontCaps = "${t.fonts.caps}"

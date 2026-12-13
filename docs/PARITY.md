@@ -8,7 +8,7 @@ recorded behaviour are shared. Only the layout and the gestures are native to ea
 1. **One rules engine.** `packages/engine` is the only place game rules live. The iOS app runs the same engine
    (bundled for JavaScriptCore by `apps/ios/scripts/build-assets.mjs`). A rule or mechanic change goes into the
    engine, never into a web or iOS UI layer.
-2. **Shared design tokens.** Power colours, chrome colours, fonts and radii live in `packages/design/tokens.json`.
+2. **Shared design tokens.** Power colours, team colours (Allies blue, Axis black with a light edge; used for team-level stats in the war report), chrome colours, fonts and radii live in `packages/design/tokens.json`.
    `pnpm tokens` generates the web CSS and TypeScript and the iOS `Tokens.swift` from it. The currency mark (cog-coin) is a token too: web draws it with `<Coin />`, iOS with `Coin.glyph`; never write ¢ in UI text. Unit art, icons and map
    geometry already come from the web sources through `build-assets.mjs`. Layouts and gestures stay native.
 3. **Shared recorded scenarios.** `packages/scenarios/scenarios/*.json` are recorded games (a seed, the toggles, the
