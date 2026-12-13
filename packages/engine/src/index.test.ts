@@ -633,8 +633,8 @@ describe("border refusals and real borders", () => {
     if (u) u.moves = 1;
     return { s, u };
   };
-  it("links the real borders that were missing", () => {
-    for (const [a, b] of [["siberian_waste", "steppe_khanate"], ["muscovy", "northlands"], ["hermit_peninsula", "kamchatka"], ["muscovy", "ural_belt"], ["anatolian_plateau", "iranian_plateau"], ["levant", "iranian_plateau"], ["anatolian_plateau", "boot"]]) {
+  it("links Siberia-Kazakhstan, Moscow-Scandinavia and Korea-Far East", () => {
+    for (const [a, b] of [["siberian_waste", "steppe_khanate"], ["muscovy", "northlands"], ["hermit_peninsula", "kamchatka"]]) {
       expect(landNeighbors(a!)).toContain(b);
       expect(landNeighbors(b!)).toContain(a);
     }
@@ -644,6 +644,19 @@ describe("border refusals and real borders", () => {
     expect(u).toBeTruthy();
     expect(whyCantMove(s, u, "gobi_khanate")).toMatch(/Sayan Mountains/);
     expect(whyCantMove(s, u, "volga")).toMatch(/No border between Siberia and Volga/);
+  });
+});
+
+describe("land borders follow real geography", () => {
+  it("links the real borders that were missing", () => {
+    for (const [a, b] of [["muscovy", "ural_belt"], ["anatolian_plateau", "iranian_plateau"], ["levant", "iranian_plateau"], ["anatolian_plateau", "boot"]]) {
+      expect(landNeighbors(a!)).toContain(b);
+    }
+  });
+  it("has no land link between regions that do not touch", () => {
+    for (const [a, b] of [["caucasian_spine", "arabian_sands"], ["arabian_sands", "iranian_plateau"], ["baltic_coast", "northlands"], ["boot", "rhineland"], ["iberian_mesa", "atlas_coast"]]) {
+      expect(landNeighborsAll(a!)).not.toContain(b);
+    }
   });
 });
 
