@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RULES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
+  OPTION_INFO, POWER_ABILITIES, type OptionKey,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
 import { MapView, powerColor, unitAbbr } from "./MapView";
@@ -553,22 +554,30 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
 }
 
 function Setup({ cfg, setCfg, onStart }: { cfg: NewGameConfig; setCfg: (c: NewGameConfig) => void; onStart: () => void }) {
-  const tg = (k: keyof NewGameConfig["toggles"], label: string) => (
-    <label key={k} className="chk"><input type="checkbox" checked={cfg.toggles[k]} onChange={(e) => setCfg({ ...cfg, toggles: { ...cfg.toggles, [k]: e.target.checked } })} /> {label}</label>
-  );
+  const [openInfo, setOpenInfo] = useState<string | null>(null);
+  const tg = (k: OptionKey) => {
+    const o = OPTION_INFO.find((x) => x.key === k)!;
+    return (
+      <div key={k} className="optrow">
+        <label className="chk"><input type="checkbox" checked={cfg.toggles[k]} onChange={(e) => setCfg({ ...cfg, toggles: { ...cfg.toggles, [k]: e.target.checked } })} /> {o.label}</label>
+        <button type="button" className="info" aria-label={`About ${o.label}`} aria-expanded={openInfo === k} title={o.text} onClick={() => setOpenInfo(openInfo === k ? null : k)}>i</button>
+        {openInfo === k && <p className="infotext">{o.text}</p>}
+      </div>
+    );
+  };
   return <div className="setup">
     <h1>IRON TIDE</h1>
     {staleSave && <div className="note" style={{ border: "1px solid #c9a227", padding: 10, borderRadius: 6, margin: "8px 0" }}><b>Your saved game is from an older version.</b> Rules and starting fleets have changed (new carriers, map and unit updates), so it can't be resumed. Start a new game with the latest rules below.</div>}
     <p className="sub">Five powers. One world. Hold nine of thirteen victory points to win.</p>
     <div className="players">{POWERS.map((p) => (
       <div key={p} className="prow">
-        <i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}<small> {RULES.factions[p].team}</small></span>
+        <i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}<small> {RULES.factions[p].team}</small>{cfg.toggles.power_abilities && <small className="ability"><b>{POWER_ABILITIES[p].name}.</b> {POWER_ABILITIES[p].text}</small>}</span>
         <select value={cfg.controllers[p]} onChange={(e) => setCfg({ ...cfg, controllers: { ...cfg.controllers, [p]: e.target.value as any } })}>
           <option value="human">Human</option><option value="bot">Bot</option>
         </select>
       </div>))}</div>
     <div className="toggles">
-      {tg("research", "Research breakthroughs")}{tg("power_abilities", "Power abilities")}{tg("loot", "Hub loot")}{tg("neutral_penalty", "Neutral attack penalty")}{tg("panama_canal", "Panama canal")}{tg("suez_canal", "Suez canal")}{tg("impassable_borders", "Impassable terrain")}{tg("arctic_winter", "Arctic winter ice")}
+      {OPTION_INFO.map((o) => tg(o.key))}
     </div>
     <div className="row">
       <button className="primary big" onClick={onStart}>Start game</button>

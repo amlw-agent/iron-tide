@@ -4,7 +4,11 @@ import Foundation
 struct Rules: Decodable, Sendable {
     struct Power: Decodable, Sendable, Identifiable { let id, name, team, color: String }
     struct Region: Decodable, Sendable { let name: String; let income, vp: Int; let terrain: String }
+    struct Option: Decodable, Sendable, Identifiable { let key, label, text: String; var id: String { key } }
+    struct Ability: Decodable, Sendable, Identifiable { let id, name, text: String }
     let powers: [Power]
+    let options: [Option]
+    let abilities: [Ability]
     let regions: [String: Region]
     let seaNames: [String: String]
 }
@@ -172,6 +176,7 @@ struct WarReportVM: Decodable, Sendable {
     struct Point: Decodable, Sendable { let round: Int; let power: String; let income, regions, value, vp: Int; let luck: Double }
     let teams: [Team]
     let powers: [Power]
+    let abilities: Bool?
     let tech: [Tech]?
     let history: [Point]
     let luck: [PanelVM.PowerLuck]

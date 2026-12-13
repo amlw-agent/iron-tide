@@ -8,5 +8,6 @@ export * from "./losses";
 export { battleLuck, powerLuck, type Luck, type BattleLuck } from "./luck";
 export { armiesAt, effectiveLossOrder, defaultLossOrder } from "./combat";
 export { revealTech, knownTech, TECH_NAME } from "./reveal";
+export { OPTION_INFO, POWER_ABILITIES, optionInfo, type OptionKey } from "./info";
 export { note as _note, CHAT_MAX } from "./engine";
 export { botTurn, botAction } from "./ai";

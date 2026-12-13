@@ -327,3 +327,10 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .dhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 12px 4px; }
 .dseas { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 10px 10px; } .dseas button { padding: 6px 10px; } .dseas button:disabled { opacity: .5; } .dseas i { color: var(--dim); font-style: normal; font-size: 11px; }
 .dopt .dwhy { padding: 0 12px 9px; }
+
+/* option help + national abilities */
+.optrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.optrow .infotext { flex-basis: 100%; margin: 2px 0 4px 24px; font-size: 12px; line-height: 1.4; color: var(--dim); }
+.optrow button.info { box-sizing: border-box; width: 20px; min-width: 20px; height: 20px; min-height: 0; padding: 0; flex: none; border-radius: 50%; border: 1px solid var(--brass); background: transparent; color: var(--brass); font: italic 600 12px Georgia, serif; line-height: 1; cursor: pointer; }
+.setup .ability { display: block; margin-top: 2px; font-size: 11px; line-height: 1.35; color: var(--dim); }
+.techrow .abil { font-size: 12px; line-height: 1.4; }

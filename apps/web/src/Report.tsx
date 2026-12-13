@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { RULES, POWERS, powerStats, teamStats, powerLuck, knownTech, type GameState, type PowerId, type RoundStat, type UnitType } from "@game/engine";
+import { RULES, POWERS, powerStats, teamStats, powerLuck, knownTech, POWER_ABILITIES, type GameState, type PowerId, type RoundStat, type UnitType } from "@game/engine";
 import { powerColor } from "./MapView";
 import { TECH } from "./Research";
 
@@ -77,6 +77,16 @@ export function Report({ game, viewer = null }: { game: GameState; viewer?: Powe
           </table>
         </div>
       </section>
+      {game.toggles.power_abilities && (
+        <section>
+          <h4>National abilities <small className="hint">Each power's built-in edge in this game</small></h4>
+          <div className="techlist">{POWERS.map((p) => (
+            <div key={p} className="techrow">
+              <span className="tname"><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}</span>
+              <span className="abil"><b>{POWER_ABILITIES[p].name}.</b> {POWER_ABILITIES[p].text}</span>
+            </div>))}</div>
+        </section>
+      )}
       {game.toggles.research && (
         <section>
           <h4>Breakthroughs <small className="hint">A breakthrough becomes known to other powers only once it is used</small></h4>

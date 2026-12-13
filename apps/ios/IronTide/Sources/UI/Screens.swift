@@ -8,9 +8,7 @@ struct SetupView: View {
     @State private var toggles = ["research": true, "power_abilities": true, "loot": true, "neutral_penalty": true,
                                   "panama_canal": true, "suez_canal": true, "impassable_borders": true, "arctic_winter": true]
 
-    private let names: [(String, String)] = [("research", "Research breakthroughs"), ("power_abilities", "Power abilities"), ("loot", "Facility loot"),
-                                             ("neutral_penalty", "Neutral attack penalty"), ("panama_canal", "Panama canal"), ("suez_canal", "Suez canal"),
-                                             ("impassable_borders", "Impassable terrain"), ("arctic_winter", "Arctic winter ice")]
+    @State private var infoOpen: String?
 
     var body: some View {
         GeometryReader { geo in
@@ -30,6 +28,9 @@ struct SetupView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(p.name).font(.subheadline).lineLimit(1).minimumScaleFactor(0.85)
                                 Text(p.team).font(.caption2).foregroundStyle(Theme.dim)
+                                if toggles["power_abilities"] ?? true, let ab = store.rules.abilities.first(where: { $0.id == p.id }) {
+                                    Text("\(ab.name). \(ab.text)").font(.caption2).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                                }
                             }
                             Spacer()
                             Picker(p.name, selection: Binding(get: { controllers[p.id] ?? "human" }, set: { controllers[p.id] = $0 })) {
@@ -49,8 +50,15 @@ struct SetupView: View {
                     }.buttonStyle(.brass)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230))], alignment: .leading) {
-                    ForEach(names, id: \.0) { key, label in
-                        Toggle(label, isOn: Binding(get: { toggles[key] ?? true }, set: { toggles[key] = $0 })).font(.subheadline).tint(Theme.brass)
+                    ForEach(store.rules.options) { o in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Toggle(o.label, isOn: Binding(get: { toggles[o.key] ?? true }, set: { toggles[o.key] = $0 })).font(.subheadline).tint(Theme.brass)
+                                Button { infoOpen = infoOpen == o.key ? nil : o.key } label: { Image(systemName: "info.circle") }
+                                    .buttonStyle(.plain).foregroundStyle(Theme.brass).accessibilityLabel("About \(o.label)")
+                            }
+                            if infoOpen == o.key { Text(o.text).font(.caption).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true) }
+                        }
                     }
                 }
                 Text("Coastlines and borders: Natural Earth (public domain). Textures: Poly Haven (CC0).").font(.caption2).foregroundStyle(Theme.dim)
@@ -464,6 +472,7 @@ struct WarReportView: View {
                 VStack(spacing: 12) {
                     balance
                     powers
+                    if report.abilities == true { abilitiesCard }
                     if let tech = report.tech { breakthroughs(tech) }
                     forces
                     if report.luck.contains(where: { $0.dice > 0 }) { luckTable }
@@ -544,6 +553,20 @@ struct WarReportView: View {
                             cell("\(p.vp)", width: 58); cell("\(p.hubs)", width: 58); cell("\(p.units)", width: 58); cell("\(p.value)", width: 58)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    private var abilitiesCard: some View {
+        Card {
+            Text("NATIONAL ABILITIES").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+            ForEach(store.rules.abilities) { a in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Circle().fill(store.color(a.id)).frame(width: 10, height: 10)
+                    Text(store.powerName(a.id)).font(.caption.weight(.semibold)).frame(width: 90, alignment: .leading)
+                    Text("\(a.name). \(a.text)").font(.caption).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
                 }
             }
         }
