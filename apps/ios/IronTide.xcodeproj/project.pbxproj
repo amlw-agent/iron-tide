@@ -23,6 +23,7 @@
 		290C0BAED93BB105E36B96A0 /* piece_J_fighter.png in Resources */ = {isa = PBXBuildFile; fileRef = D921F7D5FD2C06FA6D1B198D /* piece_J_fighter.png */; };
 		291F16B295EC92EB1A247F3F /* piece_A_destroyer.png in Resources */ = {isa = PBXBuildFile; fileRef = 0F51E588C7CFA93166262C28 /* piece_A_destroyer.png */; };
 		2B6DE1B9EEBE8AB2238B0BF8 /* EngineHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 485220E419AAD3C9EB06614B /* EngineHost.swift */; };
+		2C4BC494BA22266D3A1DAAB1 /* tiger-1.usdz in Resources */ = {isa = PBXBuildFile; fileRef = EEED15B769796863A3A25895 /* tiger-1.usdz */; };
 		3A0921EAFD6513A84A536C11 /* ground_dense_sand.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C7EB9D72816EF73F81AC8D34 /* ground_dense_sand.jpg */; };
 		3E54E700D62AC0AB0FE8D89C /* piece_B_battleship.png in Resources */ = {isa = PBXBuildFile; fileRef = F0001C735319AE575DE2E79C /* piece_B_battleship.png */; };
 		3E8FB47FDF930406782FB437 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90C419141A7294987DE74F14 /* Models.swift */; };
@@ -67,6 +68,7 @@
 		A18510886FFD502A5D1D4DBA /* piece_J_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = 279D915CAB969D6B7BBE08BA /* piece_J_submarine.png */; };
 		A39E1E25BCCDA65B24835666 /* piece_J_destroyer.png in Resources */ = {isa = PBXBuildFile; fileRef = 35A6D2E39EF6575D23C0FEF0 /* piece_J_destroyer.png */; };
 		A9753AC4F7623C09EB10535C /* models.json in Resources */ = {isa = PBXBuildFile; fileRef = D5B3FEB8418AEB8E83EAF5E3 /* models.json */; };
+		A9A4317B28F023AB7E57D966 /* sherman.usdz in Resources */ = {isa = PBXBuildFile; fileRef = BE7077DCE45C25777DC513EE /* sherman.usdz */; };
 		A9F95312C9D435909269EA43 /* MapData.swift in Sources */ = {isa = PBXBuildFile; fileRef = D07CE2F8C870D319363DB911 /* MapData.swift */; };
 		AA04A5DD9A6894ADB916B008 /* piece_G_infantry.png in Resources */ = {isa = PBXBuildFile; fileRef = 50A8FDA125469B9731E1BF7E /* piece_G_infantry.png */; };
 		AC063806CE2EBB4225F2BB81 /* piece_G_destroyer.png in Resources */ = {isa = PBXBuildFile; fileRef = 7189F245399BE00055E999BB /* piece_G_destroyer.png */; };
@@ -90,6 +92,7 @@
 		CF60C97BFD604CC0E6E35CB4 /* piece_J_artillery.png in Resources */ = {isa = PBXBuildFile; fileRef = 7C0B09D7854F2ADE64302942 /* piece_J_artillery.png */; };
 		D0DCCFA2C936920E0EB03166 /* piece_A_cruiser.png in Resources */ = {isa = PBXBuildFile; fileRef = 08DE0F701A769696B68E3378 /* piece_A_cruiser.png */; };
 		D1271E85236CAA152E42D750 /* piece_R_cruiser.png in Resources */ = {isa = PBXBuildFile; fileRef = 6DB434C083BA6E94F23E0C5F /* piece_R_cruiser.png */; };
+		D22ACCC03F9AEEAFB5ADDB2F /* t-34.usdz in Resources */ = {isa = PBXBuildFile; fileRef = F292DED43ABD911F3322563E /* t-34.usdz */; };
 		D26870CA1C061BA7A441900C /* piece_N_infantry.png in Resources */ = {isa = PBXBuildFile; fileRef = F0C167C9A010710CE597EB58 /* piece_N_infantry.png */; };
 		D3BB0228193FA6A0CBDBC10C /* piece_J_tank.png in Resources */ = {isa = PBXBuildFile; fileRef = 2BD25AEAF02DE980B3838466 /* piece_J_tank.png */; };
 		D7168E5D0E36081AC73A71FA /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27A0279673CF630054097C5 /* MapView.swift */; };
@@ -110,6 +113,7 @@
 		F0FD0173C7040996FDE33A48 /* piece_N_tank.png in Resources */ = {isa = PBXBuildFile; fileRef = 43C2748BE9A56D242E395FC0 /* piece_N_tank.png */; };
 		F385087FBA83E1572B67AA72 /* ground_brown_mud_dry.jpg in Resources */ = {isa = PBXBuildFile; fileRef = F7012C26C847F06DECE830E4 /* ground_brown_mud_dry.jpg */; };
 		F4F3CC3747C797998DFC4B26 /* SpriteAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = F65BBAAAA0CA42F9A9862D92 /* SpriteAtlas.swift */; };
+		F5305FC31BC4A7718CFA11DC /* panzer-iv.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 4532051360AE358B25CE5A64 /* panzer-iv.usdz */; };
 		F5657758BC320A8E0297E3BC /* piece_R_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = 179B52AA8879C6B4FA535285 /* piece_R_submarine.png */; };
 		F726D5CB785EB525A97D828C /* ground_forest_ground_04.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 27EB366ACBB46F570E638F83 /* ground_forest_ground_04.jpg */; };
 		F7C3B0D180DA29C5073B23CF /* piece_N_carrier.png in Resources */ = {isa = PBXBuildFile; fileRef = 1A7D8B714C9457B2AB7B9C50 /* piece_N_carrier.png */; };
@@ -157,6 +161,7 @@
 		3EE7CF58387C83B5B2A4F20E /* piece_J_aa_gun.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_aa_gun.png; sourceTree = "<group>"; };
 		3F4017697D53CC969B37ADFF /* piece_N_submarine.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_submarine.png; sourceTree = "<group>"; };
 		43C2748BE9A56D242E395FC0 /* piece_N_tank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_tank.png; sourceTree = "<group>"; };
+		4532051360AE358B25CE5A64 /* panzer-iv.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = "panzer-iv.usdz"; sourceTree = "<group>"; };
 		462C47F2026A3FE89055F0C7 /* piece_J_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_infantry.png; sourceTree = "<group>"; };
 		485220E419AAD3C9EB06614B /* EngineHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineHost.swift; sourceTree = "<group>"; };
 		4BF35A1A37C6813BE1E70DAA /* Fold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fold.swift; sourceTree = "<group>"; };
@@ -205,6 +210,7 @@
 		B283471935AFD0D4A6E0B9DB /* piece_A_transport.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_transport.png; sourceTree = "<group>"; };
 		B85E0D64035DC10378940A3D /* BattleDirector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BattleDirector.swift; sourceTree = "<group>"; };
 		BDE7C0CAE5A019E3EE66F606 /* piece_J_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_carrier.png; sourceTree = "<group>"; };
+		BE7077DCE45C25777DC513EE /* sherman.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = sherman.usdz; sourceTree = "<group>"; };
 		C011FBB699BF1F4A7FDDF121 /* piece_N_transport.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_transport.png; sourceTree = "<group>"; };
 		C4E97B2B8DD66C27B0241323 /* ground_coast_sand_01.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_coast_sand_01.jpg; sourceTree = "<group>"; };
 		C56B76485C2156AFE9394341 /* piece_R_fighter.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_fighter.png; sourceTree = "<group>"; };
@@ -225,9 +231,11 @@
 		DEC81053318593E1A74B6129 /* piece_N_artillery.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_artillery.png; sourceTree = "<group>"; };
 		DF2290A3D2467E5982643C49 /* ground_dark_rock.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_dark_rock.jpg; sourceTree = "<group>"; };
 		E35F5608260E8F8237D6149C /* piece_J_cruiser.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_cruiser.png; sourceTree = "<group>"; };
+		EEED15B769796863A3A25895 /* tiger-1.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = "tiger-1.usdz"; sourceTree = "<group>"; };
 		F0001C735319AE575DE2E79C /* piece_B_battleship.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_battleship.png; sourceTree = "<group>"; };
 		F057C049FAEA9901BBCDD236 /* piece_A_aa_gun.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_aa_gun.png; sourceTree = "<group>"; };
 		F0C167C9A010710CE597EB58 /* piece_N_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_infantry.png; sourceTree = "<group>"; };
+		F292DED43ABD911F3322563E /* t-34.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = "t-34.usdz"; sourceTree = "<group>"; };
 		F4649AEB92198AAD5260C29F /* piece_A_tank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_tank.png; sourceTree = "<group>"; };
 		F5F7EEE9B67BAA2195A0D294 /* ground_snow_02.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_snow_02.jpg; sourceTree = "<group>"; };
 		F65BBAAAA0CA42F9A9862D92 /* SpriteAtlas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpriteAtlas.swift; sourceTree = "<group>"; };
@@ -370,6 +378,7 @@
 				5F6B06AB1BE0A82FF8D34ACB /* Assets.xcassets */,
 				ABC3428E51853CE216451387 /* Shaders.msl */,
 				0F4025A16083F51947376EF4 /* Generated */,
+				C14AFCEEFD11981A7E8255B0 /* Tanks */,
 			);
 			name = Resources;
 			path = IronTide/Resources;
@@ -422,6 +431,17 @@
 				1321267D27095C7CFA773C84 /* Sources */,
 				41C1E77568A0C97314FCCDFE /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		C14AFCEEFD11981A7E8255B0 /* Tanks */ = {
+			isa = PBXGroup;
+			children = (
+				4532051360AE358B25CE5A64 /* panzer-iv.usdz */,
+				BE7077DCE45C25777DC513EE /* sherman.usdz */,
+				F292DED43ABD911F3322563E /* t-34.usdz */,
+				EEED15B769796863A3A25895 /* tiger-1.usdz */,
+			);
+			path = Tanks;
 			sourceTree = "<group>";
 		};
 		C60D3265CFCDCEEB2D4F9465 /* UI */ = {
@@ -555,6 +575,7 @@
 				4B1469EA36D01A3E095033D2 /* map.json in Resources */,
 				AFF5B1F6E1B383F8C0C13A41 /* models.bin in Resources */,
 				A9753AC4F7623C09EB10535C /* models.json in Resources */,
+				F5305FC31BC4A7718CFA11DC /* panzer-iv.usdz in Resources */,
 				488B9970E34E276EBD7E8B3E /* piece_A_aa_gun.png in Resources */,
 				9188B013EDECA6960A53AF4F /* piece_A_artillery.png in Resources */,
 				D7DC5C9728531905590CF00F /* piece_A_battleship.png in Resources */,
@@ -628,6 +649,9 @@
 				DAF46956EB963C457E554C5A /* piece_R_tank.png in Resources */,
 				5ADED7369338F3FFAA355C30 /* piece_R_transport.png in Resources */,
 				9A7D5408CE33F574480300EC /* relief.jpg in Resources */,
+				A9A4317B28F023AB7E57D966 /* sherman.usdz in Resources */,
+				D22ACCC03F9AEEAFB5ADDB2F /* t-34.usdz in Resources */,
+				2C4BC494BA22266D3A1DAAB1 /* tiger-1.usdz in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

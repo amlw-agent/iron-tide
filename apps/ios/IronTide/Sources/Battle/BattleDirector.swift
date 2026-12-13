@@ -239,16 +239,17 @@ final class BattleDirector {
         let power = store.power(u.owner)
         let allies = power?.team == "Allies"
         let library = ModelLibrary.shared
-        let body = library.make(u.type, owner: u.owner, accent: UIColor(hex: power?.color ?? "#9a8f6c"), allies: allies)
-        let info = library.info(u.type, allies: allies)
+        let model = library.unit(u.type, owner: u.owner, accent: UIColor(hex: power?.color ?? "#9a8f6c"), allies: allies,
+                                 variant: "\(u.id)".unicodeScalars.reduce(0) { $0 + Int($1.value) })
+        let body = model.body
         var home = at
         if Self.seaTypes.contains(u.type) { home.y = u.type == "submarine" ? -1.4 : -0.6 }
         let yaw: Float = side == "atk" ? 0 : .pi
         body.position = home
         body.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
         root.addChild(body)
-        let actor = Actor(spec: u, body: body, home: home, yaw: yaw, height: max(1.5, info.height), radius: max(2, info.radius),
-                          muzzle: [info.muzzle[0], info.muzzle[1], info.muzzle[2]])
+        let actor = Actor(spec: u, body: body, home: home, yaw: yaw, height: max(1.5, model.height), radius: max(2, model.radius),
+                          muzzle: model.muzzle)
         actors[u.id] = actor
         return actor
     }
@@ -294,7 +295,10 @@ final class BattleDirector {
     }
 
     private func char(_ e: Entity) {
-        if let m = e as? ModelEntity { m.model?.materials = m.model?.materials.map { _ in SimpleMaterial(color: UIColor(white: 0.09, alpha: 1), roughness: 1, isMetallic: false) } ?? [] }
+        if var model = e.components[ModelComponent.self] {
+            model.materials = model.materials.map { _ in SimpleMaterial(color: UIColor(white: 0.09, alpha: 1), roughness: 1, isMetallic: false) }
+            e.components.set(model)
+        }
         for c in e.children { char(c) }
     }
 

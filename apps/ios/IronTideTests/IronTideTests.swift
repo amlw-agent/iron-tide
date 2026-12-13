@@ -150,6 +150,18 @@ final class IronTideTests: XCTestCase {
         }
     }
 
+    /// The converted tanks must load, stand on the ground and face along +X at the built tank's size.
+    func testScannedTanksLoad() {
+        for (owner, variant) in [("A", 0), ("B", 0), ("G", 0), ("G", 1), ("R", 0)] {
+            let tank = ModelLibrary.shared.unit("tank", owner: owner, accent: .red, allies: owner != "G", variant: variant)
+            let bounds = tank.body.visualBounds(relativeTo: tank.body)
+            XCTAssertEqual(bounds.extents.x, 6.9, accuracy: 0.05, "\(owner)\(variant) length")
+            XCTAssertLessThan(bounds.extents.z, bounds.extents.x, "\(owner)\(variant) lies along X")
+            XCTAssertEqual(bounds.min.y, 0, accuracy: 0.05, "\(owner)\(variant) on the ground")
+            XCTAssertEqual(tank.radius, 3.8, "\(owner)\(variant) is the scan, not the built model")
+        }
+    }
+
     func testAllUnitModelsBuild() {
         for type in ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"] {
             for (owner, allies) in [("A", true), ("G", false)] {

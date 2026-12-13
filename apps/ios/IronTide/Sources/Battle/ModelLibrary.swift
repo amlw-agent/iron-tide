@@ -1,5 +1,6 @@
 // Loads the unit models exported from the web client's three.js builders (same silhouettes on every
 // platform) into RealityKit meshes. Prototypes are built once per owner and cloned.
+// Tanks with a scanned model (Resources/Tanks, made by scripts/tanks-to-usdz.mjs) load that instead.
 import RealityKit
 import UIKit
 
@@ -19,6 +20,10 @@ final class ModelLibrary {
     private let data: Data
     private var prototypes: [String: Entity] = [:]
     private var decals: [String: TextureResource] = [:]
+    private var scans: [String: Entity] = [:]
+
+    /// The same choice per power as the web's tankModels.ts. Japan and neutrals keep the built model.
+    private static let tanks = ["A": ["sherman"], "B": ["sherman"], "G": ["panzer-iv", "tiger-1"], "R": ["t-34"]]
 
     private init() {
         let json = Bundle.main.url(forResource: "models", withExtension: "json")!
@@ -28,7 +33,32 @@ final class ModelLibrary {
 
     func info(_ type: String, allies: Bool) -> ModelFile { files["\(type)_\(allies ? "allies" : "axis")"] ?? files["infantry_allies"]! }
 
-    /// A fresh, independently posable copy of a unit. Children named "turret" and "prop*" can be rotated.
+    /// A unit ready to place, with the measurements the battle choreography needs.
+    struct Unit { let body: Entity; let height, radius: Float; let muzzle: SIMD3<Float> }
+
+    /// `variant` picks between a power's scanned tanks, so one unit always looks the same.
+    func unit(_ type: String, owner: String, accent: UIColor, allies: Bool, variant: Int = 0) -> Unit {
+        if type == "tank", let names = Self.tanks[owner], let tank = scan(names[abs(variant % names.count)]) { return tank }
+        let info = info(type, allies: allies)
+        return Unit(body: make(type, owner: owner, accent: accent, allies: allies), height: info.height, radius: info.radius,
+                    muzzle: [info.muzzle[0], info.muzzle[1], info.muzzle[2]])
+    }
+
+    /// A scanned tank (already barrel along +X, standing on the ground), or nil if it is missing.
+    private func scan(_ name: String) -> Unit? {
+        if scans[name] == nil {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "usdz"),
+                  let model = try? Entity.load(contentsOf: url) else { return nil }
+            let root = Entity()
+            root.addChild(model)
+            scans[name] = root
+        }
+        let body = scans[name]!.clone(recursive: true)
+        let bounds = body.visualBounds(relativeTo: body)
+        return Unit(body: body, height: bounds.max.y, radius: 3.8, muzzle: [bounds.max.x, bounds.max.y * 0.62, 0])
+    }
+
+    /// A fresh, independently posable copy of a built model. Children named "turret" and "prop*" can be rotated.
     func make(_ type: String, owner: String, accent: UIColor, allies: Bool) -> Entity {
         let key = "\(type)|\(owner)"
         if let p = prototypes[key] { return p.clone(recursive: true) }
