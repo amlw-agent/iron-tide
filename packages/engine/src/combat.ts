@@ -13,7 +13,7 @@ export function removeUnit(s: GameState, id: string) {
 }
 
 const isShipFight = (loc: string) => RULES.seaZones.includes(loc);
-export const isArmed = (u: Unit) => def(u.type).atk > 0 || u.type === "aa_gun";
+export const isArmed = (u: Unit) => def(u.type).atk > 0 || u.type === "aa_gun" || u.type === "carrier";
 
 function statFor(s: GameState, u: Unit, attacking: boolean, ctx: { loc: string; round: number; enemies: Unit[]; pairBoost: boolean }): number {
   const d = def(u.type);
@@ -43,7 +43,7 @@ const keeper = (p: CasualtyPolicy, atk: Unit[]) => (p.attLandLast ? atk.filter((
 /** Default loss order (first to die first): unarmed units, then by cost per the policy. */
 export function defaultLossOrder(policy: CasualtyPolicy | undefined): UnitType[] {
   const types = Object.keys(RULES.units) as UnitType[];
-  const armed = (t: UnitType) => (def(t).atk > 0 || t === "aa_gun" ? 1 : 0);
+  const armed = (t: UnitType) => (def(t).atk > 0 || t === "aa_gun" || t === "carrier" ? 1 : 0);
   const dir = policy?.attOrder === "costly" ? -1 : 1;
   return types.sort((a, b) => armed(a) - armed(b) || dir * (def(a).cost - def(b).cost));
 }
@@ -106,7 +106,12 @@ function applyHits(s: GameState, side: Unit[], hits: number, noAir: boolean, log
     if (!t) break;
     applied++;
     targets?.push(t.id);
-    if (t.dmg + 1 >= def(t.type).hp) { log?.push({ unitId: t.id, type: t.type, owner: t.owner, fate: "destroyed" }); removeUnit(s, t.id); }
+    if (t.dmg + 1 >= def(t.type).hp) {
+      log?.push({ unitId: t.id, type: t.type, owner: t.owner, fate: "destroyed" });
+      // aircraft aboard a sunk carrier go down with it, and count as losses
+      for (const c of cargoOf(s, t.id)) if (def(c.type).dom === "air") log?.push({ unitId: c.id, type: c.type, owner: c.owner, fate: "destroyed" });
+      removeUnit(s, t.id);
+    }
     else { t.dmg += 1; log?.push({ unitId: t.id, type: t.type, owner: t.owner, fate: "damaged" }); }
   }
   return applied;

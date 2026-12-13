@@ -11,8 +11,9 @@ export const abilities = (s: GameState) => s.toggles.power_abilities;
 export const unitsAt = (s: GameState, loc: string) => s.units.filter((u) => u.loc === loc && !u.loadedOn);
 export const allAt = (s: GameState, loc: string) => s.units.filter((u) => u.loc === loc);
 export const unitById = (s: GameState, id: string) => s.units.find((u) => u.id === id);
+/** Units of other sides present at `loc`. Aircraft parked on carriers count: they defend their fleet. */
 export const hostileAt = (s: GameState, loc: string, team: Team) =>
-  s.units.filter((u) => u.loc === loc && !u.loadedOn && unitTeam(u) !== team);
+  s.units.filter((u) => u.loc === loc && (!u.loadedOn || def(u.type).dom === "air") && unitTeam(u) !== team);
 export const regionTeam = (s: GameState, loc: string) => teamOf(s.owners[loc]!);
 
 export function carrierCap(s: GameState, c: Unit): number {

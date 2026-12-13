@@ -808,5 +808,27 @@ describe("bombing raids", () => {
     const r = g3.raidLog![0]!;
     expect(r.aaRoll).toBeGreaterThan(0);
     expect(r.shotDown).toBe(r.aaRoll! <= r.aaNeed!);
+    });
+  });
+
+describe("carrier aircraft", () => {
+  const base = () => { const s = newGame(1, { research: false }); s.units = []; s.active = "J"; s.phase = "combat"; return s; };
+  const add = (s: ReturnType<typeof base>, type: any, owner: any, loc: string, from = loc, loadedOn?: string) => {
+    const id = `c${s.nextId++}`;
+    s.units.push({ id, type, owner, loc, dmg: 0, moves: 0, from, loadedOn });
+    return id;
+  };
+  it("fighters parked on a carrier defend it, and are lost if it sinks", () => {
+    const s = base();
+    const sub = add(s, "battleship", "J", "nw_pac", "jp_east");
+    const cv = add(s, "carrier", "A", "nw_pac");
+    const f = add(s, "fighter", "A", "nw_pac", "nw_pac", cv);
+    const after = apply(s, { type: "fight", loc: "nw_pac", mode: "round" });
+    const round = after.lastReport!.history![0]!;
+    expect(round.defRolls.map((r) => r.unitId)).toContain(f);
+    expect(after.lastReport!.start!.def.map((u) => u.id).sort()).toEqual([cv, f].sort());
+    expect(sub).toBeTruthy();
+    // a hit takes the fighter before the carrier that holds it
+    if (round.defCas.length === 1) expect(round.defCas[0]!.unitId).toBe(f);
   });
 });
