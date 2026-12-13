@@ -633,8 +633,8 @@ describe("border refusals and real borders", () => {
     if (u) u.moves = 1;
     return { s, u };
   };
-  it("links Siberia-Kazakhstan, Moscow-Scandinavia and Korea-Far East", () => {
-    for (const [a, b] of [["siberian_waste", "steppe_khanate"], ["muscovy", "northlands"], ["hermit_peninsula", "kamchatka"]]) {
+  it("links the real borders that were missing", () => {
+    for (const [a, b] of [["siberian_waste", "steppe_khanate"], ["muscovy", "northlands"], ["hermit_peninsula", "kamchatka"], ["muscovy", "ural_belt"], ["anatolian_plateau", "iranian_plateau"], ["levant", "iranian_plateau"], ["anatolian_plateau", "boot"]]) {
       expect(landNeighbors(a!)).toContain(b);
       expect(landNeighbors(b!)).toContain(a);
     }
@@ -644,5 +644,12 @@ describe("border refusals and real borders", () => {
     expect(u).toBeTruthy();
     expect(whyCantMove(s, u, "gobi_khanate")).toMatch(/Sayan Mountains/);
     expect(whyCantMove(s, u, "volga")).toMatch(/No border between Siberia and Volga/);
+  });
+});
+
+describe("Manchuria to the Russian Far East", () => {
+  it("is open on foot (no mountain rule blocks it)", () => {
+    expect(landNeighbors("manchu_steppe")).toContain("kamchatka");
+    expect(isImpassable("manchu_steppe", "kamchatka")).toBe(false);
   });
 });
