@@ -27,7 +27,7 @@ for dev in "$IPHONE" "$IPAD"; do
   xcrun simctl boot "$udid" 2>/dev/null || true
   # tests run on both device classes; the iPhone run also carries the build
   xcodebuild test -project "$PROJECT" -scheme IronTide -destination "id=$udid" \
-    -derivedDataPath build/derived -resultBundlePath "build/$slug.xcresult" CODE_SIGNING_ALLOWED=NO | tail -n 25
+    -derivedDataPath build/derived -resultBundlePath "build/$slug.xcresult" CODE_SIGNING_ALLOWED=NO 2>&1 | tee "build/$slug.log" | grep -E "error:|\*\* |Test Case.*(failed|passed)|Executed" || { echo "--- tail of build/$slug.log"; tail -n 60 "build/$slug.log"; exit 1; }
   app=$(find build/derived -name 'IronTide.app' -path '*iphonesimulator*' | head -1)
   xcrun simctl install "$udid" "$app"
   for mode in solo battle; do
