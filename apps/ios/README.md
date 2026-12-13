@@ -41,6 +41,13 @@ with `xcrun simctl io <id> screenshot --display=3 out.png`; some tools return a 
 Drag from your forces to another place to order a move; drag anywhere else to move the map. Hovering names
 a place and its forces. Double-tap or squeeze undoes. Fingers always move the map.
 
+## TestFlight
+
+    apps/ios/scripts/testflight.sh <TEAM_ID>
+
+This archives and uploads in one step. It needs Xcode signed in to a paid Apple Developer account and an app
+record in App Store Connect for `com.johntyler.irontide`.
+
 ## Shaders
 
 `Resources/Shaders.msl` is compiled when the app starts, so building does not need Xcode's separate Metal

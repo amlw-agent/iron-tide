@@ -26,6 +26,8 @@ targets:
         # required for 120 Hz on ProMotion iPhones
         CADisableMinimumFrameDurationOnPhone: true
         UILaunchScreen: {}
+        # only Apple's own HTTPS and no custom cryptography, so App Store Connect need not ask on each upload
+        ITSAppUsesNonExemptEncryption: false
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         # every orientation: the app lays out from its window size and never locks rotation
