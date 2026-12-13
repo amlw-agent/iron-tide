@@ -96,6 +96,24 @@ struct BattleVM: Decodable, Sendable {
     struct Die: Decodable, Sendable, Identifiable { let id, need, roll: Int; let type, owner: String; let hit: Bool }
     struct Opening: Decodable, Sendable, Identifiable { let id: Int; let label: String; let attacker: Bool; let dice: [Die]; let lost: String }
     struct Round: Decodable, Sendable { let n: Int; let pre: [Opening]; let att, def: [Die]; let attLost, defLost: String }
+    /// One die rolled by a unit this round; `target` is the unit type it struck (hits only).
+    struct RowDie: Decodable, Sendable, Identifiable { let id, need, roll: Int; let hit: Bool; let target: String? }
+    /// One unit on the board: what it needs to hit, what it rolled, and whether it fell.
+    struct Row: Decodable, Sendable, Identifiable {
+        let id, type, owner, label: String
+        let need, dmg, hp: Int
+        let fate: String?      // "destroyed" or "damaged" in the round just fought
+        let support: Bool      // fired from outside the line (shore bombardment)
+        let rolls: [RowDie]
+    }
+    struct Sides<T: Decodable & Sendable>: Decodable, Sendable { let att, def: T }
+    struct Hits: Decodable, Sendable { let round, total: Int }
+    /// What a side lost: units destroyed, their purchase value, and the attack and defence strength with them.
+    struct Loss: Decodable, Sendable { let units, damaged, cost, atk, def: Int }
+    struct Losses: Decodable, Sendable { let round: Sides<Loss>?; let battle: Sides<Loss>?; let multi: Bool }
+    let rows: Sides<[Row]>
+    let hits: Sides<Hits>
+    let loss: Losses
     let loc, name, attacker, defender: String
     let sea, amphib, pending, canRetreat, keepLand: Bool
     let round: Int

@@ -1,58 +1,16 @@
 import { ArmiesEditor } from "./LossOrder";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, apply, previewBattle, def, retreatOptions, type Action, type Casualty, type DieRoll, type GameState, type PowerId, type RoundDetail, type UnitSnap, type UnitType,
+  RULES, apply, roundLoss, battleLoss, previewBattle, def, retreatOptions, type Action, type Casualty, type DieRoll, type GameState, type PowerId, type RoundDetail, type UnitSnap, type UnitType,
 } from "@game/engine";
 import { powerColor, unitAbbr } from "./MapView";
 import { BattleCalc, useSim } from "./BattleCalc";
 import { stageRegistry } from "./battleStage";
+import { BattleBoard, LossLine } from "./BattleBoard";
 
 const nm = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const label = (t: UnitType) => (t === "aa_gun" ? "AA gun" : t.replace("_", " "));
 const owner = (o: PowerId | "N") => (o === "N" ? "Neutral" : RULES.factions[o].name);
-
-function Card({ u, value, note, dead, hurt, flash }: { u: { type: UnitType; owner: PowerId | "N"; dmg: number }; value?: number; note?: string; dead?: boolean; hurt?: boolean; flash?: "hit" | "miss" | null }) {
-  const hp = def(u.type).hp;
-  return (
-    <div className={`bcard ${dead ? "dead" : ""} ${hurt ? "hurt" : ""} ${flash ?? ""}`} title={`${label(u.type)} (${owner(u.owner)})${note ? " · " + note : ""}`}>
-      <span className="bbadge" style={{ background: powerColor(u.owner) }}>{unitAbbr[u.type]}</span>
-      <span className="bval">{value !== undefined ? `${value}` : ""}</span>
-      {hp > 1 && <span className="bhp">{Array.from({ length: hp }, (_, i) => <i key={i} className={i < hp - u.dmg ? "on" : ""} />)}</span>}
-      {note && <em>{note}</em>}
-      {dead && <b className="x">✕</b>}
-    </div>
-  );
-}
-
-function Die({ r, rolling, seed }: { r: DieRoll; rolling: boolean; seed: number }) {
-  const [shown, setShown] = useState(r.roll);
-  useEffect(() => {
-    if (!rolling) { setShown(r.roll); return; }
-    const id = setInterval(() => setShown(1 + Math.floor(Math.random() * 10)), 60 + (seed % 5) * 8);
-    return () => clearInterval(id);
-  }, [rolling, r.roll, seed]);
-  if (!r.need) return null;
-  return (
-    <div className={`die ${rolling ? "rolling" : r.hit ? "hit" : "miss"}`} title={`${label(r.type)}: needs ${r.need} or less${r.note ? " (" + r.note + ")" : ""}`}>
-      <small>{unitAbbr[r.type]}</small>
-      <b>{shown}</b>
-      <small>≤{r.need}</small>
-    </div>
-  );
-}
-
-function Dice({ rolls, rolling }: { rolls: DieRoll[]; rolling: boolean }) {
-  const real = rolls.filter((r) => r.need > 0);
-  if (!real.length) return <div className="note">No dice</div>;
-  return <div className="dice">{real.map((r, i) => <Die key={i} r={r} rolling={rolling} seed={i} />)}</div>;
-}
-
-function CasList({ cas, side }: { cas: Casualty[]; side: string }) {
-  if (!cas.length) return <div className="cas none">{side}: no losses</div>;
-  const tally = new Map<string, number>();
-  for (const c of cas) { const k = `${c.fate === "destroyed" ? "lost" : "damaged"} ${label(c.type)}`; tally.set(k, (tally.get(k) ?? 0) + 1); }
-  return <div className="cas">{side}: {[...tally.entries()].map(([k, n]) => `${n}× ${k}`).join(", ")}</div>;
-}
 
 export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameState; loc: string; act: (a: Action) => boolean; onClose: () => void; onNext: () => void }) {
   const [fast, setFast] = useState(() => localStorage.getItem("ironTide.fast") === "1");
@@ -110,62 +68,27 @@ export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameSta
           <details className="calcwrap"><summary>Battle calculator</summary><BattleCalc game={game} loc={loc} act={act} sim={sim} compact /></details>
         </>)}
         {stageRegistry.Component && <div className="stage"><stageRegistry.Component game={game} loc={loc} detail={last} rolling={rolling} fast={fast} /></div>}
-        <div className="sides">
-          <section>
-            <h3 style={{ borderColor: powerColor(game.active) }}>Attacking · {attacker.name}</h3>
-            <div className="cards">
-              {live.att.map((u) => <Card key={u.id} u={u} value={u.need} note={u.note} hurt={u.dmg > 0} />)}
-              {last && showResult && ghosts(last.attCas).map((c) => <Card key={c.unitId} u={{ ...c, dmg: 0 }} dead />)}
-              {!live.att.length && <div className="note">No attackers left</div>}
-            </div>
-          </section>
-          <section>
-            <h3 style={{ borderColor: defOwner ? powerColor(defOwner) : "#888" }}>Defending · {defName}</h3>
-            <div className="cards">
-              {live.def.map((u) => <Card key={u.id} u={u} value={u.need} note={u.note} hurt={u.dmg > 0} />)}
-              {last && showResult && ghosts(last.defCas).map((c) => <Card key={c.unitId} u={{ ...c, dmg: 0 }} dead />)}
-              {!live.def.length && <div className="note">No defenders left</div>}
-            </div>
-          </section>
-        </div>
-        <div className="legend">Numbers on cards: a unit hits on this roll or lower (d10).</div>
+        <BattleBoard owners={{ att: game.active, def: (defOwner ?? "N") as PowerId | "N" }} live={{ att: live.att, def: live.def }} history={history} start={report?.start ?? game.battles[loc]?.start} rolling={rolling} />
+        <div className="legend">Each row is one unit. "≤N": it hits on a d10 roll of N or lower. Green = hit, red = miss; fallen units are crossed out.</div>
 
         {live.aa && !last && <div className="special">⚠ Anti-air guns will fire at attacking aircraft before the first round.</div>}
         {live.bombard.length > 0 && !last && <div className="special">⚓ Shore bombardment before round one: {live.bombard.map((b) => `${b.type} (${b.shots} shot${b.shots > 1 ? "s" : ""} at ${b.need})`).join(", ")}. Hits remove defenders.</div>}
 
-        {last && (
-          <div className="rounddetail">
-            <h4>Round {last.n} {rolling ? "· rolling…" : ""}</h4>
-            {last.pre.map((pe, i) => (
-              <div key={i} className="pre">
-                <b>{pe.label}</b> <small>({pe.side})</small>
-                <Dice rolls={pe.rolls} rolling={rolling} />
-                {showResult && <CasList cas={pe.casualties} side="Result" />}
-              </div>
-            ))}
-            <div className="twocol">
-              <div><b style={{ color: powerColor(game.active) }}>Attacker dice</b><Dice rolls={last.attRolls} rolling={rolling} /></div>
-              <div><b>Defender dice</b><Dice rolls={last.defRolls} rolling={rolling} /></div>
-            </div>
-            {showResult && (
-              <div className="casrow">
-                <CasList cas={last.defCas} side="Defender casualties" />
-                <CasList cas={last.attCas} side="Attacker casualties" />
-              </div>
-            )}
-          </div>
-        )}
+        {last && showResult && last.pre.some((pe) => pe.casualties.length) && <div className="special">{last.pre.filter((pe) => pe.casualties.length).map((pe) => `${pe.label}: ${pe.casualties.length} lost`).join(" · ")}</div>}
 
         {history.length > 1 && (
           <details className="hist"><summary>Round by round ({history.length})</summary>
             {history.map((h) => {
               const ah = h.attRolls.filter((r) => r.hit).length + h.pre.filter((x) => x.side === "attacker").reduce((a, x) => a + x.rolls.filter((r) => r.hit).length, 0);
               const dh = h.defRolls.filter((r) => r.hit).length + h.pre.filter((x) => x.side === "defender").reduce((a, x) => a + x.rolls.filter((r) => r.hit).length, 0);
-              return <div key={h.n}>Round {h.n}: attacker {ah} hit{ah === 1 ? "" : "s"}, defender {dh} · left {h.attLeft.length} vs {h.defLeft.length}</div>;
+              const rl = roundLoss(h);
+              return <div key={h.n} className="histrow"><b>Round {h.n}</b>: attacker {ah} hit{ah === 1 ? "" : "s"}, defender {dh} · left {h.attLeft.length} vs {h.defLeft.length}
+                <LossLine l={rl.att} title="Attacker" /><LossLine l={rl.def} title="Defender" /></div>;
             })}
           </details>
         )}
         {report && finished && <div className="verdict">{report.lines.slice(-1)[0]}</div>}
+        {report && finished && history.length > 0 && (() => { const t = battleLoss(history); return <div className="losssum"><h4>Cost of the battle</h4><LossLine l={t.att} title={`Attacker (${attacker.name})`} /><LossLine l={t.def} title={`Defender (${defName})`} /></div>; })()}
 
         <footer>
           {!finished && live.att.length > 0 && live.def.length > 0 ? (
