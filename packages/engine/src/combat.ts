@@ -142,11 +142,18 @@ export function retreatFor(s: GameState, u: Unit, loc: string): string[] {
   return out;
 }
 const unitsCarrier = (s: GameState, u: Unit, z: string) => s.units.some((c) => c.loc === z && unitTeam(c) === unitTeam(u) && c.type === "carrier");
-/** Union of destinations offered to the player for a retreat from `loc`. */
+/** Destinations the attacker may pick for a retreat from `loc`: every retreating non-air unit must be able to reach it
+ *  (aircraft just fall back to the pick if they can, otherwise to a landing spot of their own). */
 export function retreatOptions(s: GameState, loc: string): string[] {
-  const set = new Set<string>();
-  for (const u of retreaters(s, loc)) for (const d of retreatFor(s, u, loc)) set.add(d);
-  return [...set];
+  const movers = retreaters(s, loc);
+  const core = movers.filter((u) => def(u.type).dom !== "air");
+  const group = core.length ? core : movers;
+  let set: Set<string> | null = null as Set<string> | null;
+  for (const u of group) {
+    const o = new Set(retreatFor(s, u, loc));
+    set = set ? new Set([...set].filter((d: string) => o.has(d))) : o;
+  }
+  return set ? [...set] : [];
 }
 
 /** Roll one full round. Returns log lines and a structured breakdown for the UI. */

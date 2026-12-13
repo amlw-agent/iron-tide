@@ -2,7 +2,7 @@
 // from apps/web (selection, attack planning, undo, bots), exposed as `IronTide.dispatch(json) -> json`.
 // Swift only draws the returned view model and reports what the player touched.
 import {
-  RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, reachable, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices,
+  RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
   canLand, unitById, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_NAME,
@@ -164,9 +164,9 @@ function sim(g: GameState, loc: string, trials: number) {
   return r;
 }
 
-function retreat(loc: string) {
-  const to = retreatOptions(session!.game, loc)[0];
-  act({ type: "retreat", loc, to: typeof to === "string" ? to : undefined });
+function retreat(loc: string, to?: string) {
+  const opts = retreatOptions(session!.game, loc);
+  act({ type: "retreat", loc, to: to && opts.includes(to) ? to : opts[0] });
 }
 
 function botStep() {
@@ -236,6 +236,14 @@ function handle(e: any) {
     case "repair": act({ type: "repair", at: e.at, points: e.points }); break;
     case "toggleBuild": ui.build = !ui.build; break;
     case "deployType": ui.deployUnit = ui.deployUnit === e.unit ? null : e.unit; ui.deployHub = null; break;
+    case "deployAt": {
+      const u = ui.deployUnit;
+      if (u && human() && act({ type: "deploy", unit: u, at: e.hub, ...(e.sea ? { sea: e.sea } : {}) })) {
+        ui.deployHub = null; ui.selected = e.sea ?? e.hub;
+        if (!session!.game.reserve[session!.game.active].includes(u)) ui.deployUnit = null;
+      }
+      break;
+    }
     case "endPhase": {
       if (!human()) break;
       clearPick(); ui.deployUnit = null; ui.deployHub = null; ui.build = false;
@@ -257,7 +265,7 @@ function handle(e: any) {
     case "openBattle": ui.battle = e.loc; break;
     case "closeBattle": ui.battle = null; break;
     case "fight": act({ type: "fight", loc: e.loc, mode: e.mode }); break;
-    case "retreat": retreat(e.loc); break;
+    case "retreat": retreat(e.loc, e.to); break;
     case "keepLand": act({ type: "policy", policy: { attLandLast: e.on } }); break;
     case "botStep": botStep(); break;
     case "replayDone": replays.shift(); break;
@@ -328,6 +336,8 @@ function panel(game: GameState) {
     out.deploy = {
       types: [...new Set(game.reserve[p])].map((t) => ({ unit: t, label: label(t), count: game.reserve[p].filter((x) => x === t).length, selected: ui.deployUnit === t })),
       capacity: game.heldHubs.map((h) => ({ id: h, name: nm(h), left: Math.max(0, hubCapacity(game, h) - (game.deployed[h] ?? 0)), of: hubCapacity(game, h) })),
+      selected: ui.deployUnit && game.reserve[p].includes(ui.deployUnit) ? { unit: ui.deployUnit, label: label(ui.deployUnit), count: game.reserve[p].filter((x) => x === ui.deployUnit).length, ship: def(ui.deployUnit).dom === "sea" } : null,
+      options: ui.deployUnit && game.reserve[p].includes(ui.deployUnit) ? deployOptions(game, ui.deployUnit) : [],
       hint: ui.deployUnit ? (def(ui.deployUnit).dom === "sea" ? `Tap a highlighted sea zone beside a facility to place the ${label(ui.deployUnit).toLowerCase()}.` : `Tap a highlighted facility to place a ${label(ui.deployUnit).toLowerCase()}.`) : null,
     };
   }
@@ -408,7 +418,8 @@ function battleView(game: GameState) {
     attacker: game.active, defender: live.def[0]?.owner ?? report?.start?.def[0]?.owner ?? "N",
     attUnits: units(live.att), defUnits: units(live.def),
     odds: pending ? sim(game, loc, 120) : null,
-    canRetreat: pending && (game.battles[loc]?.round ?? 0) > 0,
+    canRetreat: pending && (game.battles[loc]?.round ?? 0) > 0 && retreatOptions(game, loc).length > 0,
+    retreatTo: pending ? retreatOptions(game, loc).map((id: string) => ({ id, name: nm(id) })) : [],
     keepLand: game.policy.attLandLast,
     last: last ? {
       n: last.n,
@@ -501,7 +512,8 @@ function warReport(game: GameState, viewer: PowerId | null) {
       const kn = knownTech(game, q, viewer ?? ("" as PowerId));
       return { id: q, known: kn.known.map((t) => TECH_NAME[t]), secret: (viewer === q ? kn.secret : []).map((t) => TECH_NAME[t]), mine: viewer === q };
     }) : null,
-    history: (game.history ?? []).map((h) => ({ round: h.round, power: h.power, income: h.income, regions: h.regions, value: h.value, vp: h.vp })),
+    history: (game.history ?? []).map((h) => ({ round: h.round, power: h.power, income: h.income, regions: h.regions, value: h.value, vp: h.vp, luck: (h.luck ?? 0) / 10 })),
+    luck: POWERS.map((q) => ({ power: q, name: RULES.factions[q].name, ...lk0(powerLuck(game, q)) })),
   };
 }
 

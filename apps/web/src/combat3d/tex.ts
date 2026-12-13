@@ -29,7 +29,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 // ---- Real CC0 scans (Poly Haven, see README/ASSETS) -------------------------------------------------
 // Files live in public/tex/<id>/{diff,nor,arm}.jpg (1024 px). preloadScans() decodes them at the quality's size;
 // until then (or if a file fails to load) every recipe below falls back to its procedural version.
-export const SCAN_IDS = ["forest_ground_04", "leafy_grass", "dense_sand", "coast_sand_01", "snow_02", "dark_rock", "brown_mud_dry", "weathered_planks", "rusty_painted_metal", "poly_wool_herringbone", "rubberized_track"] as const;
+export const SCAN_IDS = ["forest_ground_04", "leafy_grass", "dense_sand", "coast_sand_01", "snow_02", "dark_rock", "dry_ground_rocks", "brown_mud_dry", "weathered_planks", "rusty_painted_metal", "poly_wool_herringbone", "rubberized_track"] as const;
 export type ScanId = (typeof SCAN_IDS)[number];
 interface Scan { size: number; diff: ImageData; nor: ImageData; arm: ImageData; mean: number; canvases: { diff: HTMLCanvasElement; nor: HTMLCanvasElement; arm: HTMLCanvasElement } }
 const scans = new Map<string, Scan>(); const scanLoads = new Map<string, Promise<void>>();
@@ -49,8 +49,17 @@ async function loadScan(id: string, q: Quality) {
 /** Decode all scans for a quality tier. Never rejects: a missing file just keeps the procedural fallback. */
 export function preloadScans(q: Quality): Promise<void> {
   const k = String(scanPx(q)); let p = scanLoads.get(k);
-  if (!p) { p = Promise.all([preloadRocks(), preloadTanks(), ...SCAN_IDS.map((id) => loadScan(id, q).catch(() => { /* keep procedural */ }))]).then(() => undefined); scanLoads.set(k, p); }
+  if (!p) { p = Promise.all([preloadRocks(), preloadTanks(), preloadTreeCards(), ...SCAN_IDS.map((id) => loadScan(id, q).catch(() => { /* keep procedural */ }))]).then(() => undefined); scanLoads.set(k, p); }
   return p;
+}
+// ---- Tree cards: photographic alpha renders of Poly Haven CC0 trees (fir_sapling_medium, tree_small_02, island_tree_02), public/env/tree_*.png.
+export type CardId = "fir_tall" | "fir_small" | "broadleaf" | "olive";
+export const TREE_CARD_META: Record<CardId, { height: number; aspect: number }> = { fir_tall: { height: 9, aspect: 0.648 }, fir_small: { height: 6, aspect: 0.635 }, broadleaf: { height: 6.5, aspect: 1.243 }, olive: { height: 4.5, aspect: 1.943 } };
+const cards = new Map<CardId, THREE.Texture>(); let cardLoad: Promise<void> | null = null;
+export const treeCard = (id: CardId) => cards.get(id) ?? null;
+export function preloadTreeCards(): Promise<void> {
+  cardLoad ||= Promise.all((Object.keys(TREE_CARD_META) as CardId[]).map((id) => loadImg(`${import.meta.env.BASE_URL}env/tree_${id}.png`).then((im) => { const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.generateMipmaps = true; t.needsUpdate = true; cards.set(id, t); }).catch(() => { /* keep procedural trees */ }))).then(() => undefined);
+  return cardLoad;
 }
 // ---- Scanned rock models (Poly Haven rock_moss_set_01, CC0, decimated to ~400 tris each, 512 px textures; see public/models/LICENSE.md)
 let rockGeos: THREE.BufferGeometry[] = []; let rockMat: THREE.Material | null = null; let rockLoad: Promise<void> | null = null;
@@ -146,9 +155,9 @@ export function paintTex(base: number, q: Quality, o: PaintOpts = {}): PBR {
 }
 
 export type GroundKind = "plains" | "forest" | "jungle" | "desert" | "tundra" | "mountain" | "island" | "sand" | "dirt";
-const GROUND_SCAN: Record<GroundKind, ScanId> = { plains: "leafy_grass", forest: "forest_ground_04", jungle: "leafy_grass", island: "leafy_grass", desert: "dense_sand", sand: "coast_sand_01", tundra: "snow_02", mountain: "dark_rock", dirt: "brown_mud_dry" };
-export function groundTex(kind: GroundKind, q: Quality): PBR {
-  const sc = getScan(GROUND_SCAN[kind], q); if (sc) return memo(`ground|${kind}|${q}|scan`, () => scanPBR(sc));
+const GROUND_SCAN: Record<GroundKind, ScanId> = { plains: "leafy_grass", forest: "forest_ground_04", jungle: "leafy_grass", island: "leafy_grass", desert: "dense_sand", sand: "coast_sand_01", tundra: "snow_02", mountain: "dry_ground_rocks", dirt: "brown_mud_dry" };
+export function groundTex(kind: GroundKind, q: Quality, scan?: ScanId): PBR {
+  const sc = getScan(scan ?? GROUND_SCAN[kind], q); if (sc) return memo(`ground|${scan ?? kind}|${q}|scan`, () => scanPBR(sc));
   return memo(`ground|${kind}|${q}`, () => build(sizeFor(q), 2.2, (u, v, p) => {
     const n1 = fbm(u, v, 6, 5), n2 = fbm2(u, v, 20, 4), n3 = fbm(u, v, 64, 2);
     let a: readonly number[], b: readonly number[], c: readonly number[]; p.rough = 0.95; p.metal = 0; let h = n2 * 0.5 + n3 * 0.5;
