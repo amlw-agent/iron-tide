@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { regionCoast, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
+import { isClosed, regionCoast, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -593,12 +593,19 @@ describe("ship deploy and transport loading (regressions)", () => {
     while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
     s = toPhase(s, "combat_move");
     s.units = s.units.filter((u) => u.owner !== "G");
-    const home = Object.keys(RULES.regions).find((id) => s.owners[id] === "J" && !isSea(id))!;
-    const f = { id: "tk1", type: "fighter", owner: "J", loc: home, dmg: 0, moves: 4, from: home, m0: 4 } as any;
+    // own setup: a J territory bordering non-J land, and a fighter with exactly 1 move (reaches it, can't come back)
+    let home = "", far = "";
+    for (const id of Object.keys(RULES.regions)) {
+      if (isSea(id) || s.owners[id] !== "J") continue;
+      const n = landNeighbors(id).find((x) => !isSea(x) && s.owners[x] !== "J" && !isClosed(x));
+      if (n) { home = id; far = n; break; }
+    }
+    expect(far).not.toBe("");
+    const f = { id: "tk1", type: "fighter", owner: "J", loc: home, dmg: 0, moves: 1, from: home, m0: 1 } as any;
     s.units.push(f);
-    const far = [...reachable(s, f).entries()].filter(([id, r]) => !isSea(id) && s.owners[id] !== "J" && r.cost === 4).map(([id]) => id)[0];
-    if (!far) return;
-    expect(whyCantMove(s, f, far)).toMatch(/one-way|land afterwards/);
+    expect(reachable(s, f).has(far)).toBe(true);
+    expect(whyCantMove(s, f, far)).toMatch(/land afterwards/);
+    expect(() => apply(s, { type: "move", unitIds: [f.id], to: far } as any)).toThrow(/land afterwards/);
     s.tech.J = ["kamikaze"];
     expect(whyCantMove(s, f, far)).toBeNull();
   });
