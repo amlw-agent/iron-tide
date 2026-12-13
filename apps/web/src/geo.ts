@@ -1,4 +1,4 @@
-import { geoNaturalEarth1 } from "d3-geo";
+import { makeProjection } from "./data/proj.mjs";
 import world from "./data/world.json";
 import proj from "./data/projection.json";
 import { RULES } from "@game/engine";
@@ -6,8 +6,8 @@ import { RULES } from "@game/engine";
 export const W = proj.w, H = proj.h;
 export { world };
 
-// Same projection the map data was baked with (Natural Earth, rotated so the Pacific is cut at the edge).
-const P = geoNaturalEarth1().rotate(proj.rotate as [number, number]).scale(proj.scale).translate(proj.translate as [number, number]);
+// Same projection the map data was baked with (Miller cylindrical, wrapping east-west; the seam is in the Bering Strait).
+const P = makeProjection(proj as never);
 export const project = (lon: number, lat: number): [number, number] => P([lon, lat]) as [number, number];
 
 // Sea zones: names + design anchors (lon, lat) live in data/seaanchors.json; scripts/build-sea.mjs bakes

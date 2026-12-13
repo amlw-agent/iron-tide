@@ -218,7 +218,7 @@ struct MapOverlay {
             let e = text(reg.name, font: serif(CGFloat((px * 2).rounded() / 2), .bold), fill: Self.ink, halo: Self.parchment.withAlphaComponent(0.85))
             let c = SIMD2<Float>(r.x, r.y) * scale
             let box = Box(x: c.x - e.size.x / 2, y: c.y - 13 - e.size.y, w: e.size.x, h: e.size.y, own: r.id)
-            if placedLabels.contains(where: { Self.overlap(box, $0, 0) }) { continue }
+            if placedLabels.contains(where: { overlap(box, $0, 0, scale) }) { continue }
             placedLabels.append(box)
             labelSprites.append(out.sprites.count)
             out.sprites.append(sprite(e, at: [r.x, r.y], dy: -13 - e.size.y / 2))
@@ -284,7 +284,7 @@ struct MapOverlay {
         var taken: [Box] = []
         func hits(_ x: Float, _ y: Float, _ c: Cluster) -> Bool {
             let b = Box(x: x, y: y, w: c.w, h: c.h, own: c.loc)
-            return obstacles.contains { $0.own != c.loc && Self.overlap(b, $0, 1) } || taken.contains { Self.overlap(b, $0, detail ? 3 : 1) }
+            return obstacles.contains { $0.own != c.loc && overlap(b, $0, 1, scale) } || taken.contains { overlap(b, $0, detail ? 3 : 1, scale) }
         }
         for (first, alt) in clusters {
             var c = first
@@ -310,7 +310,7 @@ struct MapOverlay {
         // Zoomed out, a name that armies would cover is left off: half a word reads worse than none.
         if scale < 1.05 {
             let covered = zip(placedLabels, labelSprites).filter { label, _ in
-                taken.contains { Self.overlap(label, $0, -3) }
+                taken.contains { overlap(label, $0, -3, scale) }
             }
             for (_, i) in covered.reversed() { out.sprites.remove(at: i) }
         }
@@ -353,13 +353,18 @@ struct MapOverlay {
         return out
     }
 
-    private static func overlap(_ a: Box, _ b: Box, _ pad: Float) -> Bool {
-        a.x - pad < b.x + b.w && a.x + a.w + pad > b.x && a.y - pad < b.y + b.h && a.y + a.h + pad > b.y
+    /// Boxes on opposite edges of the map are neighbours, so `b` is first moved to its copy nearest `a`.
+    private func overlap(_ a: Box, _ other: Box, _ pad: Float, _ scale: Float) -> Bool {
+        var b = other
+        let width = map.w * scale
+        b.x -= ((b.x + b.w / 2 - a.x - a.w / 2) / width).rounded() * width
+        return a.x - pad < b.x + b.w && a.x + a.w + pad > b.x && a.y - pad < b.y + b.h && a.y + a.h + pad > b.y
     }
 
     private func arrows(_ vm: MapVM, scale: Float, into out: inout OverlayResult) {
         for (i, a) in vm.arrows.enumerated() {
-            guard let p = map.anchor(a.from), let q = map.anchor(a.to), let style = arrowStyle[a.plan ? "plan" : ownerKey(a.color)] else { continue }
+            guard let p = map.anchor(a.from), var q = map.anchor(a.to), let style = arrowStyle[a.plan ? "plan" : ownerKey(a.color)] else { continue }
+            q.x = map.nearest(q.x, to: p.x)   // the short way round the world
             let d = q - p, len = max(simd_length(d), 1)
             let off = min(60, len * 0.22) * (i % 2 == 0 ? 1 : -1)
             let c = (p + q) / 2 + SIMD2<Float>(-d.y, d.x) / len * off

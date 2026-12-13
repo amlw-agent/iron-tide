@@ -4,7 +4,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
-import { geoNaturalEarth1, geoPath, geoGraticule, geoCentroid } from "d3-geo";
+import { geoPath, geoGraticule, geoCentroid } from "d3-geo";
+import { makeProjection, projectionConfig } from "../src/data/proj.mjs";
 import { topology } from "topojson-server";
 import { merge, feature } from "topojson-client";
 import { presimplify, simplify, sphericalTriangleArea } from "topojson-simplify";
@@ -23,12 +24,9 @@ const a1 = need("ne_50m_admin_1_states_provinces").features;
 const lakes = need("ne_50m_lakes").features;
 const rivers = need("ne_50m_rivers_lake_centerlines").features;
 
-const W = 2000;
-const proj = geoNaturalEarth1().rotate([-10, 0]);
-const frame = geoGraticule().extent([[-180, -58], [180, 84]]).outline();
-proj.fitExtent([[12, 12], [W - 12, 1000]], frame);
-const [, H0] = (() => { const b = geoPath(proj).bounds(frame); return [b[0], Math.ceil(b[1][1] + 12)]; })();
-const H = H0;
+const W = projectionConfig.w, H = projectionConfig.h;
+const proj = makeProjection();
+const frame = geoGraticule().extent([[-180, -57], [180, 82]]).outline();
 const gp = geoPath(proj).digits(1);
 
 // --- membership -------------------------------------------------------------------------------------------
@@ -166,7 +164,7 @@ out.land = gp(merge(topo, wildTopo.geometries));
 void allLand;
 out.lakes = gp({ type: "FeatureCollection", features: lakes.filter((f) => (f.properties.scalerank ?? 9) <= 1) });
 out.rivers = gp({ type: "FeatureCollection", features: rivers.filter((f) => (f.properties.scalerank ?? 9) <= 3) });
-out.graticule = gp(geoGraticule().step([15, 15]).extent([[-180, -60], [180, 85]])());
+out.graticule = gp(geoGraticule().step([15, 15]).extent([[-180, -57], [180, 82]])());
 out.frame = gp(frame);
 const missing = Object.keys(JSON.parse(fs.readFileSync("../../packages/engine/src/data/ironTide.json", "utf8")).regions).filter((r) => !out.regions[r]);
 console.log("regions without geography:", missing.join(", ") || "none");
@@ -175,5 +173,5 @@ out.project = (lon, lat) => 0;
 delete out.project;
 fs.writeFileSync("src/data/world.json", JSON.stringify(out));
 // helper for sea anchors consumers
-fs.writeFileSync("src/data/projection.json", JSON.stringify({ rotate: [-10, 0], w: W, h: H, scale: proj.scale(), translate: proj.translate() }));
+fs.writeFileSync("src/data/projection.json", JSON.stringify(projectionConfig));
 console.log("size KB", Math.round(fs.statSync("src/data/world.json").size / 1024), "H", H);

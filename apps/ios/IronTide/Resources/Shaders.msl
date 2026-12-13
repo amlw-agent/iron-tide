@@ -117,14 +117,15 @@ vertex QuadOut quad_vertex(uint vid [[vertex_id]], constant Uniforms &u [[buffer
 }
 
 fragment float4 ocean_fragment(QuadOut in [[stage_in]], constant Uniforms &u [[buffer(1)]]) {
-    float2 p = (in.world / u.world - float2(0.5, 0.45)) / 0.75;
+    float2 w = in.world / u.world;
+    float2 p = (float2(fract(w.x), w.y) - float2(0.5, 0.45)) / 0.75;
     float t = saturate(length(p));
     float3 c = mix(float3(0.737, 0.827, 0.839), float3(0.561, 0.694, 0.733), t);
     return float4(c, 1);
 }
 
 fragment float4 shallows_fragment(QuadOut in [[stage_in]], constant Uniforms &u [[buffer(1)]], texture2d<float> tex [[texture(0)]]) {
-    constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_zero);
+    constexpr sampler s(filter::linear, mip_filter::linear, s_address::repeat, t_address::clamp_to_zero);
     float a = tex.sample(s, in.world / u.world).r;
     float3 c = float3(0.839, 0.902, 0.894);
     return float4(c * a, a);
@@ -137,8 +138,9 @@ static float noise(float2 p) {
     return mix(mix(hash(i), hash(i + float2(1, 0)), w.x), mix(hash(i + float2(0, 1)), hash(i + float2(1, 1)), w.x), w.y);
 }
 
-fragment float4 paper_fragment(QuadOut in [[stage_in]]) {
-    float n = noise(in.world * 0.9) * 0.6 + noise(in.world * 0.11) * 0.4;
+fragment float4 paper_fragment(QuadOut in [[stage_in]], constant Uniforms &u [[buffer(1)]]) {
+    float2 p = float2(fract(in.world.x / u.world.x) * u.world.x, in.world.y);   // the same grain on every copy
+    float n = noise(p * 0.9) * 0.6 + noise(p * 0.11) * 0.4;
     float a = saturate(n - 0.35) * 0.16;
     return float4(float3(0.35, 0.27, 0.12) * a, a);
 }

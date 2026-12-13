@@ -23,6 +23,54 @@
   [
    "hudson",
    "labrador"
+  ],
+  [
+   "arctic_w",
+   "norwegian"
+  ],
+  [
+   "azores",
+   "grand_banks"
+  ],
+  [
+   "c_pac",
+   "carolines"
+  ],
+  [
+   "carolines",
+   "s_pac_c"
+  ],
+  [
+   "e_china",
+   "japan_sea"
+  ],
+  [
+   "e_pac",
+   "pac_n2"
+  ],
+  [
+   "indian_c",
+   "java_sea"
+  ],
+  [
+   "jp_east",
+   "n_pac"
+  ],
+  [
+   "nw_pac",
+   "pac_n4"
+  ],
+  [
+   "nw_pac",
+   "s_china"
+  ],
+  [
+   "peru",
+   "s_pac_s"
+  ],
+  [
+   "sargasso",
+   "trop_e"
   ]
  ],
  "canals": [
@@ -39,9 +87,10 @@
  ],
  "coastAdd": {
   "maple_reach": [
-   "nw_atl",
    "grand_banks",
-   "gulf_alaska"
+   "gulf_alaska",
+   "labrador",
+   "nw_atl"
   ],
   "sahara": [
    "c_atl"
@@ -50,7 +99,8 @@
    "arctic"
   ],
   "kamchatka": [
-   "n_pac"
+   "n_pac",
+   "japan_sea"
   ],
   "brit_isles": [
    "ne_atl"
@@ -58,16 +108,9 @@
   "northern_cape": [
    "bering",
    "aleutians"
-  ]
- },
- "noLinks": [
-  [
-   "bering",
-   "pac_n2"
   ],
-  [
-   "bering",
-   "pac_n3"
+  "guinea_coast": [
+   "trop_e"
   ]
- ]
+ }
 }
