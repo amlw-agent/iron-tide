@@ -2,6 +2,7 @@
 // Everything is synthesised from tileable noise at runtime: original work, no downloaded textures.
 import * as THREE from "three";
 import { preloadTanks } from "./tankModels";
+import { preloadSoldier } from "./soldierModel";
 import type { Quality } from "./gfx";
 
 const N = 256; const lat = new Float32Array(N * N); const lat2 = new Float32Array(N * N);
@@ -49,7 +50,7 @@ async function loadScan(id: string, q: Quality) {
 /** Decode all scans for a quality tier. Never rejects: a missing file just keeps the procedural fallback. */
 export function preloadScans(q: Quality): Promise<void> {
   const k = String(scanPx(q)); let p = scanLoads.get(k);
-  if (!p) { p = Promise.all([preloadRocks(), preloadTanks(), preloadTreeCards(), ...SCAN_IDS.map((id) => loadScan(id, q).catch(() => { /* keep procedural */ }))]).then(() => undefined); scanLoads.set(k, p); }
+  if (!p) { p = Promise.all([preloadRocks(), preloadTanks(), preloadSoldier(), preloadTreeCards(), ...SCAN_IDS.map((id) => loadScan(id, q).catch(() => { /* keep procedural */ }))]).then(() => undefined); scanLoads.set(k, p); }
   return p;
 }
 // ---- Tree cards: photographic alpha renders of Poly Haven CC0 trees (fir_sapling_medium, tree_small_02, island_tree_02), public/env/tree_*.png.

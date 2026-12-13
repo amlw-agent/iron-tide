@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import { runScenario } from "../../../packages/scenarios/src/run";
@@ -257,6 +257,16 @@ function handle(e: any) {
       if (prev) { session.game = prev; session.acts.pop(); clearPick(); dirty = true; }
       break;
     }
+    case "cancelOrder": {
+      if (!human()) break;
+      try {
+        const r = cancelOrder(session.game, session.history, session.acts, e.index);
+        const before = session.game;
+        session.game = r.game; session.history = r.history; session.acts = r.acts; clearPick(); dirty = true;
+        if (r.dropped.length) say(droppedSummary(before, r.dropped));
+      } catch (err) { say(err instanceof EngineError ? err.message : "That order can't be cancelled"); }
+      break;
+    }
     case "planOrder": if (ui.planOrder) {
       const o = [...ui.planOrder], i = o.indexOf(e.unit);
       if (i > 0) { [o[i - 1], o[i]] = [o[i]!, o[i - 1]!]; ui.planOrder = o; }
@@ -342,12 +352,8 @@ function panel(game: GameState) {
       hint: ui.deployUnit ? (def(ui.deployUnit).dom === "sea" ? `Tap a highlighted sea zone beside a facility to place the ${label(ui.deployUnit).toLowerCase()}.` : `Tap a highlighted facility to place a ${label(ui.deployUnit).toLowerCase()}.`) : null,
     };
   }
-  if (me && (ph === "combat_move" || ph === "noncombat")) {
-    out.moves = session!.acts.map((a, i) => {
-      if (a.type !== "move" || session!.history[i]?.phase !== ph) return null;
-      const us = a.unitIds.map((id) => session!.history[i]!.units.find((u) => u.id === id)).filter(Boolean) as Unit[];
-      return { index: i, text: tally(us), sub: `${nm(us[0]?.loc ?? "")} → ${nm(a.to)}` };
-    }).filter(Boolean);
+  if (me) {
+    out.moves = plannedOrders(session!.history, session!.acts, ph).map((o) => ({ index: o.index, ...describeOrder(o) }));
   }
   if (me && ph === "noncombat") out.unlanded = unlandedAir(game).map((u) => ({ loc: u.loc, text: `${label(u.type)} at ${nm(u.loc)}` }));
 

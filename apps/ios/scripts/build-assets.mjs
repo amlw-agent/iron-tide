@@ -147,7 +147,7 @@ const M = await import(pathToFileURL(join(tmp, "models.mjs")));
 const T = M.THREE;
 let seed = 7; Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647); // reproducible output
 const ACCENT = 0xff00fe;
-const TYPES = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
+const TYPES = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport", "landing_craft"];
 const chunks = []; let offset = 0;
 const push = (arr) => { const b = Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength); const at = offset; chunks.push(b); offset += b.length; return at; };
 const models = {};
