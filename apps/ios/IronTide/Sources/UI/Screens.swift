@@ -287,7 +287,7 @@ struct WarReportView: View {
     @State private var metric = Metric.income
 
     enum Metric: String, CaseIterable, Identifiable {
-        case income = "Income", regions = "Territories", value = "Army value", vp = "Victory points"
+        case income = "Income", regions = "Territories", value = "Army value", vp = "Victory points", luck = "Luck"
         var id: String { rawValue }
     }
     private static let types = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"]
@@ -302,6 +302,7 @@ struct WarReportView: View {
                     powers
                     if let tech = report.tech { breakthroughs(tech) }
                     forces
+                    if report.luck.contains(where: { $0.dice > 0 }) { luckTable }
                     trends
                 }
                 .padding(12)
@@ -429,8 +430,26 @@ struct WarReportView: View {
         }
     }
 
-    private func value(_ pt: WarReportVM.Point) -> Int {
-        switch metric { case .income: pt.income; case .regions: pt.regions; case .value: pt.value; case .vp: pt.vp }
+    private func value(_ pt: WarReportVM.Point) -> Double {
+        switch metric { case .income: Double(pt.income); case .regions: Double(pt.regions); case .value: Double(pt.value); case .vp: Double(pt.vp); case .luck: pt.luck }
+    }
+
+    /// Hits scored against the hits the target numbers predicted, per power, over the whole game.
+    private var luckTable: some View {
+        Card {
+            Text("LUCK OF THE DICE").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+            Text("Hits scored against the hits the target numbers predicted. Positive means lucky.").font(.caption2).foregroundStyle(Theme.dim)
+            ForEach(report.luck) { l in
+                HStack {
+                    Circle().fill(store.color(l.power)).frame(width: 9, height: 9)
+                    Text(l.name).font(.caption)
+                    Spacer()
+                    Text("\(l.dice) dice · \(l.hits) hits · \(String(format: "%.1f", l.expected)) expected").font(.caption2).foregroundStyle(Theme.dim)
+                    Text(l.dice == 0 ? "·" : "\(l.luck > 0.05 ? "+" : "")\(String(format: "%.1f", l.luck))").font(.caption.monospacedDigit().bold()).frame(minWidth: 40, alignment: .trailing)
+                        .foregroundStyle(l.luck > 0.05 ? Theme.hit : l.luck < -0.05 ? Theme.miss : Theme.dim)
+                }
+            }
+        }
     }
 
     private var trends: some View {

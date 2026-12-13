@@ -501,7 +501,8 @@ function warReport(game: GameState, viewer: PowerId | null) {
       const kn = knownTech(game, q, viewer ?? ("" as PowerId));
       return { id: q, known: kn.known.map((t) => TECH_NAME[t]), secret: (viewer === q ? kn.secret : []).map((t) => TECH_NAME[t]), mine: viewer === q };
     }) : null,
-    history: (game.history ?? []).map((h) => ({ round: h.round, power: h.power, income: h.income, regions: h.regions, value: h.value, vp: h.vp })),
+    history: (game.history ?? []).map((h) => ({ round: h.round, power: h.power, income: h.income, regions: h.regions, value: h.value, vp: h.vp, luck: (h.luck ?? 0) / 10 })),
+    luck: POWERS.map((q) => ({ power: q, name: RULES.factions[q].name, ...lk0(powerLuck(game, q)) })),
   };
 }
 

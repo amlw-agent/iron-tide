@@ -161,9 +161,10 @@ struct WarReportVM: Decodable, Sendable {
         let byType: [String: Int]
     }
     struct Tech: Decodable, Sendable, Identifiable { let id: String; let known, secret: [String]; let mine: Bool }
-    struct Point: Decodable, Sendable { let round: Int; let power: String; let income, regions, value, vp: Int }
+    struct Point: Decodable, Sendable { let round: Int; let power: String; let income, regions, value, vp: Int; let luck: Double }
     let teams: [Team]
     let powers: [Power]
     let tech: [Tech]?
     let history: [Point]
+    let luck: [PanelVM.PowerLuck]
 }
