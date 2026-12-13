@@ -61,7 +61,7 @@ struct BattleCinematic: View {
 
     /// Attacker's dice on one row, defender's on the other; green is a hit, red a miss.
     private var dice: some View {
-        VStack(spacing: compact ? 3 : 6) {
+        VStack(alignment: .leading, spacing: compact ? 3 : 5) {
             diceRow(hud.rolls.filter { $0.side == "atk" }, owner: item.replay.attackerOwner, role: "Attacker")
             diceRow(hud.rolls.filter { $0.side == "def" }, owner: item.replay.defenderOwner, role: "Defender")
         }
@@ -80,7 +80,6 @@ struct BattleCinematic: View {
                     DieCard(roll: r, role: role)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 8).padding(.vertical, compact ? 2 : 3)
         .background(.black.opacity(compact ? 0.3 : 0.4), in: .rect(cornerRadius: 10))
@@ -166,15 +165,15 @@ private struct DieCard: View {
     }
 }
 
-/// Lays dice across the full width: as few lines as possible, each card as large as fits up to `maxCard`,
+/// Lays dice out in as few lines as possible, each card as large as fits up to `maxCard` (sized by count, not stretched to the panel),
 /// shrinking to `minCard` before another line is started (at most `maxLines`, then they shrink further).
 private struct DiceFlow: Layout {
     var compact = false
     var gap: CGFloat = 5
     private var minCard: CGFloat { compact ? 24 : 36 }
-    private var maxCard: CGFloat { compact ? 34 : 76 }
+    private var maxCard: CGFloat { compact ? 34 : 56 }
     private var maxLines: Int { compact ? 2 : 3 }
-    private var aspect: CGFloat { compact ? 1.15 : 1.3 }
+    private var aspect: CGFloat { compact ? 1.15 : 1.25 }
 
     private func plan(_ n: Int, _ width: CGFloat) -> (card: CGFloat, cols: Int) {
         guard n > 0, width > 0 else { return (minCard, 1) }
@@ -190,7 +189,9 @@ private struct DiceFlow: Layout {
         let width = proposal.width ?? 400
         let p = plan(subviews.count, width)
         let lines = max(1, Int((Double(subviews.count) / Double(p.cols)).rounded(.up)))
-        return CGSize(width: width, height: CGFloat(lines) * p.card * aspect + CGFloat(lines - 1) * gap)
+        // hug the content: only as wide and as tall as the cards need
+        let used = subviews.isEmpty ? 0 : CGFloat(min(p.cols, subviews.count)) * p.card + CGFloat(min(p.cols, subviews.count) - 1) * gap
+        return CGSize(width: min(width, used), height: subviews.isEmpty ? 0 : CGFloat(lines) * p.card * aspect + CGFloat(lines - 1) * gap)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
