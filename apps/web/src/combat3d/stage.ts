@@ -39,18 +39,20 @@ export class Stage {
 
   constructor(public replay: Replay, private renderer: THREE.WebGLRenderer, private camera: THREE.PerspectiveCamera, public quality: Quality, private colors: Record<string, string>, private allies: Record<string, boolean>, private cb: StageCallbacks, scene?: THREE.Scene) {
     this.scene = scene ?? new THREE.Scene();
+    // the scene is built with the attackers in the west; when they really come from the east the whole world is mirrored (the camera follows)
+    this.root = new THREE.Group(); this.mirror = replay.atkEast ? -1 : 1; this.root.scale.x = this.mirror; this.scene.add(this.root);
     const sea = replay.sea; this.S = sea ? 2.6 : 1;
     const coast = !sea && (replay.amphib || replay.terrain === "island");
     this.world = buildWorld(replay.seed, replay.terrain, sea, replay.amphib, quality, this.scene, renderer, biomeFor(replay.loc));
-    void coast;
+    void coast; this.root.add(this.world.group);
     const Q = QUALITY[quality];
     let a = replay.seed ^ 0x9e3779b9; this.rand = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     const glow = glowTex(); const puff = puffTex(); this.disposeList.push(glow, puff);
     this.fire = new Particles(Math.round(Q.particles * 0.6), glow, true); this.smoke = new Particles(Q.particles, puff, false);
     this.debris = new Debris(Math.round(Q.particles / 10), (x, z) => this.world.groundY(x, z)); this.rings = new Rings(10); this.decals = new Decals(60, (x, z) => this.world.groundY(x, z));
-    this.scene.add(this.fire.points, this.smoke.points, this.debris.mesh, this.rings.group, this.decals.group);
-    for (let i = 0; i < Q.lights; i++) { const l = new THREE.PointLight(0xff9a40, 0, 120, 1.6); this.scene.add(l); this.lights.push(l); this.lightT.push(0); }
-    this.tracers = new THREE.InstancedMesh(this.tracerGeo, this.tracerMats.atk, this.tracerMax); this.tracers.frustumCulled = false; this.tracers.count = 0; this.scene.add(this.tracers);
+    this.root.add(this.fire.points, this.smoke.points, this.debris.mesh, this.rings.group, this.decals.group);
+    for (let i = 0; i < Q.lights; i++) { const l = new THREE.PointLight(0xff9a40, 0, 120, 1.6); this.root.add(l); this.lights.push(l); this.lightT.push(0); }
+    this.tracers = new THREE.InstancedMesh(this.tracerGeo, this.tracerMats.atk, this.tracerMax); this.tracers.frustumCulled = false; this.tracers.count = 0; this.root.add(this.tracers);
     this.tracerMesh = new THREE.Mesh(this.tracerGeo, this.tracerMats.atk); void this.tracerMesh;
     this.scene.add(camera); this.dice = new DiceHud(camera, glow);
     this.layout(); this.schedule();
@@ -109,7 +111,7 @@ export class Stage {
     const gy = SEA.has(ru.type) ? (ru.type === "submarine" ? -1.6 : -0.8) : this.world.groundY(home.x, home.z);
     if (!air) home.y = gy;
     const u: Unit = { ru, model, side, alive: true, dmg: ru.dmg, hp: 0, pos: home.clone(), yaw: side === "atk" ? 0 : Math.PI, home, burn: 0, smoke: 0, recoilT: model.recoil.map(() => 0), bob: Math.random() * 6 };
-    model.group.position.copy(home); model.group.rotation.y = u.yaw; this.scene.add(model.group); this.units.set(ru.id, u);
+    model.group.position.copy(home); model.group.rotation.y = u.yaw; this.root.add(model.group); this.units.set(ru.id, u);
     model.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).castShadow = QUALITY[this.quality].shadows; (o as THREE.Mesh).receiveShadow = QUALITY[this.quality].shadows; } });
     if (ru.dmg > 0) u.smoke = 0.4;
     return u;
@@ -183,6 +185,9 @@ export class Stage {
     this.lastCutT = this.clock;
   }
   private lastCutT = 0;
+  private root: THREE.Group; private mirror = 1;
+  /** World position of an object, in the unmirrored coordinates the staging logic works in. */
+  private lw(o: THREE.Object3D) { return this.root.worldToLocal(o.getWorldPosition(V())); }
   private updateCamera(dt: number) {
     const c = this.cam; c.tpos.addScaledVector(c.drift, dt);
     if (c.follow) c.tlook.copy(c.follow());
@@ -194,7 +199,7 @@ export class Stage {
     this.camera.position.copy(c.pos).add(off).add(hand);
     // keep the camera out of the ground
     const gy = this.world.groundY(this.camera.position.x, this.camera.position.z); if (this.camera.position.y < Math.max(gy, 0) + 2.2) this.camera.position.y = Math.max(gy, 0) + 2.2;
-    this.camera.lookAt(c.look); this.camera.fov = c.fov; this.camera.updateProjectionMatrix();
+    this.camera.position.x *= this.mirror; this.camera.lookAt(c.look.x * this.mirror, c.look.y, c.look.z); this.camera.fov = c.fov; this.camera.updateProjectionMatrix();
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
     this.dice.setView(this.camera.aspect, c.fov);
   }
@@ -250,7 +255,7 @@ export class Stage {
     this.lights[k]!.position.copy(p); this.lights[k]!.intensity = intensity; this.lightT[k] = life; (this.lights[k] as any)._max = life; (this.lights[k] as any)._i = intensity;
   }
   private muzzleFlash(u: Unit, m: THREE.Object3D, big: number) {
-    const p = m.getWorldPosition(V()); const f = this.fire, s = this.smoke;
+    const p = this.lw(m); const f = this.fire, s = this.smoke;
     f.emit(p.x, p.y, p.z, 0, 0, 0, 0.09, 4 * big, 1, 0xfff2b0, 0xff9a30, 1);
     for (let i = 0; i < 6 * big; i++) f.emit(p.x, p.y, p.z, rnd(-14, 14), rnd(-4, 10), rnd(-14, 14), rnd(0.1, 0.25), 1 * big, 0.2, 0xffd070, 0xff5010, 0.9);
     if (big > 1.5) for (let i = 0; i < 4; i++) s.emit(p.x, p.y, p.z, rnd(-3, 3), rnd(0.5, 3), rnd(-3, 3), rnd(1.2, 2.2), 2.5 * big, 7 * big, 0xcfcac0, 0x9a968e, 0.5);
@@ -304,18 +309,18 @@ export class Stage {
       // tank rounds are thin glowing penetrators, field guns throw a dark brass shell, naval guns a long heavy one
       const st = opt.style ?? "tank"; const r = st === "naval" ? 0.5 : st === "artillery" ? 0.32 : 0.16, len = st === "naval" ? 2.2 : st === "artillery" ? 1.5 : 1.0;
       const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 8).rotateX(Math.PI / 2), st === "tank" ? new THREE.MeshBasicMaterial({ color: 0xffe0a0 }) : new THREE.MeshStandardMaterial({ color: st === "naval" ? 0x2c2f33 : 0x8a6a30, metalness: 0.8, roughness: 0.35, emissive: 0x401800 }));
-      this.scene.add(m); p.mesh = m;
+      this.root.add(m); p.mesh = m;
     } else if (kind === "bomb") {
       // finned aerial bomb: teardrop body, cruciform tail
       const g = new THREE.Group(); const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 1.3, 4, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a3f33, metalness: 0.5, roughness: 0.5 })); g.add(body);
       for (let i = 0; i < 2; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(i ? 1.1 : 0.05, i ? 0.05 : 1.1, 0.7), new THREE.MeshStandardMaterial({ color: 0x23262a })); f.position.z = -1.0; g.add(f); }
-      this.scene.add(g); p.mesh = g;
+      this.root.add(g); p.mesh = g;
     } else if (kind === "torpedo") {
       // long steel fish with a red warhead band, running just under the surface
       const g = new THREE.Group(); const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 4.2, 4, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6b7378, metalness: 0.8, roughness: 0.35 })); g.add(hull);
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.4, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb02a1e })); band.position.z = 1.4; g.add(band);
       for (let i = 0; i < 2; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(i ? 1.0 : 0.05, i ? 0.05 : 1.0, 0.5), new THREE.MeshStandardMaterial({ color: 0x23262a })); f.position.z = -2.3; g.add(f); }
-      this.scene.add(g); p.mesh = g;
+      this.root.add(g); p.mesh = g;
     }
     this.projs.push(p);
   }
@@ -372,16 +377,16 @@ export class Stage {
       this.kick(sh, 0, 1.2 * (big > 2 ? 1.5 : 1));
       const to = land(water ? "ship" : "ground"); const t = flight(sh.ru.type === "artillery" ? 70 : sh.ru.type === "tank" ? 120 : 95);
       const arc = sh.ru.type === "artillery" ? sh.pos.distanceTo(to) * 0.35 : sh.ru.type === "tank" ? 1.5 : sh.pos.distanceTo(to) * 0.12;
-      const from = muz.getWorldPosition(V()); if (!b.hit) to.y = water ? 0 : to.y;
+      const from = this.lw(muz); if (!b.hit) to.y = water ? 0 : to.y;
       this.spawn("shell", from, b.hit ? target : to, t, arc, b.shooterSide, () => doLand(b.hit ? target : to, sizeOf(tg.ru.type), water ? (tg.ru.type === "submarine" ? "water" : "ship") : "ground"), { style: sh.ru.type === "tank" ? "tank" : sh.ru.type === "artillery" ? "artillery" : "naval" });
       if (hero && b.hit && b.destroyed) this.heroImpact(t);
     } else if (kind === "tracerBurst" || kind === "aaBurst") {
-      const aa = kind === "aaBurst"; const n = aa ? 9 : sh.ru.type === "infantry" ? 7 : 8; const from = muz.getWorldPosition(V());
+      const aa = kind === "aaBurst"; const n = aa ? 9 : sh.ru.type === "infantry" ? 7 : 8; const from = this.lw(muz);
       sfx.rattle(aa ? 1.2 : 0.6, this.camera.position.distanceTo(sh.pos) / S);
       const end = land(AIR.has(tg.ru.type) ? "air" : "ground");
       for (let i = 0; i < n; i++) {
         const dly = i * (aa ? 0.07 : 0.09); const spread = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(aa ? 2.2 : 1.6);
-        this.later.push({ t: this.head + dly, fn: () => { const f0 = muz.getWorldPosition(V()); this.muzzleFlash(sh, muz, aa ? 1 : 0.5); const to = (b.hit ? target : end).clone().add(spread); this.spawn("tracer", f0, to, clamp(f0.distanceTo(to) / 150, 0.12, 0.9), 0, b.shooterSide, () => { if (!b.hit) { this.puffDirt(to, water); return; } if (i === n - 1) doLand(target, sizeOf(tg.ru.type), AIR.has(tg.ru.type) ? "air" : water ? "ship" : "ground"); else this.sparks(to); }, aa ? { w: 1.7, col: 0xff5a30 } : { w: 0.6, col: 0xffe27a }); } });
+        this.later.push({ t: this.head + dly, fn: () => { const f0 = this.lw(muz); this.muzzleFlash(sh, muz, aa ? 1 : 0.5); const to = (b.hit ? target : end).clone().add(spread); this.spawn("tracer", f0, to, clamp(f0.distanceTo(to) / 150, 0.12, 0.9), 0, b.shooterSide, () => { if (!b.hit) { this.puffDirt(to, water); return; } if (i === n - 1) doLand(target, sizeOf(tg.ru.type), AIR.has(tg.ru.type) ? "air" : water ? "ship" : "ground"); else this.sparks(to); }, aa ? { w: 1.7, col: 0xff5a30 } : { w: 0.6, col: 0xffe27a }); } });
       }
       void from;
       if (aa) this.later.push({ t: this.head + 0.5, fn: () => { const bp = (b.hit ? target : end); for (let i = 0; i < 3; i++) { const q = bp.clone().add(V(rnd(-3, 3), rnd(-2, 3), rnd(-3, 3))); this.smoke.emit(q.x, q.y, q.z, 0, 1, 0, 2.2, 3, 9, 0x2a2927, 0x6a6862, 0.8); this.fire.emit(q.x, q.y, q.z, 0, 0, 0, 0.14, 7, 1, 0xfff0b0, 0xffa040, 0.9); } } });
@@ -395,7 +400,7 @@ export class Stage {
       sfx.whistle(); this.spawn("bomb", from, b.hit ? target : to, t, 0, b.shooterSide, () => doLand(b.hit ? target : to, sizeOf(tg.ru.type) * 1.15, water ? "ship" : "ground"));
       if (hero && b.hit && b.destroyed) this.heroImpact(t);
     } else if (kind === "torpedo") {
-      const from = muz.getWorldPosition(V()); from.y = -1; const to = b.hit ? V(tg.pos.x, -1, tg.pos.z) : land("water").setY(-1); sfx.cannon(0.6, 20);
+      const from = this.lw(muz); from.y = -1; const to = b.hit ? V(tg.pos.x, -1, tg.pos.z) : land("water").setY(-1); sfx.cannon(0.6, 20);
       const dist = from.distanceTo(to); const t = clamp(dist / 30, 1.4, 5.5);
       this.spawn("torpedo", from, to, t, 0, b.shooterSide, () => doLand(V(to.x, 0.5, to.z), sizeOf(tg.ru.type) * 1.1, "water"));
       if (hero && b.hit && b.destroyed) this.heroImpact(t);
@@ -454,7 +459,7 @@ export class Stage {
     this.explode(p, size * 1.25, "ground", hero); u.burn = 1;
     u.model.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !m.userData.keep) m.material = CHAR; });
     if (t === "tank" && u.model.turret) {
-      const tur = u.model.turret; const wp = tur.getWorldPosition(V()); u.model.group.remove(tur); tur.position.copy(wp); tur.rotation.set(0, tur.rotation.y + u.model.group.rotation.y, 0); this.scene.add(tur);
+      const tur = u.model.turret; const wp = this.lw(tur); u.model.group.remove(tur); tur.position.copy(wp); tur.rotation.set(0, tur.rotation.y + u.model.group.rotation.y, 0); this.root.add(tur);
       u.ragdoll = [{ o: tur, v: V(rnd(-4, 4), rnd(16, 22), rnd(-4, 4)), w: V(rnd(-3, 3), rnd(-2, 2), rnd(-3, 3)), done: false }];
     }
   }
