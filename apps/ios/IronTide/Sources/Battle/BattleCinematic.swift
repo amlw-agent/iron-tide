@@ -7,6 +7,9 @@ struct BattleCinematic: View {
     let store: GameStore
     let item: ReplayItem
     @State private var hud = BattleHUD()
+    /// iPhone in landscape: keep the dice to slim strips so the fight stays visible.
+    @Environment(\.verticalSizeClass) private var vSize
+    private var compact: Bool { vSize == .compact }
 
     var body: some View {
         GeometryReader { geo in
@@ -58,7 +61,7 @@ struct BattleCinematic: View {
 
     /// Attacker's dice on one row, defender's on the other; green is a hit, red a miss.
     private var dice: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: compact ? 3 : 6) {
             diceRow(hud.rolls.filter { $0.side == "atk" }, owner: item.replay.attackerOwner, role: "Attacker")
             diceRow(hud.rolls.filter { $0.side == "def" }, owner: item.replay.defenderOwner, role: "Defender")
         }
@@ -68,18 +71,19 @@ struct BattleCinematic: View {
         HStack(spacing: 8) {
             HStack(spacing: 5) {
                 Circle().fill(store.color(owner)).frame(width: 9, height: 9)
-                Text(role).font(.caption2.bold())
+                if !compact { Text(role).font(.caption2.bold()) }
             }
-            .frame(width: 84, alignment: .leading)
-            DiceFlow {
+            .frame(width: compact ? 14 : 84, alignment: .leading)
+            .accessibilityLabel(role)
+            DiceFlow(compact: compact) {
                 ForEach(rolls) { r in
                     DieCard(roll: r, role: role)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(.black.opacity(0.4), in: .rect(cornerRadius: 10))
+        .padding(.horizontal, 8).padding(.vertical, compact ? 2 : 3)
+        .background(.black.opacity(compact ? 0.3 : 0.4), in: .rect(cornerRadius: 10))
     }
 
     private var controls: some View {
@@ -151,7 +155,7 @@ private struct DieCard: View {
             VStack(spacing: 1) {
                 PieceIcon(owner: roll.owner, type: roll.shooter, size: w * 0.36)
                 Text("\(roll.roll)").font(.system(size: w * 0.42, weight: .semibold).monospacedDigit())
-                Text("≤\(roll.need)").font(.system(size: max(9, w * 0.2)))
+                Text("≤\(roll.need)").font(.system(size: max(7, w * 0.2)))
             }
             .frame(width: w, height: g.size.height)
             .background((roll.hit ? Theme.hit : Theme.miss).opacity(0.9), in: .rect(cornerRadius: w * 0.2))
@@ -165,11 +169,12 @@ private struct DieCard: View {
 /// Lays dice across the full width: as few lines as possible, each card as large as fits up to `maxCard`,
 /// shrinking to `minCard` before another line is started (at most `maxLines`, then they shrink further).
 private struct DiceFlow: Layout {
+    var compact = false
     var gap: CGFloat = 5
-    var minCard: CGFloat = 36
-    var maxCard: CGFloat = 76
-    var maxLines = 3
-    var aspect: CGFloat = 1.3
+    private var minCard: CGFloat { compact ? 24 : 36 }
+    private var maxCard: CGFloat { compact ? 34 : 76 }
+    private var maxLines: Int { compact ? 2 : 3 }
+    private var aspect: CGFloat { compact ? 1.15 : 1.3 }
 
     private func plan(_ n: Int, _ width: CGFloat) -> (card: CGFloat, cols: Int) {
         guard n > 0, width > 0 else { return (minCard, 1) }

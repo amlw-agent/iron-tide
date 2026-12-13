@@ -59,3 +59,5 @@ Fixed in the setup of this pipeline: the web replayed the previous power's 3D ba
 `freshBattleScene` in `apps/web/src/combat3d/replay.ts` is now the single rule, used by both.
 
 Battle dice bar: iOS now lays the per-unit dice cards across the full panel width (cards grow to a max size when few, shrink then wrap to up to 3 lines when many). The web board already wraps its chips per unit type inside full-width columns, so it has no gap and needs no change.
+
+Battle dice bar on compact iPhone (landscape): slim strips with small cards (max 34pt, up to 2 lines, role label reduced to a colour dot) so most of the 3D fight stays visible. iPad layout unchanged. Web board is a separate layout and is unchanged.
