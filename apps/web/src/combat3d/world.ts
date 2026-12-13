@@ -1,6 +1,7 @@
 // The battlefield itself: sky, light, terrain or ocean, scenery. All procedural.
 import * as THREE from "three";
 import { QUALITY, clamp, rnd, type Quality } from "./gfx";
+import type { BiomeSpec } from "./biomes";
 import { groundTex, waterTex, rockModels, treeCard, TREE_CARD_META, type CardId, type GroundKind } from "./tex";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { puffTex } from "./gfx";
@@ -58,10 +59,13 @@ export interface World {
   update(t: number, center: THREE.Vector3): void; dispose(): void; coastX: number | null;
 }
 
-export function buildWorld(seed: number, terrain: string, sea: boolean, coast: boolean, quality: Quality, scene: THREE.Scene, renderer: THREE.WebGLRenderer): World {
+export function buildWorld(seed: number, terrain: string, sea: boolean, coast: boolean, quality: Quality, scene: THREE.Scene, renderer: THREE.WebGLRenderer, spec?: BiomeSpec): World {
+  if (sea || terrain === "island") spec = undefined;
   const Q = QUALITY[quality]; const group = new THREE.Group(); scene.add(group);
-  const mood = MOODS[(seed >>> 3) % MOODS.length]!;
-  const biome = BIOMES[terrain] ?? BIOMES.plains!;
+  const mood = { ...MOODS[(seed >>> 3) % MOODS.length]! };
+  if (spec && !sea) for (const k of ["skyTop", "skyHorizon", "fog"] as const) mood[k] = new THREE.Color(mood[k]).multiply(new THREE.Color(spec.sky[0], spec.sky[1], spec.sky[2])).getHex();
+  const ht = spec ? spec.height : terrain; // shape of the land comes from the region's biome
+  const biome = BIOMES[ht] ?? BIOMES.plains!;
   const s = seed % 97;
   const disposables: { dispose(): void }[] = [];
 
@@ -104,9 +108,9 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
     if (sea) return -50;
     const d = Math.hypot(x, z * 0.8); const flat = smooth(clamp((d - 70) / 80, 0, 1));
     let h = (fbm(x * 0.012, z * 0.012, s) - 0.45) * biome.amp * 2.6 * flat + (fbm(x * 0.09, z * 0.09, s + 11) - 0.5) * 0.7;
-    if (terrain === "mountain") { const r = 1 - Math.abs(fbm(x * 0.006 + 40, z * 0.006, s + 3) * 2 - 1); h += Math.pow(r, 2.4) * 34 * flat; }
-    if (terrain === "desert") h += (1 - Math.abs(fbm(x * 0.01, z * 0.01 + 9, s + 6) * 2 - 1)) * 9 * flat * flat;
-    if (terrain === "desert") h += Math.sin(x * 0.045 + fbm(z * 0.02, 0, s) * 6) * 1.6 * flat;
+    if (ht === "mountain") { const r = 1 - Math.abs(fbm(x * 0.006 + 40, z * 0.006, s + 3) * 2 - 1); h += Math.pow(r, 2.4) * 34 * flat; }
+    if (ht === "desert") h += (1 - Math.abs(fbm(x * 0.01, z * 0.01 + 9, s + 6) * 2 - 1)) * 9 * flat * flat;
+    if (ht === "desert") h += Math.sin(x * 0.045 + fbm(z * 0.02, 0, s) * 6) * 1.6 * flat;
     if (terrain === "island") h = h - smooth(clamp((d - 85) / 40, 0, 1)) * 14 + 0.6;
     if (coastX !== null) h -= smooth(clamp((coastX + 8 - x) / 18, 0, 1)) * 12;
     return h;
@@ -115,18 +119,18 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
   if (!sea) {
     const N = Q.segs, SZ = 760; const g = new THREE.PlaneGeometry(SZ, SZ, N, N); g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position!; const col = new Float32Array(pos.count * 3); const c1 = new THREE.Color(biome.ground), c2 = new THREE.Color(biome.ground2), cr = new THREE.Color(0x6d675d), cs = new THREE.Color(0xe9eef0), sand = new THREE.Color(0xcdbb8c);
-    const tmp = new THREE.Color(); const WHITE = new THREE.Color(1, 1, 1);
+    const specTint = spec ? new THREE.Color(spec.tint[0], spec.tint[1], spec.tint[2]) : new THREE.Color(1, 1, 1); const tmp = new THREE.Color(); const WHITE = new THREE.Color(1, 1, 1);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), y = groundY(x, z); pos.setY(i, y);
-      const n = fbm(x * 0.05, z * 0.05, s + 5) * 0.7 + noise(x * 0.35, z * 0.35, s + 9) * 0.3; tmp.copy(c1).lerp(c2, n * 1.15 - 0.1); const patch = noise(x * 0.018, z * 0.018, s + 21); tmp.multiplyScalar(0.82 + patch * 0.36); tmp.lerp(WHITE, terrain === "mountain" ? 0.88 : 0.55); // vertex colour is only a tint: the albedo comes from the texture
+      const n = fbm(x * 0.05, z * 0.05, s + 5) * 0.7 + noise(x * 0.35, z * 0.35, s + 9) * 0.3; tmp.copy(c1).lerp(c2, n * 1.15 - 0.1); const patch = noise(x * 0.018, z * 0.018, s + 21); tmp.multiplyScalar(0.82 + patch * 0.36); tmp.lerp(WHITE, ht === "mountain" ? 0.88 : 0.55); if (spec) tmp.multiply(specTint); // vertex colour is only a tint: the albedo comes from the texture
       if (y > 9) tmp.lerp(cr, clamp((y - 9) / 8, 0, 0.9)); if (y > 16 && terrain === "mountain") tmp.lerp(cs, clamp((y - 16) / 6, 0, 1));
       if (coastX !== null && x < coastX + 14) tmp.lerp(sand, clamp((coastX + 14 - x) / 10, 0, 1));
       if (terrain === "island" && Math.hypot(x, z * 0.8) > 62) tmp.lerp(sand, 0.8);
       col.set([tmp.r, tmp.g, tmp.b], i * 3);
     }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
-    const gk: GroundKind = (["plains", "forest", "jungle", "desert", "tundra", "mountain", "island"].includes(terrain) ? terrain : "plains") as GroundKind;
-    const gt = groundTex(gk, quality); for (const t of [gt.map, gt.normalMap, gt.orm]) t.repeat.set(64, 64);
+    const gk: GroundKind = (["plains", "forest", "jungle", "desert", "tundra", "mountain", "island"].includes(ht) ? ht : "plains") as GroundKind;
+    const gt = groundTex(gk, quality, spec?.ground); for (const t of [gt.map, gt.normalMap, gt.orm]) t.repeat.set(64, 64);
     const land = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: gt.map, normalMap: gt.normalMap, normalScale: new THREE.Vector2(1.1, 1.1), roughnessMap: gt.orm, roughness: 1, metalness: 0 })); land.receiveShadow = true; group.add(land); disposables.push(g, land.material as THREE.Material);
   }
 
@@ -154,14 +158,14 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
       for (const im of ims) im.count = k;
       return ims;
     };
-    const T = biome.trees; const nT = T === "none" ? 0 : Math.round(Q.trees * (T === "dense" ? 2.4 : T === "oak" ? 0.7 : 1.4));
+    const T = spec ? (spec.trees.mix.includes("palm") ? "palm" : "oak") : biome.trees; const nT = spec ? Math.round((Q.trees * spec.trees.count) / 40) : T === "none" ? 0 : Math.round(Q.trees * (T === "dense" ? 2.4 : T === "oak" ? 0.7 : 1.4));
     const q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
     // photographic tree cards (crossed alpha quads) for conifers and broadleaf; palms stay modelled
     const cardsReady = (["fir_tall", "fir_small", "broadleaf", "olive"] as CardId[]).every((c) => treeCard(c));
-    const useCards = cardsReady && nT > 0 && T !== "palm";
+    const useCards = cardsReady && nT > 0 && T !== "palm" && (!spec || spec.trees.mix.length > 0);
     if (useCards) {
-      const mix: CardId[] = T === "pine" ? ["fir_tall", "fir_small"] : T === "dense" ? ["broadleaf", "fir_small", "broadleaf"] : terrain === "island" ? ["olive", "broadleaf"] : ["broadleaf", "olive"];
-      const tint = new THREE.Color(biome.snow ? 0xd8e2e6 : terrain === "jungle" ? 0xb8e8a8 : 0xffffff);
+      const mix: CardId[] = spec ? (spec.trees.mix as CardId[]) : T === "pine" ? ["fir_tall", "fir_small"] : T === "dense" ? ["broadleaf", "fir_small", "broadleaf"] : terrain === "island" ? ["olive", "broadleaf"] : ["broadleaf", "olive"];
+      const tint = new THREE.Color(biome.snow || spec?.ground === "snow_02" ? 0xd8e2e6 : terrain === "jungle" ? 0xb8e8a8 : 0xffffff);
       const mk = (id: CardId) => { const { height, aspect } = TREE_CARD_META[id]; const w = height * aspect; const a = new THREE.PlaneGeometry(w, height).translate(0, height / 2, 0); const b = a.clone().rotateY(Math.PI / 2); const geo = mergeGeometries([a, b])!; const mat = new THREE.MeshStandardMaterial({ map: treeCard(id)!, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, color: tint, emissive: 0x1a2a18, emissiveMap: treeCard(id)!, emissiveIntensity: 0.55 }); disposables.push(geo, mat); return { geo, mat }; };
       const per = Math.ceil((nT * 1.1) / mix.length); const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), pp = new THREE.Vector3(), ss = new THREE.Vector3();
       for (const id of mix) {
@@ -203,7 +207,7 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
       for (let i = 0; i < cnt * 2 && kk < cnt; i++) { const a = rng() * Math.PI * 2, d = 6 + Math.pow(rng(), 0.7) * 150, x = Math.cos(a) * d * 1.15, z = Math.sin(a) * d; const y = groundY(x, z); if (y < 0.1) continue; ee.set(0, rng() * 6, 0); qq.setFromEuler(ee); const sc2 = 0.35 + rng() * 0.6; ss.set(sc2, sc2 * (0.7 + rng() * 0.7), sc2); pp.set(x, y - 0.05, z); m4.compose(pp, qq, ss); im.setMatrixAt(kk, m4); cc.setHSL(0.18 + rng() * 0.1, 0.3 + rng() * 0.25, 0.5 + rng() * 0.35); im.setColorAt(kk, cc); kk++; }
       im.count = kk; im.receiveShadow = true; group.add(im); disposables.push(merged, tm2, ttex);
     }
-    const nR = Math.round(Q.trees * biome.rocks * 2);
+    const nR = spec ? Math.round((Q.trees * spec.rocks) / 20) : Math.round(Q.trees * biome.rocks * 2);
     if (nR) {
       const rm = rockModels();
       if (rm) {
@@ -213,15 +217,15 @@ export function buildWorld(seed: number, terrain: string, sea: boolean, coast: b
         for (const geo of rm.geos) scatter(per, [[geo.clone(), mat]], (m, x, y, z, r) => { e.set((r - 0.5) * 0.4, r * 40, (r - 0.5) * 0.4); q.setFromEuler(e); const k = 0.5 + r * r * 3.2; sc.set(k * (1 + r * 0.4), k * (0.8 + r * 0.5), k); p.set(x, y, z); m.compose(p, q, sc); }, 40);
       } else scatter(nR, [[new THREE.DodecahedronGeometry(2, 1), new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 1, flatShading: true })]], (m, x, y, z, r) => { e.set(r * 3, r * 9, 0); q.setFromEuler(e); const k = 0.6 + r * 2.4; sc.set(k * 1.4, k, k * 1.1); p.set(x, y, z); m.compose(p, q, sc); }, 46);
     }
-    if (biome.peaks && rockModels()) {
+    if ((spec ? spec.massifs > 0 : biome.peaks) && rockModels()) {
       const rm = rockModels()!; const mat = (rm.mat as THREE.MeshStandardMaterial).clone(); mat.color.set(0xd8d0c4); disposables.push(mat);
       const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), pp = new THREE.Vector3(), ss = new THREE.Vector3();
       rm.geos.forEach((geo, gi) => {
-        const n = 14, im = new THREE.InstancedMesh(geo.clone(), mat, n); let k = 0;
+        const n = spec ? Math.ceil(spec.massifs / rm.geos.length) : 14, im = new THREE.InstancedMesh(geo.clone(), mat, n); let k = 0;
         for (let i = 0; i < n; i++) { const a = rng() * Math.PI * 2, d = 120 + rng() * 240, x = Math.cos(a) * d * 1.1, z = Math.sin(a) * d; const y = groundY(x, z); const sc = 14 + rng() * 26; ee.set((rng() - 0.5) * 0.3, rng() * 6, (rng() - 0.5) * 0.3); qq.setFromEuler(ee); ss.set(sc * 1.2, sc * (0.8 + rng() * 0.9), sc); pp.set(x, y - sc * 0.15, z); m4.compose(pp, qq, ss); im.setMatrixAt(k++, m4); }
         im.count = k; im.castShadow = true; im.receiveShadow = true; group.add(im); disposables.push(im.geometry);
       });
-    } else if (biome.peaks) {
+    } else if (!spec && biome.peaks) {
       const geo = new THREE.ConeGeometry(34, 90, 6, 1); const m = new THREE.MeshStandardMaterial({ color: 0x6b675e, roughness: 1, flatShading: true });
       const snow = new THREE.MeshStandardMaterial({ color: 0xf0f4f6, roughness: 0.9, flatShading: true }); const cap = new THREE.ConeGeometry(14, 32, 6, 1).translate(0, 29, 0);
       for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2 + rng() * 0.3, d = 330 + rng() * 80; const x = Math.cos(a) * d, z = Math.sin(a) * d; const k = 0.8 + rng() * 1.1;

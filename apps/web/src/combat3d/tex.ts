@@ -156,8 +156,8 @@ export function paintTex(base: number, q: Quality, o: PaintOpts = {}): PBR {
 
 export type GroundKind = "plains" | "forest" | "jungle" | "desert" | "tundra" | "mountain" | "island" | "sand" | "dirt";
 const GROUND_SCAN: Record<GroundKind, ScanId> = { plains: "leafy_grass", forest: "forest_ground_04", jungle: "leafy_grass", island: "leafy_grass", desert: "dense_sand", sand: "coast_sand_01", tundra: "snow_02", mountain: "dry_ground_rocks", dirt: "brown_mud_dry" };
-export function groundTex(kind: GroundKind, q: Quality): PBR {
-  const sc = getScan(GROUND_SCAN[kind], q); if (sc) return memo(`ground|${kind}|${q}|scan`, () => scanPBR(sc));
+export function groundTex(kind: GroundKind, q: Quality, scan?: ScanId): PBR {
+  const sc = getScan(scan ?? GROUND_SCAN[kind], q); if (sc) return memo(`ground|${scan ?? kind}|${q}|scan`, () => scanPBR(sc));
   return memo(`ground|${kind}|${q}`, () => build(sizeFor(q), 2.2, (u, v, p) => {
     const n1 = fbm(u, v, 6, 5), n2 = fbm2(u, v, 20, 4), n3 = fbm(u, v, 64, 2);
     let a: readonly number[], b: readonly number[], c: readonly number[]; p.rough = 0.95; p.metal = 0; let h = n2 * 0.5 + n3 * 0.5;

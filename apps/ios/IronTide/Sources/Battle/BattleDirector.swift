@@ -105,6 +105,8 @@ final class BattleDirector {
         return Float(seed >> 8) / Float(1 << 24)
     }
 
+    private var spec: BiomeSpec?
+
     private func ground(_ name: String, tiles: Float, tint: UIColor) -> any RealityKit.Material {
         var m = PhysicallyBasedMaterial()
         if let url = Bundle.main.url(forResource: "ground_\(name)", withExtension: "jpg"), let image = UIImage(contentsOfFile: url.path)?.cgImage,
@@ -136,7 +138,8 @@ final class BattleDirector {
         var sky = UnlitMaterial()
         if let t = envTexture("sky_dome", ext: "jpg", semantic: .color) { sky.color = .init(tint: .white, texture: .init(t.resource)) }
         else { sky.color = .init(tint: UIColor(red: 0.55, green: 0.7, blue: 0.9, alpha: 1)) }
-        if replay.terrain == "desert" { sky.color.tint = UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1) }
+        if let spec { sky.color.tint = spec.skyColor }
+        else if replay.terrain == "desert" { sky.color.tint = UIColor(red: 1, green: 0.93, blue: 0.82, alpha: 1) }
         else if replay.terrain == "tundra" { sky.color.tint = UIColor(red: 0.9, green: 0.94, blue: 1, alpha: 1) }
         sky.faceCulling = .none
         let dome = ModelEntity(mesh: .generateSphere(radius: 3000), materials: [sky])
@@ -189,6 +192,25 @@ final class BattleDirector {
         return card
     }
 
+    // MARK: - Region biomes (shared table: packages/design/biomes.json; cosmetic only)
+
+    struct BiomeSpec: Decodable {
+        struct Trees: Decodable { let mix: [String]; let count: Int }
+        let height, ground: String
+        let tint, sky: [Float]
+        let trees: Trees
+        let rocks, massifs: Int
+        var tintColor: UIColor { UIColor(red: CGFloat(tint[0]), green: CGFloat(tint[1]), blue: CGFloat(tint[2]), alpha: 1) }
+        var skyColor: UIColor { UIColor(red: CGFloat(sky[0]), green: CGFloat(sky[1]), blue: CGFloat(sky[2]), alpha: 1) }
+    }
+    private struct BiomeFile: Decodable { let biomes: [String: BiomeSpec]; let regions: [String: String] }
+
+    private static func biome(for loc: String) -> BiomeSpec? {
+        guard let url = Bundle.main.url(forResource: "env_biomes", withExtension: "json"), let data = try? Data(contentsOf: url),
+              let file = try? JSONDecoder().decode(BiomeFile.self, from: data), let id = file.regions[loc] else { return nil }
+        return file.biomes[id]
+    }
+
     // MARK: - Terrain shapes
 
     private static func hash(_ x: Int, _ y: Int, _ s: Int) -> Float {
@@ -215,7 +237,7 @@ final class BattleDirector {
         let edge = 1 - min(max((d - 250) / 50, 0), 1)
         let s = Int(replay.seed % 997)
         var h: Float
-        switch replay.terrain {
+        switch spec?.height ?? replay.terrain {
         case "mountain":
             let r = 1 - abs(Self.fbm(x * 0.007 + 40, z * 0.007, s, octaves: 5) * 2 - 1)
             h = pow(r, 2.2) * 38 + (Self.fbm(x * 0.05, z * 0.05, s + 5) - 0.5) * 3
@@ -283,6 +305,8 @@ final class BattleDirector {
     }
 
     private func buildWorld() {
+        let shoreScene = replay.amphib || replay.terrain == "island"
+        spec = sea || shoreScene ? nil : Self.biome(for: replay.loc)
         let sun = DirectionalLight()
         sun.light.intensity = 5200
         sun.light.color = UIColor(red: 1, green: 0.95, blue: 0.85, alpha: 1)
@@ -313,7 +337,7 @@ final class BattleDirector {
         }
         guard !sea else { return }
 
-        let style: (String, UIColor) = switch replay.terrain {
+        let style: (String, UIColor) = if let spec { (spec.ground, spec.tintColor) } else { switch replay.terrain {
         case "desert": ("dense_sand", UIColor(white: 1, alpha: 1))
         case "island": ("coast_sand_01", UIColor(white: 0.95, alpha: 1))
         case "jungle": ("forest_ground_04", UIColor(red: 0.75, green: 0.95, blue: 0.7, alpha: 1))
@@ -321,7 +345,7 @@ final class BattleDirector {
         case "tundra": ("snow_02", UIColor(white: 0.92, alpha: 1))
         case "mountain": ("dry_ground_rocks", UIColor(red: 0.85, green: 0.82, blue: 0.78, alpha: 1))
         default: ("leafy_grass", UIColor(white: 0.95, alpha: 1))
-        }
+        } }
         let width: Float = shore ? 130 : 600
         let landMesh = shore ? MeshResource.generatePlane(width: width, depth: 120, cornerRadius: 30) : (terrainMesh(size: 600, cells: 150) ?? .generatePlane(width: 600, depth: 600))
         let land = ModelEntity(mesh: landMesh, materials: [ground(style.0, tiles: width / 14, tint: style.1)])
@@ -343,17 +367,18 @@ final class BattleDirector {
         }
         let leaves = SimpleMaterial(color: leafColor, roughness: 1, isMetallic: false)
         let rock = SimpleMaterial(color: UIColor(white: 0.42, alpha: 1), roughness: 1, isMetallic: false)
-        let trees = ["forest": 90, "jungle": 130, "plains": 34, "tundra": 30, "island": 24, "mountain": 16, "desert": 0][replay.terrain] ?? 34
+        let trees = spec?.trees.count ?? ["forest": 90, "jungle": 130, "plains": 34, "tundra": 30, "island": 24, "mountain": 16, "desert": 0][replay.terrain] ?? 34
         // (name, height m, width/height) for the photographic cards rendered from CC0 scans; matches web TREE_CARD_META
         let conifer: [(String, Float, Float)] = [("fir_tall", 9, 0.648), ("fir_small", 6, 0.635)]
         let broad: [(String, Float, Float)] = [("broadleaf", 6.5, 1.243), ("olive", 4.5, 1.943)]
-        let mix = switch replay.terrain {
+        let table: [String: (String, Float, Float)] = ["fir_tall": conifer[0], "fir_small": conifer[1], "broadleaf": broad[0], "olive": broad[1], "palm": broad[0]]
+        let mix: [(String, Float, Float)] = if let spec { spec.trees.mix.compactMap { table[$0] } } else { switch replay.terrain {
         case "tundra", "mountain": conifer
         case "forest": [conifer[1], broad[0], broad[0]]
         case "island": [broad[1], broad[0]]
         default: broad
-        }
-        let tint = replay.terrain == "tundra" ? UIColor(red: 0.85, green: 0.89, blue: 0.9, alpha: 1) : replay.terrain == "jungle" ? UIColor(red: 0.72, green: 0.92, blue: 0.66, alpha: 1) : .white
+        } }
+        let tint = replay.terrain == "tundra" || spec?.ground == "snow_02" ? UIColor(red: 0.85, green: 0.89, blue: 0.9, alpha: 1) : replay.terrain == "jungle" || spec?.trees.mix.contains("palm") == true ? UIColor(red: 0.72, green: 0.92, blue: 0.66, alpha: 1) : .white
         let cards = mix.compactMap { m in treeCard(m.0, height: m.1, aspect: m.2, tint: tint) }
         for i in 0..<trees {
             let x = (random(&seed) - 0.5) * (shore ? 100 : 190) + (shore ? 14 : 0)
@@ -374,7 +399,7 @@ final class BattleDirector {
             root.addChild(tree)
         }
         // a distant tree line on the horizon
-        if !cards.isEmpty && !shore && !["desert", "mountain"].contains(replay.terrain) {
+        if !cards.isEmpty && !shore && !["desert", "mountain"].contains(spec?.height ?? replay.terrain) {
             for i in 0..<70 {
                 let a = random(&seed) * 2 * .pi, d = 330 + random(&seed) * 70
                 let s = 2.4 + random(&seed) * 1.8
@@ -387,7 +412,7 @@ final class BattleDirector {
         let rockMat = ground(replay.terrain == "desert" ? "dense_sand" : "dry_ground_rocks", tiles: 3, tint: UIColor(white: replay.terrain == "tundra" ? 0.95 : 0.8, alpha: 1))
         let rockMeshes = (0..<4).compactMap { rockMesh(seed: $0 * 7 + Int(replay.seed % 50)) }
         if !rockMeshes.isEmpty {
-            let count = replay.terrain == "mountain" || replay.terrain == "desert" ? 46 : 16
+            let count = spec?.rocks ?? (replay.terrain == "mountain" || replay.terrain == "desert" ? 46 : 16)
             for i in 0..<count {
                 let x = (random(&seed) - 0.5) * (shore ? 100 : 180) + (shore ? 14 : 0)
                 var z = (random(&seed) - 0.5) * (shore ? 96 : 180)
@@ -400,8 +425,8 @@ final class BattleDirector {
                 root.addChild(r)
             }
             // crags and massifs on the skyline of arid and mountain regions
-            if !shore && (replay.terrain == "mountain" || replay.terrain == "desert") {
-                for i in 0..<(replay.terrain == "mountain" ? 22 : 9) {
+            if !shore && (spec != nil ? spec!.massifs > 0 : (replay.terrain == "mountain" || replay.terrain == "desert")) {
+                for i in 0..<(spec?.massifs ?? (replay.terrain == "mountain" ? 22 : 9)) {
                     let a = random(&seed) * 2 * .pi, d = 120 + random(&seed) * 170
                     let x = cos(a) * d, z = sin(a) * d
                     let k = 14 + random(&seed) * 26

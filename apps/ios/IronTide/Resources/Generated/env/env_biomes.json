@@ -1,0 +1,403 @@
+{
+ "_note": "Cosmetic only: battle-scene biome per region (not rules). Read by the web and iOS battle scenes.",
+ "biomes": {
+  "arid_mountain": {
+   "height": "mountain",
+   "ground": "dry_ground_rocks",
+   "tint": [
+    0.92,
+    0.84,
+    0.72
+   ],
+   "sky": [
+    1.0,
+    0.94,
+    0.84
+   ],
+   "trees": {
+    "mix": [
+     "olive"
+    ],
+    "count": 4
+   },
+   "rocks": 40,
+   "massifs": 22
+  },
+  "desert": {
+   "height": "desert",
+   "ground": "dense_sand",
+   "tint": [
+    1,
+    0.95,
+    0.85
+   ],
+   "sky": [
+    1.0,
+    0.93,
+    0.82
+   ],
+   "trees": {
+    "mix": [],
+    "count": 0
+   },
+   "rocks": 22,
+   "massifs": 9
+  },
+  "red_desert": {
+   "height": "desert",
+   "ground": "dry_ground_rocks",
+   "tint": [
+    1.0,
+    0.7,
+    0.52
+   ],
+   "sky": [
+    1.0,
+    0.92,
+    0.82
+   ],
+   "trees": {
+    "mix": [
+     "olive"
+    ],
+    "count": 6
+   },
+   "rocks": 26,
+   "massifs": 8
+  },
+  "steppe": {
+   "height": "plains",
+   "ground": "leafy_grass",
+   "tint": [
+    1.0,
+    0.92,
+    0.62
+   ],
+   "sky": [
+    1.0,
+    0.98,
+    0.92
+   ],
+   "trees": {
+    "mix": [
+     "olive"
+    ],
+    "count": 6
+   },
+   "rocks": 8,
+   "massifs": 0
+  },
+  "stony_steppe": {
+   "height": "plains",
+   "ground": "dry_ground_rocks",
+   "tint": [
+    0.95,
+    0.9,
+    0.78
+   ],
+   "sky": [
+    1.0,
+    0.97,
+    0.9
+   ],
+   "trees": {
+    "mix": [],
+    "count": 0
+   },
+   "rocks": 26,
+   "massifs": 3
+  },
+  "farmland": {
+   "height": "plains",
+   "ground": "leafy_grass",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "sky": [
+    1,
+    1,
+    1
+   ],
+   "trees": {
+    "mix": [
+     "broadleaf",
+     "olive"
+    ],
+    "count": 26
+   },
+   "rocks": 4,
+   "massifs": 0
+  },
+  "temperate_forest": {
+   "height": "forest",
+   "ground": "forest_ground_04",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "sky": [
+    0.96,
+    0.98,
+    1
+   ],
+   "trees": {
+    "mix": [
+     "broadleaf",
+     "fir_small",
+     "broadleaf"
+    ],
+    "count": 90
+   },
+   "rocks": 6,
+   "massifs": 0
+  },
+  "temperate_hills": {
+   "height": "forest",
+   "ground": "leafy_grass",
+   "tint": [
+    0.95,
+    1,
+    0.95
+   ],
+   "sky": [
+    0.97,
+    0.98,
+    1
+   ],
+   "trees": {
+    "mix": [
+     "broadleaf",
+     "fir_small"
+    ],
+    "count": 50
+   },
+   "rocks": 14,
+   "massifs": 6
+  },
+  "taiga": {
+   "height": "forest",
+   "ground": "forest_ground_04",
+   "tint": [
+    0.85,
+    0.95,
+    0.9
+   ],
+   "sky": [
+    0.92,
+    0.95,
+    1
+   ],
+   "trees": {
+    "mix": [
+     "fir_tall",
+     "fir_small"
+    ],
+    "count": 110
+   },
+   "rocks": 6,
+   "massifs": 0
+  },
+  "mediterranean": {
+   "height": "plains",
+   "ground": "dry_ground_rocks",
+   "tint": [
+    1.0,
+    0.93,
+    0.74
+   ],
+   "sky": [
+    1,
+    0.98,
+    0.92
+   ],
+   "trees": {
+    "mix": [
+     "olive",
+     "olive",
+     "broadleaf"
+    ],
+    "count": 24
+   },
+   "rocks": 20,
+   "massifs": 6
+  },
+  "alpine": {
+   "height": "mountain",
+   "ground": "snow_02",
+   "tint": [
+    0.95,
+    0.97,
+    1
+   ],
+   "sky": [
+    0.92,
+    0.96,
+    1
+   ],
+   "trees": {
+    "mix": [
+     "fir_tall",
+     "fir_small"
+    ],
+    "count": 24
+   },
+   "rocks": 30,
+   "massifs": 18
+  },
+  "tundra": {
+   "height": "tundra",
+   "ground": "snow_02",
+   "tint": [
+    0.92,
+    0.95,
+    0.98
+   ],
+   "sky": [
+    0.9,
+    0.94,
+    1
+   ],
+   "trees": {
+    "mix": [
+     "fir_small"
+    ],
+    "count": 18
+   },
+   "rocks": 10,
+   "massifs": 0
+  },
+  "snow": {
+   "height": "tundra",
+   "ground": "snow_02",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "sky": [
+    0.88,
+    0.93,
+    1
+   ],
+   "trees": {
+    "mix": [
+     "fir_tall",
+     "fir_small"
+    ],
+    "count": 30
+   },
+   "rocks": 10,
+   "massifs": 4
+  },
+  "jungle": {
+   "height": "forest",
+   "ground": "forest_ground_04",
+   "tint": [
+    0.7,
+    0.95,
+    0.65
+   ],
+   "sky": [
+    0.95,
+    1,
+    0.97
+   ],
+   "trees": {
+    "mix": [
+     "palm"
+    ],
+    "count": 130
+   },
+   "rocks": 5,
+   "massifs": 0
+  },
+  "tropical_island": {
+   "height": "plains",
+   "ground": "leafy_grass",
+   "tint": [
+    0.9,
+    1,
+    0.8
+   ],
+   "sky": [
+    1,
+    1,
+    1
+   ],
+   "trees": {
+    "mix": [
+     "palm"
+    ],
+    "count": 60
+   },
+   "rocks": 5,
+   "massifs": 0
+  }
+ },
+ "regions": {
+  "iranian_plateau": "arid_mountain",
+  "anatolian_plateau": "arid_mountain",
+  "sierra_madre": "arid_mountain",
+  "rift_highlands": "arid_mountain",
+  "pacific_slope": "alpine",
+  "caucasian_spine": "alpine",
+  "condor_range": "alpine",
+  "danube": "temperate_hills",
+  "hermit_peninsula": "temperate_hills",
+  "rising_isles": "temperate_hills",
+  "boot": "mediterranean",
+  "iberian_mesa": "mediterranean",
+  "atlas_coast": "mediterranean",
+  "levant": "mediterranean",
+  "ural_belt": "taiga",
+  "maple_reach": "taiga",
+  "northlands": "taiga",
+  "muscovy": "taiga",
+  "baltic_coast": "temperate_forest",
+  "nile_delta": "desert",
+  "sahara": "desert",
+  "arabian_sands": "desert",
+  "southern_continent": "red_desert",
+  "gobi_khanate": "stony_steppe",
+  "great_basin": "stony_steppe",
+  "steppe_khanate": "steppe",
+  "manchu_steppe": "steppe",
+  "volga": "steppe",
+  "southern_cone": "steppe",
+  "cape_colony": "steppe",
+  "black_earth": "farmland",
+  "raj": "farmland",
+  "atl_seaboard": "farmland",
+  "brit_isles": "farmland",
+  "rhineland": "farmland",
+  "gaulmark": "farmland",
+  "vistula": "farmland",
+  "treaty_coast": "farmland",
+  "inland_dynasty": "farmland",
+  "siamese_plain": "farmland",
+  "northern_cape": "tundra",
+  "siberian_waste": "tundra",
+  "kamchatka": "snow",
+  "isthmus": "jungle",
+  "luzon": "jungle",
+  "guinea_coast": "jungle",
+  "irrawaddy": "jungle",
+  "straits": "jungle",
+  "verdant_basin": "jungle",
+  "congo_basin": "jungle",
+  "mekong_delta": "jungle",
+  "borneo": "jungle",
+  "highland_isle": "jungle",
+  "sunward_isles": "tropical_island",
+  "sugar_isles": "tropical_island",
+  "tamarind": "tropical_island",
+  "long_white": "tropical_island",
+  "formosa": "tropical_island",
+  "marianas": "tropical_island",
+  "spice_archipelago": "tropical_island",
+  "solomons": "tropical_island"
+ }
+}
