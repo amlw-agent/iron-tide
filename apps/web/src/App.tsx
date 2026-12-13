@@ -4,7 +4,7 @@ import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
+  RULES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
@@ -13,6 +13,7 @@ import { BattleModal } from "./BattleModal";
 import { Combat3DHost, watch3dKey, watching3d } from "./combat3d/Combat3DHost";
 import { BattleCalc, useSim } from "./BattleCalc";
 import { seaName } from "./geo";
+import { PIECE_W, PIECE_H } from "./pieces";
 import { Diary } from "./Diary";
 import { Report as WarReport } from "./Report";
 import { LossLine, LuckLine } from "./BattleBoard";
@@ -345,6 +346,16 @@ function Report({ r }: { r: NonNullable<GameState["lastReport"]> }) {
   return <section className="report"><h3>Last battle · {nm(r.loc)}</h3>{r.lines.slice(-6).map((l, i) => <div key={i}>{l}</div>)}{r.history?.length ? <div className="losssum"><LossLine l={battleLoss(r.history).att} title="Attacker" /><LossLine l={battleLoss(r.history).def} title="Defender" /><LuckLine l={battleLuck(r.history).att} title="Attacker" /><LuckLine l={battleLuck(r.history).def} title="Defender" /></div> : null}</section>;
 }
 
+/** A unit miniature in the owner's colour (the shared piece art lives in the map's <defs>). */
+function Piece({ owner, type, size }: { owner: PowerId; type: UnitType; size: number }) {
+  const w = PIECE_W[type];
+  return <svg className="piece" viewBox={`0 0 ${w} ${PIECE_H}`} width={size * w / PIECE_H} height={size} style={{ color: powerColor(owner) }} aria-hidden><use href={`#pc-${type}`} /></svg>;
+}
+
+function Pips({ left, of }: { left: number; of: number }) {
+  return <span className="pips" aria-label={`${left} of ${of} left`}><span className="pipdots" aria-hidden>{Array.from({ length: Math.min(of, 12) }, (_, i) => <i key={i} className={i < left ? "f" : ""} />)}</span><span className="cap">{left} of {of} left</span></span>;
+}
+
 function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDeployUnit, selected, setSelected, say, openBattle }: {
   game: GameState; openBattle: (l: string) => void; act: (a: Action) => boolean; endPhase: () => void; deployUnit: UnitType | null; build: boolean; setBuild: (b: boolean) => void;
   setDeployUnit: (u: UnitType | null) => void; selected: string | null; setSelected: (s: string | null) => void; say: (m: string) => void;
@@ -403,15 +414,36 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
   }
   if (game.phase === "deploy") {
     const types = [...new Set(game.reserve[p])];
+    const chosen = deployUnit && game.reserve[p].includes(deployUnit) ? deployUnit : null;
+    const place = (hub: string, sea?: string) => { if (chosen && act({ type: "deploy", unit: chosen, at: hub, sea })) setSelected(sea ?? hub); };
+    const opts = chosen ? deployOptions(game, chosen) : [];
     return <>
       {!types.length && <div className="note">Nothing in reserve.</div>}
-      <div className="row wrap">{types.map((t) => (
-        <button key={t} className={deployUnit === t ? "on" : ""} onClick={() => setDeployUnit(deployUnit === t ? null : t)}>
-          {label(t)} ×{game.reserve[p].filter((x) => x === t).length}
-        </button>
-      ))}</div>
-      {deployUnit && <div className="note">{def(deployUnit).dom === "sea" ? `Tap a highlighted sea zone beside one of your facilities to place the ${label(deployUnit)}. If several facilities border it, tap the facility first.` : `Tap a highlighted facility to place a ${label(deployUnit)}.`}</div>}
-      {types.length > 0 && <div className="industry"><h5>Capacity left</h5>{game.heldHubs.map((h) => <div key={h} className="facrow"><span>{nm(h)}</span><span className="cap">{Math.max(0, hubCapacity(game, h) - (game.deployed[h] ?? 0))} of {hubCapacity(game, h)}</span><span /></div>)}</div>}
+      <div className="dtypes">{types.map((t) => {
+        const n = game.reserve[p].filter((x) => x === t).length, on = chosen === t;
+        return <button key={t} className={"dtype" + (on ? " on" : "")} aria-pressed={on} onClick={() => setDeployUnit(on ? null : t)}>
+          <span className="dcheck" aria-hidden>{on ? "✓" : ""}</span>
+          <Piece owner={p} type={t} size={30} />
+          <b>{label(t)}</b><span className="dn">×{n}</span>
+        </button>;
+      })}</div>
+      {types.length > 0 && !chosen && <div className="note">Pick a unit above, then choose where it goes, here or on the map.</div>}
+      {chosen && <div className="dsel"><Piece owner={p} type={chosen} size={26} /><div><b>Deploying {label(chosen)}</b><small>{game.reserve[p].filter((x) => x === chosen).length} left in reserve</small></div></div>}
+      {chosen && <div className="dlist" role="list">{opts.map((o) => <div key={o.hub} role="listitem" className={"dopt" + (o.ok ? "" : " off")}>
+        {def(chosen).dom === "sea"
+          ? <>
+            <div className="dhead"><span className="dname">{o.name}</span><Pips left={o.left} of={o.of} /></div>
+            {o.ok || o.seas.length
+              ? <div className="dseas">{o.seas.map((z) => <button key={z.id} disabled={!o.ok || !z.ok} title={z.reason ?? undefined} onClick={() => place(o.hub, z.id)}>⚓ {z.name}{z.reason ? <i> · {z.reason}</i> : null}</button>)}</div> : null}
+            {o.reason && <div className="dwhy">{o.reason}</div>}
+          </>
+          : <button className="dplace" disabled={!o.ok} onClick={() => place(o.hub)}>
+            <span className="dname">{o.name}</span>
+            {o.ok ? <Pips left={o.left} of={o.of} /> : <span className="dwhy">{o.reason}</span>}
+            <span className="dgo" aria-hidden>{o.ok ? "Place ›" : ""}</span>
+          </button>}
+      </div>)}{!opts.length && <div className="note">You own no industrial facilities.</div>}</div>}
+      {types.length > 0 && !chosen && <div className="industry"><h5>Capacity left</h5>{game.heldHubs.map((h) => <div key={h} className="facrow"><span>{nm(h)}</span><span className="cap">{Math.max(0, hubCapacity(game, h) - (game.deployed[h] ?? 0))} of {hubCapacity(game, h)}</span><span /></div>)}</div>}
       <button className="primary" onClick={endPhase}>End turn</button>
     </>;
   }
