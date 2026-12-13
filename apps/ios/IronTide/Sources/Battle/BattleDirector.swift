@@ -221,7 +221,7 @@ final class BattleDirector {
                 let actor = add(u, at: [sign * gap * 0.3, 0, 0], side: side)
                 let alt = (sea ? 34 : 18) + Float(n % 4) * (sea ? 7 : 3.5) + (u.type == "bomber" ? 5 : 0)
                 actor.orbit = ([sign * gap * 0.15, alt, 0], (sea ? 80 : 34) + Float(n % 3) * (sea ? 22 : 10),
-                               (u.type == "bomber" ? 0.3 : 0.45) * (n % 2 == 1 ? 1 : -1), Float(n) / Float(max(1, rows[3].count)) * 2 * .pi + (side == "atk" ? 0 : .pi))
+                               Float(u.type == "bomber" ? 0.3 : 0.45) * (n % 2 == 1 ? 1 : -1), Float(n) / Float(max(1, rows[3].count)) * 2 * .pi + (side == "atk" ? 0 : .pi))
             }
         }
         // bombarding ships supporting a landing sit offshore behind the attackers
