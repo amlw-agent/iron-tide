@@ -5,13 +5,15 @@ import SwiftUI
 struct PanelView: View {
     let store: GameStore
     let game: GameVM
+    /// Off where units are picked somewhere else, such as the cover screen's tray.
+    var showsLocation = true
 
     var body: some View {
         VStack(spacing: 12) {
             if let winner = game.header.winner { winnerCard(winner) } else {
                 if let plan = game.panel.plan { planCard(plan) }
-                if game.panel.location != nil && prefersLocationFirst { locationCard(game.panel.location!); phaseCard }
-                else { phaseCard; if let loc = game.panel.location { locationCard(loc) } }
+                if showsLocation, prefersLocationFirst, let loc = game.panel.location { locationCard(loc); phaseCard }
+                else { phaseCard; if showsLocation, let loc = game.panel.location { locationCard(loc) } }
             }
             if let r = game.panel.report {
                 Card {

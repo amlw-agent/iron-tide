@@ -9,6 +9,7 @@ struct GameView: View {
     @State private var barHeight: CGFloat = 56
     @State private var sheet: Sheet?
     @State private var panelHidden = false
+    @State private var folded = false
     @State private var drawer = Drawer.peek
     @GestureState private var drag: CGFloat = 0
     @Environment(\.preferredPencilDoubleTapAction) private var doubleTapAction
@@ -18,6 +19,35 @@ struct GameView: View {
     enum Drawer { case peek, half, full }
 
     var body: some View {
+        Group {
+            // The foldable's small outer screen has a layout of its own.
+            if folded { CoverView(store: store, game: game, home: home, orderOwner: orderOwner, sheet: $sheet) } else { adaptive }
+        }
+        .foldedState($folded)
+        // Apple Pencil double-tap or squeeze takes back the last move, unless the person has turned gestures off
+        .onPencilDoubleTap { _ in if doubleTapAction != .ignore { undo() } }
+        .onPencilSqueeze { phase in if case .ended = phase, squeezeAction != .ignore { undo() } }
+        .onChange(of: game.panel.location?.id) { _, id in
+            if id != nil, drawer == .peek { withAnimation(.snappy) { drawer = .half } }
+        }
+        .onChange(of: game.map.targets.isEmpty) { _, none in
+            // make room to tap a destination once units are picked
+            if !none, drawer != .peek, (game.panel.location?.picked ?? 0) > 0 || game.header.phase == "deploy" { withAnimation(.snappy) { drawer = .peek } }
+        }
+        .onChange(of: game.panel.plan != nil) { _, planning in
+            if planning { withAnimation(.snappy) { drawer = .half } }
+        }
+        .onChange(of: sheet) { _, s in store.paused = s != nil }
+        .onDisappear { store.paused = false }
+        .sheet(item: $sheet) { s in
+            switch s {
+            case .diary: DiaryView(store: store, entries: game.diary) { sheet = nil }
+            case .settings: SettingsView(store: store, game: game) { sheet = nil }
+            }
+        }
+    }
+
+    private var adaptive: some View {
         GeometryReader { geo in
             let safe = geo.safeAreaInsets
             // Partly open: held like a book, the panel takes one page; stood like a laptop, it takes the lower half.
@@ -25,7 +55,7 @@ struct GameView: View {
             let book = fold.map { $0.height > $0.width ? $0 : nil } ?? nil
             let table = book == nil ? fold : nil
             let wide = table == nil && (book != nil || geo.size.width >= 660)
-            let panelWidth = book.map { geo.size.width - $0.maxX } ?? min(360, max(290, geo.size.width * 0.32))
+            let panelWidth = book.map { geo.size.width - $0.maxX } ?? min(360, max(geo.size.width >= 800 ? 330 : 290, geo.size.width * 0.32))
             let lower = table.map { geo.size.height - $0.maxY }
             let height = lower ?? drawerHeight(geo.size.height)
             let covered = UIEdgeInsets(
@@ -37,7 +67,7 @@ struct GameView: View {
                 MapView(store: store, vm: game.map, covered: covered, focus: store.focus, home: home, orderOwner: orderOwner)
                     .ignoresSafeArea()
 
-                TopBar(store: store, game: game, compact: geo.size.width < 700, sheet: $sheet, panelHidden: wide ? $panelHidden : nil)
+                TopBar(store: store, game: game, compact: geo.size.width < 700, short: geo.size.height < 500, sheet: $sheet, panelHidden: wide ? $panelHidden : nil)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
 
                 if wide {
@@ -65,27 +95,6 @@ struct GameView: View {
                     .background(alignment: .bottom) { Theme.ink2.frame(height: safe.bottom).offset(y: safe.bottom).ignoresSafeArea(.container, edges: .horizontal) }
                     .frame(maxHeight: .infinity, alignment: .bottom)
                 }
-            }
-        }
-        // Apple Pencil double-tap or squeeze takes back the last move, unless the person has turned gestures off
-        .onPencilDoubleTap { _ in if doubleTapAction != .ignore { undo() } }
-        .onPencilSqueeze { phase in if case .ended = phase, squeezeAction != .ignore { undo() } }
-        .onChange(of: game.panel.location?.id) { _, id in
-            if id != nil, drawer == .peek { withAnimation(.snappy) { drawer = .half } }
-        }
-        .onChange(of: game.map.targets.isEmpty) { _, none in
-            // make room to tap a destination once units are picked
-            if !none, drawer != .peek, (game.panel.location?.picked ?? 0) > 0 || game.header.phase == "deploy" { withAnimation(.snappy) { drawer = .peek } }
-        }
-        .onChange(of: game.panel.plan != nil) { _, planning in
-            if planning { withAnimation(.snappy) { drawer = .half } }
-        }
-        .onChange(of: sheet) { _, s in store.paused = s != nil }
-        .onDisappear { store.paused = false }
-        .sheet(item: $sheet) { s in
-            switch s {
-            case .diary: DiaryView(store: store, entries: game.diary) { sheet = nil }
-            case .settings: SettingsView(store: store, game: game) { sheet = nil }
             }
         }
     }
@@ -121,6 +130,8 @@ struct TopBar: View {
     let store: GameStore
     let game: GameVM
     let compact: Bool
+    /// A phone held sideways: one row, so the map keeps its height.
+    let short: Bool
     @Binding var sheet: GameView.Sheet?
     var panelHidden: Binding<Bool>?
 
@@ -134,6 +145,7 @@ struct TopBar: View {
                     Text("\(compact ? "R" : "Round ")\(h.round)/\(h.turnLimit) · \(h.season)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 4)
+                if short { phases(h, labelled: false); Spacer(minLength: 4) }
                 VStack(alignment: .trailing, spacing: 0) {
                     Text("\(h.credits)¢  +\(h.income)").font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1)
                     Text(compact ? "★ Axis \(h.axis) Allies \(h.allies)/\(h.vpTarget)" : "★ Axis \(h.axis) · Allies \(h.allies) of \(h.vpTarget)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
@@ -145,22 +157,26 @@ struct TopBar: View {
                         .labelStyle(.iconOnly).buttonStyle(.brass)
                 }
             }
-            HStack(spacing: 2) {
-                ForEach(h.phases, id: \.id) { p in
-                    let on = p.id == h.phase
-                    if compact && !on {
-                        Capsule().fill(Theme.line).frame(height: 5).frame(maxWidth: 30).accessibilityHidden(true)
-                    } else {
-                        Text(p.label).font(.caption2.weight(on ? .bold : .regular)).lineLimit(1)
-                            .foregroundStyle(on ? Color(hex: "#231806") : Theme.dim)
-                            .padding(.horizontal, 10).padding(.vertical, 3)
-                            .background(on ? Theme.brass : .clear, in: .capsule)
-                    }
-                }
-            }
+            if !short { phases(h, labelled: !compact) }
         }
         .foregroundStyle(Theme.text)
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(Theme.ink.opacity(0.96), ignoresSafeAreaEdges: [.top, .horizontal])
+    }
+
+    private func phases(_ h: Header, labelled: Bool) -> some View {
+        HStack(spacing: 2) {
+            ForEach(h.phases, id: \.id) { p in
+                let on = p.id == h.phase
+                if !labelled && !on {
+                    Capsule().fill(Theme.line).frame(height: 5).frame(maxWidth: short ? 16 : 30).accessibilityHidden(true)
+                } else {
+                    Text(p.label).font(.caption2.weight(on ? .bold : .regular)).lineLimit(1).fixedSize()
+                        .foregroundStyle(on ? Color(hex: "#231806") : Theme.dim)
+                        .padding(.horizontal, 10).padding(.vertical, 3)
+                        .background(on ? Theme.brass : .clear, in: .capsule)
+                }
+            }
+        }
     }
 }

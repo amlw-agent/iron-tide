@@ -26,11 +26,17 @@ Tests replay the recorded scenarios shared with the web (`packages/scenarios`, m
 See `docs/PARITY.md`. Colours come from `packages/design/tokens.json` (generated `Tokens.swift`). After pulling, run
 `xcodegen` so new source files and the scenario test resources are in the Xcode project.
 
-## Foldable iPhone
+## Landscape and the foldable iPhone
 
-Layout follows the window size and the system's reserved regions, never the device model. Folded it uses the
-phone layout, open it has a side panel, and half open it keeps clear of the fold: held like a book the panel
-and the battle board take one page, stood like a laptop the map or the fight is above and the controls below.
+The game is landscape only on every device. Layouts still follow the window size, because iPadOS can resize or
+letterbox it.
+
+Layout follows the window size, the hinge state and the system's reserved regions, never the device model.
+Folded, the small outer screen has its own layout (`CoverView`): the map fills it, the forces in the tapped
+place are a tray of large tiles under the thumbs, and everything else opens in a card on the right. Open, it
+is the iPad layout with the side panel, clear of the system sidebar. Half open it keeps off the fold: held
+like a book the panel and the battle board take one page, stood like a laptop the map or the fight is above
+and the controls below.
 
 The simulator is the iPhone Duo device in Xcode (`xcrun simctl create "iPhone Duo"
 com.apple.CoreSimulator.SimDeviceType.iPhone-Duo`, without naming a runtime). Half open, take screenshots

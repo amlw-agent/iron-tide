@@ -12,17 +12,24 @@ struct SetupView: View {
                                              ("impassable_borders", "Impassable terrain"), ("arctic_winter", "Arctic winter ice")]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("IRON TIDE").font(.system(size: 40, weight: .bold, design: .serif)).kerning(5)
+        GeometryReader { geo in
+            // sideways, the players sit beside the options so Start is on screen without scrolling
+            let columns = geo.size.width >= 560 && geo.size.width > geo.size.height
+            let layout = columns ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
+            ScrollView {
+                layout {
+                    VStack(alignment: .leading, spacing: 12) {
+                Text("IRON TIDE").font(.system(size: 32, weight: .bold, design: .serif)).kerning(5)
                 Rectangle().fill(Theme.brass).frame(width: 56, height: 2)
                 Text("Five powers. One world. Hold the victory points to win.").font(.system(.title3, design: .serif)).italic().foregroundStyle(Theme.dim)
                 Card {
                     ForEach(store.rules.powers) { p in
                         HStack {
                             Circle().fill(Color(hex: p.color)).frame(width: 12, height: 12)
-                            Text(p.name).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
-                            Text(p.team).font(.caption).foregroundStyle(Theme.dim).lineLimit(1)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(p.name).font(.subheadline).lineLimit(1).minimumScaleFactor(0.85)
+                                Text(p.team).font(.caption2).foregroundStyle(Theme.dim)
+                            }
                             Spacer()
                             Picker(p.name, selection: Binding(get: { controllers[p.id] ?? "human" }, set: { controllers[p.id] = $0 })) {
                                 Text("Human").tag("human")
@@ -31,6 +38,8 @@ struct SetupView: View {
                         }
                     }
                 }
+                    }
+                    VStack(alignment: .leading, spacing: 18) {
                 Button { start(controllers) } label: { Text("Start game").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
                 HStack {
                     Button { controllers = [:] } label: { Text("Hotseat (all human)").frame(maxWidth: .infinity) }.buttonStyle(.brass)
@@ -44,11 +53,13 @@ struct SetupView: View {
                     }
                 }
                 Text("Coastlines and borders: Natural Earth (public domain). Textures: Poly Haven (CC0).").font(.caption2).foregroundStyle(Theme.dim)
+                    }
+                }
+                .foregroundStyle(Theme.text)
+                .padding(columns ? 16 : 24)
+                .frame(maxWidth: columns ? 1000 : 560)
+                .frame(maxWidth: .infinity)
             }
-            .foregroundStyle(Theme.text)
-            .padding(24)
-            .frame(maxWidth: 560)
-            .frame(maxWidth: .infinity)
         }
         .background(Theme.ink)
     }
@@ -130,10 +141,10 @@ struct BattleBoard: View {
             let fold = geo.fold
             ZStack {
                 Color.black.opacity(0.55).ignoresSafeArea()
-                // as tall as its contents, scrolling only when the window is too short for them
+                // as tall as its contents; when the window is too short, the dice scroll and the buttons stay put
                 ViewThatFits(in: .vertical) {
-                    content(wide: wide)
-                    ScrollView { content(wide: wide) }
+                    VStack(spacing: 0) { content(wide: wide); actions }
+                    VStack(spacing: 0) { ScrollView { content(wide: wide) }; actions }
                 }
                 .foregroundStyle(Theme.text)
                 .frame(maxWidth: 620)
@@ -168,10 +179,11 @@ struct BattleBoard: View {
             }
             Text("Each unit hits on its number or lower (d10).").font(.caption2).foregroundStyle(Theme.dim)
             if let r = battle.last { round(r) }
-            controls
         }
         .padding(16)
     }
+
+    private var actions: some View { controls.padding([.horizontal, .bottom], 16) }
 
     private func side(_ title: String, _ owner: String, _ units: [BattleVM.Units]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
