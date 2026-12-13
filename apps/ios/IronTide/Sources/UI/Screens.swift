@@ -33,8 +33,8 @@ struct SetupView: View {
                 }
                 Button { start(controllers) } label: { Text("Start game").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
                 HStack {
-                    Button { start([:]) } label: { Text("Hotseat (all human)").frame(maxWidth: .infinity) }.buttonStyle(.brass)
-                    Button { start(Dictionary(uniqueKeysWithValues: store.rules.powers.filter { $0.id != "G" }.map { ($0.id, "bot") })) } label: {
+                    Button { controllers = [:] } label: { Text("Hotseat (all human)").frame(maxWidth: .infinity) }.buttonStyle(.brass)
+                    Button { controllers = Dictionary(uniqueKeysWithValues: store.rules.powers.filter { $0.id != "G" }.map { ($0.id, "bot") }) } label: {
                         Text("Solo as Germany").frame(maxWidth: .infinity)
                     }.buttonStyle(.brass)
                 }
@@ -129,39 +129,44 @@ struct BattleBoard: View {
             let wide = geo.size.width >= 560
             ZStack {
                 Color.black.opacity(0.55).ignoresSafeArea()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text("Battle for \(battle.name)").font(.system(.title3, design: .serif).bold())
-                                Text("\(battle.amphib ? "Amphibious assault · " : "")\(battle.sea ? "Naval battle" : "Land battle")\(battle.round > 0 ? " · after round \(battle.round)" : "")")
-                                    .font(.caption).foregroundStyle(Theme.dim)
-                            }
-                            Spacer()
-                            Button("Close", systemImage: "xmark") { store.send(["kind": "closeBattle"]) }.labelStyle(.iconOnly).buttonStyle(.brass)
-                        }
-                        if let odds = battle.odds { OddsBar(odds: odds) }
-                        if let result = battle.result { Text(result).font(.title2.bold()).foregroundStyle(Theme.brass) }
-                        let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
-                        layout {
-                            side("Attacking · \(store.powerName(battle.attacker))", battle.attacker, battle.attUnits)
-                            side("Defending · \(store.powerName(battle.defender))", battle.defender, battle.defUnits)
-                        }
-                        Text("Each unit hits on its number or lower (d10).").font(.caption2).foregroundStyle(Theme.dim)
-                        if let r = battle.last { round(r) }
-                        controls
-                    }
-                    .padding(16)
+                // as tall as its contents, scrolling only when the window is too short for them
+                ViewThatFits(in: .vertical) {
+                    content(wide: wide)
+                    ScrollView { content(wide: wide) }
                 }
                 .foregroundStyle(Theme.text)
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(maxWidth: 620, maxHeight: min(geo.size.height - 24, 700))
-                .fixedSize(horizontal: false, vertical: false)
+                .frame(maxWidth: 620)
                 .background(Theme.ink2, in: .rect(cornerRadius: 16))
+                .clipShape(.rect(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.line))
                 .padding(12)
             }
         }
+    }
+
+    private func content(wide: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text("Battle for \(battle.name)").font(.system(.title3, design: .serif).bold())
+                    Text("\(battle.amphib ? "Amphibious assault · " : "")\(battle.sea ? "Naval battle" : "Land battle")\(battle.round > 0 ? " · after round \(battle.round)" : "")")
+                        .font(.caption).foregroundStyle(Theme.dim)
+                }
+                Spacer()
+                Button("Close", systemImage: "xmark") { store.send(["kind": "closeBattle"]) }.labelStyle(.iconOnly).buttonStyle(.brass)
+            }
+            if let odds = battle.odds { OddsBar(odds: odds) }
+            if let result = battle.result { Text(result).font(.title2.bold()).foregroundStyle(Theme.brass) }
+            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
+            layout {
+                side("Attacking · \(store.powerName(battle.attacker))", battle.attacker, battle.attUnits)
+                side("Defending · \(store.powerName(battle.defender))", battle.defender, battle.defUnits)
+            }
+            Text("Each unit hits on its number or lower (d10).").font(.caption2).foregroundStyle(Theme.dim)
+            if let r = battle.last { round(r) }
+            controls
+        }
+        .padding(16)
     }
 
     private func side(_ title: String, _ owner: String, _ units: [BattleVM.Units]) -> some View {

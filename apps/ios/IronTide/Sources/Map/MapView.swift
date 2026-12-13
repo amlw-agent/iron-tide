@@ -47,10 +47,8 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         pan.maximumNumberOfTouches = 2
         pan.allowedScrollTypesMask = .all
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
-        let double = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
-        double.numberOfTapsRequired = 2
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
-        for g in [pan, pinch, double, tap] as [UIGestureRecognizer] { g.delegate = self; addGestureRecognizer(g) }
+        for g in [pan, pinch, tap] as [UIGestureRecognizer] { g.delegate = self; addGestureRecognizer(g) }
 
         isAccessibilityElement = true
         accessibilityLabel = "World map"
@@ -210,11 +208,6 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         zoom(Float(g.scale), around: g.location(in: self))
         g.scale = 1
         if g.state == .ended { renderer?.rebuildIfZoomed(tolerance: 1.01); setNeedsDisplay() }
-    }
-
-    @objc private func doubleTapped(_ g: UITapGestureRecognizer) {
-        userMoved = true
-        zoom(1.9, around: g.location(in: self))
     }
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
