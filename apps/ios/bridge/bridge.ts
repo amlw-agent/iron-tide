@@ -4,7 +4,7 @@
 import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, reachable, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices,
   hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
-  incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
+  incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
   canLand, unitById, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_NAME,
   type Action, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
@@ -364,10 +364,12 @@ function panel(game: GameState) {
       odds: hypo ? sim(hypo, ui.plan, 100) : null, keepLand: game.policy.attLandLast,
     };
   }
+  out.luck = POWERS.map((p) => ({ power: p, name: RULES.factions[p].name, ...lk0(powerLuck(game, p)) })).filter((r) => r.dice > 0);
   if (game.lastReport) out.report = { name: nm(game.lastReport.loc), lines: game.lastReport.lines.slice(-5) };
   return out;
 }
 
+const lk0 = (l: any) => ({ dice: l.dice, hits: l.hits, expected: l.expected, luck: l.luck });
 function battleView(game: GameState) {
   const loc = ui.battle;
   if (!loc || game.phase !== "combat" || !human()) { ui.battle = null; return null; }
@@ -395,7 +397,10 @@ function battleView(game: GameState) {
   const hitsOf = (side: "att" | "def") => sideHits(history, side);
   const lossOf = (l: any) => ({ units: l.units, damaged: l.damaged, cost: l.cost, atk: l.atk, def: l.def });
   const roundL = last ? roundLoss(last) : null, totalL = battleLoss(history);
+  const lk = (l: any) => ({ dice: l.dice, hits: l.hits, expected: l.expected, luck: l.luck });
+  const luckR = last ? battleLuck([last]) : null, luckB = battleLuck(history);
   return {
+    luck: { round: luckR ? { att: lk(luckR.att), def: lk(luckR.def) } : null, battle: history.length ? { att: lk(luckB.att), def: lk(luckB.def) } : null },
     rows: { att: rowsOf("att"), def: rowsOf("def") },
     hits: { att: hitsOf("att"), def: hitsOf("def") },
     loss: { round: roundL ? { att: lossOf(roundL.att), def: lossOf(roundL.def) } : null, battle: history.length ? { att: lossOf(totalL.att), def: lossOf(totalL.def) } : null, multi: history.length > 1 },

@@ -175,8 +175,8 @@ struct BattleBoard: View {
             if let result = battle.result { Text(result).font(.title2.bold()).foregroundStyle(Theme.brass) }
             let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
             layout {
-                column("Attacking · \(store.powerName(battle.attacker))", battle.attacker, battle.rows.att, battle.hits.att, battle.loss.round?.att, battle.loss.multi ? battle.loss.battle?.att : nil)
-                column("Defending · \(store.powerName(battle.defender))", battle.defender, battle.rows.def, battle.hits.def, battle.loss.round?.def, battle.loss.multi ? battle.loss.battle?.def : nil)
+                column("Attacking · \(store.powerName(battle.attacker))", battle.attacker, battle.rows.att, battle.hits.att, battle.loss.round?.att, battle.loss.multi ? battle.loss.battle?.att : nil, battle.luck.battle?.att)
+                column("Defending · \(store.powerName(battle.defender))", battle.defender, battle.rows.def, battle.hits.def, battle.loss.round?.def, battle.loss.multi ? battle.loss.battle?.def : nil, battle.luck.battle?.def)
             }
             Text("Each row is one unit. It hits on its number or lower (d10): green is a hit, red a miss, fallen units are struck through.")
                 .font(.caption2).foregroundStyle(Theme.dim)
@@ -198,7 +198,7 @@ struct BattleBoard: View {
 
     private var actions: some View { controls.padding([.horizontal, .bottom], 16) }
 
-    private func column(_ title: String, _ owner: String, _ rows: [BattleVM.Row], _ hits: BattleVM.Hits, _ round: BattleVM.Loss?, _ total: BattleVM.Loss?) -> some View {
+    private func column(_ title: String, _ owner: String, _ rows: [BattleVM.Row], _ hits: BattleVM.Hits, _ round: BattleVM.Loss?, _ total: BattleVM.Loss?, _ luck: BattleVM.Luck?) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(title).font(.subheadline.weight(.semibold))
@@ -210,6 +210,7 @@ struct BattleBoard: View {
             ForEach(rows) { unitRow($0) }
             if let round { lossLine("Lost this round", round) }
             if let total { lossLine("Lost in battle", total) }
+            if let luck, luck.dice > 0 { luckLine(luck) }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -233,8 +234,8 @@ struct BattleBoard: View {
                     Image(systemName: d.hit ? "checkmark" : "xmark").font(.system(size: 9, weight: .heavy))
                 }
                 .padding(.horizontal, 6).frame(height: 24)
-                .background(d.hit ? Theme.good.opacity(0.55) : Theme.bad.opacity(0.5), in: .rect(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(d.hit ? Theme.good : Theme.bad))
+                .background(d.hit ? Theme.hit.opacity(0.6) : Theme.miss.opacity(0.6), in: .rect(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(d.hit ? Theme.hit : Theme.miss))
                 .accessibilityLabel("\(u.label) rolled \(d.roll), needed \(d.need) or less, \(d.hit ? "hit" : "miss")")
             }
             if dead { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.bad).font(.caption) }
@@ -243,6 +244,12 @@ struct BattleBoard: View {
         .padding(.horizontal, 6).padding(.vertical, 3)
         .background(Theme.ink3.opacity(dead ? 0.4 : 1), in: .rect(cornerRadius: 7))
         .opacity(dead ? 0.6 : 1)
+    }
+
+    private func luckLine(_ l: BattleVM.Luck) -> some View {
+        let sign = l.luck > 0.05 ? "+" : ""
+        return Text("Luck factor \(sign)\(String(format: "%.1f", l.luck)) · \(l.hits) hit\(l.hits == 1 ? "" : "s") from \(l.dice) dice, \(String(format: "%.1f", l.expected)) expected")
+            .font(.caption).foregroundStyle(l.luck > 0.05 ? Theme.hit : l.luck < -0.05 ? Theme.miss : Theme.dim)
     }
 
     private func lossLine(_ title: String, _ l: BattleVM.Loss) -> some View {

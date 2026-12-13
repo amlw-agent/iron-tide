@@ -6,7 +6,7 @@ import UIKit
 
 @MainActor @Observable
 final class BattleHUD {
-    struct Roll: Identifiable { let id: Int; let shooter, owner: String; let need, roll: Int; let hit: Bool }
+    struct Roll: Identifiable { let id: Int; let shooter, owner, side: String; let need, roll: Int; let hit: Bool }
     var banner = ""
     var rolls: [Roll] = []
     var attackers = 0
@@ -34,7 +34,7 @@ final class BattleDirector {
             self.spec = spec; self.body = body; self.home = home; self.yaw = yaw; self.height = height; self.radius = radius; self.muzzle = muzzle; damage = spec.dmg
         }
     }
-    private struct Shot { let node: Entity; let from, to: SIMD3<Float>; let arc: Float; var t: Float = 0; let time: Float; let land: () -> Void }
+    private struct Shot { let node: Entity; let from, to: SIMD3<Float>; let arc: Float; var t: Float = 0; let time: Float; let trail: Int; let land: () -> Void }
     private struct Flash { let node: Entity; var t: Float = 0; let life, size: Float; let rise: Float }
 
     let root = AnchorEntity(world: .zero)
@@ -67,6 +67,12 @@ final class BattleDirector {
     private lazy var sphere = MeshResource.generateSphere(radius: 1)
     private lazy var fire = UnlitMaterial(color: UIColor(red: 1, green: 0.62, blue: 0.18, alpha: 1))
     private lazy var tracer = UnlitMaterial(color: UIColor(red: 1, green: 0.92, blue: 0.62, alpha: 1))
+    private lazy var tracerRed = UnlitMaterial(color: UIColor(red: 1, green: 0.36, blue: 0.2, alpha: 1))
+    private lazy var tracerPale = UnlitMaterial(color: UIColor(red: 1, green: 0.96, blue: 0.7, alpha: 1))
+    private lazy var brass = SimpleMaterial(color: UIColor(red: 0.54, green: 0.42, blue: 0.19, alpha: 1), roughness: 0.35, isMetallic: true)
+    private lazy var darkSteel = SimpleMaterial(color: UIColor(red: 0.17, green: 0.18, blue: 0.2, alpha: 1), roughness: 0.35, isMetallic: true)
+    private lazy var bombOlive = SimpleMaterial(color: UIColor(red: 0.23, green: 0.25, blue: 0.2, alpha: 1), roughness: 0.5, isMetallic: true)
+    private lazy var torpedoSteel = SimpleMaterial(color: UIColor(red: 0.42, green: 0.45, blue: 0.47, alpha: 1), roughness: 0.35, isMetallic: true)
     private lazy var smoke: UnlitMaterial = {
         var m = UnlitMaterial(color: UIColor(white: 0.22, alpha: 1))
         m.blending = .transparent(opacity: 0.55)
@@ -239,16 +245,17 @@ final class BattleDirector {
         let power = store.power(u.owner)
         let allies = power?.team == "Allies"
         let library = ModelLibrary.shared
-        let body = library.make(u.type, owner: u.owner, accent: UIColor(hex: power?.color ?? "#9a8f6c"), allies: allies)
-        let info = library.info(u.type, allies: allies)
+        let model = library.unit(u.type, owner: u.owner, accent: UIColor(hex: power?.color ?? "#9a8f6c"), allies: allies,
+                                 variant: "\(u.id)".unicodeScalars.reduce(0) { $0 + Int($1.value) })
+        let body = model.body
         var home = at
         if Self.seaTypes.contains(u.type) { home.y = u.type == "submarine" ? -1.4 : -0.6 }
         let yaw: Float = side == "atk" ? 0 : .pi
         body.position = home
         body.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
         root.addChild(body)
-        let actor = Actor(spec: u, body: body, home: home, yaw: yaw, height: max(1.5, info.height), radius: max(2, info.radius),
-                          muzzle: [info.muzzle[0], info.muzzle[1], info.muzzle[2]])
+        let actor = Actor(spec: u, body: body, home: home, yaw: yaw, height: max(1.5, model.height), radius: max(2, model.radius),
+                          muzzle: model.muzzle)
         actors[u.id] = actor
         return actor
     }
@@ -294,7 +301,10 @@ final class BattleDirector {
     }
 
     private func char(_ e: Entity) {
-        if let m = e as? ModelEntity { m.model?.materials = m.model?.materials.map { _ in SimpleMaterial(color: UIColor(white: 0.09, alpha: 1), roughness: 1, isMetallic: false) } ?? [] }
+        if var model = e.components[ModelComponent.self] {
+            model.materials = model.materials.map { _ in SimpleMaterial(color: UIColor(white: 0.09, alpha: 1), roughness: 1, isMetallic: false) }
+            e.components.set(model)
+        }
         for c in e.children { char(c) }
     }
 
@@ -376,8 +386,12 @@ final class BattleDirector {
     private func roll(_ b: ReplayItem.Beat) {
         rollCount += 1
         let owner = actors[b.shooterId]?.spec.owner ?? "N"
-        hud.rolls.append(.init(id: rollCount, shooter: b.shooterType, owner: owner, need: b.need, roll: b.roll, hit: b.hit))
-        if hud.rolls.count > 8 { hud.rolls.removeFirst(hud.rolls.count - 8) }
+        hud.rolls.append(.init(id: rollCount, shooter: b.shooterType, owner: owner, side: b.shooterSide, need: b.need, roll: b.roll, hit: b.hit))
+        // keep the latest few of each side, so one side's volley never pushes the other's off the strip
+        for side in ["atk", "def"] {
+            let mine = hud.rolls.filter { $0.side == side }
+            if mine.count > 8 { let drop = Set(mine.prefix(mine.count - 8).map(\.id)); hud.rolls.removeAll { drop.contains($0.id) } }
+        }
     }
 
     private func focusPoint(_ a: Actor) -> SIMD3<Float> { a.body.position + [0, a.height * 0.5, 0] }
@@ -393,10 +407,34 @@ final class BattleDirector {
         flash(from, size: hero ? 1.1 : 0.7, material: fire, life: 0.16)
         let indirect = ["artillery", "battleship", "cruiser", "destroyer", "bomber"].contains(b.shooterType)
         let distance = simd_distance(from, to)
-        let node = ModelEntity(mesh: sphere, materials: [tracer])
-        node.scale = .init(repeating: indirect ? 0.45 : 0.28)
+        // the round looks like what the unit fires: tank penetrator, field-gun shell, naval shell, finned bomb, torpedo, or a tracer
+        let type = b.shooterType
+        var shotFrom = from, shotTo = to
+        let node: ModelEntity
+        var speed: Float = 150, arc: Float = 0.3, trail = 0
+        switch type {
+        case "tank":
+            node = ModelEntity(mesh: .generateBox(size: [0.16, 0.16, 1.8]), materials: [tracerPale]); speed = 220
+        case "artillery":
+            node = ModelEntity(mesh: .generateBox(size: [0.5, 0.5, 1.6], cornerRadius: 0.25), materials: [brass]); speed = 80; arc = distance * 0.3; trail = 2
+        case "battleship", "cruiser", "destroyer":
+            let big: Float = type == "destroyer" ? 0.6 : 0.9
+            node = ModelEntity(mesh: .generateBox(size: [big, big, big * 3.2], cornerRadius: big / 2), materials: [darkSteel]); speed = 80; arc = distance * 0.12; trail = 2
+        case "bomber":
+            node = ModelEntity(mesh: .generateBox(size: [0.8, 0.8, 2.0], cornerRadius: 0.4), materials: [bombOlive]); speed = 40; arc = distance * 0.1
+        case "submarine":
+            node = ModelEntity(mesh: .generateBox(size: [0.8, 0.8, 4.6], cornerRadius: 0.4), materials: [torpedoSteel]); speed = 30; arc = 0; trail = 1
+            shotFrom.y = 0.15; shotTo.y = 0.15
+        case "aa_gun":
+            node = ModelEntity(mesh: .generateBox(size: [0.2, 0.2, 2.4]), materials: [tracerRed])
+        case "fighter":
+            node = ModelEntity(mesh: .generateBox(size: [0.14, 0.14, 2.2]), materials: [tracerPale])
+        default:
+            node = ModelEntity(mesh: .generateBox(size: [0.1, 0.1, 1.6]), materials: [tracer])
+        }
         root.addChild(node)
-        shots.append(Shot(node: node, from: from, to: to, arc: indirect ? distance * 0.18 : 0.3, time: max(0.18, distance / (indirect ? 80 : 150)), land: { [unowned self] in
+        _ = indirect
+        shots.append(Shot(node: node, from: shotFrom, to: shotTo, arc: arc, time: max(0.18, simd_distance(shotFrom, shotTo) / speed), trail: trail, land: { [unowned self] in
             guard b.hit, let target else {
                 explode(to, size: 0.7, water: sea || to.y < 0.2 && replay.amphib)
                 return
@@ -533,7 +571,13 @@ final class BattleDirector {
         for i in shots.indices {
             shots[i].t += dt / shots[i].time
             let s = shots[i], k = min(1, s.t)
-            s.node.position = simd_mix(s.from, s.to, .init(repeating: k)) + [0, sin(k * .pi) * s.arc, 0]
+            let before = s.node.position
+            let next = simd_mix(s.from, s.to, .init(repeating: k)) + [0, sin(k * .pi) * s.arc, 0]
+            s.node.position = next
+            if simd_distance(before, next) > 1e-3 { s.node.look(at: next + (next - before), from: next, relativeTo: root) }
+            if s.trail > 0, Int(s.t * 30) != Int((s.t - dt / s.time) * 30) {
+                flash(next, size: s.trail == 1 ? 0.8 : 0.5, material: s.trail == 1 ? splash : smoke, life: s.trail == 1 ? 0.8 : 0.7)
+            }
             if s.t >= 1 { s.node.removeFromParent(); landed.append(s.land) }
         }
         shots.removeAll { $0.t >= 1 }

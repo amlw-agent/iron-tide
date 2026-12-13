@@ -56,23 +56,41 @@ struct BattleCinematic: View {
         .background(.black.opacity(0.5), in: .rect(cornerRadius: 10))
     }
 
+    /// Attacker's dice on one row, defender's on the other; green is a hit, red a miss.
     private var dice: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(hud.rolls.suffix(8)) { r in
-                    VStack(spacing: 1) {
-                        PieceIcon(owner: r.owner, type: r.shooter, size: 16)
-                        Text("\(r.roll)").font(.title3.bold().monospacedDigit())
-                        Text("≤\(r.need)").font(.system(size: 9))
+        VStack(spacing: 6) {
+            diceRow(hud.rolls.filter { $0.side == "atk" }, owner: item.replay.attackerOwner, role: "Attacker")
+            diceRow(hud.rolls.filter { $0.side == "def" }, owner: item.replay.defenderOwner, role: "Defender")
+        }
+    }
+
+    private func diceRow(_ rolls: [BattleHUD.Roll], owner: String, role: String) -> some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 5) {
+                Circle().fill(store.color(owner)).frame(width: 9, height: 9)
+                Text(role).font(.caption2.bold())
+            }
+            .frame(width: 84, alignment: .leading)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(rolls) { r in
+                        VStack(spacing: 1) {
+                            PieceIcon(owner: r.owner, type: r.shooter, size: 14)
+                            Text("\(r.roll)").font(.headline.monospacedDigit())
+                            Text("≤\(r.need)").font(.system(size: 9))
+                        }
+                        .frame(width: 40, height: 52)
+                        .background((r.hit ? Theme.hit : Theme.miss).opacity(0.9), in: .rect(cornerRadius: 8))
+                        .overlay(alignment: .topTrailing) { Image(systemName: r.hit ? "checkmark" : "xmark").font(.system(size: 8, weight: .heavy)).padding(3) }
+                        .accessibilityLabel("\(role) rolled \(r.roll), needed \(r.need), \(r.hit ? "hit" : "miss")")
                     }
-                    .frame(width: 44, height: 62)
-                    .background(r.hit ? Theme.bad.opacity(0.95) : Color.black.opacity(0.6), in: .rect(cornerRadius: 9))
-                    .accessibilityLabel("Rolled \(r.roll), needed \(r.need), \(r.hit ? "hit" : "miss")")
                 }
             }
+            .defaultScrollAnchor(.leading, for: .alignment)
+            .frame(height: 54)
         }
-        .defaultScrollAnchor(.center, for: .alignment)
-        .frame(height: 64)
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(.black.opacity(0.4), in: .rect(cornerRadius: 10))
     }
 
     private var controls: some View {

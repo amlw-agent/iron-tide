@@ -7,27 +7,47 @@ export interface Ctx { q: Quality; accent: number; allies: boolean; owner: strin
 const barrelGeo = (len: number, r0: number, r1: number) => { const g = new THREE.CylinderGeometry(r1, r0, len, 14); g.rotateZ(-Math.PI / 2); g.translate(len / 2, 0, 0); return g; };
 
 function limb(P: Parts, mat: THREE.Material, a: [number, number, number], b: [number, number, number], r0: number, r1 = r0) {
-  r0 *= 1.25; r1 *= 1.25; const A = V3(...a), B = V3(...b); const len = A.distanceTo(B); const mid = A.clone().add(B).multiplyScalar(0.5);
+  r0 *= 1.05; r1 *= 1.05; const A = V3(...a), B = V3(...b); const len = A.distanceTo(B); const mid = A.clone().add(B).multiplyScalar(0.5);
   const q = new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), B.clone().sub(A).normalize()); const e = new THREE.Euler().setFromQuaternion(q);
   P.add(new THREE.CylinderGeometry(r1, r0, len, 8), mat, mid.x, mid.y, mid.z, e.x, e.y, e.z); P.sph(r0, mat, A.x, A.y, A.z, 1, 1, 1, 8, 6); P.sph(r1, mat, B.x, B.y, B.z, 1, 1, 1, 8, 6);
 }
+/** Per-nation kit: uniform cloth, trousers, helmet shape and colour. Silhouettes differ so powers read apart at a glance. */
+const KIT: Record<string, { uni: number; trou: number; helm: number; shape: "m1" | "brodie" | "stahl" | "ssh" | "cap" }> = {
+  A: { uni: 0x6b6e46, trou: 0x6b6e46, helm: 0x4f5a3a, shape: "m1" },
+  B: { uni: 0x6e6a4a, trou: 0x625e42, helm: 0x58583a, shape: "brodie" },
+  G: { uni: 0x59604f, trou: 0x4a4f48, helm: 0x4a524d, shape: "stahl" },
+  R: { uni: 0x6d6b4a, trou: 0x5e5c40, helm: 0x56583e, shape: "ssh" },
+  J: { uni: 0x7a6e42, trou: 0x70653c, helm: 0x6d6440, shape: "cap" },
+};
 function soldierParts(ctx: Ctx, variant: number) {
-  const { q, accent, allies } = ctx; const P = new Parts(0.6);
-  const uni = clothMat(allies ? (variant % 2 ? 0x6a6f4c : 0x737650) : 0x5d6559, q), skin = solid(0xc59a78, 0.7, 0), leather = solid(0x3a2d22, 0.7, 0.05), steel = solid(0x2a2d30, 0.4, 0.7), helm = paintMat(allies ? 0x55603f : 0x4f5a54, q, { panels: 1, wear: 0.4 }), band = solid(accent, 0.6, 0), webbing = clothMat(0x6b5f44, q), trou = clothMat(allies ? 0x5d6244 : 0x4f564c, q);
-  // legs: front leg bent, rear leg back (firing stance)
-  limb(P, trou, [-0.12, 0.98, 0.0], [-0.2, 0.52, 0.22], 0.105, 0.085); limb(P, trou, [-0.2, 0.52, 0.22], [-0.2, 0.1, 0.3], 0.085, 0.07);
-  limb(P, trou, [0.12, 0.98, 0.0], [0.17, 0.5, -0.14], 0.105, 0.085); limb(P, trou, [0.17, 0.5, -0.14], [0.2, 0.1, -0.26], 0.085, 0.07);
-  P.box(0.15, 0.1, 0.3, leather, -0.2, 0.05, 0.36, 0.04); P.box(0.15, 0.1, 0.3, leather, 0.2, 0.05, -0.2, 0.04);
-  // torso leaning into the weapon, belt, webbing, pack, bedroll
-  P.box(0.54, 0.64, 0.34, uni, 0.0, 1.28, 0.04, 0.1, 0.18, 0, 0); P.box(0.4, 0.09, 0.3, leather, 0, 0.99, 0.0, 0.03, 0.1, 0, 0); P.box(0.32, 0.2, 0.08, webbing, 0.02, 1.08, 0.2, 0.03); P.box(0.36, 0.46, 0.2, webbing, 0, 1.3, -0.2, 0.06, 0.18, 0, 0); P.cyl(0.085, 0.085, 0.5, uni, 0, 1.58, -0.24, 0, 0, Math.PI / 2, 10); P.cyl(0.05, 0.05, 0.14, steel, 0.24, 1.0, -0.02, 0, 0, 0, 8);
+  const { q, accent } = ctx; const kit = KIT[ctx.owner] ?? KIT.A!; const P = new Parts(0.6); const tone = variant % 2 ? 0.94 : 1.04; const sh = (c: number) => { const k = new THREE.Color(c).multiplyScalar(tone); return k.getHex(); };
+  const uni = clothMat(sh(kit.uni), q), skin = solid(0xc59a78, 0.7, 0), leather = solid(0x3a2d22, 0.7, 0.05), steel = solid(0x2a2d30, 0.4, 0.7), helm = paintMat(sh(kit.helm), q, { panels: 1, wear: 0.5 }), band = solid(accent, 0.6, 0), webbing = clothMat(0x6b5f44, q), trou = clothMat(sh(kit.trou), q), canvas = clothMat(0x7a7455, q), wood = solid(0x5a4126, 0.65, 0.05);
+  // legs: front leg bent, rear leg back (firing stance), puttee wraps and boots
+  limb(P, trou, [-0.12, 0.98, 0.0], [-0.2, 0.52, 0.22], 0.1, 0.075); limb(P, trou, [-0.2, 0.52, 0.22], [-0.2, 0.12, 0.3], 0.075, 0.062);
+  limb(P, trou, [0.12, 0.98, 0.0], [0.17, 0.5, -0.14], 0.1, 0.075); limb(P, trou, [0.17, 0.5, -0.14], [0.2, 0.12, -0.26], 0.075, 0.062);
+  P.box(0.14, 0.12, 0.34, leather, -0.2, 0.06, 0.38, 0.04); P.box(0.14, 0.12, 0.34, leather, 0.2, 0.06, -0.2, 0.04); P.box(0.15, 0.03, 0.36, steel, -0.2, 0.015, 0.38, 0.01); P.box(0.15, 0.03, 0.36, steel, 0.2, 0.015, -0.2, 0.01);
+  // torso leaning into the weapon: tunic, belt, Y-straps, pouches, entrenching tool, canteen, bedroll pack
+  P.box(0.5, 0.62, 0.32, uni, 0.0, 1.28, 0.04, 0.1, 0.18, 0, 0); P.box(0.4, 0.08, 0.3, leather, 0, 0.99, 0.0, 0.03, 0.1, 0, 0);
+  P.box(0.07, 0.5, 0.34, webbing, -0.12, 1.3, 0.04, 0.02); P.box(0.07, 0.5, 0.34, webbing, 0.14, 1.3, 0.04, 0.02);
+  P.box(0.11, 0.14, 0.07, leather, -0.1, 1.04, 0.22, 0.02); P.box(0.11, 0.14, 0.07, leather, 0.08, 1.04, 0.22, 0.02); P.cyl(0.055, 0.055, 0.12, canvas, 0.27, 1.02, -0.06, 0, 0, 0, 8);
+  P.box(0.34, 0.44, 0.2, canvas, 0, 1.3, -0.2, 0.06, 0.18, 0, 0); P.cyl(0.075, 0.075, 0.46, uni, 0, 1.56, -0.25, 0, 0, Math.PI / 2, 10); P.box(0.05, 0.3, 0.04, wood, -0.12, 1.1, -0.34, 0.01);
   // arms: right to trigger, left to fore-grip
-  limb(P, uni, [0.22, 1.52, 0.06], [0.3, 1.3, 0.3], 0.07, 0.06); limb(P, uni, [0.3, 1.3, 0.3], [0.13, 1.42, 0.58], 0.06, 0.05); P.sph(0.055, skin, 0.13, 1.42, 0.6);
-  limb(P, uni, [-0.2, 1.52, 0.06], [-0.26, 1.28, 0.36], 0.07, 0.06); limb(P, uni, [-0.26, 1.28, 0.36], [0.06, 1.44, 0.85], 0.06, 0.05); P.sph(0.055, skin, 0.07, 1.45, 0.86);
-  // rifle
-  P.box(0.07, 0.12, 0.5, leather, 0.1, 1.45, 0.38, 0.02, 0.05, 0, 0); P.cyl(0.016, 0.016, 0.8, steel, 0.1, 1.5, 0.98, Math.PI / 2, 0, 0, 6); P.box(0.045, 0.05, 0.55, steel, 0.1, 1.48, 0.7, 0.01); P.box(0.05, 0.06, 0.1, steel, 0.1, 1.54, 0.5, 0.01);
-  // neck, head, helmet with rim and chin strap
-  P.cyl(0.06, 0.07, 0.1, skin, 0.03, 1.62, 0.08, 0.2, 0, 0, 8); P.sph(0.125, skin, 0.05, 1.74, 0.13, 1, 1.08, 1);
-  P.add(new THREE.SphereGeometry(0.175, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), helm, 0.05, 1.78, 0.11, 0.18, 0, 0); P.add(new THREE.TorusGeometry(0.18, 0.02, 6, 16), helm, 0.05, 1.78, 0.12, Math.PI / 2 + 0.18, 0, 0); P.cyl(0.178, 0.178, 0.03, band, 0.05, 1.8, 0.11, 0.18, 0, 0, 14);
+  limb(P, uni, [0.21, 1.5, 0.06], [0.3, 1.3, 0.3], 0.062, 0.052); limb(P, uni, [0.3, 1.3, 0.3], [0.13, 1.42, 0.58], 0.052, 0.042); P.sph(0.05, skin, 0.13, 1.42, 0.6);
+  limb(P, uni, [-0.19, 1.5, 0.06], [-0.26, 1.28, 0.36], 0.062, 0.052); limb(P, uni, [-0.26, 1.28, 0.36], [0.06, 1.44, 0.85], 0.052, 0.042); P.sph(0.05, skin, 0.07, 1.45, 0.86);
+  // rifle: walnut stock, receiver, barrel, sling
+  P.box(0.065, 0.1, 0.5, wood, 0.1, 1.44, 0.38, 0.02, 0.05, 0, 0); P.box(0.04, 0.045, 0.6, wood, 0.1, 1.5, 0.74, 0.01); P.cyl(0.014, 0.014, 0.8, steel, 0.1, 1.51, 1.0, Math.PI / 2, 0, 0, 6); P.box(0.05, 0.06, 0.12, steel, 0.1, 1.54, 0.52, 0.01);
+  // neck, head (nose and brow so the face reads), helmet
+  P.cyl(0.055, 0.065, 0.1, skin, 0.03, 1.62, 0.08, 0.2, 0, 0, 8); P.sph(0.115, skin, 0.05, 1.73, 0.13, 1, 1.1, 1.02); P.box(0.03, 0.04, 0.05, skin, 0.05, 1.72, 0.25, 0.005);
+  const hc = 0.05, hy = 1.78, hz = 0.11;
+  if (kit.shape === "cap") {
+    P.add(new THREE.SphereGeometry(0.15, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), helm, hc, hy, hz, 0.1, 0, 0); P.box(0.17, 0.02, 0.12, leather, hc, hy - 0.02, hz + 0.17, 0.01); P.box(0.34, 0.12, 0.012, uni, hc, hy - 0.05, hz - 0.16, 0.01); // field cap with neck flap
+  } else {
+    const dome = kit.shape === "stahl" ? 0.5 : kit.shape === "brodie" ? 0.42 : 0.56; const r = kit.shape === "brodie" ? 0.2 : 0.175;
+    P.add(new THREE.SphereGeometry(r, 14, 8, 0, Math.PI * 2, 0, Math.PI * dome), helm, hc, hy, hz, 0.18, 0, 0);
+    P.add(new THREE.TorusGeometry(r + 0.005, 0.02, 6, 18), helm, hc, hy - (kit.shape === "brodie" ? 0.01 : 0.0), hz + 0.01, Math.PI / 2 + 0.18, 0, 0);
+    if (kit.shape === "stahl") P.box(0.3, 0.07, 0.05, helm, hc, hy - 0.13, hz - 0.17, 0.02); // flared neck guard
+    P.cyl(r + 0.003, r + 0.003, 0.025, band, hc, hy + 0.02, hz, 0.18, 0, 0, 14);
+  }
   return P;
 }
 export function infantry(ctx: Ctx): Model {
