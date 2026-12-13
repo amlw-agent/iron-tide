@@ -1,6 +1,7 @@
 // Turns the engine's per-round battle detail (RoundDetail) into a "replay" the 3D scene can depict.
 // The engine stays the source of truth: nothing here decides an outcome, it only pairs
 // each die with the unit the engine says it struck (or went wide of).
+import { battleBearing } from "./bearing";
 import { RULES, type BattleReport, type GameState, type PowerId, type Casualty, type DieRoll, type Owner, type RoundDetail, type UnitSnap, type UnitType } from "@game/engine";
 
 export type Side = "atk" | "def";
@@ -15,6 +16,8 @@ export interface Beat {
 export interface RoundReplay { round: number; beats: Beat[] }
 export interface Replay {
   key: string; loc: string; name: string; sea: boolean; terrain: string; amphib: boolean;
+  /** Real compass bearing the attackers come from, and whether that is east of the battlefield (the scene is then mirrored). */
+  bearing: number; atkEast: boolean;
   attackerOwner: Owner; defenderOwner: Owner;
   units: RUnit[]; rounds: RoundReplay[]; seed: number;
 }
@@ -63,7 +66,7 @@ export function replayFromReport(report: BattleReport, from = 0, owners?: { atk?
   const reg = RULES.regions[report.loc];
   return {
     key: `${report.loc}:${from}:${hist.length}:${report.rounds}`, loc: report.loc, name: reg?.name ?? report.loc.replace(/_/g, " "), sea: RULES.seaZones.includes(report.loc),
-    terrain: reg?.terrain ?? "sea", amphib: !!report.amphib, units, rounds, seed: hash(`${report.loc}:${from}:${report.rounds}`),
+    terrain: reg?.terrain ?? "sea", amphib: !!report.amphib, ...((b) => ({ bearing: b.deg, atkEast: b.atkEast }))(battleBearing(report.loc, report.attacker, !!report.amphib)), units, rounds, seed: hash(`${report.loc}:${from}:${report.rounds}`),
     attackerOwner: owners?.atk ?? att[0]?.owner ?? report.attacker, defenderOwner: owners?.def ?? dfn[0]?.owner ?? "N",
   };
 }
