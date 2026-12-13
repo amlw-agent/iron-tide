@@ -3,7 +3,7 @@ import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, POWERS, apply, def, reachable, moveTargets, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
+  RULES, POWERS, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, unitsAt, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
@@ -192,7 +192,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
     }
     if (plan) { if (id !== plan) { setPlan(null); } else return; }
     if (picked.length && targets.has(id)) {
-      const isAttack = mode !== "uk" && (isSea(id) ? hostileAt(game, id, powerTeam(game.active)).length > 0 : hostileAt(game, id, powerTeam(game.active)).length > 0 || game.owners[id] === "N");
+      const isAttack = mode !== "uk" && isAttackMove(game, pickedUnits, id);
       if (isAttack) { setPlan(id); setSelected(id); return; }
       const ok = mode === "uk"
         ? act({ type: "ukShip", unitId: picked[0]!, to: id })
@@ -200,7 +200,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
       if (ok) { clearPick(); setSelected(id); }
       return;
     }
-    if (picked.length && game.phase === "combat_move" && !targets.has(id)) {
+    if (picked.length && (game.phase === "combat_move" || game.phase === "noncombat") && !targets.has(id)) {
       const why = pickedUnits.map((u) => whyCantMove(game, u, id)).find(Boolean);
       if (why) { say(why); return; }
     }

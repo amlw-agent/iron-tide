@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bombardShips, hubsBesideSea, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
+import { bombardShips, hubsBesideSea, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -482,6 +482,34 @@ describe("ship deploy and transport loading (regressions)", () => {
     expect(moveTargets(s, inf).has("med_e")).toBe(true);
     s = apply(s, { type: "move", unitIds: [inf.id], to: "med_e" } as any);
     expect(s.units.find((u) => u.id === inf.id)!.loadedOn).toBeTruthy();
+  });
+
+  it("a transport can sail empty, load, sail again and unload in one attack-move phase", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "combat_move");
+    const tr = unitsAt(s, "japan_sea").find((u) => u.type === "transport" && u.owner === "J")!;
+    const inf = unitsAt(s, "rising_isles").find((u) => u.type === "infantry")!;
+    s = apply(s, { type: "move", unitIds: [tr.id], to: "jp_east" } as any);
+    expect(s.units.find((u) => u.id === tr.id)!.loc).toBe("jp_east");
+    s = apply(s, { type: "move", unitIds: [inf.id], to: "jp_east" } as any);
+    expect(s.units.find((u) => u.id === inf.id)!.loadedOn).toBe(tr.id);
+    s = apply(s, { type: "move", unitIds: [tr.id], to: "e_china" } as any);
+    const cargo = s.units.find((u) => u.id === inf.id)!;
+    expect(cargo.loc).toBe("e_china");
+    expect(reachable(s, cargo).has("formosa")).toBe(true);
+    s = apply(s, { type: "move", unitIds: [inf.id], to: "formosa" } as any);
+    expect(s.units.find((u) => u.id === inf.id)!.loadedOn).toBeUndefined();
+    expect(s.units.find((u) => u.id === inf.id)!.loc).toBe("formosa");
+  });
+
+  it("boarding a zone with an enemy ship is not an attack panel; the UI helper agrees", () => {
+    let s = ukTurn();
+    s = toPhase(s, "combat_move");
+    const inf = unitsAt(s, "nile_delta").find((u) => u.type === "infantry")!;
+    expect(isAttackMove(s, [inf], "med_e")).toBe(false);
+    const cr = unitsAt(s, "med_e").find((u) => u.type === "cruiser" && u.owner === "B")!;
+    expect(isAttackMove(s, [cr], "med_e")).toBe(true);
   });
 
   it("explains why boarding is refused", () => {
