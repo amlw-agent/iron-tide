@@ -5,6 +5,7 @@
 // (coast) are derived from the labelled raster and written into the ruleset JSON (packages/engine/src/data/ironTide.json
 // and rules/ruleset-v0.json). seaextras.json lists straits that must be sailable even where the raster pinches shut.
 // Usage: node scripts/build-sea.mjs
+import { clipToSeam } from "../src/data/seam.mjs";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { contours } from "d3-contour";
@@ -86,7 +87,7 @@ ids.forEach((id, k) => {
   const mp = contours().size([PW, GH]).thresholds([0.5])(ind)[0];
   const f = 1 / S, r1 = (v) => Math.round(v * f * 10) / 10, sx = (x) => x - PADX;
   let d = ""; for (const poly of mp.coordinates) for (const ring of poly) d += "M" + ring.map(([x, y]) => `${r1(sx(x))},${r1(y)}`).join("L") + "Z";
-  out[id] = d; console.log("contour", id, mp.coordinates.length, d.length);
+  out[id] = clipToSeam(d, world.w); console.log("contour", id, mp.coordinates.length, d.length);
   // label anchor: pole of inaccessibility of the largest polygon, in map units
   let best = null, ba = 0; for (const poly of mp.coordinates) { const ar = Math.abs(poly[0].reduce((s, p, i, a) => s + (a[(i + 1) % a.length][0] - p[0]) * (a[(i + 1) % a.length][1] + p[1]), 0)); if (ar > ba) { ba = ar; best = poly; } }
   const pl = best ? polylabel(best.map((ring) => ring.map(([x, y]) => [sx(x) * f, y * f])), 1.5) : snapped[k].map((v) => v * f);
