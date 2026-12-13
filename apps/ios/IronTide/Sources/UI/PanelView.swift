@@ -74,9 +74,9 @@ struct PanelView: View {
         switch game.header.phase {
         case "research": research
         case "purchase": if let shop = game.panel.shop { purchase(shop) }
-        case "combat": combat
-        case "deploy": if let d = game.panel.deploy { deploy(d) }
-        default: moves
+        case "combat": VStack(alignment: .leading, spacing: 8) { combat; plannedOrders }
+        case "deploy": VStack(alignment: .leading, spacing: 8) { if let d = game.panel.deploy { deploy(d) }; plannedOrders }
+        default: VStack(alignment: .leading, spacing: 8) { moves; plannedOrders }
         }
     }
 
@@ -254,10 +254,23 @@ struct PanelView: View {
                     Button { store.focus(on: u.loc); store.tap(u.loc) } label: { Label(u.text, systemImage: "exclamationmark.triangle").font(.caption) }.buttonStyle(.plain)
                 }
             }
-            if let moves = game.panel.moves, !moves.isEmpty {
-                Text("Planned moves").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+        }
+    }
+
+    /// Every cancellable order of this phase; the × removes it (and any order that depended on it).
+    @ViewBuilder private var plannedOrders: some View {
+        if let moves = game.panel.moves, !moves.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Planned orders").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
                 ForEach(moves) { m in
-                    VStack(alignment: .leading, spacing: 1) { Text(m.text).font(.caption); Text(m.sub).font(.caption2).foregroundStyle(Theme.dim) }
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) { Text(m.text).font(.caption); Text(m.sub).font(.caption2).foregroundStyle(Theme.dim) }
+                        Spacer(minLength: 0)
+                        Button { store.send(["kind": "cancelOrder", "index": m.index]) } label: { Image(systemName: "xmark.circle.fill").font(.title3).frame(minWidth: 44, minHeight: 44) }
+                            .buttonStyle(.plain).foregroundStyle(Theme.dim)
+                            .accessibilityLabel("Cancel \(m.text), \(m.sub)")
+                    }
+                    .padding(.horizontal, 8).background(Theme.ink.opacity(0.5), in: .rect(cornerRadius: 8))
                 }
             }
         }

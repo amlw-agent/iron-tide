@@ -21,6 +21,11 @@ targets:
       - path: IronTide/Sources
       # Shaders.msl is compiled by the Metal runtime at launch, so building needs no separate Metal Toolchain
       - path: IronTide/Resources
+        excludes: [Licensed]
+      # paid art (pnpm assets:fetch); a folder reference, so the project is the same with or without the files
+      - path: IronTide/Resources/Licensed
+        type: folder
+        buildPhase: resources
     info:
       path: IronTide/Info.plist
       properties:

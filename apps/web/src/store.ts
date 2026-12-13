@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCinematicBusy } from "./combat3d/busy";
-import { apply, botAction, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
+import { apply, botAction, cancelOrder, droppedSummary, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 
 export type Controller = "human" | "bot";
 export interface Session { game: GameState; history: GameState[]; /** acts[i] is the action applied on history[i]; lets a single planned move be cancelled */ acts?: Action[]; controllers: Record<PowerId, Controller> }
@@ -72,20 +72,17 @@ export function useGame() {
     ref.current = next; setSession(next);
   }, []);
 
-  /** Cancel one earlier action by replaying the later ones without it; refuses when a later action depends on it. */
+  /** Cancel one planned order; later orders that depend on it are cancelled too and the player is told which. */
   const cancelAt = useCallback((i: number): boolean => {
     const cur = ref.current;
-    const acts = cur?.acts ?? [];
-    if (!cur || acts.length !== cur.history.length || i < 0 || i >= acts.length) return false;
+    if (!cur) return false;
     try {
-      let g = cur.history[i]!;
-      const hist = cur.history.slice(0, i), outActs = acts.slice(0, i);
-      for (let j = i + 1; j < acts.length; j++) { hist.push(g); outActs.push(acts[j]!); g = apply(g, acts[j]!); }
-      const game = { ...g, chat: cur.game.chat };
-      const next = { ...cur, game, history: hist, acts: outActs };
+      const r = cancelOrder(cur.game, cur.history, cur.acts ?? [], i);
+      const next = { ...cur, game: r.game, history: r.history, acts: r.acts };
       ref.current = next; setSession(next);
+      if (r.dropped.length) say(droppedSummary(cur.game, r.dropped));
       return true;
-    } catch { say("Later moves depend on that one. Cancel those first."); return false; }
+    } catch (e) { say(e instanceof EngineError ? e.message : "That order can't be cancelled"); return false; }
   }, [say]);
 
   const start = useCallback((cfg: NewGameConfig) => { staleSave = false; const s = create(cfg); ref.current = s; setSession(s); }, []);

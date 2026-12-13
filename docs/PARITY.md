@@ -54,6 +54,7 @@ one-sided change; remove it in the change that closes the gap.
 | Battle environment: per-mood procedural sky, fog, animated water | web | iOS | iOS has one daytime sky dome + haze ring, a static water normal map and no fog; tree cards, ground, rock and water texture are shared art in `public/env` |
 | Region biomes (`packages/design/biomes.json`, cosmetic) | web + iOS | - | both read the same table; iOS Swift unbuilt as of PR 37 |
 | Turn flow (selection, attack planning, undo, bot pacing) | web `store.ts` / `App.tsx` | iOS `bridge/bridge.ts` has its own copy | structural debt: extract into a shared package so only rendering differs |
+| 3D battle infantry: licensed rigged soldier | web + iOS | - | paid art from the private iron-tide-assets repo (`pnpm assets:fetch`); builds without it, including CI with no token, show the procedural soldiers. Web `soldierModel.ts`, iOS `ModelLibrary.licensedInfantry` (USDZ from `scripts/soldier-to-usdz.mjs`). Every nation wears the US kit for now |
 | Battle compass orientation (`bearing.ts`, `bearings.json`) | web + iOS | - | both mirror the layout by the attackers' real bearing; N/S-dominant bearings only choose east or west for now. Regenerate with `node apps/web/scripts/build-bearings.mjs` if the map changes. iOS Swift unbuilt |
 
 Fixed in the setup of this pipeline: the web replayed the previous power's 3D battle (fixed on iOS only).
@@ -62,3 +63,11 @@ Fixed in the setup of this pipeline: the web replayed the previous power's 3D ba
 Battle dice bar: iOS now lays the per-unit dice cards across the full panel width (cards grow to a max size when few, shrink then wrap to up to 3 lines when many). The web board already wraps its chips per unit type inside full-width columns, so it has no gap and needs no change.
 
 Battle dice bar on compact iPhone (landscape): slim strips with small cards (max 34pt, up to 2 lines, role label reduced to a colour dot) so most of the 3D fight stays visible. iPad layout unchanged. Web board is a separate layout and is unchanged.
+
+Battle dice bar sizing (iOS): rows hug their cards instead of stretching across the screen; cards are capped at 56pt (34pt on compact iPhone) and only shrink or wrap when many dice need the room. Web board unchanged.
+
+Battle screen title ("Battle for X" / "Sea battle · X") is shown on both web and iOS, all size classes.
+
+Battle top cards: each power's card sits above its own forces (mirrored when the attackers come from the east, same `atkEast` flag as the 3D scene). On large displays (web ≥900px wide, iOS regular height) the cards also show live attack and defence strength of the units still fighting; compact iPhones keep the short card. Strengths come from the engine unit stats via `RUnit.atk/def` in the replay.
+
+Cancel individual planned orders: engine `cancelOrder` / `plannedOrders` (packages/engine/src/orders.ts) drive both the web "Planned orders" list and the iOS panel list (× per row, every phase with planned orders). Dependent orders are cancelled with it and reported in a toast. No gap. The Swift row is unbuilt on a Mac as of this change; the Mac thread builds it.

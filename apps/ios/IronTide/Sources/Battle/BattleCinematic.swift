@@ -23,7 +23,12 @@ struct BattleCinematic: View {
             BattleSceneView(store: store, replay: item.replay, hud: hud).padding(.bottom, below).ignoresSafeArea()
             VStack(spacing: 10) {
                 header
-                if !hud.banner.isEmpty {
+                Text(item.replay.sea ? "Sea battle · \(item.replay.name)" : "Battle for \(item.replay.name)")
+                    .font(.system(compact ? .subheadline : .title2, design: .serif).bold())
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .padding(.horizontal, 14).padding(.vertical, compact ? 3 : 5)
+                    .background(.black.opacity(0.5), in: .capsule)
+                if !hud.banner.isEmpty && hud.banner != item.replay.name {
                     Text(hud.banner.uppercased())
                         .font(.system(.title3, design: .serif).bold()).kerning(3)
                         .padding(.horizontal, 16).padding(.vertical, 6)
@@ -39,20 +44,26 @@ struct BattleCinematic: View {
         .accessibilityAddTraits(.isModal)
     }
 
+    /// Each power's card sits above its own forces: the scene is mirrored when the attackers come from the east.
     private var header: some View {
-        HStack {
-            side(item.replay.attackerOwner, hud.attackers, "Attacking")
-            Spacer()
-            side(item.replay.defenderOwner, hud.defenders, "Defending")
+        let atk = side(item.replay.attackerOwner, hud.attackers, "Attacking", hud.attackerPower)
+        let def = side(item.replay.defenderOwner, hud.defenders, "Defending", hud.defenderPower)
+        return HStack {
+            if item.replay.atkEast == true { def; Spacer(); atk } else { atk; Spacer(); def }
         }
     }
 
-    private func side(_ owner: String, _ n: Int, _ role: String) -> some View {
+    private func side(_ owner: String, _ n: Int, _ role: String, _ power: (atk: Int, def: Int)) -> some View {
         HStack(spacing: 8) {
             Circle().fill(store.color(owner)).frame(width: 14, height: 14)
             VStack(alignment: .leading, spacing: 0) {
                 Text(store.powerName(owner)).font(.subheadline.bold())
                 Text("\(role) · \(n)").font(.caption2).opacity(0.8)
+                if !compact {
+                    Label("\(power.atk) attack · \(power.def) defence", systemImage: "shield.lefthalf.filled")
+                        .font(.caption2.monospacedDigit()).opacity(0.9)
+                        .accessibilityLabel("Attack strength \(power.atk), defence strength \(power.def)")
+                }
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -61,7 +72,7 @@ struct BattleCinematic: View {
 
     /// Attacker's dice on one row, defender's on the other; green is a hit, red a miss.
     private var dice: some View {
-        VStack(spacing: compact ? 3 : 6) {
+        VStack(alignment: .leading, spacing: compact ? 3 : 5) {
             diceRow(hud.rolls.filter { $0.side == "atk" }, owner: item.replay.attackerOwner, role: "Attacker")
             diceRow(hud.rolls.filter { $0.side == "def" }, owner: item.replay.defenderOwner, role: "Defender")
         }
@@ -80,7 +91,6 @@ struct BattleCinematic: View {
                     DieCard(roll: r, role: role)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 8).padding(.vertical, compact ? 2 : 3)
         .background(.black.opacity(compact ? 0.3 : 0.4), in: .rect(cornerRadius: 10))
@@ -166,15 +176,15 @@ private struct DieCard: View {
     }
 }
 
-/// Lays dice across the full width: as few lines as possible, each card as large as fits up to `maxCard`,
+/// Lays dice out in as few lines as possible, each card as large as fits up to `maxCard` (sized by count, not stretched to the panel),
 /// shrinking to `minCard` before another line is started (at most `maxLines`, then they shrink further).
 private struct DiceFlow: Layout {
     var compact = false
     var gap: CGFloat = 5
     private var minCard: CGFloat { compact ? 24 : 36 }
-    private var maxCard: CGFloat { compact ? 34 : 76 }
+    private var maxCard: CGFloat { compact ? 34 : 56 }
     private var maxLines: Int { compact ? 2 : 3 }
-    private var aspect: CGFloat { compact ? 1.15 : 1.3 }
+    private var aspect: CGFloat { compact ? 1.15 : 1.25 }
 
     private func plan(_ n: Int, _ width: CGFloat) -> (card: CGFloat, cols: Int) {
         guard n > 0, width > 0 else { return (minCard, 1) }
@@ -190,7 +200,9 @@ private struct DiceFlow: Layout {
         let width = proposal.width ?? 400
         let p = plan(subviews.count, width)
         let lines = max(1, Int((Double(subviews.count) / Double(p.cols)).rounded(.up)))
-        return CGSize(width: width, height: CGFloat(lines) * p.card * aspect + CGFloat(lines - 1) * gap)
+        // hug the content: only as wide and as tall as the cards need
+        let used = subviews.isEmpty ? 0 : CGFloat(min(p.cols, subviews.count)) * p.card + CGFloat(min(p.cols, subviews.count) - 1) * gap
+        return CGSize(width: min(width, used), height: subviews.isEmpty ? 0 : CGFloat(lines) * p.card * aspect + CGFloat(lines - 1) * gap)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

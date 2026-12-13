@@ -49,3 +49,15 @@
   .c3d-chip { min-width: 17px; height: 17px; font-size: 10.5px; }
 }
 @media (max-height: 520px) and (orientation: landscape) { .c3d-board { inset: 58px 6px auto 6px; max-height: 52%; } .c3d-bd-col { width: min(200px, 30vw); } }
+
+/* power cards: each power sits above its own forces (the scene is mirrored when the attackers come from the east) */
+.c3d-title .c3d-vs { position: fixed; top: calc(7vh + 8px); left: 12px; right: 12px; display: flex; justify-content: space-between; margin: 0; }
+.c3d-pw { display: flex; flex-direction: column; gap: 2px; padding: 5px 12px; border-radius: 10px; background: rgba(10,14,22,.55); }
+.c3d-pw em { font-style: normal; opacity: .85; font-size: .85em; display: none; }
+@media (min-width: 900px) { .c3d-pw em { display: block; } }
+/* narrow windows: the buttons would cover the title and the right-hand power card, so they move to the bottom,
+   and a long place name wraps between the two cards */
+@media (min-width: 641px) and (max-width: 1200px) {
+  .c3d-controls { top: auto; bottom: calc(7vh + 8px); }
+  .c3d-place { padding: 0 160px; font-size: clamp(15px, 2.4vw, 28px); letter-spacing: .08em; line-height: 1.25; }
+}
