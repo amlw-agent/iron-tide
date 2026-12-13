@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { RULES, POWERS, powerStats, teamStats, powerLuck, knownTech, type GameState, type PowerId, type RoundStat, type UnitType } from "@game/engine";
+import { RULES, POWERS, powerStats, teamStats, powerLuck, knownTech, TECH_INFO, techText, type Breakthrough, type GameState, type PowerId, type RoundStat, type UnitType } from "@game/engine";
 import { powerColor } from "./MapView";
-import { TECH } from "./Research";
 
 const TEAM_COLOR = { Axis: "#e0b050", Allies: "#6fb1ff" } as const;
 const TYPES: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
@@ -48,6 +47,16 @@ export function Report({ game, viewer = null }: { game: GameState; viewer?: Powe
   const ps = powerStats(game), ts = teamStats(game);
   const [ax, al] = [ts[0]!, ts[1]!];
   const [metric, setMetric] = useState<Metric>("income");
+  const [openTech, setOpenTech] = useState<{ p: PowerId; t: Breakthrough; secret: boolean } | null>(null);
+  const chip = (p: PowerId, t: Breakthrough, secret: boolean) => {
+    const on = openTech?.p === p && openTech.t === t;
+    return (
+      <button key={t} type="button" className={`tchip ${secret ? "secret" : "known"}${on ? " on" : ""}`} aria-expanded={on}
+        title="Tap to see what it does" onClick={() => setOpenTech(on ? null : { p, t, secret })}>
+        {TECH_INFO[t].name}<em>{secret ? "secret · not yet used" : "revealed"}</em><span aria-hidden>ⓘ</span>
+      </button>
+    );
+  };
   const hist = game.history ?? [];
   const row = (p: PowerId) => ps.find((x) => x.power === p)!;
   return (
@@ -87,13 +96,20 @@ export function Report({ game, viewer = null }: { game: GameState; viewer?: Powe
               <div key={p} className="techrow">
                 <span className="tname"><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}</span>
                 <span className="techchips">
-                  {kn.known.map((t) => <span key={t} className="tchip known" title={TECH[t].text}>{TECH[t].name}<em>revealed</em></span>)}
-                  {mineView && kn.secret.map((t) => <span key={t} className="tchip secret" title={TECH[t].text}>{TECH[t].name}<em>secret · not yet used</em></span>)}
+                  {kn.known.map((t) => chip(p, t, false))}
+                  {mineView && kn.secret.map((t) => chip(p, t, true))}
                   {!kn.known.length && !(mineView && kn.secret.length) && <span className="tnone">{mineView ? "No breakthroughs yet" : "Nothing revealed"}</span>}
                 </span>
               </div>
             );
           })}</div>
+          {openTech && (
+            <div className="techdetail" role="note">
+              <b>{TECH_INFO[openTech.t].name}</b> <small>{RULES.factions[openTech.p].name}{openTech.secret ? " · secret until first used" : " · revealed"}</small>
+              <p>{techText(openTech.t, viewer === openTech.p ? "Your" : `${RULES.factions[openTech.p].name}'s`)}</p>
+              {viewer !== openTech.p && <p className="hint">{TECH_INFO[openTech.t].counter}</p>}
+            </div>
+          )}
         </section>
       )}
       <section>

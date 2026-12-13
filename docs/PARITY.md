@@ -74,3 +74,5 @@ Battle top cards: each power's card sits above its own forces (mirrored when the
 
 Cancel individual planned orders: engine `cancelOrder` / `plannedOrders` (packages/engine/src/orders.ts) drive both the web "Planned orders" list and the iOS panel list (× per row, every phase with planned orders). Dependent orders are cancelled with it and reported in a toast. No gap. The Swift row is unbuilt on a Mac as of this change; the Mac thread builds it.
 Unit picker: both platforms now show the unit's miniature plus its name and attack/defence on each pick row (web: location list row; iOS: tray tile 92x82pt with name, A/D and picked/total). No gap. iOS Swift unbuilt as of this change.
+
+War report breakthroughs: tap/click a chip to see what it does (web `Report.tsx`, iOS `Screens.swift`). Wording comes from `TECH_INFO`/`techText` in `packages/engine/src/reveal.ts`, so both match; secret ones are shown only to their owner. iOS Swift unbuilt as of this change.

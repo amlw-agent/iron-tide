@@ -171,7 +171,8 @@ struct WarReportVM: Decodable, Sendable {
         let income, credits, regions, vp, hubs, units, value: Int
         let byType: [String: Int]
     }
-    struct Tech: Decodable, Sendable, Identifiable { let id: String; let known, secret: [String]; let mine: Bool }
+    struct Tech: Decodable, Sendable, Identifiable { let id: String; let known, secret: [Item]; let mine: Bool }
+    struct Item: Decodable, Sendable, Identifiable, Hashable { let id: String; let name, text, counter: String }
     struct Point: Decodable, Sendable { let round: Int; let power: String; let income, regions, value, vp: Int; let luck: Double }
     let teams: [Team]
     let powers: [Power]

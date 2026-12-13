@@ -7,7 +7,7 @@ export * from "./stats";
 export * from "./losses";
 export { battleLuck, powerLuck, type Luck, type BattleLuck } from "./luck";
 export { armiesAt, effectiveLossOrder, defaultLossOrder } from "./combat";
-export { revealTech, knownTech, TECH_NAME } from "./reveal";
+export { revealTech, knownTech, TECH_NAME, TECH_INFO, techText } from "./reveal";
 export { note as _note, CHAT_MAX } from "./engine";
 export { botTurn, botAction } from "./ai";
 export { plannedOrders, cancelOrder, canCancelOrders, describeOrder, droppedSummary, type PlannedOrder, type CancelResult } from "./orders";

@@ -449,6 +449,7 @@ struct WarReportView: View {
     let report: WarReportVM
     let done: () -> Void
     @State private var metric = Metric.income
+    @State private var openTech: String?
 
     enum Metric: String, CaseIterable, Identifiable {
         case income = "Income", regions = "Territories", value = "Army value", vp = "Victory points", luck = "Luck"
@@ -561,12 +562,30 @@ struct WarReportView: View {
                         Text(t.mine ? "No breakthroughs yet" : "Nothing revealed").font(.caption).foregroundStyle(Theme.dim)
                     } else {
                         VStack(alignment: .leading, spacing: 2) {
-                            ForEach(t.known, id: \.self) { Text("\($0) · revealed").font(.caption) }
-                            ForEach(t.secret, id: \.self) { Text("\($0) · secret, not yet used").font(.caption).foregroundStyle(Theme.brass) }
+                            ForEach(t.known) { techRow($0, power: t.id, secret: false) }
+                            ForEach(t.secret) { techRow($0, power: t.id, secret: true) }
                         }
                     }
                     Spacer(minLength: 0)
                 }
+            }
+        }
+    }
+
+    private func techRow(_ item: WarReportVM.Item, power: String, secret: Bool) -> some View {
+        let key = power + "/" + item.id
+        let open = openTech == key
+        return VStack(alignment: .leading, spacing: 3) {
+            Button { openTech = open ? nil : key } label: {
+                HStack(spacing: 4) {
+                    Text("\(item.name) · \(secret ? "secret, not yet used" : "revealed")").font(.caption)
+                        .foregroundStyle(secret ? Theme.brass : Color.primary)
+                    Image(systemName: open ? "chevron.up.circle.fill" : "info.circle").font(.caption).foregroundStyle(Theme.dim)
+                }
+            }.buttonStyle(.plain)
+            if open {
+                Text(item.text).font(.caption2)
+                if !item.counter.isEmpty { Text(item.counter).font(.caption2).foregroundStyle(Theme.dim) }
             }
         }
     }
