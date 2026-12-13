@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import { runScenario } from "../../../packages/scenarios/src/run";
@@ -528,6 +528,7 @@ function warReport(game: GameState, viewer: PowerId | null) {
   return {
     teams: ts.map((t) => ({ team: t.team, vp: t.vp, vpToWin: t.vpToWin, income: t.income, regions: t.regions, hubs: t.hubs, value: t.value, land: t.land, air: t.air, sea: t.sea })),
     powers: ps.map((r) => ({ id: r.power, name: RULES.factions[r.power].name, team: r.team, active: game.active === r.power, income: r.income, credits: r.credits, regions: r.regions, vp: r.vp, hubs: r.hubs, units: r.units, value: r.value, byType: r.byType })),
+    abilities: game.toggles.power_abilities,
     tech: game.toggles.research ? POWERS.map((q) => {
       const kn = knownTech(game, q, viewer ?? ("" as PowerId));
       const mine = viewer === q;
@@ -543,6 +544,8 @@ const rules = () => ({
   powers: POWERS.map((id) => ({ id, name: RULES.factions[id].name, team: RULES.factions[id].team, color: COLORS[id] })),
   regions: Object.fromEntries(Object.entries(RULES.regions).map(([id, r]) => [id, { name: r.name, income: r.income, vp: r.vp, terrain: r.terrain }])),
   seaNames: SEA_NAMES,
+  options: OPTION_INFO,
+  abilities: POWERS.map((id) => ({ id, ...POWER_ABILITIES[id] })),
 });
 
 export function dispatch(json: string): string {

@@ -337,3 +337,9 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 /* a sea zone is drawn as a fill (hit area) plus a separate edge stroke that leaves out the cut where it meets the map seam */
 .cell.sea.fillonly { stroke: none; }
 .cell.sea.edge { fill: none; pointer-events: none; }
+/* option help + national abilities */
+.optrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.optrow .infotext { flex-basis: 100%; margin: 2px 0 4px 24px; font-size: 12px; line-height: 1.4; color: var(--dim); }
+.optrow button.info { box-sizing: border-box; width: 20px; min-width: 20px; height: 20px; min-height: 0; padding: 0; flex: none; border-radius: 50%; border: 1px solid var(--brass); background: transparent; color: var(--brass); font: italic 600 12px Georgia, serif; line-height: 1; cursor: pointer; }
+.setup .ability { display: block; margin-top: 2px; font-size: 11px; line-height: 1.35; color: var(--dim); }
+.techrow .abil { font-size: 12px; line-height: 1.4; }

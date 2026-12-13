@@ -58,6 +58,7 @@ one-sided change; remove it in the change that closes the gap.
 | Sea zones at the map seam: cut exactly at x=0/W (`seazones.json`), seam edges left out of the stroke | web + iOS | - | web: `seamFreeEdges` in `src/data/seam.mjs`; iOS: `seamWidth` in `MapRenderer.segments`. iOS Swift unbuilt as of this change |
 | Battle compass orientation (`bearing.ts`, `bearings.json`) | web + iOS | - | both mirror the layout by the attackers' real bearing; N/S-dominant bearings only choose east or west for now. Regenerate with `node apps/web/scripts/build-bearings.mjs` if the map changes. iOS Swift unbuilt |
 | Bombing raid choice + raid report (PR: make bombing raids playable) | web + iOS | - | both written in the same change; iOS Swift (`PanelView.planCard`, `Models.RaidPlan`) unbuilt until the Mac thread builds it |
+| Option help (ⓘ) and national abilities (setup, war report) | web + iOS | - | text lives in `packages/engine/src/info.ts` (`OPTION_INFO`, `POWER_ABILITIES`); iOS reads it via the bridge `rules` call. iOS Swift unbuilt |
 
 Fixed in the setup of this pipeline: the web replayed the previous power's 3D battle (fixed on iOS only).
 `freshBattleScene` in `apps/web/src/combat3d/replay.ts` is now the single rule, used by both.
