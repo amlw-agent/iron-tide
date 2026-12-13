@@ -4,13 +4,13 @@ import type { Quality } from "./gfx";
 import { CHARRED, disposeMats, disposeSolids, type Model } from "./mb";
 import { aaGun, artillery, infantry, tank } from "./models_land";
 import { plane } from "./models_air";
-import { ship, submarine } from "./models_sea";
+import { landingCraft, ship, submarine } from "./models_sea";
 import { disposeTextures } from "./tex";
 
 export type { Model };
 export const CHAR = CHARRED;
 export const accentOf = (hex: string) => parseInt(hex.replace("#", ""), 16) || 0x999999;
-export function buildModel(type: UnitType, accent: number, allies: boolean, owner: string, q: Quality, single = false): Model {
+export function buildModel(type: UnitType | "landing_craft", accent: number, allies: boolean, owner: string, q: Quality, single = false): Model {
   const ctx = { q, accent, allies, owner, single };
   switch (type) {
     case "infantry": return infantry(ctx);
@@ -20,6 +20,7 @@ export function buildModel(type: UnitType, accent: number, allies: boolean, owne
     case "fighter": return plane(ctx, "fighter");
     case "bomber": return plane(ctx, "bomber");
     case "submarine": return submarine(ctx);
+    case "landing_craft": return landingCraft(ctx);
     default: return ship(ctx, type as "destroyer" | "cruiser" | "battleship" | "carrier" | "transport");
   }
 }

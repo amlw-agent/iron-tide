@@ -129,3 +129,37 @@ export function submarine(ctx: Ctx): Model {
   const muzzle = new THREE.Object3D(); muzzle.position.set(13, 0.4, 0); group.add(muzzle);
   return { group, recoil: [], muzzle, height: 4, radius: 12, hullY: -1.3 };
 }
+
+/**
+ * A WWII landing craft (Higgins-style LCVP): open flat-bottomed well, armoured stern cockpit, bow ramp. Bow points along +x.
+ * `ramp` is how far the ramp is lowered (0 = raised, 1 = down on the beach). Origin: waterline, mid-hull. Scenery for landings.
+ */
+export function landingCraft(ctx: Ctx, ramp = 1): Model {
+  const { q, accent, allies } = ctx; const group = new THREE.Group();
+  const L = 6.4, BOW = 4.9, W = 3.7, H = 1.7, BASE = -0.55;
+  const hull = paintMat(allies ? 0x5a6247 : 0x5b605a, q, { panels: 6, panelsU: 3, wear: 0.65, dirt: 0.7, streaks: 1 });
+  const dark = solid(0x1f2327, 0.6, 0.4), steel = solid(0x6f757a, 0.45, 0.7), deckM = woodMat(q, 0x4a3f30), band = solid(accent, 0.55, 0.1);
+  const P = new Parts(2.2);
+  // side walls: one profile with the raked bow, extruded thin
+  const profile: [number, number][] = [[-L, BASE], [BOW - 0.2, BASE], [BOW + 1.05, 0.45], [BOW + 1.05, H], [-L, H]];
+  for (const z of [-1, 1]) P.add(extrude(profile, 0.18, 0.02), hull, 0, 0, z * (W / 2 - 0.09));
+  P.box(L + BOW - 0.4, 0.16, W - 0.1, deckM, (BOW - L) / 2 - 0.2, BASE + 0.1, 0, 0.02);          // floor of the well
+  P.box(1.5, 0.16, W - 0.1, hull, BOW + 0.35, BASE + 0.45, 0, 0.02, 0, 0, 0.74);               // raked bow bottom
+  P.box(0.2, H - BASE, W, hull, -L, (H + BASE) / 2, 0, 0.03);                                    // transom
+  // stern: armoured cockpit with a slit, engine cover, cleats
+  P.box(1.7, 1.25, 1.25, hull, -L + 1.2, H + 0.45, 0, 0.05); P.box(1.1, 0.1, 0.5, dark, -L + 1.9, H + 0.75, 0, 0.02);
+  P.box(1.4, 0.18, 1.35, steel, -L + 1.2, H + 1.12, 0, 0.03);
+  P.box(0.5, 0.5, W - 0.5, hull, -L + 0.5, H - 0.2, 0, 0.03); P.box(0.2, 0.4, W - 0.2, band, -L + 0.12, H - 0.35, 0, 0.02);
+  for (const z of [-1, 1]) { P.cyl(0.07, 0.07, 0.35, dark, -L + 0.8, H + 0.1, z * (W / 2 - 0.2), 0, 0, 0, 6); P.box(0.35, 0.1, 0.1, dark, BOW - 0.4, H + 0.08, z * (W / 2 - 0.06), 0.01); } // cleats, ramp-pivot brackets
+  for (const x of [-3.2, -0.4, 2.4]) P.box(0.12, 0.2, W - 0.1, steel, x, BASE + 0.26, 0, 0.01); // floor ribs
+  // bow ramp: hinged at the top of the bow, lowered onto the beach
+  const a = 0.42 * ramp, rl = 3.1; const rampG = new THREE.Group(); rampG.position.set(BOW + 1.05, 0.55, 0); rampG.rotation.z = -a - 0.04 + (1 - ramp) * 1.45;
+  const R = new Parts(2.2);
+  R.box(rl, 0.14, W - 0.45, steel, rl / 2, 0, 0, 0.02);
+  for (let i = 0; i < 9; i++) R.box(0.07, 0.1, W - 0.45, dark, 0.2 + i * 0.34, 0.1, 0, 0.01);
+  for (const z of [-1, 1]) R.box(rl, 0.22, 0.1, steel, rl / 2, 0.1, z * (W / 2 - 0.3), 0.01);
+  rampG.add(R.build()); group.add(rampG);
+  group.add(P.build());
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, H + 1, 0); group.add(muzzle);
+  return { group, recoil: [], muzzle, height: H + 1.5, radius: 7, hullY: 0 };
+}
