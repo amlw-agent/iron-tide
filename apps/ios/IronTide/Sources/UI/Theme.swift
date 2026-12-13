@@ -2,17 +2,18 @@
 import SwiftUI
 
 enum Theme {
-    static let ink = Color(hex: "#15110c")
-    static let ink2 = Color(hex: "#1d1812")
-    static let ink3 = Color(hex: "#28211a")
-    static let line = Color(hex: "#3a3126")
-    static let text = Color(hex: "#efe6d0")
-    static let dim = Color(hex: "#a39577")
-    static let brass = Color(hex: "#d6a94a")
-    static let paper = Color(hex: "#eadcb6")
-    static let paperInk = Color(hex: "#2c2110")
-    static let good = Color(hex: "#4fae73")
-    static let bad = Color(hex: "#cf5a49")
+    // values come from packages/design/tokens.json via the generated Tokens.swift
+    static let ink = Color(hex: Tokens.ink)
+    static let ink2 = Color(hex: Tokens.ink2)
+    static let ink3 = Color(hex: Tokens.ink3)
+    static let line = Color(hex: Tokens.line)
+    static let text = Color(hex: Tokens.text)
+    static let dim = Color(hex: Tokens.dim)
+    static let brass = Color(hex: Tokens.brass)
+    static let paper = Color(hex: Tokens.paper)
+    static let paperInk = Color(hex: Tokens.paperInk)
+    static let good = Color(hex: Tokens.good)
+    static let bad = Color(hex: Tokens.bad)
 }
 
 struct BrassButton: ButtonStyle {

@@ -11,9 +11,18 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "db:check": "pnpm --filter @game/server db:check",
-    "dev:web": "pnpm --filter @game/web dev"
+    "dev:web": "pnpm --filter @game/web dev",
+    "tokens": "pnpm --filter @game/design build",
+    "tokens:check": "pnpm --filter @game/design check",
+    "ios:assets": "node apps/ios/scripts/build-assets.mjs",
+    "scenarios:record": "pnpm --filter @game/scenarios record",
+    "scenarios:check-ios-bundle": "node packages/scenarios/check-bundle.mjs",
+    "screenshots:web": "node scripts/screenshots-web.mjs screenshots/web",
+    "parity": "pnpm tokens:check && pnpm typecheck && pnpm test && pnpm ios:assets:check && pnpm scenarios:check-ios-bundle",
+    "ios:assets:check": "node scripts/check-ios-assets.mjs"
   },
   "devDependencies": {
+    "playwright": "^1.66.0",
     "typescript": "^5.9.0"
   }
 }

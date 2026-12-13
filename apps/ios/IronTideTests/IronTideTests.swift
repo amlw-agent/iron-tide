@@ -14,6 +14,25 @@ final class IronTideTests: XCTestCase {
         Dictionary(uniqueKeysWithValues: engine.rules().powers.map { ($0.id, human.contains($0.id) ? "human" : "bot") })
     }
 
+    /// Parity gate: every recorded scenario (packages/scenarios, shared with the web's tests) must replay on the
+    /// bundled engine to exactly the digests the web produced. A failure means iOS and web have drifted apart.
+    func testRecordedScenariosMatchTheWeb() throws {
+        let dir = try XCTUnwrap(Bundle(for: IronTideTests.self).url(forResource: "scenarios", withExtension: nil), "scenarios folder missing from the test bundle")
+        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        XCTAssertGreaterThanOrEqual(files.count, 5)
+        let engine = EngineHost()
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            let recorded = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+            let expected = try XCTUnwrap(recorded["expect"] as? [String: Any])
+            let got = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(engine.runScenario(text).utf8)) as? [String: Any])
+            let name = file.lastPathComponent
+            XCTAssertTrue(got["error"] is NSNull, "\(name): \(String(describing: got["error"]))")
+            XCTAssertEqual(got["summary"] as? NSDictionary, expected["summary"] as? NSDictionary, "\(name): summary differs from the web")
+            XCTAssertEqual(got["checkpoints"] as? NSArray, expected["checkpoints"] as? NSArray, "\(name): state digests differ from the web")
+        }
+    }
+
     /// Every view model of a whole war must decode, and the war must end.
     func testBotsPlayAFullWar() async {
         let engine = EngineHost()

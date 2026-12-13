@@ -1,13 +1,12 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { GameState, PowerId } from "@game/engine";
-import { replayFromReport, type Replay } from "./replay";
+import { freshBattleScene, markPlayed, type BattleScene } from "./replay";
 import { setCinematicBusy } from "./busy";
 
 // three.js is only downloaded the first time a battle is shown.
 const Cinematic = lazy(() => import("./CombatCinematic").then((m) => ({ default: m.CombatCinematic })));
 
-const OUTCOME: Record<string, string> = { attacker_won: "Victory", defender_won: "Attack repelled", retreated: "Retreat", draw: "Mutual destruction", stalemate: "Stalemate", ongoing: "" };
-interface Item { replay: Replay; outcome: string }
+type Item = BattleScene;
 export const watch3dKey = "ironTide.watch3d";
 export const watching3d = () => { try { return localStorage.getItem(watch3dKey) !== "0"; } catch { return true; } };
 
@@ -29,18 +28,10 @@ function Loading({ onFail }: { onFail: () => void }) {
 export function Combat3DHost({ game, controllers }: { game: GameState; controllers: Record<PowerId, "human" | "bot"> }) {
   const [queue, setQueue] = useState<Item[]>([]);
   const played = useRef<Map<string, number> | null>(null);
-  if (!played.current) { // a loaded save must not replay its last battle
-    played.current = new Map(); const r = game.lastReport; if (r?.history) played.current.set(`${r.loc}|${game.round}|${game.active}`, r.history.length);
-  }
+  if (!played.current) { played.current = new Map(); markPlayed(game, played.current); } // a loaded save must not replay its last battle
   useEffect(() => {
-    const r = game.lastReport; if (!r?.history?.length) return;
-    const key = `${r.loc}|${game.round}|${game.active}`; const done = played.current!.get(key) ?? 0;
-    if (r.history.length <= done) return;
-    played.current!.set(key, r.history.length);
-    const rep = replayFromReport(r, done); if (!rep || !rep.rounds.length) return;
-    const human = controllers[game.active] === "human" || (rep.defenderOwner !== "N" && controllers[rep.defenderOwner as PowerId] === "human");
-    if (!human || !watching3d()) return;
-    setQueue((q) => [...q, { replay: rep, outcome: r.history!.length === done + rep.rounds.filter((x) => x.round > 0).length ? OUTCOME[r.outcome] ?? "" : "" }]);
+    const scene = freshBattleScene(game, controllers, played.current!, watching3d());
+    if (scene) setQueue((q) => [...q, scene]);
   }, [game, controllers]);
   const cur = queue[0];
   useEffect(() => { setCinematicBusy(!!cur); return () => setCinematicBusy(false); }, [cur]);
