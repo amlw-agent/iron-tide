@@ -1,0 +1,29 @@
+# Iron Tide: standing rules
+
+Iron Tide is an original WWII grand-strategy board game (web + iOS). Do not copy other war games' names, art or rules text.
+Workflow details: [CONTRIBUTING.md](CONTRIBUTING.md). Parity list: [docs/PARITY.md](docs/PARITY.md).
+
+## Cross-platform parity (web + iOS)
+
+1. One rules engine (`packages/engine`) is the single source of truth. Rule or mechanic changes never go in UI layers.
+2. Shared design tokens (`packages/design/tokens.json`, built with `pnpm tokens`) feed both platforms. Same look everywhere; layouts and gestures are native to each device (browser, iPhone, iPad, foldable iPhone).
+3. Shared recorded scenarios (`packages/scenarios`) must replay identically on web and iOS. A mismatch fails CI.
+4. Every new mechanic ships with web and iOS UI in the same change, or is logged in `docs/PARITY.md`, which must be clear before a release. CI builds both apps.
+5. Prototype gameplay on web first; bring iOS to match in the same cycle.
+
+## Every PR
+
+- Keep `pnpm parity` green.
+- After engine, bridge or map changes, run `pnpm ios:assets` and commit the Generated output.
+- Keep a mild Axis edge (about 55-60% Axis wins in bot games).
+- Git author/committer email: services@johntyler.nyc.
+
+## iOS
+
+Landscape-only on all devices. Folded foldable gets its own compact layout; unfolded behaves like the iPad app and respects the sidebar.
+
+## Deploy after every merge to main
+
+1. Republish the preview artifact from main.
+2. `git pull` main in `~/AA1942` so localhost updates.
+3. Rebuild and install iOS on the iPhone Duo and iPhone 14 Pro Max over Wi-Fi (Personal Team signing; TestFlight later), via the Mac Remote Control thread.
