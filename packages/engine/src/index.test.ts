@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bombardShips, bombardOptions, bombardChoices, hubsBesideSea, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
+import { bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -609,8 +609,8 @@ describe("border refusals and real borders", () => {
     if (u) u.moves = 1;
     return { s, u };
   };
-  it("links Siberia-Kazakhstan, Moscow-Scandinavia and Korea-Far East", () => {
-    for (const [a, b] of [["siberian_waste", "steppe_khanate"], ["muscovy", "northlands"], ["hermit_peninsula", "kamchatka"]]) {
+  it("links the real borders that were missing", () => {
+    for (const [a, b] of [["siberian_waste", "steppe_khanate"], ["muscovy", "northlands"], ["hermit_peninsula", "kamchatka"], ["muscovy", "ural_belt"], ["anatolian_plateau", "iranian_plateau"], ["levant", "iranian_plateau"], ["anatolian_plateau", "boot"]]) {
       expect(landNeighbors(a!)).toContain(b);
       expect(landNeighbors(b!)).toContain(a);
     }
@@ -620,5 +620,30 @@ describe("border refusals and real borders", () => {
     expect(u).toBeTruthy();
     expect(whyCantMove(s, u, "gobi_khanate")).toMatch(/Sayan Mountains/);
     expect(whyCantMove(s, u, "volga")).toMatch(/No border between Siberia and Volga/);
+  });
+});
+
+describe("deployOptions", () => {
+  it("lists facilities with the reason when unusable, and sea zones for ships", () => {
+    let s = newGame(5);
+    const p = s.active;
+    s = { ...s, phase: "deploy", reserve: { ...s.reserve, [p]: ["infantry", "destroyer"] } } as any;
+    const land = deployOptions(s, "infantry");
+    expect(land.length).toBeGreaterThan(0);
+    expect(land.every((o) => o.seas.length === 0)).toBe(true);
+    const first = land.find((o) => o.ok)!;
+    expect(first.left).toBe(first.of);
+    s = apply(s, { type: "deploy", unit: "infantry", at: first.hub });
+    const after = deployOptions(s, "infantry").find((o) => o.hub === first.hub)!;
+    expect(after.left).toBe(first.of - 1);
+    const ships = deployOptions(s, "destroyer");
+    for (const o of ships) { if (o.ok) { expect(o.seas.some((z) => z.ok)).toBe(true); expect(() => apply(s, { type: "deploy", unit: "destroyer", at: o.hub, sea: o.seas.find((z) => z.ok)!.id })).not.toThrow(); } else expect(o.reason).toBeTruthy(); }
+  });
+});
+
+describe("Manchuria to the Russian Far East", () => {
+  it("is open on foot (no mountain rule blocks it)", () => {
+    expect(landNeighbors("manchu_steppe")).toContain("kamchatka");
+    expect(isImpassable("manchu_steppe", "kamchatka")).toBe(false);
   });
 });
