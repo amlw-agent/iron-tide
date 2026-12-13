@@ -76,8 +76,9 @@ export function playGame(spec: GameSpec): GameRow {
       const was = s.units.find((x) => x.id === (a as { unitIds: string[] }).unitIds[0]);
       if (u?.loadedOn && was && !was.loadedOn && RULES.units[u.type].dom === "land") count("loads", a.unitIds.length);
       if (was?.loadedOn && u && !u.loadedOn && RULES.units[u.type].dom === "land") count(powerTeam(p) === "Axis" ? "unloads_axis" : "unloads_allies", a.unitIds.length);
-    } else if (a.type === "raid") count("raids");
-    else if (a.type === "retreat") count("retreats");
+    }
+    if (a.type === "raid" || (a.type === "move" && a.raid)) count("raids");
+    if (a.type === "retreat") count("retreats");
     else if (a.type === "buy") row.bought[`${p}:${a.unit}`] = (row.bought[`${p}:${a.unit}`] ?? 0) + a.n;
     else if (a.type === "buildFacility") count("facilities_built");
     else if (a.type === "research") count("research_attempts", a.attempts);
