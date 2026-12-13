@@ -646,3 +646,16 @@ describe("border refusals and real borders", () => {
     expect(whyCantMove(s, u, "volga")).toMatch(/No border between Siberia and Volga/);
   });
 });
+
+describe("land borders follow real geography", () => {
+  it("links the real borders that were missing", () => {
+    for (const [a, b] of [["muscovy", "ural_belt"], ["anatolian_plateau", "iranian_plateau"], ["levant", "iranian_plateau"], ["anatolian_plateau", "boot"]]) {
+      expect(landNeighbors(a!)).toContain(b);
+    }
+  });
+  it("has no land link between regions that do not touch", () => {
+    for (const [a, b] of [["caucasian_spine", "arabian_sands"], ["arabian_sands", "iranian_plateau"], ["baltic_coast", "northlands"], ["boot", "rhineland"], ["iberian_mesa", "atlas_coast"]]) {
+      expect(landNeighborsAll(a!)).not.toContain(b);
+    }
+  });
+});
