@@ -159,9 +159,12 @@ struct PanelView: View {
                     Button { store.send(["kind": "deployType", "unit": t.unit]) } label: {
                         HStack(spacing: 8) {
                             PieceIcon(owner: game.header.active, type: t.unit, size: 26)
-                            Text(t.label).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                            // count under the name: side by side, "Transport" was cut off in a two-column panel
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(t.label).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                                Text("×\(t.count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(t.selected ? Theme.brass : Theme.dim)
+                            }
                             Spacer(minLength: 0)
-                            Text("×\(t.count)").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(t.selected ? Theme.brass : Theme.dim)
                         }
                         .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 50)
                         .background(t.selected ? Color(hex: "#3a2e18") : Theme.ink3, in: .rect(cornerRadius: 10))
@@ -194,9 +197,14 @@ struct PanelView: View {
     }
 
     private func pips(_ o: PanelVM.DeployOption) -> some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 3) { ForEach(0..<min(o.of, 12), id: \.self) { i in Circle().fill(i < o.left ? Theme.brass : Theme.line).frame(width: 6, height: 6) } }
-            Text("\(o.left) of \(o.of) left").font(.caption.monospacedDigit()).foregroundStyle(Theme.dim)
+        let count = Text("\(o.left) of \(o.of) left").font(.caption.monospacedDigit()).foregroundStyle(Theme.dim).fixedSize()
+        // the dots are dropped where they would squeeze the count onto two lines (folded Duo)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                HStack(spacing: 3) { ForEach(0..<min(o.of, 12), id: \.self) { i in Circle().fill(i < o.left ? Theme.brass : Theme.line).frame(width: 6, height: 6) } }
+                count
+            }
+            count
         }.accessibilityElement(children: .ignore).accessibilityLabel("\(o.left) of \(o.of) left")
     }
 
@@ -208,7 +216,8 @@ struct PanelView: View {
                     FlowRow(spacing: 6) {
                         ForEach(o.seas) { z in
                             Button { store.send(["kind": "deployAt", "hub": o.hub, "sea": z.id]) } label: {
-                                Text("⚓ \(z.name)" + (z.reason.map { " · \($0)" } ?? "")).font(.caption)
+                                // an SF Symbol: the ⚓ character drew as a missing-glyph box
+                                Label("\(z.name)" + (z.reason.map { " · \($0)" } ?? ""), systemImage: "water.waves").font(.caption)
                             }.buttonStyle(.brass).disabled(!o.ok || !z.ok)
                         }
                     }
