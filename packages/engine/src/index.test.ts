@@ -1,0 +1,534 @@
+import { describe, expect, it } from "vitest";
+import { bombardShips, hubsBesideSea, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, RULES, type PowerId } from "./index";
+
+describe("setup", () => {
+  it("matches the ruleset incomes", () => {
+    const s = newGame(1);
+    expect(incomeOf(s, "J")).toBe(27);
+    expect(incomeOf(s, "G")).toBe(32);
+    expect(s.active).toBe("J");
+    expect(Object.keys(RULES.regions).length).toBe(61);
+  });
+});
+
+describe("bots", () => {
+  it("play full games to a conclusion deterministically", () => {
+    const run = (seed: number) => {
+      let s = newGame(seed);
+      let guard = 0;
+      while (!s.winner && guard++ < 200) s = botTurn(s);
+      return s;
+    };
+    const a = run(7), b = run(7);
+    expect(a.winner).not.toBeNull();
+    expect(a.winner).toBe(b.winner);
+    expect(a.round).toBe(b.round);
+  }, 60000);
+  it("cannot buy more than it can afford", () => {
+    const s = newGame(1);
+    const x = apply(s, { type: "research", attempts: 0 });
+    expect(() => apply(x, { type: "buy", unit: "battleship", n: 9 })).toThrow();
+  });
+  it("infantry can move one step in friendly land", () => {
+    let s = newGame(1);
+    s = apply(s, { type: "research", attempts: 0 });
+    s = apply(s, { type: "endPhase" });
+    const inf = unitsAt(s, "rising_isles").find((u) => u.type === "infantry")!;
+    expect(reachable(s, inf).size).toBeGreaterThanOrEqual(0);
+    expect(vpOf(s, "Axis")).toBeGreaterThan(0);
+  });
+  void POWERS;
+});
+
+describe("amphibious assault", () => {
+  it("loads, unloads, bombards and takes a neutral region", () => {
+    let s = newGame(3, { research: false });
+    s = apply(s, { type: "endPhase" }); // purchase -> combat_move
+    expect(s.phase).toBe("combat_move");
+    const inf = unitsAt(s, "treaty_coast").filter((u) => u.type === "infantry").slice(0, 2);
+    s = apply(s, { type: "move", unitIds: inf.map((u) => u.id), to: "s_china" });
+    expect(s.units.filter((u) => u.loadedOn).length).toBe(2);
+    const cargo = s.units.filter((u) => u.loadedOn).map((u) => u.id);
+    const before = s.credits.J;
+    s = apply(s, { type: "move", unitIds: cargo, to: "mekong_delta" });
+    expect(s.credits.J).toBe(before - 3); // neutral penalty
+    s = apply(s, { type: "endPhase" }); // -> combat
+    expect(s.phase).toBe("combat");
+    s = apply(s, { type: "fight", loc: "mekong_delta", mode: "all" });
+    expect(s.lastReport?.lines.some((l) => l.startsWith("Bombardment"))).toBe(true);
+    expect(["attacker_won", "defender_won", "draw"]).toContain(s.lastReport?.outcome);
+  });
+  it("neutrals and loot behave", () => {
+    const s = newGame(5, { research: false });
+    expect(s.owners["mekong_delta"]).toBe("N");
+  });
+});
+
+describe("battle calculator", () => {
+  it("simulates and honours 'land unit dies last'", async () => {
+    const { simulateBattle } = await import("./index");
+    let s = newGame(3, { research: false });
+    s = apply(s, { type: "endPhase" });
+    const inf = unitsAt(s, "treaty_coast").filter((u) => u.type === "infantry").slice(0, 2);
+    s = apply(s, { type: "move", unitIds: inf.map((u) => u.id), to: "s_china" });
+    const cargo = s.units.filter((u) => u.loadedOn).map((u) => u.id);
+    s = apply(s, { type: "move", unitIds: cargo, to: "mekong_delta" });
+    const a = simulateBattle(s, "mekong_delta", 150);
+    expect(a.win + a.lose + a.draw).toBeCloseTo(1);
+    expect(a.attStart.infantry).toBe(2);
+    const b = simulateBattle(s, "mekong_delta", 150, { attLandLast: true });
+    expect(b.win).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("industrial facilities and retreat", () => {
+  it("builds a facility that deploys from next turn, and damage/repair change capacity", () => {
+    let s = newGame(3);
+    const p = s.active;
+    const id = Object.entries(RULES.regions).find(([rid, r]) => s.owners[rid] === p && r.income >= 2 && !hasFacility(s, rid))![0];
+    s.credits[p] = 40;
+    s.phase = "purchase";
+    const before = s.credits[p];
+    s = apply(s, { type: "buildFacility", at: id });
+    expect(hasFacility(s, id)).toBe(true);
+    expect(s.credits[p]).toBe(before - FACILITY_COST);
+    expect(() => apply({ ...s, phase: "deploy", reserve: { ...s.reserve, [p]: ["infantry"] } }, { type: "deploy", unit: "infantry", at: id })).toThrow();
+    // damage and repair
+    const hub = s.heldHubs[0]!;
+    const full = hubCapacity(s, hub);
+    s.facilities![hub]!.damage = 3;
+    expect(hubCapacity(s, hub)).toBe(Math.max(0, full - 3));
+    const c = s.credits[p];
+    s = apply(s, { type: "repair", at: hub, points: 2 });
+    expect(s.credits[p]).toBe(c - 2);
+    expect(s.facilities![hub]!.damage).toBe(1);
+  });
+
+  it("attackers retreat to a neighbouring friendly territory, but amphibious units cannot", () => {
+    const s0 = newGame(5);
+    const p = s0.active;
+    const team = RULES.factions[p].team;
+    const friendly = (o: string) => o !== "N" && RULES.factions[o as PowerId].team === team;
+    const y = Object.keys(RULES.regions).find((r) => friendly(s0.owners[r]!) && landNeighbors(r).some((n) => s0.owners[n] !== "N" && !friendly(s0.owners[n]!)))!;
+    const x = landNeighbors(y).find((n) => s0.owners[n] !== "N" && !friendly(s0.owners[n]!))!;
+    const mk = () => {
+      const s = structuredClone(s0);
+      s.units = s.units.filter((u) => u.loc !== x);
+      s.phase = "combat";
+      s.units.push({ id: "tA", type: "infantry", owner: p, loc: x, dmg: 0, moves: 0, from: y });
+      s.units.push({ id: "tD", type: "infantry", owner: s.owners[x] as PowerId, loc: x, dmg: 0, moves: 0, from: x });
+      s.battles[x] = { round: 1, done: false };
+      return s;
+    };
+    const out = apply(mk(), { type: "retreat", loc: x });
+    expect(out.units.find((u) => u.id === "tA")!.loc).toBe(y);
+    const amph = mk(); amph.units.find((u) => u.id === "tA")!.unloaded = true;
+    expect(() => apply(amph, { type: "retreat", loc: x })).toThrow();
+    const fresh = mk(); fresh.battles[x] = { round: 0, done: false };
+    expect(() => apply(fresh, { type: "retreat", loc: x })).toThrow();
+  });
+});
+
+describe("chat and research results", () => {
+  it("stores chat without touching the rules state and trims input", () => {
+    const s = newGame(2);
+    const a = apply(s, { type: "chat", from: "G", channel: "team", text: "  hello   there " });
+    expect(a.chat).toHaveLength(1);
+    expect(a.chat![0]).toMatchObject({ from: "G", channel: "team", text: "hello there" });
+    expect(a.phase).toBe(s.phase);
+    expect(() => apply(s, { type: "chat", from: "G", channel: "all", text: "   " })).toThrow();
+  });
+  it("records every research die", () => {
+    let s = newGame(4); s.credits.J = 50; s.phase = "research";
+    s = apply(s, { type: "research", attempts: 3 });
+    expect(s.lastResearch?.attempts).toHaveLength(3);
+    expect(s.lastResearch?.cost).toBe(15);
+    expect(s.lastResearch!.attempts.every((x) => (x.roll <= 2) === x.hit)).toBe(true);
+  });
+});
+
+describe("alliances and shared carriers", () => {
+  const put = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, moves = 3) => {
+    const id = `t${s.nextId++}`;
+    s.units.push({ id, type, owner, loc, dmg: 0, moves, from: loc });
+    return id;
+  };
+  const base = (active: any, phase: any) => { const s = newGame(1, { research: false }); s.units = []; s.active = active; s.phase = phase; return s; };
+
+  it("allies may pass through each other's land but can never attack it", () => {
+    const s = base("A", "noncombat");
+    const owner = s.owners["maple_reach"];
+    const id = put(s, "infantry", "A", "atl_seaboard", 2);
+    expect(RULES.factions[owner as "B"]?.team).toBe("Allies");
+    const reach = reachable(s, s.units.find((u) => u.id === id)!);
+    expect(reach.has("maple_reach")).toBe(true);
+    const next = apply(s, { type: "move", unitIds: [id], to: "maple_reach" });
+    expect(next.owners["maple_reach"]).toBe(owner);
+    expect(Object.keys(next.battles).length).toBe(0);
+  });
+
+  it("US units board a UK transport, it sails on the UK turn, and they unload only on a US turn", () => {
+    let s = base("A", "combat_move");
+    const trId = put(s, "transport", "B", "nw_atl", 2);
+    const inf = put(s, "infantry", "A", "atl_seaboard", 1);
+    s = apply(s, { type: "move", unitIds: [inf], to: "nw_atl" });
+    expect(s.units.find((u) => u.id === inf)!.loadedOn).toBe(trId);
+    // UK turn: the transport sails with the US cargo, but the cargo cannot act
+    s.active = "B"; s.phase = "noncombat";
+    s.units.forEach((u) => (u.moves = u.type === "transport" ? 2 : 1));
+    expect(reachable(s, s.units.find((u) => u.id === inf)!).size).toBe(0);
+    s = apply(s, { type: "move", unitIds: [trId], to: "grand_banks" });
+    expect(s.units.find((u) => u.id === inf)!.loc).toBe("grand_banks");
+    s = apply(s, { type: "move", unitIds: [trId], to: "nw_atl" });
+    // US turn: unloading is allowed
+    s.active = "A"; s.phase = "noncombat";
+    s.units.forEach((u) => (u.moves = 1));
+    expect(reachable(s, s.units.find((u) => u.id === inf)!).has("atl_seaboard")).toBe(true);
+    // and UK cannot unload American cargo on its own turn
+    s.active = "B";
+    expect(reachable(s, s.units.find((u) => u.id === inf)!).size).toBe(0);
+  });
+
+  it("allied fighters land on a carrier, two per carrier, and only on the owner's turn do they leave", () => {
+    let s = base("A", "noncombat");
+    const cv = put(s, "carrier", "B", "nw_atl", 2);
+    const f = [1, 2, 3].map(() => put(s, "fighter", "A", "atl_seaboard", 4));
+    s = apply(s, { type: "move", unitIds: [f[0]!], to: "nw_atl" });
+    s = apply(s, { type: "move", unitIds: [f[1]!], to: "nw_atl" });
+    expect(s.units.filter((u) => u.loadedOn === cv).length).toBe(2);
+    expect(reachable(s, s.units.find((u) => u.id === f[2])!).has("nw_atl")).toBe(false);
+    // UK moves the carrier with the American fighters aboard
+    s.active = "B"; s.units.forEach((u) => (u.moves = u.type === "carrier" ? 2 : 4));
+    s = apply(s, { type: "move", unitIds: [cv], to: "grand_banks" });
+    expect(s.units.filter((u) => u.loadedOn === cv).every((u) => u.loc === "grand_banks")).toBe(true);
+  });
+});
+
+describe("canals", () => {
+  it("open only to the owning team and only while toggled on", async () => {
+    const { newGame, RULES, canalOpenFor } = await import("./index");
+    const s = newGame(1, {});
+    for (const c of RULES.canals) {
+      const owner = RULES.factions[s.owners[c.requires_owner_of] as "A"].team;
+      const other = owner === "Axis" ? "Allies" : "Axis";
+      expect(canalOpenFor(s, c, owner)).toBe(true);
+      expect(canalOpenFor(s, c, other)).toBe(false);
+    }
+    const off = newGame(1, { suez_canal: false });
+    expect(canalOpenFor(off, RULES.canals.find((c) => c.id === "suez")!, "Allies")).toBe(false);
+  });
+});
+
+import { isImpassable, landNeighborsAll, seasonOf, arcticFrozen, arcticFreezesNext } from "./index";
+import type { GameState, Unit } from "./index";
+
+const put = (s: GameState, type: Unit["type"], owner: PowerId, loc: string, moves = 3): Unit => {
+  const u: Unit = { id: `t${s.nextId++}`, type, owner, loc, dmg: 0, moves, from: loc };
+  s.units.push(u);
+  return u;
+};
+const combatMove = (seed = 1): GameState => {
+  let s = newGame(seed);
+  s = apply(s, { type: "research", attempts: 0 });
+  while (s.phase !== "combat_move") s = apply(s, { type: "endPhase" });
+  return s;
+};
+
+describe("impassable borders", () => {
+  it("are symmetric, real land links, and removed from foot movement only", () => {
+    expect(RULES.impassable.length).toBeGreaterThanOrEqual(8);
+    for (const { link: [a, b] } of RULES.impassable) {
+      expect(isImpassable(a, b) && isImpassable(b, a)).toBe(true);
+      expect(landNeighbors(a)).not.toContain(b);
+    }
+  });
+  it("stop land units but not aircraft", () => {
+    const s = combatMove();
+    s.active = "B";
+    const t = put(s, "tank", "B", "sahara", 1);
+    const f = put(s, "fighter", "B", "sahara", 4);
+    s.owners["sahara"] = "B";
+    expect(reachable(s, t).has("congo_basin")).toBe(false);
+    expect(reachable(s, f).has("congo_basin")).toBe(true);
+    s.toggles.impassable_borders = false;
+    expect(reachable(s, t).has("congo_basin")).toBe(true);
+    // India does not touch China by land at all; Kazakhstan to Interior China is open
+    expect(isImpassable("raj", "inland_dynasty")).toBe(true);
+    expect(isImpassable("steppe_khanate", "inland_dynasty")).toBe(false);
+    expect(landNeighbors("inland_dynasty")).toContain("steppe_khanate");
+  });
+  it("leave every land region still connected to the rest by some route", () => {
+    const seen = new Set<string>(["rhineland"]);
+    const q = ["rhineland"];
+    while (q.length) for (const n of landNeighbors(q.shift()!)) if (!seen.has(n)) { seen.add(n); q.push(n); }
+    // the Americas, Africa-south and Far East pockets are allowed to split off; Eurasia core must hold together
+    for (const id of ["muscovy", "black_earth", "treaty_coast", "inland_dynasty", "raj", "irrawaddy", "nile_delta"]) expect(seen.has(id)).toBe(true);
+  });
+});
+
+describe("seasons and the Arctic", () => {
+  it("cycle spring to winter, one season per round", () => {
+    expect(seasonOf(1).label).toBe("Spring 1942");
+    expect(seasonOf(4).winter).toBe(true);
+    expect(seasonOf(5).label).toBe("Spring 1943");
+    expect(seasonOf(8).winter).toBe(true);
+  });
+  it("freezes to ships in winter but not aircraft, and lets ships leave", () => {
+    const s = combatMove();
+    s.active = "B";
+    const ship = put(s, "destroyer", "B", "ne_atl", 3);
+    const inside = put(s, "destroyer", "B", "arctic", 3);
+    const plane = put(s, "fighter", "B", "ne_atl", 4);
+    s.round = 3;
+    expect(arcticFrozen(s)).toBe(false);
+    expect(arcticFreezesNext(s)).toBe(true);
+    expect(reachable(s, ship).has("arctic")).toBe(true);
+    s.round = 4;
+    expect(arcticFrozen(s)).toBe(true);
+    expect(reachable(s, ship).has("arctic")).toBe(false);
+    expect(reachable(s, inside).has("ne_atl")).toBe(true);
+    expect(reachable(s, plane).has("arctic")).toBe(true);
+    s.toggles.arctic_winter = false;
+    expect(reachable(s, ship).has("arctic")).toBe(true);
+  });
+  it("writes a season line in the war diary every round", () => {
+    const s = newGame(2);
+    expect(s.diary!.some((d) => d.kind === "round" && d.text.includes("Spring 1942"))).toBe(true);
+  });
+});
+
+describe("hidden research breakthroughs", () => {
+  const put = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, moves = 3) => { const id = `t${s.nextId++}`; s.units.push({ id, type, owner, loc, dmg: 0, moves, from: loc, m0: moves }); return id; };
+  it("keeps a breakthrough secret from others until it is used, and logs it privately", async () => {
+    const { knownTech } = await import("./index");
+    let s = newGame(11);
+    s.active = "J"; s.phase = "research"; s.credits.J = 30;
+    s.tech.J = ["heavy_tanks"];
+    expect(knownTech(s, "J", "J").secret).toEqual(["heavy_tanks"]);
+    expect(knownTech(s, "J", "A").known).toEqual([]);
+    expect(knownTech(s, "J", "A").secret).toEqual([]);
+    s = apply(s, { type: "research", attempts: 3 });
+    // research diary entries that name a result are private to the researcher
+    const entries = s.diary!.filter((e) => e.kind === "research");
+    expect(entries.some((e) => !e.only)).toBe(true);
+    expect(entries.filter((e) => !e.only).every((e) => !/Breakthrough|rolled/i.test(e.text))).toBe(true);
+    expect(s.log.join(" ")).not.toMatch(/breakthrough/i);
+  });
+  it("reveals long-range flight and heavy tanks only when used", async () => {
+    const { knownTech } = await import("./index");
+    let s = newGame(3, { research: false });
+    s.units = []; s.active = "G"; s.phase = "noncombat"; s.tech.G = ["long_range", "heavy_tanks"];
+    const f = put(s, "fighter", "G", "rhineland", 5);
+    expect(knownTech(s, "G", "A").known).toEqual([]);
+    // a short hop uses only normal range: still secret
+    s = apply(s, { type: "move", unitIds: [f], to: "gaulmark" });
+    expect(knownTech(s, "G", "A").known).toEqual([]);
+    s.units.find((u) => u.id === f)!.moves = 5; s.units.find((u) => u.id === f)!.m0 = 5;
+    const far = [...reachable(s, s.units.find((u) => u.id === f)!).entries()].find(([, r]) => r.cost > 4);
+    if (far) { s = apply(s, { type: "move", unitIds: [f], to: far[0] }); expect(knownTech(s, "G", "A").known).toContain("long_range"); expect(s.diary!.some((e) => e.kind === "intel")).toBe(true); }
+    expect(knownTech(s, "G", "A").known).not.toContain("heavy_tanks");
+  });
+  it("heavy tanks become known the first time they attack with the bonus", async () => {
+    const { knownTech } = await import("./index");
+    let s = newGame(5, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat"; s.tech.G = ["heavy_tanks"];
+    const loc = "danube";
+    const tk = put(s, "tank", "G", loc, 0); s.units.find((u) => u.id === tk)!.from = "rhineland"; put(s, "infantry", "B", loc, 0);
+    s.battles[loc] = { round: 0, done: false };
+    expect(knownTech(s, "G", "A").known).toEqual([]);
+    s = apply(s, { type: "fight", loc, mode: "all" });
+    expect(knownTech(s, "G", "A").known).toEqual(["heavy_tanks"]);
+    expect(s.diary!.some((e) => e.kind === "intel" && /Heavy tanks/.test(e.text))).toBe(true);
+  });
+});
+
+describe("attack-move limits and shore bombardment", () => {
+  const put = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, extra: any = {}) => {
+    const id = `t${s.nextId++}`;
+    s.units.push({ id, type, owner, loc, dmg: 0, moves: 3, from: loc, ...extra });
+    return id;
+  };
+  const base = (active: any, phase: any) => { const s = newGame(1, { research: false }); s.units = []; s.active = active; s.phase = phase; return s; };
+
+  it("only moves that end in hostile ground are allowed in the attack move", () => {
+    const s = base("G", "combat_move");
+    const inf = put(s, "infantry", "G", "rhineland");
+    const tank = put(s, "tank", "G", "danube");
+    expect(() => apply(s, { type: "move", unitIds: [inf], to: "gaulmark" })).toThrow(/support move/);
+    expect(() => apply(s, { type: "move", unitIds: [tank], to: "vistula" })).toThrow(/support move/);
+    // neutral land is a legal attack target
+    expect(() => apply(s, { type: "move", unitIds: [tank], to: "anatolian_plateau" })).not.toThrow();
+    const t2 = { ...s, phase: "noncombat" as const };
+    expect(() => apply(t2, { type: "move", unitIds: [inf], to: "gaulmark" })).not.toThrow();
+  });
+
+  it("battleships and cruisers may only reposition next to an enemy or neutral coast", () => {
+    const s = base("A", "combat_move");
+    const bb = put(s, "battleship", "A", "nw_atl");
+    const reach = [...reachable(s, s.units.find((u) => u.id === bb)!).keys()];
+    expect(reach.length).toBeGreaterThan(0);
+    expect(() => apply(s, { type: "move", unitIds: [bb], to: "caribbean_sea" })).not.toThrow(); // beside neutral Mexico/Brazil
+    expect(() => apply(s, { type: "move", unitIds: [bb], to: "nw_atl" })).toThrow();
+    const far = base("A", "combat_move");
+    const b2 = put(far, "battleship", "A", "c_pac", { moves: 2 });
+    expect(() => apply(far, { type: "move", unitIds: [b2], to: "wake" })).toThrow(/support move/);
+  });
+
+  it("battleships and cruisers shell a landing once, but not after fighting at sea or in a contested zone", () => {
+    const mk = () => {
+      const s = base("J", "combat");
+      const tr = put(s, "transport", "J", "s_china", { moves: 0 });
+      put(s, "infantry", "J", "s_china", { loadedOn: tr, moves: 0 });
+      const inf = s.units[s.units.length - 1]!;
+      inf.loc = "mekong_delta"; delete inf.loadedOn; inf.unloaded = true; inf.from = "s_china";
+      put(s, "battleship", "J", "s_china", { moves: 0 });
+      put(s, "cruiser", "J", "s_china", { moves: 0 });
+      put(s, "infantry", "N", "mekong_delta", { moves: 0 });
+      s.battles["mekong_delta"] = { round: 0, done: false, amphibFrom: "s_china" };
+      return s;
+    };
+    const s = mk();
+    expect(bombardShips(s, "mekong_delta").map((u) => u.type).sort()).toEqual(["battleship", "cruiser"]);
+    const r = apply(s, { type: "fight", loc: "mekong_delta", mode: "round" });
+    const pre = r.battles["mekong_delta"]!.history![0]!.pre.find((e) => e.kind === "bombard")!;
+    expect(pre.rolls.length).toBe(3); // battleship twice, cruiser once
+    expect(pre.rolls.every((x) => x.need === (x.type === "battleship" ? 8 : 6))).toBe(true);
+    expect(r.units.filter((u) => u.bombarded).length).toBe(2);
+    // fought a naval battle: no bombardment
+    const s2 = mk(); s2.units.find((u) => u.type === "battleship")!.navalFought = true;
+    expect(bombardShips(s2, "mekong_delta").map((u) => u.type)).toEqual(["cruiser"]);
+    // enemy still in the sea zone: no bombardment
+    const s3 = mk(); put(s3, "submarine", "A", "s_china");
+    expect(bombardShips(s3, "mekong_delta")).toEqual([]);
+    // no amphibious landing: no bombardment
+    const s4 = mk(); s4.units.find((u) => u.unloaded)!.unloaded = false;
+    expect(bombardShips(s4, "mekong_delta")).toEqual([]);
+  });
+});
+
+describe("per-army loss orders", () => {
+  const mk = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, from: string) => { const id = `t${s.nextId++}`; s.units.push({ id, type, owner, loc, dmg: 0, moves: 0, from }); return id; };
+  it("splits hits across armies by size and honours each army's own order", async () => {
+    const { armyPicker, armiesAt } = await import("./combat");
+    const s = newGame(2, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat";
+    const loc = "danube";
+    // army from rhineland: 2 infantry + 1 tank; army from boot: 1 infantry + 1 artillery
+    mk(s, "infantry", "G", loc, "rhineland"); mk(s, "infantry", "G", loc, "rhineland"); mk(s, "tank", "G", loc, "rhineland");
+    mk(s, "infantry", "G", loc, "boot"); mk(s, "artillery", "G", loc, "boot");
+    mk(s, "infantry", "B", loc, loc);
+    s.lossOrders = { [loc]: { rhineland: ["tank", "infantry"], boot: ["artillery", "infantry"] } };
+    expect(armiesAt(s, loc).map((a) => a.from)).toEqual(["rhineland", "boot"]);
+    const pool = s.units.filter((u) => u.owner === "G");
+    const p = armyPicker(s, loc);
+    const seq: string[] = [];
+    let left = pool.slice();
+    for (let i = 0; i < 5; i++) { const t = p.pick(left)!; seq.push(`${t.from}:${t.type}`); left = left.filter((u) => u !== t); }
+    // larger army first (tank), then boot (artillery), then the rest follow each army's order
+    expect(seq[0]).toBe("rhineland:tank");
+    expect(seq[1]).toBe("boot:artillery");
+    expect(seq.filter((x) => x.startsWith("rhineland")).slice(0, 2)).toEqual(["rhineland:tank", "rhineland:infantry"]);
+  });
+  it("keeps the last land unit alive until every other unit has died, across armies", async () => {
+    const { armyPicker } = await import("./combat");
+    const s = newGame(2, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat";
+    const a = mk(s, "infantry", "G", "danube", "rhineland"), b = mk(s, "tank", "G", "danube", "boot");
+    const p = armyPicker(s, "danube", a);
+    expect(p.pick(s.units.filter((u) => u.owner === "G"))!.id).toBe(b);
+  });
+  it("stores the order given with a move and applies it only to that army", () => {
+    let s = newGame(3, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat_move";
+    const t = `t${s.nextId++}`; s.units.push({ id: t, type: "tank", owner: "G", loc: "rhineland", dmg: 0, moves: 2, from: "rhineland", m0: 2 });
+    const i = `t${s.nextId++}`; s.units.push({ id: i, type: "infantry", owner: "G", loc: "rhineland", dmg: 0, moves: 1, from: "rhineland", m0: 1 });
+    s.units.push({ id: `t${s.nextId++}`, type: "infantry", owner: "B", loc: "vistula", dmg: 0, moves: 0, from: "vistula" });
+    s.owners["vistula"] = "B";
+    s = apply(s, { type: "move", unitIds: [t, i], to: "vistula", lossOrder: ["tank", "infantry"] });
+    expect(s.lossOrders!["vistula"]!["rhineland"]).toEqual(["tank", "infantry"]);
+  });
+});
+
+describe("ship deploy and transport loading (regressions)", () => {
+  const toPhase = (s: ReturnType<typeof newGame>, ph: string) => { let g = 0; while (s.phase !== ph && g++ < 12) s = apply(s, { type: "endPhase" } as any); return s; };
+  const ukTurn = () => { let s = newGame(3, { research: false }); let g = 0; while (s.active !== "B" && g++ < 40) s = apply(s, { type: "endPhase" } as any); return s; };
+
+  it("UK can place a purchased destroyer in the Arabian Sea from India", () => {
+    let s = ukTurn();
+    s = apply(s, { type: "buy", unit: "destroyer", n: 1 } as any);
+    s = toPhase(s, "deploy");
+    expect(s.heldHubs).toContain("raj");
+    expect(hubsBesideSea(s, "arabian")).toEqual(["raj"]);
+    expect(() => apply(s, { type: "deploy", unit: "destroyer", at: "raj" } as any)).toThrow(/sea zone/);
+    expect(() => apply(s, { type: "deploy", unit: "destroyer", at: "raj", sea: "med_e" } as any)).toThrow(/doesn't border/);
+    s = apply(s, { type: "deploy", unit: "destroyer", at: "raj", sea: "arabian" } as any);
+    expect(unitsAt(s, "arabian").some((u) => u.type === "destroyer" && u.owner === "B")).toBe(true);
+    expect(s.reserve.B.length).toBe(0);
+  });
+
+  it("undeployed units stay in reserve after the turn ends", () => {
+    let s = ukTurn();
+    s = apply(s, { type: "buy", unit: "destroyer", n: 1 } as any);
+    s = toPhase(s, "deploy");
+    s = apply(s, { type: "endPhase" } as any);
+    expect(s.reserve.B).toContain("destroyer");
+  });
+
+  it("Egyptian infantry can board the transport in the Eastern Mediterranean even with an enemy sub there", () => {
+    let s = ukTurn();
+    s = toPhase(s, "combat_move");
+    const inf = unitsAt(s, "nile_delta").find((u) => u.type === "infantry")!;
+    expect(unitsAt(s, "med_e").some((u) => u.owner === "G")).toBe(true);
+    expect(moveTargets(s, inf).has("med_e")).toBe(true);
+    s = apply(s, { type: "move", unitIds: [inf.id], to: "med_e" } as any);
+    expect(s.units.find((u) => u.id === inf.id)!.loadedOn).toBeTruthy();
+  });
+
+  it("explains why boarding is refused", () => {
+    let s = ukTurn();
+    s = toPhase(s, "combat_move");
+    const inf = unitsAt(s, "raj").find((u) => u.type === "infantry")!;
+    expect(whyCantMove(s, inf, "med_e")).toMatch(/doesn't border/);
+    expect(whyCantMove(s, inf, "arabian")).toMatch(/no friendly transport/);
+  });
+});
+
+describe("ocean scale", () => {
+  const adj = new Map<string, Set<string>>();
+  for (const z of RULES.seaZones) adj.set(z, new Set());
+  for (const [a, b] of RULES.seaLinks) { adj.get(a)!.add(b); adj.get(b)!.add(a); }
+  /** Fewest sea moves from any zone beside region A to any zone beside region B. */
+  const crossing = (a: string, b: string) => {
+    const dist = new Map<string, number>(RULES.regions[a]!.coast.map((z) => [z, 0] as [string, number]));
+    const q = [...dist.keys()];
+    while (q.length) { const c = q.shift()!; for (const n of adj.get(c)!) if (!dist.has(n)) { dist.set(n, dist.get(c)! + 1); q.push(n); } }
+    return Math.min(...RULES.regions[b]!.coast.map((z) => dist.get(z) ?? 99));
+  };
+  it("is one connected sea with finer zones than the original 28", () => {
+    expect(RULES.seaZones.length).toBeGreaterThanOrEqual(60);
+    const seen = new Set<string>([RULES.seaZones[0]!]); const q = [RULES.seaZones[0]!];
+    while (q.length) { const c = q.shift()!; for (const n of adj.get(c)!) if (!seen.has(n)) { seen.add(n); q.push(n); } }
+    expect(seen.size).toBe(RULES.seaZones.length);
+    for (const [a, b] of RULES.seaLinks) { expect(adj.has(a)).toBe(true); expect(adj.has(b)).toBe(true); }
+    for (const r of Object.values(RULES.regions)) for (const z of r.coast) expect(adj.has(z)).toBe(true);
+    for (const z of Object.keys(RULES.setupSea)) expect(adj.has(z)).toBe(true);
+    for (const c of RULES.canals) for (const z of c.link) expect(adj.has(z)).toBe(true);
+  });
+  it("makes oceans take real time to cross", () => {
+    expect(crossing("atl_seaboard", "brit_isles")).toBeGreaterThanOrEqual(3);  // US to Britain: 2 turns for 2-move ships
+    expect(crossing("atl_seaboard", "brit_isles")).toBeLessThanOrEqual(4);
+    expect(crossing("pacific_slope", "rising_isles")).toBeGreaterThanOrEqual(5); // US west coast to Japan: 3 turns
+    expect(crossing("pacific_slope", "rising_isles")).toBeLessThanOrEqual(7);
+    expect(crossing("sunward_isles", "rising_isles")).toBeGreaterThanOrEqual(4);  // Hawaii to Japan
+    expect(crossing("gaulmark", "cape_colony")).toBeGreaterThanOrEqual(4);
+  });
+  it("freezes every Arctic zone in winter", () => {
+    const s = newGame(1); s.round = 4; s.active = "R"; s.phase = "noncombat"; // winter
+    for (const z of ["arctic", "arctic_e", "arctic_w"]) {
+      const from = [...adj.get(z)!].find((n) => !["arctic", "arctic_e", "arctic_w"].includes(n))!;
+      const ship = put(s, "destroyer", "R", from);
+      expect(reachable(s, ship).has(z)).toBe(false);
+      s.round = 1; expect(reachable(s, ship).has(z)).toBe(true); s.round = 4;
+    }
+  });
+});

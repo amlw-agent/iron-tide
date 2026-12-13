@@ -1,0 +1,422 @@
+{
+"arctic": [
+50,
+75,
+"Barents & Kara"
+],
+"norwegian": [
+4,
+68,
+"Norwegian Sea"
+],
+"n_sea": [
+3,
+58.5,
+"North Sea"
+],
+"baltic": [
+19.5,
+58.6,
+"Baltic"
+],
+"irminger": [
+-31,
+62,
+"Irminger Sea"
+],
+"labrador": [
+-54,
+58,
+"Labrador Sea"
+],
+"ne_atl": [
+-20,
+52,
+"North Atlantic"
+],
+"approaches": [
+-11,
+47,
+"W. Approaches"
+],
+"mid_atl": [
+-36,
+47,
+"Mid-Atlantic"
+],
+"grand_banks": [
+-52,
+45,
+"Grand Banks"
+],
+"nw_atl": [
+-68,
+38,
+"Western Atlantic"
+],
+"sargasso": [
+-47,
+30,
+"Sargasso Sea"
+],
+"azores": [
+-28,
+37,
+"Azores"
+],
+"c_atl": [
+-15,
+31,
+"Central Atlantic"
+],
+"caribbean_sea": [
+-76,
+15,
+"Caribbean Sea"
+],
+"antilles": [
+-60,
+17,
+"Lesser Antilles"
+],
+"trop_w": [
+-44,
+14,
+"Tropical Atlantic"
+],
+"trop_e": [
+-26,
+12,
+"Cape Verde"
+],
+"west_africa": [
+-13,
+7,
+"Windward Coast"
+],
+"brazil_n": [
+-34,
+-6,
+"NE Brazil"
+],
+"s_atl_w": [
+-33,
+-22,
+"Brazil Current"
+],
+"plata": [
+-48,
+-38,
+"River Plate"
+],
+"st_helena": [
+-12,
+-12,
+"St Helena Waters"
+],
+"s_atl_e": [
+3,
+-3,
+"Gulf of Guinea"
+],
+"angola": [
+6,
+-20,
+"Angola Basin"
+],
+"s_atl_s": [
+-20,
+-40,
+"South Atlantic"
+],
+"cape": [
+20,
+-42,
+"Southern Ocean"
+],
+"med_w": [
+4,
+38,
+"W. Mediterranean"
+],
+"med_c": [
+14,
+35.5,
+"C. Mediterranean"
+],
+"med_e": [
+28,
+34,
+"E. Mediterranean"
+],
+"black": [
+34,
+43.2,
+"Black Sea"
+],
+"red_sea": [
+38,
+20,
+"Red Sea"
+],
+"arabian": [
+64,
+14,
+"Arabian Sea"
+],
+"somali": [
+55,
+0,
+"Somali Sea"
+],
+"mozambique": [
+41,
+-18,
+"Mozambique"
+],
+"indian_w": [
+62,
+-14,
+"W. Indian Ocean"
+],
+"indian_c": [
+80,
+-4,
+"Central Indian"
+],
+"indian_s": [
+80,
+-30,
+"S. Indian Ocean"
+],
+"bengal": [
+88,
+11,
+"Bay of Bengal"
+],
+"indian_e": [
+103,
+-14,
+"E. Indian Ocean"
+],
+"w_australia": [
+107,
+-30,
+"W. Australia"
+],
+"bight": [
+130,
+-38,
+"Aust. Bight"
+],
+"java_sea": [
+110,
+-6,
+"Java Sea"
+],
+"s_china": [
+113,
+12,
+"South China Sea"
+],
+"celebes": [
+125,
+1,
+"Celebes Sea"
+],
+"arafura": [
+137,
+-10,
+"Arafura Sea"
+],
+"coral": [
+150,
+-16,
+"Coral Sea"
+],
+"tasman": [
+160,
+-38,
+"Tasman Sea"
+],
+"yellow_sea": [
+123,
+36,
+"Yellow Sea"
+],
+"e_china": [
+127,
+28,
+"East China Sea"
+],
+"japan_sea": [
+134,
+43,
+"Sea of Japan"
+],
+"okhotsk": [
+147,
+54,
+"Sea of Okhotsk"
+],
+"jp_east": [
+147,
+37,
+"Japan Trench"
+],
+"nw_pac": [
+135,
+19,
+"Philippine Sea"
+],
+"marianas": [
+150,
+15,
+"Marianas"
+],
+"n_pac": [
+172,
+50,
+"North Pacific"
+],
+"bering": [
+-176,
+62,
+"Bering Sea"
+],
+"aleutians": [
+-163,
+53,
+"Aleutians"
+],
+"gulf_alaska": [
+-146,
+51,
+"Gulf of Alaska"
+],
+"pac_coast": [
+-127,
+40,
+"Pacific Coast"
+],
+"pac_n1": [
+-141,
+36,
+"Northeast Pacific"
+],
+"pac_n2": [
+-156,
+35,
+"North Pacific Gyre"
+],
+"midway": [
+176,
+33,
+"Midway"
+],
+"pac_n4": [
+161,
+34,
+"NW Pacific"
+],
+"e_pac": [
+-130,
+22,
+"Eastern Pacific"
+],
+"mex_pac": [
+-108,
+17,
+"Mexican Pacific"
+],
+"hawaii": [
+-155,
+20,
+"Hawaii"
+],
+"c_pac": [
+-178,
+20,
+"Central Pacific"
+],
+"wake": [
+165,
+18,
+"Wake"
+],
+"pan_pac": [
+-86,
+6,
+"Gulf of Panama"
+],
+"pac_eq_e": [
+-120,
+3,
+"Equatorial Pacific"
+],
+"carolines": [
+155,
+5,
+"Carolines"
+],
+"peru": [
+-88,
+-14,
+"Peru Current"
+],
+"s_pac_e": [
+-122,
+-20,
+"South Pacific"
+],
+"s_pac_c": [
+-175,
+-18,
+"Samoa"
+],
+"s_pac_w": [
+172,
+-20,
+"Fiji"
+],
+"chile": [
+-86,
+-38,
+"Chile Basin"
+],
+"s_pac_s": [
+-130,
+-42,
+"Southern Pacific"
+],
+"pac_n3": [
+-170,
+34,
+"Mid Pacific"
+],
+"aleut_w": [
+-176,
+50,
+"W. Aleutians"
+],
+"hudson": [
+-85,
+60,
+"Hudson Bay"
+],
+"arctic_w": [
+-110,
+76,
+"Canadian Arctic"
+],
+"arctic_e": [
+140,
+75,
+"East Siberian Sea"
+],
+"eq_atl": [
+-22,
+1,
+"Equatorial Atlantic"
+]
+}

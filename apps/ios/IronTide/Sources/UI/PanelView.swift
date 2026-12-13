@@ -1,0 +1,258 @@
+// The command panel: phase controls, attack planning and the selected territory. The same content is a
+// side column in wide windows and a bottom drawer in narrow ones.
+import SwiftUI
+
+struct PanelView: View {
+    let store: GameStore
+    let game: GameVM
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if let winner = game.header.winner { winnerCard(winner) } else {
+                if let plan = game.panel.plan { planCard(plan) }
+                if game.panel.location != nil && prefersLocationFirst { locationCard(game.panel.location!); phaseCard }
+                else { phaseCard; if let loc = game.panel.location { locationCard(loc) } }
+            }
+            if let r = game.panel.report {
+                Card {
+                    Text("LAST BATTLE · \(r.name)").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+                    ForEach(Array(r.lines.enumerated()), id: \.offset) { Text($0.element).font(.caption).foregroundStyle(Theme.dim) }
+                }
+            }
+        }
+        .foregroundStyle(Theme.text)
+    }
+
+    /// While picking units the territory list is what the player needs; keep it on top.
+    private var prefersLocationFirst: Bool {
+        ["combat_move", "noncombat"].contains(game.header.phase) && (game.panel.location?.canSelect ?? false)
+    }
+
+    private func winnerCard(_ winner: String) -> some View {
+        Card {
+            Text(winner == "draw" ? "A draw" : "\(winner) win!").font(.title2.bold())
+            Text(game.header.winReason ?? "").foregroundStyle(Theme.dim)
+            Button("New game") { store.send(["kind": "quit"]) }.buttonStyle(.brassProminent)
+        }
+    }
+
+    // MARK: - Phase
+
+    private var phaseCard: some View {
+        Card {
+            HStack {
+                Text(game.header.phaseLabel).font(.headline)
+                if game.header.bot { ProgressView().controlSize(.small); Text("\(game.header.name) is moving…").font(.caption).foregroundStyle(Theme.dim) }
+                Spacer()
+                if game.header.canUndo { Button("Undo", systemImage: "arrow.uturn.backward") { store.send(["kind": "undo"]) }.buttonStyle(.brass) }
+            }
+            if game.header.human {
+                Text(game.panel.help).font(.footnote).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                controls
+            }
+        }
+    }
+
+    @ViewBuilder private var controls: some View {
+        switch game.header.phase {
+        case "research": research
+        case "purchase": if let shop = game.panel.shop { purchase(shop) }
+        case "combat": combat
+        case "deploy": if let d = game.panel.deploy { deploy(d) }
+        default: moves
+        }
+    }
+
+    private var research: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110))], spacing: 8) {
+            ForEach(game.panel.research ?? []) { r in
+                Button { store.send(["kind": "research", "attempts": r.n]) } label: { Text(r.title).frame(maxWidth: .infinity) }
+                    .buttonStyle(.brass).disabled(!r.enabled)
+            }
+        }
+    }
+
+    private func purchase(_ shop: PanelVM.Shop) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { store.send(["kind": "endPhase"]) } label: { Text("Done buying").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
+            Text("Reserve \(shop.reserve) · production \(shop.capacity) per turn").font(.caption).foregroundStyle(Theme.dim)
+            ForEach(shop.rows) { row in
+                HStack(spacing: 8) {
+                    PieceIcon(owner: game.header.active, type: row.unit)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(row.label).font(.subheadline.weight(.medium))
+                        Text("\(row.cost)¢ · \(row.stats)").font(.caption2).foregroundStyle(Theme.dim)
+                    }
+                    Spacer(minLength: 4)
+                    stepper(count: row.count, minus: row.count > 0, plus: row.canBuy, name: row.label,
+                            down: { store.send(["kind": "unbuy", "unit": row.unit]) }, up: { store.send(["kind": "buy", "unit": row.unit]) })
+                }
+            }
+            Text("Industrial facilities").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim).padding(.top, 6)
+            ForEach(shop.facilities) { f in
+                HStack {
+                    Button(f.name) { store.focus(on: f.id) }.buttonStyle(.plain).font(.subheadline)
+                    Spacer()
+                    Text(f.capacity).font(.caption.monospacedDigit()).foregroundStyle(f.damage > 0 ? Theme.bad : Theme.dim)
+                    if f.damage > 0 { Button("Repair \(f.repair)¢") { store.send(["kind": "repair", "at": f.id, "points": f.repair]) }.buttonStyle(.brass).disabled(f.repair < 1) }
+                }
+            }
+            Button(shop.building ? "Cancel, or tap a territory" : "Build a facility · \(shop.buildCost)¢") { store.send(["kind": "toggleBuild"]) }
+                .buttonStyle(.brass(on: shop.building)).disabled(!shop.canBuild)
+        }
+    }
+
+    private func stepper(count: Int, minus: Bool, plus: Bool, name: String, down: @escaping () -> Void, up: @escaping () -> Void) -> some View {
+        HStack(spacing: 6) {
+            Button(action: down) { Image(systemName: "minus").frame(width: 18) }.buttonStyle(.brass).disabled(!minus).accessibilityLabel("Fewer \(name)")
+            Text("\(count)").font(.subheadline.weight(.semibold).monospacedDigit()).frame(minWidth: 22)
+            Button(action: up) { Image(systemName: "plus").frame(width: 18) }.buttonStyle(.brass).disabled(!plus).accessibilityLabel("More \(name)")
+        }
+    }
+
+    private var combat: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let battles = game.panel.battles ?? []
+            if battles.isEmpty { Text("No battles pending.").font(.caption).foregroundStyle(Theme.dim) }
+            ForEach(battles) { b in
+                Button { store.focus(on: b.loc); store.send(["kind": "openBattle", "loc": b.loc]) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack { Text(b.name).font(.subheadline.bold()); Spacer(); if let w = b.win { Text("\(Int((w * 100).rounded()))% win").foregroundStyle(w > 0.5 ? Theme.good : Theme.bad) } }
+                        Text("\(b.attackers)  vs  \(b.defenders)").font(.caption).foregroundStyle(Theme.dim).multilineTextAlignment(.leading)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                }.buttonStyle(.brass)
+            }
+            ForEach(game.panel.raids ?? []) { r in Button("Bomb the facility at \(r.name)") { store.send(["kind": "raid", "unitId": r.unitId]) }.buttonStyle(.brass) }
+            Button { store.send(["kind": "endPhase"]) } label: { Text(battles.isEmpty ? "Continue" : "Resolve battles first").frame(maxWidth: .infinity) }
+                .buttonStyle(.brassProminent).disabled(!battles.isEmpty)
+        }
+    }
+
+    private func deploy(_ d: PanelVM.Deploy) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if d.types.isEmpty { Text("Nothing in reserve.").font(.caption).foregroundStyle(Theme.dim) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130))], spacing: 8) {
+                ForEach(d.types) { t in
+                    Button { store.send(["kind": "deployType", "unit": t.unit]) } label: {
+                        HStack { PieceIcon(owner: game.header.active, type: t.unit, size: 20); Text("×\(t.count)") }.frame(maxWidth: .infinity)
+                    }.buttonStyle(.brass(on: t.selected)).accessibilityLabel("\(t.label), \(t.count)")
+                }
+            }
+            if let hint = d.hint { Text(hint).font(.caption).foregroundStyle(Theme.brass) }
+            if !d.types.isEmpty {
+                ForEach(d.capacity) { c in
+                    HStack { Button(c.name) { store.focus(on: c.id) }.buttonStyle(.plain); Spacer(); Text("\(c.left) of \(c.of) left").foregroundStyle(Theme.dim) }.font(.caption)
+                }
+            }
+            EndTurnButton(title: "End turn", warning: d.types.isEmpty ? nil : "Keep them in reserve and end turn") { store.send(["kind": "endPhase"]) }
+        }
+    }
+
+    private var moves: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let unlanded = game.panel.unlanded ?? []
+            EndTurnButton(title: game.header.phase == "combat_move" ? "Go to combat" : "Finish moves",
+                          warning: unlanded.isEmpty ? nil : "Yes, lose \(unlanded.count) aircraft") { store.send(["kind": "endPhase"]) }
+            if !unlanded.isEmpty {
+                Text("Aircraft still to land").font(.caption.weight(.semibold)).foregroundStyle(Theme.bad)
+                ForEach(Array(unlanded.enumerated()), id: \.offset) { _, u in
+                    Button { store.focus(on: u.loc); store.tap(u.loc) } label: { Label(u.text, systemImage: "exclamationmark.triangle").font(.caption) }.buttonStyle(.plain)
+                }
+            }
+            if let moves = game.panel.moves, !moves.isEmpty {
+                Text("Planned moves").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+                ForEach(moves) { m in
+                    VStack(alignment: .leading, spacing: 1) { Text(m.text).font(.caption); Text(m.sub).font(.caption2).foregroundStyle(Theme.dim) }
+                }
+            }
+        }
+    }
+
+    // MARK: - Attack plan
+
+    private func planCard(_ plan: PanelVM.Plan) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Attack \(plan.name)").font(.headline)
+            Text(plan.army).font(.caption)
+            if let odds = plan.odds { OddsBar(odds: odds).padding(8).background(Theme.ink, in: .rect(cornerRadius: 8)) }
+            if !plan.legal { Text("That attack isn't legal.").font(.caption) }
+            if plan.order.count > 1 {
+                Text("Losses are taken left to right. Tap a unit to move it earlier.").font(.caption2)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack { ForEach(plan.order) { o in
+                        Button(o.label) { store.send(["kind": "planOrder", "unit": o.unit]) }.buttonStyle(.brass)
+                    } }
+                }
+            }
+            Toggle("Keep one land unit alive (dies last)", isOn: Binding(get: { plan.keepLand }, set: { store.send(["kind": "keepLand", "on": $0]) }))
+                .font(.caption).tint(Theme.good)
+            HStack {
+                Button { store.send(["kind": "planConfirm"]) } label: { Text("Confirm attack").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent).disabled(!plan.legal)
+                Button("Cancel") { store.send(["kind": "planCancel"]) }.buttonStyle(.brass)
+            }
+        }
+        .foregroundStyle(Theme.paperInk)
+        .padding(14)
+        .background(Theme.paper, in: .rect(cornerRadius: 12))
+    }
+
+    // MARK: - Territory
+
+    private func locationCard(_ loc: PanelVM.Location) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Circle().fill(store.color(game.map.owners[loc.id] ?? "N")).frame(width: 9, height: 9)
+                    Text(loc.name).font(.headline)
+                    Spacer()
+                    Button("Close", systemImage: "xmark") { store.tap(nil) }.labelStyle(.iconOnly).foregroundStyle(Theme.dim)
+                }
+                Text(loc.subtitle).font(.caption).foregroundStyle(Theme.dim)
+                ForEach(loc.barriers, id: \.self) { Label($0, systemImage: "mountain.2").font(.caption2).foregroundStyle(Theme.dim) }
+            }
+            if loc.rows.isEmpty { Text("No units.").font(.caption).foregroundStyle(Theme.dim) }
+            ForEach(loc.rows) { row in
+                HStack(spacing: 8) {
+                    PieceIcon(owner: row.owner, type: row.type)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(row.label).font(.subheadline.weight(.medium))
+                        Text([row.stats, row.detail].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption2).foregroundStyle(Theme.dim)
+                    }
+                    Spacer(minLength: 4)
+                    if row.movable {
+                        stepper(count: row.selected, minus: row.selected > 0, plus: row.selected < row.max, name: row.label,
+                                down: { store.send(["kind": "bump", "key": row.key, "delta": -1]) }, up: { store.send(["kind": "bump", "key": row.key, "delta": 1]) })
+                    }
+                }
+                .opacity(row.mine ? 1 : 0.75)
+            }
+            if loc.canSelect {
+                HStack {
+                    Button("Select all") { store.send(["kind": "selectAll"]) }.buttonStyle(.brass)
+                    Button("Clear") { store.send(["kind": "clearPick"]) }.buttonStyle(.brass).disabled(loc.picked == 0)
+                    if loc.ukAvailable { Button("Imperial shipping") { store.send(["kind": "ukMode"]) }.buttonStyle(.brass(on: loc.ukOn)) }
+                }
+            }
+            if loc.picked > 0 { Text("\(loc.picked) selected. Tap a highlighted place on the map.").font(.caption).foregroundStyle(Theme.brass) }
+        }
+    }
+}
+
+/// Ends a phase; asks for a second tap when doing so would lose or strand something.
+struct EndTurnButton: View {
+    let title: String
+    let warning: String?
+    let action: () -> Void
+    @State private var asking = false
+
+    var body: some View {
+        if asking, let warning {
+            HStack {
+                Button(warning) { asking = false; action() }.buttonStyle(.brass).foregroundStyle(Theme.bad)
+                Button("Go back") { asking = false }.buttonStyle(.brass)
+            }
+        } else {
+            Button { if warning == nil { action() } else { asking = true } } label: { Text(title).frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
+        }
+    }
+}

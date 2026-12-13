@@ -1,0 +1,24 @@
+/* GENERATED from packages/design/tokens.json by `pnpm tokens`. Do not edit. */
+:root {
+  --ink: #15110c;
+  --ink-2: #1d1812;
+  --ink-3: #28211a;
+  --line: #3a3126;
+  --line-soft: #2b241b;
+  --text: #efe6d0;
+  --dim: #a39577;
+  --faint: #75694f;
+  --brass: #d6a94a;
+  --brass-2: #b8892e;
+  --paper: #eadcb6;
+  --paper-ink: #2c2110;
+  --good: #4fae73;
+  --bad: #cf5a49;
+  --power-j: #d4a017;
+  --power-b: #7a3fb0;
+  --power-g: #4a5d73;
+  --power-a: #2f9e4f;
+  --power-r: #c0392b;
+  --power-n: #9a8f6c;
+  --r: 10px; --r-sm: 7px;
+}

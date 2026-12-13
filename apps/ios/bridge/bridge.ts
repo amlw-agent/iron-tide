@@ -1,0 +1,490 @@
+// The native app's brain: the SAME rules engine the web app and server run, plus the turn-flow logic
+// from apps/web (selection, attack planning, undo, bots), exposed as `IronTide.dispatch(json) -> json`.
+// Swift only draws the returned view model and reports what the player touched.
+import {
+  RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, reachable, whyCantMove, hubsBesideSea, pendingBattles,
+  hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
+  incomeOf, vpOf, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
+  canLand, unitById, simulateBattle, previewBattle, retreatOptions, canalState, EngineError,
+  type Action, type GameState, type PowerId, type Unit, type UnitType,
+} from "../../../packages/engine/src/index";
+import { runScenario } from "../../../packages/scenarios/src/run";
+import { powerColors } from "../../../packages/design/src/tokens";
+import { freshBattleScene, markPlayed, type Replay } from "../../web/src/combat3d/replay";
+
+type Controller = "human" | "bot";
+interface Session { game: GameState; history: GameState[]; acts: Action[]; controllers: Record<PowerId, Controller> }
+interface UI {
+  selected: string | null; picked: string[]; mode: "move" | "uk"; deployUnit: UnitType | null; deployHub: string | null;
+  build: boolean; plan: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean;
+}
+
+const SAVE_REV = 3;
+const COLORS: Record<string, string> = powerColors; // shared with the web via @game/design
+const PHASE_LABEL: Record<string, string> = { research: "Research", purchase: "Purchase", combat_move: "Attack moves", combat: "Combat", noncombat: "Support moves", deploy: "Deploy" };
+const PHASE_HELP: Record<string, string> = {
+  research: "Spend credits hunting for a breakthrough (hit on 1–2). Optional.",
+  purchase: "Buy units, repair bombed facilities or build a new one. Units wait in reserve until the deploy phase.",
+  combat_move: "Only units that fight may move now: pick units, then tap an enemy or neutral destination.",
+  combat: "Open each battle, check the odds, then fight it out.",
+  noncombat: "Reposition. Aircraft must finish on friendly land or a carrier or they are lost.",
+  deploy: "Place purchased units at facilities you've held since the turn began. Ships go to a sea zone beside one.",
+};
+const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "transport", "submarine", "destroyer", "cruiser", "carrier", "battleship"];
+const NO_UNDO = new Set(["fight", "retreat", "raid", "research"]);
+
+const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const label = (t: string) => (t === "aa_gun" ? "AA gun" : t[0]!.toUpperCase() + t.slice(1).replace("_", " "));
+const owner = (o: string) => (o === "N" ? "Neutral" : RULES.factions[o as PowerId].name);
+const tally = (us: { type: string }[]) => {
+  const m = new Map<string, number>();
+  for (const u of us) m.set(u.type, (m.get(u.type) ?? 0) + 1);
+  return [...m].map(([t, n]) => `${n} ${label(t).toLowerCase()}`).join(", ");
+};
+
+let session: Session | null = null;
+const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, plan: null, planOrder: null, battle: null, watch3d: true });
+let ui = freshUI();
+let toast: string | null = null;
+let replays: { replay: Replay; outcome: string }[] = [];
+let played = new Map<string, number>();
+let phaseKey = "";
+let dirty = false;
+
+const say = (m: string) => { toast = m; };
+const human = () => !!session && !session.game.winner && session.controllers[session.game.active] === "human";
+
+const OUTCOME: Record<string, string> = { attacker_won: "Victory", defender_won: "Attack repelled", retreated: "Retreat", draw: "Mutual destruction", stalemate: "Stalemate", ongoing: "" };
+/** Queue a 3D scene for any freshly fought rounds (same rules as the web's Combat3DHost). */
+function watchBattles() {
+  const s = session!, scene = freshBattleScene(s.game, s.controllers, played, ui.watch3d);
+  if (scene) replays.push(scene);
+}
+
+function act(a: Action, quiet = false): boolean {
+  const cur = session!;
+  try {
+    const game = apply(cur.game, a);
+    let history = NO_UNDO.has(a.type) ? [] : [...cur.history.slice(-40), cur.game];
+    if (a.type === "endPhase" && game.active !== cur.game.active) history = [];
+    cur.acts = history.length ? [...cur.acts, a].slice(-history.length) : [];
+    cur.history = history;
+    cur.game = game;
+    dirty = true;
+    watchBattles();
+    return true;
+  } catch (e) {
+    if (!quiet) say(e instanceof EngineError ? e.message : "Something went wrong");
+    return false;
+  }
+}
+
+const clearPick = () => { ui.picked = []; ui.mode = "move"; ui.plan = null; ui.planOrder = null; };
+
+function targetsFor(game: GameState, picked: Unit[]): Set<string> {
+  if (!human() || !picked.length) return new Set();
+  if (ui.mode === "uk") return new Set(Object.keys(RULES.regions).filter((r) => game.owners[r] === "B" && r !== picked[0]!.loc && regionCoast(r).length > 0));
+  const sets = picked.map((u) => new Set<string>(moveTargets(game, u).keys()));
+  return new Set([...sets[0]!].filter((k) => sets.every((s) => s.has(k))));
+}
+const pickedUnits = () => ui.picked.map((id) => unitById(session!.game, id)).filter(Boolean) as Unit[];
+const deployTargets = (game: GameState) => !ui.deployUnit || game.phase !== "deploy" ? new Set<string>()
+  : new Set(game.heldHubs.filter((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h)));
+const buildTargets = (game: GameState) => !human() || !ui.build || game.phase !== "purchase" ? new Set<string>()
+  : new Set(Object.keys(RULES.regions).filter((id) => !facilityBlock(game, id, game.active)));
+
+function tap(id: string | null) {
+  const game = session!.game;
+  if (!id) { ui.selected = null; if (!ui.plan) clearPick(); return; }
+  if (!human()) { ui.selected = id; return; }
+  if (ui.build && game.phase === "purchase") {
+    if (buildTargets(game).has(id)) act({ type: "buildFacility", at: id });
+    ui.build = false; ui.selected = id; return;
+  }
+  if (game.phase === "deploy" && ui.deployUnit) {
+    const unit = ui.deployUnit, ship = def(unit).dom === "sea";
+    if (ship && isSea(id)) {
+      const hubs = hubsBesideSea(game, id);
+      const hub = ui.deployHub && hubs.includes(ui.deployHub) ? ui.deployHub : hubs.length === 1 ? hubs[0]! : null;
+      if (hub) { if (act({ type: "deploy", unit, at: hub, sea: id })) { ui.deployHub = null; ui.selected = id; } }
+      else if (hubs.length > 1) say(`Several of your facilities border ${nm(id)}. Tap the facility to deploy from first.`);
+      else say(ui.deployHub ? `${nm(id)} doesn't border ${nm(ui.deployHub)}. Tap a highlighted sea zone.` : `None of your facilities with capacity left borders ${nm(id)}.`);
+    } else if (!deployTargets(game).has(id)) {
+      say(game.heldHubs.includes(id) ? `${nm(id)} has no capacity left this turn.` : hasFacility(game, id) ? `${nm(id)} isn't usable: it wasn't held at the start of your turn.` : "Units deploy only at your industrial facilities (highlighted).");
+      ui.selected = id;
+    } else if (ship) {
+      if (!regionCoast(id).length) say(`${nm(id)} is landlocked, so ships can't be placed there.`);
+      else { ui.deployHub = id; ui.selected = id; }
+    } else if (act({ type: "deploy", unit, at: id })) ui.selected = id;
+    if (ui.deployUnit && !session!.game.reserve[session!.game.active].includes(ui.deployUnit)) ui.deployUnit = null;
+    return;
+  }
+  if (ui.plan) { if (id === ui.plan) return; ui.plan = null; ui.planOrder = null; }
+  const picked = pickedUnits();
+  const targets = targetsFor(game, picked);
+  if (picked.length && targets.has(id)) {
+    const enemy = hostileAt(game, id, powerTeam(game.active)).length > 0;
+    const attack = ui.mode !== "uk" && (isSea(id) ? enemy : enemy || game.owners[id] === "N");
+    if (attack) {
+      ui.plan = id; ui.selected = id;
+      ui.planOrder = defaultOrder(game);
+      return;
+    }
+    const ok = ui.mode === "uk" ? act({ type: "ukShip", unitId: ui.picked[0]!, to: id }) : act({ type: "move", unitIds: ui.picked, to: id });
+    if (ok) { clearPick(); ui.selected = id; }
+    return;
+  }
+  if (picked.length && game.phase === "combat_move") {
+    const why = picked.map((u) => whyCantMove(game, u, id)).find(Boolean);
+    if (why) { say(why); return; }
+  }
+  ui.selected = id; clearPick();
+}
+
+/** Cheapest-first (or costliest-first) casualty order, matching the web's default. */
+function defaultOrder(game: GameState): UnitType[] {
+  const dir = game.policy.attOrder === "costly" ? -1 : 1;
+  return [...UNIT_ORDER].sort((a, b) => (def(a).cost - def(b).cost) * dir);
+}
+
+/** A slimmed copy of the state for Monte-Carlo odds, so hundreds of trials don't clone the whole war diary. */
+const slim = (g: GameState): GameState => ({ ...g, diary: [], history: [], log: [], chat: [] });
+const simCache = new Map<string, unknown>();
+function sim(g: GameState, loc: string, trials: number) {
+  const here = g.units.filter((u) => u.loc === loc || u.type === "battleship" || u.type === "cruiser").map((u) => `${u.id}${u.loc}${u.dmg}`).join();
+  const key = `${loc}|${g.rng}|${g.policy.attLandLast}|${g.policy.attOrder}|${JSON.stringify(g.lossOrders?.[loc] ?? null)}|${here}`;
+  let r = simCache.get(key);
+  if (r === undefined) {
+    try {
+      const s = simulateBattle(slim(g), loc, trials);
+      r = { win: s.win, draw: s.draw, lose: s.lose, rounds: s.rounds, attLoss: s.attLossCost, defLoss: s.defLossCost };
+    } catch { r = null; }
+    if (simCache.size > 40) simCache.clear();
+    simCache.set(key, r);
+  }
+  return r;
+}
+
+function retreat(loc: string) {
+  const to = retreatOptions(session!.game, loc)[0];
+  act({ type: "retreat", loc, to: typeof to === "string" ? to : undefined });
+}
+
+function botStep() {
+  const s = session;
+  if (!s || s.game.winner || s.controllers[s.game.active] !== "bot" || replays.length) return;
+  const a = botAction(s.game);
+  if (!act(a, true)) {
+    if (!act({ type: "endPhase" }, true) && s.game.phase === "combat") {
+      const loc = Object.keys(s.game.battles)[0];
+      if (loc) act({ type: "retreat", loc }, true);
+    }
+  }
+}
+
+function handle(e: any) {
+  if (e.kind === "newGame") {
+    const controllers = e.controllers as Record<PowerId, Controller>;
+    session = { game: newGame(e.seed >>> 0, e.toggles ?? {}), history: [], acts: [], controllers };
+    const watch3d = ui.watch3d; ui = freshUI(); ui.watch3d = watch3d; replays = []; played = new Map(); dirty = true; return;
+  }
+  if (e.kind === "load") {
+    try {
+      const s = JSON.parse(e.data);
+      if (s.rev !== SAVE_REV || s.game?.version !== 1) { say("Your saved game is from an older version. Start a new one."); return; }
+      session = { game: s.game, history: [], acts: [], controllers: s.controllers };
+      ui = freshUI(); ui.watch3d = s.watch3d ?? true; replays = []; played = new Map();
+      markPlayed(session.game, played);
+    } catch { say("Couldn't read the saved game."); }
+    return;
+  }
+  if (!session) return;
+  const game = session.game;
+  switch (e.kind) {
+    case "tap": tap(e.loc ?? null); break;
+    case "bump": {
+      const rows = locationRows(game, ui.selected!);
+      const row = rows.find((r) => r.key === e.key);
+      if (!row) break;
+      const cur = ui.picked.filter((id) => row.ids.includes(id));
+      const base = ui.picked.filter((id) => !row.ids.includes(id) && unitById(game, id)?.loc === ui.selected);
+      const n = Math.max(0, Math.min(row.ids.length, cur.length + e.delta));
+      ui.picked = [...base, ...row.ids.slice(0, n)];
+      ui.plan = null; ui.planOrder = null;
+      break;
+    }
+    case "order": { // a line drawn from one place to another, as with Apple Pencil: send everyone there who can go
+      const game = session.game;
+      if (!human() || (game.phase !== "combat_move" && game.phase !== "noncombat")) break;
+      clearPick();
+      const mine = locationRows(game, e.from).filter((r) => r.movable).flatMap((r) => r.ids).map((id) => unitById(game, id)!);
+      const able = mine.filter((u) => moveTargets(game, u).has(e.to));
+      if (!able.length) {
+        const why = game.phase === "combat_move" ? mine.map((u) => whyCantMove(game, u, e.to)).find(Boolean) : undefined;
+        say(why ?? `Nothing in ${nm(e.from)} can reach ${nm(e.to)}.`);
+        break;
+      }
+      ui.selected = e.from; ui.picked = able.map((u) => u.id);
+      tap(e.to);
+      break;
+    }
+    case "selectAll": ui.picked = locationRows(game, ui.selected!).filter((r) => r.movable).flatMap((r) => r.ids); ui.plan = null; break;
+    case "clearPick": clearPick(); break;
+    case "ukMode": ui.mode = ui.mode === "uk" ? "move" : "uk"; break;
+    case "research": act({ type: "research", attempts: e.attempts }); break;
+    case "buy": act({ type: "buy", unit: e.unit, n: 1 }); break;
+    case "unbuy": act({ type: "unbuy", unit: e.unit, n: 1 }); break;
+    case "repair": act({ type: "repair", at: e.at, points: e.points }); break;
+    case "toggleBuild": ui.build = !ui.build; break;
+    case "deployType": ui.deployUnit = ui.deployUnit === e.unit ? null : e.unit; ui.deployHub = null; break;
+    case "endPhase": {
+      if (!human()) break;
+      clearPick(); ui.deployUnit = null; ui.deployHub = null; ui.build = false;
+      act({ type: "endPhase" }); break;
+    }
+    case "raid": act({ type: "raid", unitId: e.unitId }); break;
+    case "undo": {
+      const prev = session.history.pop();
+      if (prev) { session.game = prev; session.acts.pop(); clearPick(); dirty = true; }
+      break;
+    }
+    case "planOrder": if (ui.planOrder) {
+      const o = [...ui.planOrder], i = o.indexOf(e.unit);
+      if (i > 0) { [o[i - 1], o[i]] = [o[i]!, o[i - 1]!]; ui.planOrder = o; }
+    } break;
+    case "planConfirm": if (ui.plan && act({ type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined })) { const to = ui.plan; clearPick(); ui.selected = to; } break;
+    case "planCancel": ui.plan = null; ui.planOrder = null; break;
+    case "openBattle": ui.battle = e.loc; break;
+    case "closeBattle": ui.battle = null; break;
+    case "fight": act({ type: "fight", loc: e.loc, mode: e.mode }); break;
+    case "retreat": retreat(e.loc); break;
+    case "keepLand": act({ type: "policy", policy: { attLandLast: e.on } }); break;
+    case "botStep": botStep(); break;
+    case "replayDone": replays.shift(); break;
+    case "setController": session.controllers[e.power as PowerId] = e.controller; dirty = true; break;
+    case "setWatch3d": ui.watch3d = e.on; if (!e.on) replays = []; dirty = true; break;
+    case "quit": session = null; ui = freshUI(); replays = []; dirty = true; break;
+  }
+}
+
+interface Row { key: string; ids: string[]; owner: string; type: UnitType; label: string; detail: string; stats: string; selected: number; max: number; movable: boolean; mine: boolean }
+function locationRows(game: GameState, loc: string): Row[] {
+  const here = game.units.filter((u) => u.loc === loc);
+  const canMove = human() && (game.phase === "combat_move" || game.phase === "noncombat" || game.phase === "combat");
+  const groups = new Map<string, Unit[]>();
+  for (const u of here) {
+    const key = `${u.owner}|${u.type}|${u.loadedOn ? "L" : ""}|${u.moves}|${u.dmg}`;
+    (groups.get(key) ?? groups.set(key, []).get(key)!).push(u);
+  }
+  return [...groups].sort(([, a], [, b]) => (a[0]!.owner === game.active ? -1 : 1) - (b[0]!.owner === game.active ? -1 : 1) || UNIT_ORDER.indexOf(a[0]!.type) - UNIT_ORDER.indexOf(b[0]!.type))
+    .map(([key, g]) => {
+      const u = g[0]!, d = def(u.type), mine = u.owner === game.active;
+      const notes: string[] = [];
+      if (!mine) notes.push(owner(u.owner));
+      if (u.dmg) notes.push("damaged");
+      const carrier = u.loadedOn ? unitById(game, u.loadedOn) : null;
+      if (carrier) notes.push(`aboard ${label(carrier.type).toLowerCase()}`);
+      return {
+        key, ids: g.map((x) => x.id), owner: u.owner, type: u.type, label: `${g.length}× ${label(u.type)}`, detail: notes.join(" · "),
+        stats: `${d.atk}/${d.def_} · ${mine ? `move ${u.moves}/${maxMoves(game, u)}` : `range ${d.move}`}`,
+        selected: g.filter((x) => ui.picked.includes(x.id)).length, max: g.length, mine,
+        movable: mine && canMove && (u.moves > 0 || (!!u.loadedOn && d.dom === "land")),
+      };
+    });
+}
+
+const unlandedAir = (game: GameState) => game.units.filter((u) => u.owner === game.active && def(u.type).dom === "air" && !(u.loadedOn ? !!unitById(game, u.loadedOn) : canLand(game, u, u.loc)));
+
+function panel(game: GameState) {
+  const p = game.active, ph = game.phase, me = human();
+  const out: any = { help: PHASE_HELP[ph] };
+  if (ui.build) out.help = "Tap a highlighted territory to build a facility there (ready next turn).";
+  if (ui.deployHub) out.help = "Now tap a highlighted sea zone beside the facility.";
+  if (me && ph === "research") {
+    const c = researchCost(game, p);
+    out.research = [0, 1, 2, 3].map((n) => ({ n, title: n === 0 ? "Skip" : `${n} ${n === 1 ? "try" : "tries"} · ${n * c}`, enabled: n * c <= game.credits[p] }));
+  }
+  if (me && ph === "purchase") {
+    out.shop = {
+      capacity: game.heldHubs.reduce((a, h) => a + hubCapacity(game, h), 0), reserve: game.reserve[p].length,
+      rows: UNIT_ORDER.map((t) => { const d = def(t), cost = unitCost(game, p, t); return { unit: t, label: label(t), cost, stats: `${d.atk}/${d.def_} · move ${d.move}${d.hp > 1 ? " · 2 hp" : ""}`, count: game.reserve[p].filter((x) => x === t).length, canBuy: cost <= game.credits[p] }; }),
+      facilities: Object.keys(facilityMap(game)).filter((h) => game.owners[h] === p).map((h) => {
+        const dmg = facilityDamage(game, h), pts = Math.min(dmg, game.credits[p]);
+        return { id: h, name: nm(h), capacity: `${hubCapacity(game, h)}/${facilityMax(game, h)}`, damage: dmg, repair: pts };
+      }),
+      building: ui.build, canBuild: ui.build || game.credits[p] >= FACILITY_COST, buildCost: FACILITY_COST,
+    };
+  }
+  if (me && ph === "combat") {
+    out.battles = pendingBattles(game).map((loc) => {
+      const { atk, dfn } = battleSides(game, loc);
+      return { loc, name: nm(loc), attackers: tally(atk), defenders: tally(dfn), win: (sim(game, loc, 80) as any)?.win ?? null };
+    });
+    out.raids = game.units.filter((u) => u.owner === p && u.type === "bomber" && !isSea(u.loc) && hasFacility(game, u.loc) && game.owners[u.loc] !== "N" && powerTeam(game.owners[u.loc] as PowerId) !== powerTeam(p) && !u.raiding)
+      .map((u) => ({ unitId: u.id, name: nm(u.loc) }));
+  }
+  if (me && ph === "deploy") {
+    out.deploy = {
+      types: [...new Set(game.reserve[p])].map((t) => ({ unit: t, label: label(t), count: game.reserve[p].filter((x) => x === t).length, selected: ui.deployUnit === t })),
+      capacity: game.heldHubs.map((h) => ({ id: h, name: nm(h), left: Math.max(0, hubCapacity(game, h) - (game.deployed[h] ?? 0)), of: hubCapacity(game, h) })),
+      hint: ui.deployUnit ? (def(ui.deployUnit).dom === "sea" ? `Tap a highlighted sea zone beside a facility to place the ${label(ui.deployUnit).toLowerCase()}.` : `Tap a highlighted facility to place a ${label(ui.deployUnit).toLowerCase()}.`) : null,
+    };
+  }
+  if (me && (ph === "combat_move" || ph === "noncombat")) {
+    out.moves = session!.acts.map((a, i) => {
+      if (a.type !== "move" || session!.history[i]?.phase !== ph) return null;
+      const us = a.unitIds.map((id) => session!.history[i]!.units.find((u) => u.id === id)).filter(Boolean) as Unit[];
+      return { index: i, text: tally(us), sub: `${nm(us[0]?.loc ?? "")} → ${nm(a.to)}` };
+    }).filter(Boolean);
+  }
+  if (me && ph === "noncombat") out.unlanded = unlandedAir(game).map((u) => ({ loc: u.loc, text: `${label(u.type)} at ${nm(u.loc)}` }));
+
+  const loc = ui.selected;
+  if (loc) {
+    const reg = RULES.regions[loc];
+    const rows = locationRows(game, loc);
+    const ice = !reg && isIceZone(loc) && game.toggles.arctic_winter !== false ? (arcticFrozen(game) ? " · frozen until spring" : arcticFreezesNext(game) ? " · freezes next round" : "") : "";
+    out.location = {
+      id: loc, name: nm(loc),
+      subtitle: reg ? `${owner(game.owners[loc]!)} · income ${reg.income}${reg.vp ? " · victory point" : ""}${hasFacility(game, loc) ? ` · facility ${hubCapacity(game, loc)}/${facilityMax(game, loc)}` : ""} · ${reg.terrain}` : `Sea zone${ice}`,
+      barriers: reg && game.toggles.impassable_borders !== false ? RULES.impassable.filter((b) => b.link.includes(loc)).map((b) => `${b.name}: no land route to ${nm(b.link[0] === loc ? b.link[1] : b.link[0])}.`) : [],
+      rows: rows.map(({ ids: _ids, ...r }) => r),
+      canSelect: rows.some((r) => r.movable), picked: ui.picked.length,
+      ukAvailable: me && p === "B" && game.toggles.power_abilities && ph === "noncombat" && !game.ukSeaUsed && ui.picked.length === 1, ukOn: ui.mode === "uk",
+    };
+  }
+  if (ui.plan && ui.picked.length) {
+    let hypo: GameState | null = null;
+    try { hypo = apply(slim(game), { type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined }); } catch { hypo = null; }
+    const units = pickedUnits(), types = new Set(units.map((u) => u.type));
+    out.plan = {
+      name: nm(ui.plan), army: tally(units), legal: !!hypo,
+      order: (ui.planOrder ?? []).filter((t) => types.has(t)).map((t) => ({ unit: t, label: label(t) })),
+      odds: hypo ? sim(hypo, ui.plan, 100) : null, keepLand: game.policy.attLandLast,
+    };
+  }
+  if (game.lastReport) out.report = { name: nm(game.lastReport.loc), lines: game.lastReport.lines.slice(-5) };
+  return out;
+}
+
+function battleView(game: GameState) {
+  const loc = ui.battle;
+  if (!loc || game.phase !== "combat" || !human()) { ui.battle = null; return null; }
+  const report = game.lastReport?.loc === loc && game.battles[loc] ? game.lastReport : undefined;
+  const live = previewBattle(game, loc) as any;
+  const history = report?.history ?? game.battles[loc]?.history ?? [];
+  const last = history[history.length - 1];
+  const pending = pendingBattles(game).includes(loc);
+  const units = (us: any[]) => {
+    const m = new Map<string, any>();
+    for (const u of us) { const k = `${u.owner}|${u.type}|${u.dmg}|${u.need}`; const it = m.get(k) ?? { key: k, owner: u.owner, type: u.type, label: label(u.type), need: u.need ?? 0, damaged: u.dmg > 0, n: 0 }; it.n++; m.set(k, it); }
+    return [...m.values()];
+  };
+  const dice = (rolls: any[]) => rolls.filter((r) => r.need > 0).map((r, i) => ({ id: i, type: r.type, owner: r.owner, need: r.need, roll: r.roll, hit: r.hit }));
+  const lost = (cas: any[]) => cas.length ? tally(cas) : "none";
+  return {
+    loc, name: nm(loc), sea: !!live.sea, amphib: !!live.amphib, pending, round: game.battles[loc]?.round ?? 0,
+    attacker: game.active, defender: live.def[0]?.owner ?? report?.start?.def[0]?.owner ?? "N",
+    attUnits: units(live.att), defUnits: units(live.def),
+    odds: pending ? sim(game, loc, 120) : null,
+    canRetreat: pending && (game.battles[loc]?.round ?? 0) > 0,
+    keepLand: game.policy.attLandLast,
+    last: last ? {
+      n: last.n,
+      pre: (last.pre ?? []).map((e: any, i: number) => ({ id: i, label: e.label, attacker: e.side === "attacker", dice: dice(e.rolls), lost: lost(e.casualties) })),
+      att: dice(last.attRolls), def: dice(last.defRolls), attLost: lost(last.attCas), defLost: lost(last.defCas) } : null,
+    result: pending ? null : report ? (OUTCOME[report.outcome] || "Battle over") : "Battle over",
+    next: pendingBattles(game).find((l) => l !== loc) ?? null,
+  };
+}
+
+function view() {
+  const t = toast; toast = null;
+  if (!session) return { toast: t, game: null, replay: null };
+  const game = session.game, p = game.active, me = human();
+  const key = `${p}:${game.round}:${game.phase}`;
+  if (key !== phaseKey) {
+    phaseKey = key; ui.plan = null; ui.planOrder = null;
+    ui.battle = me && game.phase === "combat" ? pendingBattles(game)[0] ?? null : null;
+  }
+  const picked = pickedUnits();
+  const targets = targetsFor(game, picked);
+  const costs: Record<string, number> = {};
+  if (me && ui.mode !== "uk" && picked.length) {
+    const maps = picked.map((u) => moveTargets(game, u));
+    for (const loc of targets) costs[loc] = Math.max(...maps.map((m) => m.get(loc)?.cost ?? 0));
+  }
+  const highlight = new Set([...targets, ...deployTargets(game), ...buildTargets(game)]);
+  if (me && game.phase === "deploy" && ui.deployUnit && def(ui.deployUnit).dom === "sea") {
+    const zones = ui.deployHub ? regionCoast(ui.deployHub) : game.heldHubs.filter((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h)).flatMap((h) => regionCoast(h)).filter((z) => hubsBesideSea(game, z).length);
+    for (const z of zones) highlight.add(z);
+  }
+  const arrows = new Map<string, number>();
+  if (!game.winner && ["combat_move", "combat", "noncombat"].includes(game.phase))
+    for (const u of game.units) if (u.owner === p && u.from !== u.loc) { const k = `${u.from}>${u.loc}`; arrows.set(k, (arrows.get(k) ?? 0) + 1); }
+  const arrowList = [...arrows].map(([k, n]) => { const [from, to] = k.split(">") as [string, string]; return { from, to, n, plan: false, color: COLORS[p]! }; });
+  if (ui.plan) for (const src of new Set(picked.map((u) => u.loc))) arrowList.push({ from: src, to: ui.plan, n: picked.filter((u) => u.loc === src).length, plan: true, color: "#b9791a" });
+
+  const stacks = new Map<string, { loc: string; owner: string; type: UnitType; n: number; dmg: number; cargo: number }>();
+  for (const u of game.units) {
+    if (u.loadedOn) continue;
+    const k = `${u.loc}|${u.owner}|${u.type}`;
+    const it = stacks.get(k) ?? { loc: u.loc, owner: u.owner, type: u.type, n: 0, dmg: 0, cargo: 0 };
+    it.n++; if (u.dmg) it.dmg++; stacks.set(k, it);
+  }
+  for (const u of game.units) {
+    if (!u.loadedOn) continue;
+    const c = unitById(game, u.loadedOn); if (!c) continue;
+    const it = stacks.get(`${c.loc}|${c.owner}|${c.type}`); if (it) it.cargo++;
+  }
+  const season = seasonOf(game.round);
+  const s = panel(game);
+  const b = battleView(game);
+  return {
+    toast: t ?? (toast as string | null),
+    game: {
+      header: {
+        active: p, name: RULES.factions[p].name, team: RULES.factions[p].team, round: game.round, turnLimit: game.toggles.turn_limit,
+        season: season.label, winter: season.winter, phase: game.phase, phaseLabel: PHASE_LABEL[game.phase],
+        phases: Object.keys(PHASE_LABEL).filter((x) => game.toggles.research || x !== "research").map((x) => ({ id: x, label: PHASE_LABEL[x] })),
+        credits: game.credits[p], income: incomeOf(game, p), axis: vpOf(game, "Axis"), allies: vpOf(game, "Allies"), vpTarget: game.toggles.victory_vp,
+        human: me, bot: !game.winner && session.controllers[p] === "bot", canUndo: me && session.history.length > 0,
+        winner: game.winner, winReason: game.winReason ?? null, watch3d: ui.watch3d,
+      },
+      controllers: session.controllers,
+      map: {
+        owners: game.owners, selected: ui.selected, sources: [...new Set(picked.map((u) => u.loc))], targets: [...highlight],
+        battles: game.phase === "combat" ? pendingBattles(game) : [],
+        warn: me && game.phase === "noncombat" ? [...new Set(unlandedAir(game).map((u) => u.loc))] : [],
+        costs, arrows: arrowList, stacks: [...stacks.values()],
+        facilities: Object.keys(facilityMap(game)).map((id) => ({ id, capacity: hubCapacity(game, id), max: facilityMax(game, id), damage: facilityDamage(game, id) })),
+        frozen: arcticFrozen(game), barriersOn: game.toggles.impassable_borders !== false,
+        canals: RULES.canals.map((c) => { const st = canalState(game, c); return { id: c.id, open: st.enabled, owner: game.owners[c.requires_owner_of]! }; }),
+      },
+      panel: s,
+      battle: b,
+      diary: (game.diary ?? []).filter((e) => !e.only || (me && e.only === p)).slice(-60).reverse().map((e, i) => ({ id: i, round: e.round, power: e.power, text: e.text, loc: e.loc ?? null })),
+    },
+    replay: replays[0] ?? null,
+  };
+}
+
+const rules = () => ({
+  powers: POWERS.map((id) => ({ id, name: RULES.factions[id].name, team: RULES.factions[id].team, color: COLORS[id] })),
+  regions: Object.fromEntries(Object.entries(RULES.regions).map(([id, r]) => [id, { name: r.name, income: r.income, vp: r.vp, terrain: r.terrain }])),
+  seaNames: SEA_NAMES,
+});
+
+export function dispatch(json: string): string {
+  const e = JSON.parse(json);
+  if (e.kind === "rules") return JSON.stringify(rules());
+  // parity check: replay a recorded scenario (packages/scenarios) on this platform and report the digests
+  if (e.kind === "scenario") return JSON.stringify(runScenario(e.scenario));
+  try { handle(e); } catch (err) { say(String((err as Error)?.message ?? err)); }
+  const out: any = view();
+  if (dirty) {
+    dirty = false;
+    out.save = session ? JSON.stringify({ rev: SAVE_REV, game: session.game, controllers: session.controllers, watch3d: ui.watch3d }) : "";
+  }
+  return JSON.stringify(out);
+}

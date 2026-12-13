@@ -1,0 +1,51 @@
+.c3d { position: fixed; inset: 0; z-index: 1000; background: #05070a; color: #f2ead8; overflow: hidden; touch-action: manipulation; }
+.c3d canvas { display: block; width: 100%; height: 100%; }
+.c3d-letter { position: absolute; left: 0; right: 0; height: 7vh; background: #000; pointer-events: none; }
+.c3d-letter.top { top: 0; } .c3d-letter.bot { bottom: 0; }
+.c3d-title { position: absolute; top: calc(7vh + 8px); left: 0; right: 0; text-align: center; pointer-events: none; text-shadow: 0 2px 10px rgba(0,0,0,.85); }
+.c3d-place { font-family: "Cinzel", Georgia, serif; font-size: clamp(18px, 3.4vw, 34px); letter-spacing: .14em; text-transform: uppercase; }
+.c3d-vs { font-size: clamp(12px, 1.8vw, 16px); margin-top: 2px; letter-spacing: .06em; }
+.c3d-vs b { font-weight: 800; margin-left: 4px; color: #fff; } .c3d-vs i { margin: 0 12px; opacity: .7; font-style: normal; text-transform: uppercase; font-size: .8em; }
+.c3d-round { font-family: "Cinzel", Georgia, serif; margin-top: 4px; font-size: clamp(13px, 2vw, 20px); color: #e0b050; letter-spacing: .2em; text-transform: uppercase; min-height: 1.2em; }
+.c3d-controls { position: absolute; top: calc(7vh + 8px); right: 10px; display: flex; gap: 6px; align-items: center; z-index: 2; }
+.c3d-controls button, .c3d-controls select { background: rgba(10,14,20,.7); backdrop-filter: blur(6px); border-color: rgba(255,255,255,.18); color: #f2ead8; }
+.c3d-result { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: radial-gradient(ellipse at center, rgba(0,0,0,.15), rgba(0,0,0,.7)); font-family: "Cinzel", Georgia, serif; font-size: clamp(26px, 6vw, 64px); letter-spacing: .18em; text-transform: uppercase; text-shadow: 0 4px 24px #000; cursor: pointer; animation: c3dFade .6s ease both; }
+.c3d-result small { font: 13px system-ui; letter-spacing: .1em; opacity: .7; margin-top: 10px; }
+@keyframes c3dFade { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: none; } }
+@media (max-width: 640px) { .c3d-letter { height: 4vh; } .c3d-title, .c3d-controls { top: calc(4vh + 6px); } .c3d-controls { top: auto; bottom: calc(4vh + 8px); left: 50%; right: auto; transform: translateX(-50%); } }
+.c3d-loading { position: absolute; inset: 0; display: grid; place-items: center; color: #d9cfae; font: 600 14px/1 system-ui, sans-serif; letter-spacing: .08em; background: radial-gradient(ellipse at center, #1c2420, #0b0f0d); }
+
+/* ---- battle board ---- */
+.c3d-board { position: absolute; inset: 118px 10px auto 10px; display: flex; justify-content: space-between; gap: 10px; pointer-events: none; z-index: 3; max-height: calc(60% - 118px); }
+.c3d-board.hidden { display: none; }
+.c3d-bd-col { width: min(236px, 30vw); display: flex; flex-direction: column; gap: 4px; overflow: auto; pointer-events: auto; padding: 6px; border-radius: 8px; background: linear-gradient(180deg, rgba(10,12,12,.62), rgba(10,12,12,.4)); backdrop-filter: blur(4px); border: 1px solid rgba(255,255,255,.08); scrollbar-width: thin; }
+.c3d-bd-col > header { display: flex; align-items: baseline; gap: 8px; border-bottom: 2px solid; padding-bottom: 4px; font: 600 13px/1.1 "Cinzel", Georgia, serif; letter-spacing: .06em; color: #e9e2cf; }
+.c3d-bd-col > header span { margin-left: auto; opacity: .75; font: 600 12px system-ui, sans-serif; }
+.c3d-bd-col > header em { font: 700 12px system-ui, sans-serif; font-style: normal; color: #ffd98a; }
+.c3d-bd-col.def { text-align: left; }
+.c3d-bd-row { display: grid; grid-template-columns: 38px 1fr; grid-template-rows: auto auto; column-gap: 6px; row-gap: 3px; align-items: center; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+.c3d-bd-row img { grid-row: 1 / span 1; width: 38px; height: 26px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+.c3d-bd-meta { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.c3d-bd-meta .nm { font: 600 12px system-ui, sans-serif; color: #efe9d6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c3d-bd-meta .nm b { color: #ffd98a; }
+.c3d-bd-meta .on { font: 500 10.5px system-ui, sans-serif; color: #b9b39f; }
+.c3d-bd-dice { grid-column: 1 / span 2; display: flex; flex-wrap: wrap; gap: 3px; }
+.c3d-chip { min-width: 20px; height: 20px; padding: 0 3px; border-radius: 5px; display: inline-grid; place-items: center; font: 800 12px/1 system-ui, sans-serif; color: #fff; border: 1px solid rgba(255,255,255,.28); background: rgba(255,255,255,.06); position: relative; transition: background .15s, transform .15s; }
+.c3d-chip.hit { background: #2f9e4f; border-color: #8ee6a5; }
+.c3d-chip.miss { background: #8e2d2d; border-color: #e58c8c; }
+.c3d-chip.wait { border-style: dashed; }
+.c3d-chip.none { opacity: .4; }
+.c3d-chip.fire { animation: c3d-chip-pop .6s ease-out; box-shadow: 0 0 0 2px #ffe08a, 0 0 12px #ffe08a; }
+.c3d-chip.dead { opacity: .55; filter: grayscale(.4); }
+.c3d-chip.dead::after { content: ""; position: absolute; left: -2px; right: -2px; top: 50%; border-top: 2px solid #f2f2f2; transform: rotate(-24deg); }
+@keyframes c3d-chip-pop { 0% { transform: scale(1.7); } 100% { transform: scale(1); } }
+@media (max-width: 900px) {
+  .c3d-board { inset: 112px 6px auto 6px; gap: 6px; max-height: 32%; }
+  .c3d-bd-col { width: calc(50% - 3px); padding: 4px; }
+  .c3d-bd-col > header { font-size: 11px; gap: 4px; }
+  .c3d-bd-row { grid-template-columns: 28px 1fr; }
+  .c3d-bd-row img { width: 28px; height: 20px; }
+  .c3d-bd-meta .nm { font-size: 11px; } .c3d-bd-meta .on { font-size: 9.5px; }
+  .c3d-chip { min-width: 17px; height: 17px; font-size: 10.5px; }
+}
+@media (max-height: 520px) and (orientation: landscape) { .c3d-board { inset: 58px 6px auto 6px; max-height: 52%; } .c3d-bd-col { width: min(200px, 30vw); } }

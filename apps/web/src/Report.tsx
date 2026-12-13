@@ -1,0 +1,115 @@
+import { useState } from "react";
+import { RULES, POWERS, powerStats, teamStats, knownTech, type GameState, type PowerId, type RoundStat, type UnitType } from "@game/engine";
+import { powerColor } from "./MapView";
+import { TECH } from "./Research";
+
+const TEAM_COLOR = { Axis: "#e0b050", Allies: "#6fb1ff" } as const;
+const TYPES: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
+const SHORT: Record<UnitType, string> = { infantry: "Inf", artillery: "Art", tank: "Tank", aa_gun: "AA", fighter: "Ftr", bomber: "Bmb", submarine: "Sub", destroyer: "DD", cruiser: "CA", carrier: "CV", battleship: "BB", transport: "TR" };
+
+function Duel({ label, a, b, fmt = (n: number) => String(n) }: { label: string; a: number; b: number; fmt?: (n: number) => string }) {
+  const t = a + b || 1;
+  return (
+    <div className="duel">
+      <div className="dl"><b style={{ color: TEAM_COLOR.Axis }}>{fmt(a)}</b><span>{label}</span><b style={{ color: TEAM_COLOR.Allies }}>{fmt(b)}</b></div>
+      <div className="bar"><i style={{ width: `${(a / t) * 100}%`, background: TEAM_COLOR.Axis }} /><i style={{ width: `${(b / t) * 100}%`, background: TEAM_COLOR.Allies }} /></div>
+    </div>
+  );
+}
+
+type Metric = "income" | "regions" | "value" | "vp";
+const METRICS: { id: Metric; label: string }[] = [{ id: "income", label: "Income" }, { id: "regions", label: "Territories" }, { id: "value", label: "Army value" }, { id: "vp", label: "Victory points" }];
+
+function Trend({ hist, metric }: { hist: RoundStat[]; metric: Metric }) {
+  const W = 440, H = 150, P = 22;
+  const rounds = [...new Set(hist.map((h) => h.round))].sort((a, b) => a - b);
+  const series = POWERS.map((p) => ({ p, pts: rounds.map((r) => hist.find((h) => h.round === r && h.power === p)?.[metric] ?? null) }));
+  const max = Math.max(1, ...series.flatMap((s) => s.pts.filter((v): v is number => v != null)));
+  const x = (i: number) => P + (rounds.length < 2 ? 0 : (i / (rounds.length - 1)) * (W - P * 2));
+  const y = (v: number) => H - P - (v / max) * (H - P * 2);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="trend">
+      {[0, 0.5, 1].map((f) => <g key={f}><line x1={P} x2={W - P} y1={y(max * f)} y2={y(max * f)} className="tgrid" /><text x={P - 4} y={y(max * f) + 3} className="tax" textAnchor="end">{Math.round(max * f)}</text></g>)}
+      {rounds.map((r, i) => (rounds.length <= 8 || i % 2 === 0) && <text key={r} x={x(i)} y={H - 6} className="tax" textAnchor="middle">R{r}</text>)}
+      {series.map(({ p, pts }) => {
+        const d = pts.map((v, i) => v == null ? "" : `${i && pts[i - 1] != null ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+        const last = pts.length - 1, lv = pts[last];
+        return <g key={p}><path d={d} fill="none" stroke={powerColor(p)} strokeWidth={2} strokeLinejoin="round" />{lv != null && <circle cx={x(last)} cy={y(lv)} r={3} fill={powerColor(p)} />}</g>;
+      })}
+    </svg>
+  );
+}
+
+/** Dashboard of every power's and both alliances' current economy and military. */
+export function Report({ game, viewer = null }: { game: GameState; viewer?: PowerId | null }) {
+  const ps = powerStats(game), ts = teamStats(game);
+  const [ax, al] = [ts[0]!, ts[1]!];
+  const [metric, setMetric] = useState<Metric>("income");
+  const hist = game.history ?? [];
+  const row = (p: PowerId) => ps.find((x) => x.power === p)!;
+  return (
+    <div className="report">
+      <section>
+        <h4>The balance of power</h4>
+        <div className="vsh"><b style={{ color: TEAM_COLOR.Axis }}>Axis</b><b style={{ color: TEAM_COLOR.Allies }}>Allies</b></div>
+        <Duel label={`Victory points (${ax.vpToWin} to win)`} a={ax.vp} b={al.vp} />
+        <Duel label="Income / turn" a={ax.income} b={al.income} />
+        <Duel label="Territories" a={ax.regions} b={al.regions} />
+        <Duel label="Industrial facilities" a={ax.hubs} b={al.hubs} />
+        <Duel label="Army value" a={ax.value} b={al.value} />
+        <Duel label="Land units" a={ax.land} b={al.land} />
+        <Duel label="Air units" a={ax.air} b={al.air} />
+        <Duel label="Naval units" a={ax.sea} b={al.sea} />
+      </section>
+      <section>
+        <h4>Powers</h4>
+        <div className="tablewrap">
+          <table className="rtable">
+            <thead><tr><th></th><th>Income</th><th>Treasury</th><th>Land</th><th>VP</th><th>Hubs</th><th>Units</th><th>Value</th></tr></thead>
+            <tbody>{POWERS.map((p) => { const r = row(p); return (
+              <tr key={p} className={game.active === p ? "act" : ""}>
+                <th><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}<small>{r.team}</small></th>
+                <td>{r.income}</td><td>{r.credits}</td><td>{r.regions}</td><td>{r.vp}</td><td>{r.hubs}</td><td>{r.units}</td><td>{r.value}</td>
+              </tr>); })}</tbody>
+          </table>
+        </div>
+      </section>
+      {game.toggles.research && (
+        <section>
+          <h4>Breakthroughs <small className="hint">A breakthrough becomes known to other powers only once it is used</small></h4>
+          <div className="techlist">{POWERS.map((p) => {
+            const mineView = viewer === p;
+            const kn = knownTech(game, p, viewer ?? ("" as PowerId));
+            return (
+              <div key={p} className="techrow">
+                <span className="tname"><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}</span>
+                <span className="techchips">
+                  {kn.known.map((t) => <span key={t} className="tchip known" title={TECH[t].text}>{TECH[t].name}<em>revealed</em></span>)}
+                  {mineView && kn.secret.map((t) => <span key={t} className="tchip secret" title={TECH[t].text}>{TECH[t].name}<em>secret · not yet used</em></span>)}
+                  {!kn.known.length && !(mineView && kn.secret.length) && <span className="tnone">{mineView ? "No breakthroughs yet" : "Nothing revealed"}</span>}
+                </span>
+              </div>
+            );
+          })}</div>
+        </section>
+      )}
+      <section>
+        <h4>Forces by type</h4>
+        <div className="tablewrap">
+          <table className="rtable">
+            <thead><tr><th></th>{TYPES.map((t) => <th key={t}>{SHORT[t]}</th>)}</tr></thead>
+            <tbody>{POWERS.map((p) => (
+              <tr key={p}><th><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}</th>{TYPES.map((t) => { const n = row(p).byType[t] ?? 0; return <td key={t} className={n ? "" : "z"}>{n || "·"}</td>; })}</tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </section>
+      <section>
+        <h4>Trends</h4>
+        <div className="chips">{METRICS.map((m) => <button key={m.id} className={metric === m.id ? "on" : ""} onClick={() => setMetric(m.id)}>{m.label}</button>)}</div>
+        <Trend hist={hist} metric={metric} />
+        <div className="legend">{POWERS.map((p) => <span key={p}><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}</span>)}</div>
+      </section>
+    </div>
+  );
+}
