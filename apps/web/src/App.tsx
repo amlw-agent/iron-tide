@@ -559,7 +559,7 @@ function Setup({ cfg, setCfg, onStart }: { cfg: NewGameConfig; setCfg: (c: NewGa
   return <div className="setup">
     <h1>IRON TIDE</h1>
     {staleSave && <div className="note" style={{ border: "1px solid #c9a227", padding: 10, borderRadius: 6, margin: "8px 0" }}><b>Your saved game is from an older version.</b> Rules and starting fleets have changed (new carriers, map and unit updates), so it can't be resumed. Start a new game with the latest rules below.</div>}
-    <p className="sub">Five powers. One world. Hold nine of thirteen victory points to win.</p>
+    <p className="sub">Five powers. One world. Hold {RULES.toggles.victory_vp} of thirteen victory points to win.</p>
     <div className="players">{POWERS.map((p) => (
       <div key={p} className="prow">
         <i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}<small> {RULES.factions[p].team}</small></span>
