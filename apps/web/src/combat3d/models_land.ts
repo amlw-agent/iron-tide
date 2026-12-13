@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Parts, V3, clothMat, decal, decalFor, decalMat, extrude, lathe, paintMat, solid, trackMat, woodMat, type Model } from "./mb";
 import type { Quality } from "./gfx";
+import { realTank } from "./tankModels";
 
 export interface Ctx { q: Quality; accent: number; allies: boolean; owner: string; single?: boolean }
 const barrelGeo = (len: number, r0: number, r1: number) => { const g = new THREE.CylinderGeometry(r1, r0, len, 14); g.rotateZ(-Math.PI / 2); g.translate(len / 2, 0, 0); return g; };
@@ -39,6 +40,7 @@ export function infantry(ctx: Ctx): Model {
 }
 
 export function tank(ctx: Ctx): Model {
+  const real = realTank(ctx.owner); if (real) return real;
   const { q, accent } = ctx; const group = new THREE.Group(); const camoSet: [number, number, number] = [0x4e5a35, 0x6d6a3e, 0x2f3a28];
   const paint = paintMat(0x56603b, q, { camo: camoSet, panels: 5, wear: 0.7, dirt: 0.7 }), dark = solid(0x202327, 0.5, 0.6), tracks = trackMat(q), rubber = solid(0x1b1c1d, 0.8, 0.1), brass = solid(0x8a6a2a, 0.5, 0.7), tan = solid(0x5a4a34, 0.8, 0.05);
   const P = new Parts(1.6);

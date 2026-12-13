@@ -1,6 +1,7 @@
 // Procedural PBR texture generator (albedo + tangent-space normal + packed roughness/metalness).
 // Everything is synthesised from tileable noise at runtime: original work, no downloaded textures.
 import * as THREE from "three";
+import { preloadTanks } from "./tankModels";
 import type { Quality } from "./gfx";
 
 const N = 256; const lat = new Float32Array(N * N); const lat2 = new Float32Array(N * N);
@@ -47,9 +48,8 @@ async function loadScan(id: string, q: Quality) {
 }
 /** Decode all scans for a quality tier. Never rejects: a missing file just keeps the procedural fallback. */
 export function preloadScans(q: Quality): Promise<void> {
-  void preloadRocks();
   const k = String(scanPx(q)); let p = scanLoads.get(k);
-  if (!p) { p = Promise.all(SCAN_IDS.map((id) => loadScan(id, q).catch(() => { /* keep procedural */ }))).then(() => undefined); scanLoads.set(k, p); }
+  if (!p) { p = Promise.all([preloadRocks(), preloadTanks(), ...SCAN_IDS.map((id) => loadScan(id, q).catch(() => { /* keep procedural */ }))]).then(() => undefined); scanLoads.set(k, p); }
   return p;
 }
 // ---- Scanned rock models (Poly Haven rock_moss_set_01, CC0, decimated to ~400 tris each, 512 px textures; see public/models/LICENSE.md)
