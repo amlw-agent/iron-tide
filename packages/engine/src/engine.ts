@@ -73,10 +73,10 @@ const countText = (types: string[]) => {
 function beginTurn(s: GameState) {
   const p = s.active;
   s.heldHubs = Object.keys(facilityMap(s)).filter((id) => s.owners[id] === p);
-  delete s.bombardPick; s.deployed = {}; s.lossOrders = {}; s.neutralPaid = []; s.battles = {}; s.ukSeaUsed = false; s.researchTried = false;
+  delete s.bombardPick; s.takenThisTurn = []; s.deployed = {}; s.lossOrders = {}; s.neutralPaid = []; s.battles = {}; s.ukSeaUsed = false; s.researchTried = false;
   for (const u of s.units) {
     if (u.owner !== p) continue;
-    u.dmg = 0; u.raiding = false; u.unloaded = false; u.bombarded = false; u.navalFought = false; u.from = u.loc;
+    u.dmg = 0; u.raiding = false; u.unloaded = false; u.offloaded = false; u.bombarded = false; u.navalFought = false; u.from = u.loc;
     u.moves = maxMoves(s, u);
     if (def(u.type).dom === "land" && has(s, p, "logistics") && s.owners[u.loc] === p) u.moves += 1;
     u.m0 = u.moves;
@@ -99,6 +99,7 @@ function captureRegion(s: GameState, region: string, by: PowerId) {
   let nu: PowerId = by;
   if (orig !== "N" && orig !== by && teamOf(orig) === powerTeam(by)) nu = orig;
   s.owners[region] = nu;
+  (s.takenThisTurn ??= []).push(region);
   note(s, "capture", `${RULES.regions[region]!.name} ${nu !== by ? `liberated and returned to ${RULES.factions[nu].name}` : `captured from ${prev === "N" ? "the neutrals" : RULES.factions[prev].name}`}.`, { loc: region });
   s.log.push(`${RULES.factions[by].name} takes ${RULES.regions[region]!.name}${nu !== by ? ` (returned to ${RULES.factions[nu].name})` : ""}.`);
   if (prev !== "N" && teamOf(prev) !== powerTeam(by)) {
@@ -120,15 +121,18 @@ function applyNeutralPenalty(s: GameState, region: string) {
   s.log.push(`Attacking neutral ${RULES.regions[region]!.name}: -${pay} credits; neighbouring neutrals reinforce.`);
 }
 
+const OFFLOADED_MSG = "This transport has already unloaded troops this turn, so it can't move again.";
+
 function doMove(s: GameState, unitIds: string[], to: string, onto?: string, lossOrder?: UnitType[]) {
   if (s.phase !== "combat_move" && s.phase !== "noncombat" && s.phase !== "combat") fail("You can't move in this phase");
   if (!unitIds.length) fail("No units selected");
   const t = team(s);
   const movers = unitIds.map((id) => unitById(s, id) ?? fail("Unknown unit"));
   const plans = movers.map((u) => {
+    if (u.offloaded) fail(OFFLOADED_MSG);
     const r = reachable(s, u).get(to);
     if (!r) fail(`${def(u.type).dom === "air" ? "Aircraft" : "Unit"} can't reach ${RULES.regions[to]?.name ?? to}`);
-    const why = attackMoveBlock(s, u, to);
+    const why = u.offloaded ? OFFLOADED_MSG : attackMoveBlock(s, u, to);
     if (why) fail(why);
     return { u, r: r!, used: ((u.m0 ?? u.moves) - u.moves) + r!.cost };
   });
@@ -160,6 +164,8 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
       if (!tr || tr.loc !== to || !freeSlot(s, tr, "land")) fail("No room on a transport there");
       u.loc = to; u.loadedOn = tr!.id; u.moves = 0;
     } else if (d.dom === "land" && wasLoaded) {
+      const ferry = wasLoaded ? unitById(s, wasLoaded) : undefined;
+      if (ferry && ferry.type === "transport") { ferry.moves = 0; ferry.offloaded = true; }
       u.loc = to; delete u.loadedOn; u.moves = 0; u.unloaded = true;
       if (hostileAt(s, to, t).length && !s.battles[to]) s.battles[to] = { round: 0, done: false, amphibFrom: from };
       else if (hostileAt(s, to, t).length && s.battles[to] && !s.battles[to]!.amphibFrom) s.battles[to]!.amphibFrom = from;

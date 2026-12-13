@@ -1,4 +1,4 @@
-import { apply, botAction, newGame, type Action, type GameState } from "@game/engine";
+import { apply, botAction, hostileAt, isSea, moveTargets, newGame, regionTeam, type Action, type GameState } from "@game/engine";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { reportKey, runScenario, type Scenario } from "./run";
@@ -56,7 +56,40 @@ save("bot-war-default", "A whole war between bots on the default rules, to a win
 save("bot-war-all-toggles", "Every optional rule on (research, abilities, loot, canals, ice).", ALL_ON, war(12345, ALL_ON, 2500), 100);
 save("bot-war-no-toggles", "Every optional rule off: the bare base game.", ALL_OFF, war(77, ALL_OFF, 2500), 100);
 save("amphibious-landing", "The first amphibious assault of a bot war, plus the turns after it.", ALL_ON, moment(ALL_ON, (g, p) => newReport(g, p) && !!g.lastReport!.amphib, 40), 10);
-save("aircraft-out-of-fuel", "The first aircraft lost for ending a turn with nowhere to land.", ALL_ON, moment(ALL_ON, (g, p) => fuelLine(g) && !fuelLine(p), 30), 10);
+
+/** Scripted: Germany sends fighters alone against a weak target, wins, and leaves them in enemy ground: they are lost at the end of the support move. */
+const fuel = () => {
+  for (let seed = 1; seed < 60; seed++) {
+    const r = fuelTry(seed); if (r) return r;
+  }
+  throw new Error("no seed produces the out-of-fuel script");
+};
+const fuelTry = (seed: number) => {
+  const base = newGame(seed, ALL_ON as Partial<GameState["toggles"]>);
+  let g = base; const pre: Action[] = [];
+  while (g.active !== "G" || g.phase !== "combat_move") { const a: Action = { type: "endPhase" }; g = apply(g, a); pre.push(a); }
+  const fighters = g.units.filter((x) => x.owner === "G" && x.type === "fighter");
+  const targets = new Set<string>();
+  for (const u of fighters) for (const k of moveTargets(g, u).keys()) if (!isSea(k) && hostileAt(g, k, "Axis").length > 0) targets.add(k);
+  for (const to of targets) {
+    try {
+      let h = g; const acts: Action[] = [...pre];
+      const go = (a: Action) => { h = apply(h, a); acts.push(a); };
+      const fs = fighters.filter((u) => moveTargets(h, u).has(to));
+      if (fs.length < 1) continue;
+      go({ type: "move", unitIds: fs.map((u) => u.id), to });
+      go({ type: "endPhase" });
+      go({ type: "fight", loc: to, mode: "all" });
+      if (regionTeam(h, to) === "Axis" || !fs.some((u) => h.units.find((x) => x.id === u.id))) continue;
+      for (let i = 0; i < 4 && !fuelLine(h); i++) go({ type: "endPhase" });
+      if (!fuelLine(h)) continue;
+      for (let i = 0; i < 12; i++) go({ type: "endPhase" });
+      return { seed, actions: acts };
+    } catch { /* try the next target */ }
+  }
+  return null;
+};
+save("aircraft-out-of-fuel", "A fighter left in non-friendly territory at the end of the support move is lost.", ALL_ON, fuel, 10);
 
 /** A scripted ferry: Japan sails an empty transport, loads troops, sails again and lands them, all in one attack-move phase. */
 const ferry = () => {

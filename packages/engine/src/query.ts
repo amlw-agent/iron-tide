@@ -83,7 +83,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
   const cm = phase === "combat_move";
   const nc = phase === "noncombat";
   const cb = phase === "combat";
-  if (u.owner !== s.active) return out;
+  if (u.owner !== s.active || u.offloaded) return out;
 
   // Land units riding a transport: unload only.
   if (d.dom === "land" && u.loadedOn) {
@@ -218,7 +218,7 @@ export function moveTargets(s: GameState, u: Unit): Map<string, Reach> {
 export function canLand(s: GameState, u: Unit, loc: string): boolean {
   const team = unitTeam(u) as Team;
   if (hostileAt(s, loc, team).length) return false;
-  if (!isSea(loc)) return regionTeam(s, loc) === team;
+  if (!isSea(loc)) return regionTeam(s, loc) === team && !s.takenThisTurn?.includes(loc);
   return unitsAt(s, loc).some(
     (c) => unitTeam(c) === team && c.type === "carrier" && (cargoOf(s, c.id).some((x) => x.id === u.id) || freeSlot(s, c, "air")),
   );
@@ -288,7 +288,9 @@ export function whyCantMove(s: GameState, u: Unit, to: string): string | null {
   const team = unitTeam(u) as Team;
   const d = def(u.type);
   if (u.owner !== s.active) return "That unit isn't yours to move this turn.";
+  if (u.offloaded) return "This transport has already unloaded troops this turn, so it can't move again.";
   if (moveTargets(s, u).has(to)) return null;
+  if (d.dom === "air" && s.phase === "noncombat" && s.takenThisTurn?.includes(to)) return `${nm(to)} was captured this turn, so aircraft can't land there until next turn.`;
   const r = reachable(s, u);
   if (r.has(to)) return attackMoveBlock(s, u, to);
   if (s.phase !== "combat_move" && s.phase !== "noncombat") return "Units move only during the attack-move and support-move phases.";
