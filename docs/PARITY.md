@@ -64,3 +64,5 @@ Battle dice bar: iOS now lays the per-unit dice cards across the full panel widt
 Battle dice bar on compact iPhone (landscape): slim strips with small cards (max 34pt, up to 2 lines, role label reduced to a colour dot) so most of the 3D fight stays visible. iPad layout unchanged. Web board is a separate layout and is unchanged.
 
 Battle dice bar sizing (iOS): rows hug their cards instead of stretching across the screen; cards are capped at 56pt (34pt on compact iPhone) and only shrink or wrap when many dice need the room. Web board unchanged.
+
+Battle screen title ("Battle for X" / "Sea battle · X") is shown on both web and iOS, all size classes.

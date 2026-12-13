@@ -23,7 +23,12 @@ struct BattleCinematic: View {
             BattleSceneView(store: store, replay: item.replay, hud: hud).padding(.bottom, below).ignoresSafeArea()
             VStack(spacing: 10) {
                 header
-                if !hud.banner.isEmpty {
+                Text(item.replay.sea ? "Sea battle · \(item.replay.name)" : "Battle for \(item.replay.name)")
+                    .font(.system(compact ? .subheadline : .title2, design: .serif).bold())
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .padding(.horizontal, 14).padding(.vertical, compact ? 3 : 5)
+                    .background(.black.opacity(0.5), in: .capsule)
+                if !hud.banner.isEmpty && hud.banner != item.replay.name {
                     Text(hud.banner.uppercased())
                         .font(.system(.title3, design: .serif).bold()).kerning(3)
                         .padding(.horizontal, 16).padding(.vertical, 6)

@@ -98,7 +98,7 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
       </Canvas>}
       <div className="c3d-letter top" /><div className="c3d-letter bot" />
       <header className="c3d-title">
-        <div className="c3d-place">{replay.name}</div>
+        <div className="c3d-place">{replay.sea ? `Sea battle · ${replay.name}` : `Battle for ${replay.name}`}</div>
         <div className="c3d-vs">
           <span style={{ color: `color-mix(in srgb, ${atkCol} 55%, white)` }}>{atkName}<b> {hud.atk}</b></span><i>attacks</i><span style={{ color: `color-mix(in srgb, ${defCol} 55%, white)` }}>{defName}<b> {hud.def}</b></span>
         </div>
