@@ -63,7 +63,7 @@ struct CoverView: View {
                 HStack(spacing: 8) {
                     Circle().fill(store.color(h.active)).frame(width: 18, height: 18)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("\(h.name) · \(h.credits)¢").font(.subheadline.weight(.semibold).monospacedDigit())
+                        Text("\(h.name) · \(h.credits)\(Coin.glyph)").font(.subheadline.weight(.semibold).monospacedDigit())
                         Text("\(h.phaseLabel) · R\(h.round) · ★\(h.axis)/\(h.allies)").font(.caption2).foregroundStyle(Theme.dim)
                     }
                     .lineLimit(1)

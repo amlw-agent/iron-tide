@@ -1,4 +1,5 @@
 import { AircraftList, FinishMoves, MoveList, unlandedAir } from "./TurnPanel";
+import { Coin } from "./Coin";
 import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -242,7 +243,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
           ))}
         </ol>
         <div className="stats">
-          <span title="Credits">💰 <b>{game.credits[game.active]}</b></span>
+          <span title="Credits"><b>{game.credits[game.active]}</b><Coin /></span>
           <span title="Income per turn">+{incomeOf(game, game.active)}</span>
           <VpTally game={game} axis={axis} allies={allies} onFocus={(id) => setFocus({ id, n: Date.now() })} />
         </div>
@@ -352,7 +353,7 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
   if (game.phase === "research") {
     const c = researchCost(game, p);
     return <div className="row">{[0, 1, 2, 3].map((n) => (
-      <button key={n} disabled={n * c > game.credits[p]} onClick={() => act({ type: "research", attempts: n })}>{n === 0 ? "Skip" : `${n} try · ${n * c}`}</button>
+      <button key={n} disabled={n * c > game.credits[p]} onClick={() => act({ type: "research", attempts: n })}>{n === 0 ? "Skip" : <>{n} try · {n * c}<Coin /></>}</button>
     ))}</div>;
   }
   if (game.phase === "purchase") {
@@ -364,7 +365,7 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
         const d = def(t), cost = unitCost(game, p, t);
         return <div key={t} className="shoprow">
           <span className="un">{label(t)}</span>
-          <span className="st">{cost}¢ · {d.atk}/{d.def_} · mv {d.move}{d.hp > 1 ? " · 2hp" : ""}{cost > game.credits[p] ? ` · need ${cost - game.credits[p]} more` : ""}</span>
+          <span className="st">{cost}<Coin /> · {d.atk}/{d.def_} · mv {d.move}{d.hp > 1 ? " · 2hp" : ""}{cost > game.credits[p] ? ` · need ${cost - game.credits[p]} more` : ""}</span>
           <button disabled={!counts(t)} onClick={() => act({ type: "unbuy", unit: t, n: 1 })}>−</button>
           <b>{counts(t)}</b>
           <button disabled={cost > game.credits[p]} onClick={() => act({ type: "buy", unit: t, n: 1 })}>+</button>
@@ -378,10 +379,10 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
           return <div key={h} className="facrow">
             <span>{nm(h)}{held ? "" : " · new"}</span>
             <span className={`cap ${dmg ? "hurt" : ""}`}>{now}/{max}{dmg ? ` · ${dmg} damage` : ""}</span>
-            {dmg > 0 ? <button disabled={game.credits[p] < 1} onClick={() => act({ type: "repair", at: h, points: Math.min(dmg, game.credits[p]) })}>Repair {Math.min(dmg, game.credits[p])} · {Math.min(dmg, game.credits[p])}¢</button> : <span />}
+            {dmg > 0 ? <button disabled={game.credits[p] < 1} onClick={() => act({ type: "repair", at: h, points: Math.min(dmg, game.credits[p]) })}>Repair {Math.min(dmg, game.credits[p])} · {Math.min(dmg, game.credits[p])}<Coin /></button> : <span />}
           </div>;
         })}
-        <button className={build ? "on" : ""} disabled={!build && game.credits[p] < FACILITY_COST} onClick={() => setBuild(!build)}>{build ? "Cancel — tap a territory" : `Build a facility · ${FACILITY_COST}¢`}</button>
+        <button className={build ? "on" : ""} disabled={!build && game.credits[p] < FACILITY_COST} onClick={() => setBuild(!build)}>{build ? "Cancel — tap a territory" : <>Build a facility · {FACILITY_COST}<Coin /></>}</button>
       </div>
       <button className="primary" onClick={() => { setBuild(false); endPhase(); }}>Done buying</button>
     </>;

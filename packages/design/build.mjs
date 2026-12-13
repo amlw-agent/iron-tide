@@ -13,6 +13,8 @@ export const chrome = ${JSON.stringify(t.chrome, null, 2)} as const;
 export const powerColors = ${JSON.stringify(t.powers, null, 2)} as const;
 export const fonts = ${JSON.stringify(t.fonts, null, 2)} as const;
 export const radius = ${JSON.stringify(t.radius)} as const;
+/** The currency mark (cog-coin): one even-odd path in a ${t.currency.viewBox}x${t.currency.viewBox} box. */
+export const currency = ${JSON.stringify(t.currency)} as const;
 /** Colour for a power id (or "N" for neutral). */
 export const powerColor = (id: string): string => (powerColors as Record<string, string>)[id] ?? powerColors.N;
 `;
@@ -25,6 +27,7 @@ ${Object.entries(t.powers).map(([k, v]) => `  --power-${k.toLowerCase()}: ${v};`
 }
 `;
 
+const subpaths = t.currency.path.split("Z").filter(Boolean).map((s) => s.slice(1).split("L").map((q) => q.split(" ").map(Number)));
 const swift = `// ${BANNER}
 import SwiftUI
 
@@ -36,6 +39,11 @@ ${Object.entries(t.chrome).map(([k, v]) => `    static let ${k} = "${v}"`).join(
     static let fontCaps = "${t.fonts.caps}"
     static let radius: CGFloat = ${t.radius.default}
     static let radiusSmall: CGFloat = ${t.radius.small}
+    /// Currency mark (${t.currency.name}), polygons in a ${t.currency.viewBox}-unit box, filled even-odd.
+    static let currencyBox: CGFloat = ${t.currency.viewBox}
+    static let currencyPolys: [[CGPoint]] = [
+${subpaths.map((s) => "        [" + s.map(([x, y]) => `CGPoint(x: ${x}, y: ${y})`).join(", ") + "]").join(",\n")}
+    ]
 }
 `;
 

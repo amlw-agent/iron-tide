@@ -147,7 +147,7 @@ struct TopBar: View {
                 Spacer(minLength: 4)
                 if short { phases(h, labelled: false); Spacer(minLength: 4) }
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text("\(h.credits)¢  +\(h.income)").font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1)
+                    Text("\(h.credits)\(Coin.glyph)  +\(h.income)").font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1)
                     Text(compact ? "★ Axis \(h.axis) Allies \(h.allies)/\(h.vpTarget)" : "★ Axis \(h.axis) · Allies \(h.allies) of \(h.vpTarget)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
                 }
                 Button("War diary", systemImage: "book.closed") { sheet = .diary }.labelStyle(.iconOnly).buttonStyle(.brass)
