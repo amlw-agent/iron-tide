@@ -5,7 +5,7 @@ export type Phase = "research" | "purchase" | "combat_move" | "combat" | "noncom
 export type UnitType =
   | "infantry" | "artillery" | "tank" | "aa_gun" | "fighter" | "bomber"
   | "submarine" | "destroyer" | "cruiser" | "carrier" | "battleship" | "transport";
-export type Breakthrough = "long_range" | "heavy_tanks" | "radar" | "logistics" | "sonar" | "fortified_hubs";
+export type Breakthrough = "long_range" | "heavy_tanks" | "radar" | "logistics" | "sonar" | "fortified_hubs" | "kamikaze";
 
 export interface UnitDef {
   cost: number; atk: number; def_: number; move: number; hp: number;

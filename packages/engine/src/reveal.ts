@@ -3,7 +3,7 @@ import type { Breakthrough, GameState, PowerId } from "./types";
 
 export const TECH_NAME: Record<Breakthrough, string> = {
   long_range: "Long-range aircraft", heavy_tanks: "Heavy tanks", radar: "Radar", logistics: "Logistics",
-  sonar: "Sonar", fortified_hubs: "Fortified hubs",
+  sonar: "Sonar", fortified_hubs: "Fortified hubs", kamikaze: "Kamikaze sorties",
 };
 
 
@@ -15,6 +15,7 @@ export const TECH_INFO: Record<Breakthrough, { name: string; text: string; count
   logistics: { name: "Logistics", text: "{who} land units move +1 inside their own territory.", counter: "Their reinforcements reach the front a turn sooner." },
   sonar: { name: "Improved sonar", text: "{who} destroyers hit submarines at +1, so enemy subs are far easier to sink.", counter: "Submarines are much less safe near their destroyers." },
   fortified_hubs: { name: "Fortified facilities", text: "{who} infantry defend at +1 in territories with an industrial facility.", counter: "Attacking their industrial centres is harder than it looks." },
+  kamikaze: { name: "Kamikaze sorties", text: "{who} aircraft may attack even when they can't fly home afterwards (one-way sorties; survivors are lost if they can't land).", counter: "Their aircraft can strike from further than they could fly home." },
 };
 
 /** Effect text for a breakthrough; `who` is e.g. "Your" or "Germany's" (capitalised, possessive). */

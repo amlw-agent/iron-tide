@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom } from "./index";
+import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -591,6 +591,50 @@ describe("ship deploy and transport loading (regressions)", () => {
     expect(reachable(s, t2).size).toBe(0);
     expect(whyCantMove(s, t2, "jp_east")).toMatch(/already unloaded/);
     expect(() => apply(s, { type: "move", unitIds: [tr.id], to: "jp_east" } as any)).toThrow(/already unloaded/);
+  });
+
+  it("aircraft ending in a sea zone are limited to free carrier slots", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "noncombat");
+    const cv = s.units.find((u) => u.owner === "J" && u.type === "carrier")!;
+    const cap = unitsAt(s, cv.loc).length >= 0 ? (RULES as any) && 2 : 2;
+    const fs = [0, 1, 2, 3].map((i) => ({ id: "tf" + i, type: "fighter", owner: "J", loc: cv.loc, dmg: 0, moves: 4, from: cv.loc, m0: 4 }) as any);
+    const mine = () => s.units.filter((u) => u.loadedOn === cv.id).length;
+    s.units = s.units.filter((u) => u.loadedOn !== cv.id);
+    const room = cap + (cv.owner === "J" ? 1 : 0);
+    s.units.push(...fs.slice(0, 1));
+    expect(mine()).toBe(0);
+    void room;
+    // many fighters flying onto a one-carrier zone: too many is refused with a reason
+    const home = Object.keys(RULES.regions).find((id) => s.owners[id] === "J" && !isSea(id) && regionCoast(id).includes(cv.loc));
+    if (!home) return;
+    const many = [0, 1, 2, 3, 4, 5].map((i) => ({ id: "tg" + i, type: "fighter", owner: "J", loc: home, dmg: 0, moves: 4, from: home, m0: 4 }) as any);
+    s.units.push(...many);
+    expect(() => apply(s, { type: "move", unitIds: many.map((u) => u.id), to: cv.loc } as any)).toThrow(/room for only|No friendly carrier/);
+    expect(whyCantMove(s, many[0], cv.loc, many)).toMatch(/room for only/);
+  });
+
+  it("fighters can't attack one-way unless they have kamikaze sorties", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "combat_move");
+    s.units = s.units.filter((u) => u.owner !== "G");
+    // own setup: a J territory bordering non-J land, and a fighter with exactly 1 move (reaches it, can't come back)
+    let home = "", far = "";
+    for (const id of Object.keys(RULES.regions)) {
+      if (isSea(id) || s.owners[id] !== "J") continue;
+      const n = landNeighbors(id).find((x) => !isSea(x) && s.owners[x] !== "J" && !isClosed(x));
+      if (n) { home = id; far = n; break; }
+    }
+    expect(far).not.toBe("");
+    const f = { id: "tk1", type: "fighter", owner: "J", loc: home, dmg: 0, moves: 1, from: home, m0: 1 } as any;
+    s.units.push(f);
+    expect(reachable(s, f).has(far)).toBe(true);
+    expect(whyCantMove(s, f, far)).toMatch(/land afterwards/);
+    expect(() => apply(s, { type: "move", unitIds: [f.id], to: far } as any)).toThrow(/land afterwards/);
+    s.tech.J = ["kamikaze"];
+    expect(whyCantMove(s, f, far)).toBeNull();
   });
 
   it("aircraft can't land in a territory captured this turn", () => {

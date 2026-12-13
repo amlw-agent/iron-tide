@@ -218,7 +218,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
       return;
     }
     if (picked.length && (game.phase === "combat_move" || game.phase === "noncombat") && !targets.has(id)) {
-      const why = pickedUnits.map((u) => whyCantMove(game, u, id)).find(Boolean);
+      const why = pickedUnits.map((u) => whyCantMove(game, u, id, pickedUnits)).find(Boolean);
       if (why) { say(why); return; }
     }
     setSelected(id); clearPick();

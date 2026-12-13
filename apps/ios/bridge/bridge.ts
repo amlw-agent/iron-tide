@@ -136,7 +136,7 @@ function tap(id: string | null) {
     return;
   }
   if (picked.length && (game.phase === "combat_move" || game.phase === "noncombat")) {
-    const why = picked.map((u) => whyCantMove(game, u, id)).find(Boolean);
+    const why = picked.map((u) => whyCantMove(game, u, id, picked)).find(Boolean);
     if (why) { say(why); return; }
   }
   ui.selected = id; clearPick();
@@ -221,7 +221,7 @@ function handle(e: any) {
       const mine = locationRows(game, e.from).filter((r) => r.movable).flatMap((r) => r.ids).map((id) => unitById(game, id)!);
       const able = mine.filter((u) => moveTargets(game, u).has(e.to));
       if (!able.length) {
-        const why = game.phase === "combat_move" || game.phase === "noncombat" ? mine.map((u) => whyCantMove(game, u, e.to)).find(Boolean) : undefined;
+        const why = game.phase === "combat_move" || game.phase === "noncombat" ? mine.map((u) => whyCantMove(game, u, e.to, mine)).find(Boolean) : undefined;
         say(why ?? `Nothing in ${nm(e.from)} can reach ${nm(e.to)}.`);
         break;
       }
