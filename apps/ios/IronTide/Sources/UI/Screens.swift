@@ -1,5 +1,6 @@
 // New game, war diary, settings and the battle board.
 import SwiftUI
+import Charts
 
 struct SetupView: View {
     let store: GameStore
@@ -269,3 +270,186 @@ struct BattleBoard: View {
         }
     }
 }
+
+// MARK: - War report
+
+struct WarReportView: View {
+    let store: GameStore
+    let report: WarReportVM
+    let done: () -> Void
+    @State private var metric = Metric.income
+
+    enum Metric: String, CaseIterable, Identifiable {
+        case income = "Income", regions = "Territories", value = "Army value", vp = "Victory points"
+        var id: String { rawValue }
+    }
+    private static let types = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"]
+    private static let short = ["Inf", "Art", "Tank", "AA", "Ftr", "Bmb", "Sub", "DD", "CA", "CV", "BB", "TR"]
+    private let axisColor = Color(hex: "#e0b050"), alliesColor = Color(hex: "#6fb1ff")
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    balance
+                    powers
+                    if let tech = report.tech { breakthroughs(tech) }
+                    forces
+                    trends
+                }
+                .padding(12)
+            }
+            .background(Theme.ink2)
+            .foregroundStyle(Theme.text)
+            .navigationTitle("War report")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done", action: done) }
+        }
+        .presentationBackground(Theme.ink2)
+    }
+
+    private var balance: some View {
+        let ax = report.teams.first { $0.team == "Axis" }, al = report.teams.first { $0.team == "Allies" }
+        return Card {
+            Text("THE BALANCE OF POWER").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+            if let ax, let al {
+                duel("Victory points (\(ax.vpToWin) to win)", ax.vp, al.vp)
+                duel("Income / turn", ax.income, al.income)
+                duel("Territories", ax.regions, al.regions)
+                duel("Industrial facilities", ax.hubs, al.hubs)
+                duel("Army value", ax.value, al.value)
+                duel("Land units", ax.land, al.land)
+                duel("Air units", ax.air, al.air)
+                duel("Naval units", ax.sea, al.sea)
+            }
+        }
+    }
+
+    private func duel(_ label: String, _ a: Int, _ b: Int) -> some View {
+        let t = max(1, a + b)
+        return VStack(spacing: 3) {
+            HStack {
+                Text("\(a)").bold().foregroundStyle(axisColor)
+                Spacer(); Text(label).font(.caption).foregroundStyle(Theme.dim); Spacer()
+                Text("\(b)").bold().foregroundStyle(alliesColor)
+            }.font(.subheadline.monospacedDigit())
+            GeometryReader { g in
+                HStack(spacing: 0) {
+                    axisColor.frame(width: g.size.width * CGFloat(a) / CGFloat(t))
+                    alliesColor.frame(width: g.size.width * CGFloat(b) / CGFloat(t))
+                }
+            }.frame(height: 6).clipShape(.capsule)
+        }
+    }
+
+    private func cell(_ s: String, width: CGFloat = 44, bold: Bool = false, dim: Bool = false) -> some View {
+        Text(s).font(.caption.monospacedDigit().weight(bold ? .semibold : .regular)).foregroundStyle(dim ? Theme.dim.opacity(0.5) : Theme.text).frame(width: width, alignment: .trailing)
+    }
+
+    private func nameCell(_ p: WarReportVM.Power) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(store.color(p.id)).frame(width: 10, height: 10)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(p.name).font(.caption.weight(p.active ? .bold : .regular)).lineLimit(1)
+                Text(p.team).font(.system(size: 9)).foregroundStyle(Theme.dim)
+            }
+        }.frame(width: 104, alignment: .leading)
+    }
+
+    private var powers: some View {
+        Card {
+            Text("POWERS").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+            ScrollView(.horizontal, showsIndicators: false) {
+                VStack(spacing: 6) {
+                    HStack(spacing: 0) {
+                        Color.clear.frame(width: 104, height: 1)
+                        ForEach(["Income", "Treasury", "Land", "VP", "Hubs", "Units", "Value"], id: \.self) { cell($0, width: 58, bold: true) }
+                    }
+                    ForEach(report.powers) { p in
+                        HStack(spacing: 0) {
+                            nameCell(p)
+                            cell("\(p.income)", width: 58); cell("\(p.credits)", width: 58); cell("\(p.regions)", width: 58)
+                            cell("\(p.vp)", width: 58); cell("\(p.hubs)", width: 58); cell("\(p.units)", width: 58); cell("\(p.value)", width: 58)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func breakthroughs(_ tech: [WarReportVM.Tech]) -> some View {
+        Card {
+            Text("BREAKTHROUGHS").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+            Text("A breakthrough becomes known to other powers only once it is used.").font(.caption2).foregroundStyle(Theme.dim)
+            ForEach(tech) { t in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Circle().fill(store.color(t.id)).frame(width: 10, height: 10)
+                    Text(store.powerName(t.id)).font(.caption.weight(.semibold)).frame(width: 90, alignment: .leading)
+                    if t.known.isEmpty && t.secret.isEmpty {
+                        Text(t.mine ? "No breakthroughs yet" : "Nothing revealed").font(.caption).foregroundStyle(Theme.dim)
+                    } else {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(t.known, id: \.self) { Text("\($0) · revealed").font(.caption) }
+                            ForEach(t.secret, id: \.self) { Text("\($0) · secret, not yet used").font(.caption).foregroundStyle(Theme.brass) }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    private var forces: some View {
+        Card {
+            Text("FORCES BY TYPE").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+            ScrollView(.horizontal, showsIndicators: false) {
+                VStack(spacing: 6) {
+                    HStack(spacing: 0) {
+                        Color.clear.frame(width: 104, height: 1)
+                        ForEach(Self.short, id: \.self) { cell($0, width: 40, bold: true) }
+                    }
+                    ForEach(report.powers) { p in
+                        HStack(spacing: 0) {
+                            nameCell(p)
+                            ForEach(Self.types, id: \.self) { t in
+                                let n = p.byType[t] ?? 0
+                                cell(n == 0 ? "·" : "\(n)", width: 40, dim: n == 0)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func value(_ pt: WarReportVM.Point) -> Int {
+        switch metric { case .income: pt.income; case .regions: pt.regions; case .value: pt.value; case .vp: pt.vp }
+    }
+
+    private var trends: some View {
+        Card {
+            Text("TRENDS").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+            Picker("Metric", selection: $metric) { ForEach(Metric.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+            if report.history.isEmpty {
+                Text("The chart fills in as rounds are played.").font(.caption).foregroundStyle(Theme.dim)
+            } else {
+                Chart(report.history, id: \.key) { pt in
+                    LineMark(x: .value("Round", pt.round), y: .value(metric.rawValue, value(pt)), series: .value("Power", pt.power))
+                        .foregroundStyle(store.color(pt.power))
+                        .interpolationMethod(.monotone)
+                }
+                .chartLegend(.hidden)
+                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 8)) { AxisGridLine(); AxisValueLabel().foregroundStyle(Theme.dim) } }
+                .chartYAxis { AxisMarks { AxisGridLine(); AxisValueLabel().foregroundStyle(Theme.dim) } }
+                .frame(height: 180)
+                HStack(spacing: 10) {
+                    ForEach(report.powers) { p in
+                        HStack(spacing: 4) { Circle().fill(store.color(p.id)).frame(width: 8, height: 8); Text(p.name).font(.caption2).foregroundStyle(Theme.dim) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+extension WarReportVM.Point { var key: String { "\(power)\(round)" } }

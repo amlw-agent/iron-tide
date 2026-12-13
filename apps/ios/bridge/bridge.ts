@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, reachable, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices,
   hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, simulateBattle, previewBattle, retreatOptions, canalState, EngineError,
+  canLand, unitById, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_NAME,
   type Action, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import { runScenario } from "../../../packages/scenarios/src/run";
@@ -479,9 +479,24 @@ function view() {
       },
       panel: s,
       battle: b,
+      report: warReport(game, me ? p : null),
       diary: (game.diary ?? []).filter((e) => !e.only || (me && e.only === p)).slice(-60).reverse().map((e, i) => ({ id: i, round: e.round, power: e.power, text: e.text, loc: e.loc ?? null })),
     },
     replay: replays[0] ?? null,
+  };
+}
+
+/** The war report dashboard: same figures as the web's Report.tsx, from the same engine helpers. */
+function warReport(game: GameState, viewer: PowerId | null) {
+  const ps = powerStats(game), ts = teamStats(game);
+  return {
+    teams: ts.map((t) => ({ team: t.team, vp: t.vp, vpToWin: t.vpToWin, income: t.income, regions: t.regions, hubs: t.hubs, value: t.value, land: t.land, air: t.air, sea: t.sea })),
+    powers: ps.map((r) => ({ id: r.power, name: RULES.factions[r.power].name, team: r.team, active: game.active === r.power, income: r.income, credits: r.credits, regions: r.regions, vp: r.vp, hubs: r.hubs, units: r.units, value: r.value, byType: r.byType })),
+    tech: game.toggles.research ? POWERS.map((q) => {
+      const kn = knownTech(game, q, viewer ?? ("" as PowerId));
+      return { id: q, known: kn.known.map((t) => TECH_NAME[t]), secret: (viewer === q ? kn.secret : []).map((t) => TECH_NAME[t]), mine: viewer === q };
+    }) : null,
+    history: (game.history ?? []).map((h) => ({ round: h.round, power: h.power, income: h.income, regions: h.regions, value: h.value, vp: h.vp })),
   };
 }
 

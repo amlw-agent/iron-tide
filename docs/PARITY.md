@@ -50,7 +50,6 @@ one-sided change; remove it in the change that closes the gap.
 | --- | --- | --- | --- |
 | Online play: accounts, server games, turn notifications | web | iOS | stage 2 (login from either must reach the same games) |
 | Chat | web | iOS | needs online play first |
-| War report charts | web | iOS | |
 | 3D battle scenery: scanned rocks (`rocks.glb`), fuller trees | web | iOS | iOS battle scene to load the same GLB (PR 23) |
 | 3D battle tanks: scanned WWII tanks (`public/models/tanks/*.glb`, WebP textures) for USA, UK, Germany, Russia | web | iOS | iOS needs the same files converted to USDZ/PNG textures; Japan keeps the procedural tank |
 | Turn flow (selection, attack planning, undo, bot pacing) | web `store.ts` / `App.tsx` | iOS `bridge/bridge.ts` has its own copy | structural debt: extract into a shared package so only rendering differs |
