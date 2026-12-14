@@ -152,7 +152,7 @@ const moveGroup = (units: Unit[], to: string): Action => move(units.filter((u) =
 function movement(s: GameState): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
   for (const u of s.units) {
-    if (u.owner !== s.active || (u.moves <= 0 && !u.loadedOn)) continue;
+    if (u.owner !== s.active || u.raidPending || (u.moves <= 0 && !u.loadedOn)) continue;
     const m = moveTargets(s, u);
     if (m.size) out.set(u.id, new Set(m.keys()));
   }
@@ -265,7 +265,7 @@ function invasionStep(s: GameState, style: BotStyle): Action | null {
   const laden = boatsOf(s, p).filter((tr) => aboard(s, tr).length);
   if (!laden.length) return embarkStep(s);
   const sail = new Map(laden.map((tr) => [tr.id, new Set(moveTargets(s, tr).keys())]));
-  const air = s.units.filter((u) => u.owner === p && isAir(u) && u.moves > 0 && u.type !== "bomber");
+  const air = s.units.filter((u) => u.owner === p && isAir(u) && !u.raidPending && u.moves > 0 && u.type !== "bomber");
   const airReach = new Map(air.map((u) => [u.id, new Set(moveTargets(s, u).keys())]));
   const guns = s.units.filter((u) => u.owner === p && (u.type === "battleship" || u.type === "cruiser") && !u.navalFought && !u.bombarded && !u.loadedOn);
   let best: { r: string; boats: { tr: Unit; zones: string[] }[]; score: number } | null = null;
@@ -422,8 +422,11 @@ function nextPurchase(s: GameState, style: BotStyle): UnitType {
   const guns = Object.keys(facilityMap(s)).filter((h) => s.owners[h] === p).length;
   if (have("aa_gun") < guns && ordered.length === 2) return "aa_gun";
 
-  if (coastal) {
-    if (overseas && have("transport") < Math.min(8, 2 + Math.floor(incomeOf(s, p) / 6)) && ordered.filter((x) => x === "transport").length < 2) return "transport";
+  // a land power with no fleet leaves the sea to its allies; transports are wasted while enemy ships rule it
+  const atSea = coastal && (overseas || owned.some(isShip));
+  if (atSea) {
+    const escorted = nav.ours >= nav.theirs * 0.5 || have("transport") < 2;
+    if (overseas && escorted && have("transport") < Math.min(8, 2 + Math.floor(incomeOf(s, p) / 6)) && ordered.filter((x) => x === "transport").length < 2) return "transport";
     if (!overseas && have("transport") < 1 && ordered.length === 3 && style.naval > 0.9) return "transport";
     const share = (overseas ? 0.35 : 0.12) * style.naval;
     if (nav.theirs > 0 && nav.ours < nav.theirs * 1.2 * style.naval && spent("sea") < budget * share) {

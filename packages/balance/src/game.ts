@@ -49,7 +49,14 @@ export function playGame(spec: GameSpec): GameRow {
   };
   const count = (k: string, n = 1) => { row.events[k] = (row.events[k] ?? 0) + n; };
   let steps = 0;
+  // what each power did with the turn in hand, to spot a seat with nothing to do
+  const turn = { attacks: 0, captures: 0, bought: 0 };
   const turnEnd = (p: PowerId, st: GameState) => {
+    count(`eng:${p}:turns`);
+    if (turn.attacks || turn.captures) count(`eng:${p}:fought`);
+    else if (!turn.bought) count(`eng:${p}:idle`);
+    count(`eng:${p}:attacks`, turn.attacks); count(`eng:${p}:captures`, turn.captures); count(`eng:${p}:bought`, turn.bought);
+    turn.attacks = 0; turn.captures = 0; turn.bought = 0;
     const mine = st.units.filter((u) => u.owner === p);
     row.turns.push({ round: s.round, power: p, axisVp: vpOf(st, "Axis"), alliesVp: vpOf(st, "Allies"), axisIncome: grossTeamIncome(st, "Axis"), alliesIncome: grossTeamIncome(st, "Allies"), units: mine.length, value: mine.reduce((n, u) => n + RULES.units[u.type].cost, 0) });
   };
@@ -79,7 +86,7 @@ export function playGame(spec: GameSpec): GameRow {
     }
     if (a.type === "raid" || (a.type === "move" && a.raid)) count("raids");
     if (a.type === "retreat") count("retreats");
-    else if (a.type === "buy") row.bought[`${p}:${a.unit}`] = (row.bought[`${p}:${a.unit}`] ?? 0) + a.n;
+    else if (a.type === "buy") { row.bought[`${p}:${a.unit}`] = (row.bought[`${p}:${a.unit}`] ?? 0) + a.n; turn.bought += a.n; }
     else if (a.type === "buildFacility") count("facilities_built");
     else if (a.type === "research") count("research_attempts", a.attempts);
     if ((a.type === "fight" || a.type === "retreat") && next.lastReport && next.lastReport.outcome !== "ongoing") {
@@ -87,6 +94,8 @@ export function playGame(spec: GameSpec): GameRow {
       const start = r.start, last = r.history?.[r.history.length - 1];
       if (start && last) {
         const bomb = r.history![0]!.pre.find((e) => e.kind === "bombard");
+        turn.attacks++;
+        for (const d of new Set(start.def.map((u) => u.owner))) if (d !== "N") count(`eng:${d}:defended`);
         row.battles.push({
           round: s.round, attacker: r.attacker, loc: r.loc, kind: isSea(r.loc) ? "sea" : r.amphib ? "amphibious" : "land", outcome: r.outcome, rounds: r.rounds,
           attValue: value(start.att), defValue: value(start.def), attLost: value(start.att) - value(last.attLeft), defLost: value(start.def) - value(last.defLeft),
@@ -95,6 +104,7 @@ export function playGame(spec: GameSpec): GameRow {
         });
       }
     }
+    for (const id in next.owners) if (next.owners[id] !== s.owners[id]) turn.captures++;
     // a capital changing hands
     for (const c of POWERS) {
       if (row.capitalsLost[c] !== undefined) continue;

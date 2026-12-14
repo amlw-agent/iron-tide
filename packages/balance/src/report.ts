@@ -36,8 +36,15 @@ export function report(db: DatabaseSync, runId: number): string {
   const b = one("SELECT sum(bombard_shots) s, sum(bombard_kills) k, sum(air > 0) a, count(*) n FROM battles WHERE run_id = ?");
   table("Feature coverage (per game)", ["feature", "count"], [
     ["bombardment shots", (b.s / g.n).toFixed(1)], ["bombardment kills", (b.k / g.n).toFixed(1)], ["battles with aircraft", (b.a / g.n).toFixed(1)],
-    ...q("SELECT name, sum(n) n FROM events WHERE run_id = ? GROUP BY name").map((r) => [r.name, (r.n / g.n).toFixed(1)]),
+    ...q("SELECT name, sum(n) n FROM events WHERE run_id = ? AND name NOT LIKE 'eng:%' GROUP BY name").map((r) => [r.name, (r.n / g.n).toFixed(1)]),
   ]);
+  const eng: Record<string, number> = {};
+  for (const r of q("SELECT name, sum(n) n FROM events WHERE run_id = ? AND name LIKE 'eng:%' GROUP BY name")) eng[r.name.slice(4)] = r.n;
+  table("What each power does (per turn taken)", ["power", "turns per game", "turns with a fight or capture", "idle turns", "attacks", "territories taken", "units bought", "times attacked"],
+    ["J", "B", "G", "A", "R"].map((p) => {
+      const t = eng[`${p}:turns`] || 1, per = (k: string) => ((eng[`${p}:${k}`] ?? 0) / t).toFixed(1), share = (k: string) => pct((eng[`${p}:${k}`] ?? 0) / t);
+      return [p, ((eng[`${p}:turns`] ?? 0) / g.n).toFixed(1), share("fought"), share("idle"), per("attacks"), per("captures"), per("bought"), per("defended")];
+    }));
   table("Purchases per game", ["power", "units bought"], q("SELECT power, group_concat(unit || ' ' || round(x, 1), ', ') u FROM (SELECT power, unit, sum(n) * 1.0 / (SELECT count(*) FROM games WHERE run_id = purchases.run_id) x FROM purchases WHERE run_id = ? GROUP BY power, unit ORDER BY power, x DESC) GROUP BY power").map((r) => [r.power, r.u]));
   const styles = (side: "axis" | "allies", key: string) => q(`SELECT json_extract(${side}_style, '$.${key}') v, avg(winner='Axis') a, count(*) n FROM games WHERE run_id = ? GROUP BY v ORDER BY v`).map((r) => [`${side} ${key} ${r.v}`, r.n, pct(r.a)]);
   table("Does the result depend on how the bots play? (Axis win rate)", ["style", "games", "Axis wins"], (["axis", "allies"] as const).flatMap((s) => ["aggression", "naval", "air", "armor"].flatMap((k) => styles(s, k))));
