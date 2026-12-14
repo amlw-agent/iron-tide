@@ -172,10 +172,12 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         lineStyles[e + 3] = LineStyle(color: Self.rgb("#7d9ea6"), width: 0.6)
         lineStyles[e + 4] = LineStyle(color: Self.rgb("#6b5636"), width: 2.4, dash: 7, gap: 3)
         for (i, p) in rules.powers.enumerated() {
-            lineStyles[e + 5 + i] = LineStyle(color: Self.rgb(p.color, 0.95), width: 3)
+            lineStyles[e + 5 + i] = LineStyle(color: Self.rgb(p.color, 1), width: Tokens.arrowWidth)
             arrowStyle[p.id] = UInt32(e + 5 + i)
         }
-        lineStyles[e + 10] = LineStyle(color: Self.rgb("#b9791a"), width: 3.2, dash: 9, gap: 6)
+        lineStyles[e + 10] = LineStyle(color: Self.rgb("#e0951e"), width: Tokens.arrowWidth, dash: 9, gap: 6)
+        lineStyles[e + 11] = LineStyle(color: Self.rgb(Tokens.arrowCasing, Tokens.arrowCasingAlpha), width: Tokens.arrowCasingWidth)
+        arrowStyle["casing"] = UInt32(e + 11)
         arrowStyle["plan"] = UInt32(e + 10)
         fillStyleBuffer = device.makeBuffer(length: MemoryLayout<FillStyle>.stride * fillStyles.count)
         lineStyleBuffer = device.makeBuffer(length: MemoryLayout<LineStyle>.stride * lineStyles.count)
@@ -257,8 +259,9 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         let out = overlay.build(vm, scale: overlayScale)
         spriteCount = out.sprites.count
         spriteBuffer = out.sprites.isEmpty ? nil : device.makeBuffer(bytes: out.sprites, length: MemoryLayout<Sprite>.stride * out.sprites.count)
-        arrowCount = out.arrows.count
-        arrowBuffer = out.arrows.isEmpty ? nil : device.makeBuffer(bytes: out.arrows, length: MemoryLayout<Segment>.stride * out.arrows.count)
+        let allArrows = out.casings + out.arrows   // casings first, so every line sits on its dark outline
+        arrowCount = allArrows.count
+        arrowBuffer = allArrows.isEmpty ? nil : device.makeBuffer(bytes: allArrows, length: MemoryLayout<Segment>.stride * allArrows.count)
         hits = out.hits
         badges = out.badges
     }

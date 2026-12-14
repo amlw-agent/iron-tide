@@ -157,7 +157,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
     const live = game.phase === "combat_move" || game.phase === "combat" || game.phase === "noncombat";
     const legs = moveLegs(game, game.phase === "noncombat" ? supportStart.current.at : undefined);
     const out: Arrow[] = (live || trail ? legs : []).map((l) => ({ ...l, kind: (live ? "done" : "ghost") as "done" | "ghost", color: powerColor(game.active) }));
-    if (plan) for (const src of new Set(pickedUnits.map((u) => u.loc))) out.push({ from: src, to: plan, n: pickedUnits.filter((u) => u.loc === src).length, kind: "plan", color: "#b9791a" });
+    if (plan) for (const src of new Set(pickedUnits.map((u) => u.loc))) { const us = pickedUnits.filter((u) => u.loc === src), cargo: Record<string, number> = {}; for (const u of us) cargo[u.type] = (cargo[u.type] ?? 0) + 1; out.push({ from: src, to: plan, n: us.length, kind: "plan", color: "#b9791a", cargo }); }
     return out;
   }, [game, plan, pickedUnits, trail]);
   const [cargoPop, setCargoPop] = useState<{ x: number; y: number; from: string; to: string; cargo: Record<string, number> } | null>(null);

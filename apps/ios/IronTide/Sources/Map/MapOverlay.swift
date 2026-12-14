@@ -15,6 +15,7 @@ struct Sprite {
 struct OverlayResult {
     var sprites: [Sprite] = []
     var arrows: [Segment] = []
+    var casings: [Segment] = []
     /// Tappable unit clusters, relative to their map anchor.
     var hits: [(loc: String, anchor: SIMD2<Float>, min: SIMD2<Float>, max: SIMD2<Float>)] = []
     /// Number badges on the land-to-transport and transport-to-land legs: tapping one lists the units that moved.
@@ -385,10 +386,12 @@ struct MapOverlay {
                 let n = SIMD2<Float>(-dir.y, dir.x) * sign
                 segs.append(Segment(a: end, b: end - dir * head + n * head * 0.55, dist: 0, style: style))
             }
+            // a dark casing under the line, drawn first, so arrows stand out on any terrain
+            if let casing = arrowStyle["casing"] { out.casings += segs.map { Segment(a: $0.a, b: $0.b, dist: 0, style: casing) } }
             out.arrows += segs
             let mid = 0.25 * p + 0.5 * c + 0.25 * q
             out.sprites.append(sprite(badge("\(a.n)", diameter: a.cargo == nil ? 15 : 19, fill: Self.parchment, textColor: Self.ink, stroke: Self.ink), at: mid))
-            if let cargo = a.cargo { out.badges.append((at: mid, owner: ownerKey(a.color), from: a.from, to: a.to, cargo: cargo)) }
+            if let cargo = a.cargo { out.badges.append((at: mid, owner: a.owner ?? ownerKey(a.color), from: a.from, to: a.to, cargo: cargo)) }
         }
     }
 
