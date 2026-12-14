@@ -485,7 +485,7 @@ function view() {
     !game.winner && ["combat_move", "combat", "noncombat"].includes(game.phase)
       ? moveLegs(game, game.phase === "noncombat" ? supportStart.at : undefined).map((l) => ({ ...l, plan: false, color: COLORS[p]! }))
       : [];
-  if (ui.plan) for (const src of new Set(picked.map((u) => u.loc))) arrowList.push({ from: src, to: ui.plan, n: picked.filter((u) => u.loc === src).length, plan: true, color: "#b9791a" });
+  if (ui.plan) for (const src of new Set(picked.map((u) => u.loc))) { const us = picked.filter((u) => u.loc === src), cargo: Record<string, number> = {}; for (const u of us) cargo[u.type] = (cargo[u.type] ?? 0) + 1; arrowList.push({ from: src, to: ui.plan, n: us.length, plan: true, color: "#b9791a", cargo }); }
 
   const stacks = new Map<string, { loc: string; owner: string; type: UnitType; n: number; dmg: number; cargo: number }>();
   for (const u of game.units) {

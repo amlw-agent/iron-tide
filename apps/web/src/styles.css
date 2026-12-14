@@ -103,8 +103,9 @@ button.danger { border-color: #7a2d2d; color: #ff9b9b; }
   .drawer { top: auto; bottom: 0; right: 0; left: 0; width: 100%; border-radius: 16px 16px 0 0; max-height: 70%; }
 }
 
-.arrow { fill: none; stroke-width: 2.2; stroke-linecap: round; opacity: .85; }
-.arrow.plan { stroke: #b9791a; stroke-dasharray: 6 4; stroke-width: 2.6; animation: dash 1s linear infinite; }
+.arrowcase { fill: none; stroke: var(--arrow-casing); stroke-opacity: var(--arrow-casing-alpha); stroke-width: calc(var(--arrow-casing-width) * .62px); stroke-linecap: round; }
+.arrow { fill: none; stroke-width: calc(var(--arrow-width) * .62px); stroke-linecap: round; opacity: 1; }
+.arrow.plan { stroke: #e0951e; stroke-dasharray: 6 4; animation: dash 1s linear infinite; }
 .abadge { fill: #f3e8c8; stroke: #1b140a; stroke-width: 1; } .atext { text-anchor: middle; font-weight: 800; fill: #1b140a; font-family: system-ui, sans-serif; }
 .costbadge { fill: #b9791a; stroke: #fff6; stroke-width: .8; } .costtext { text-anchor: middle; fill: #fff; font-weight: 800; font-family: system-ui, sans-serif; }
 

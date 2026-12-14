@@ -234,8 +234,8 @@ export const autoLoadAction = (o: AutoLoadOption, game: GameState): Action => ({
 
 export interface MoveLeg {
   from: string; to: string; n: number;
-  /** Set on the land-to-transport and transport-to-land legs of a sea trip: how many of each unit type moved. */
-  cargo?: Record<string, number>;
+  /** How many of each unit type moved along this leg (shown when the number badge is tapped). */
+  cargo: Record<string, number>;
 }
 
 /**
@@ -245,10 +245,10 @@ export interface MoveLeg {
  */
 export function moveLegs(game: GameState, startAt?: Map<string, string>): MoveLeg[] {
   const m = new Map<string, MoveLeg>();
-  const add = (from: string, to: string, type: string, trip: boolean) => {
-    const k = `${from}>${to}${trip ? ">trip" : ""}`;
-    const e = m.get(k) ?? { from, to, n: 0, ...(trip ? { cargo: {} as Record<string, number> } : {}) };
-    e.n++; if (e.cargo) e.cargo[type] = (e.cargo[type] ?? 0) + 1;
+  const add = (from: string, to: string, type: string) => {
+    const k = `${from}>${to}`;
+    const e = m.get(k) ?? { from, to, n: 0, cargo: {} as Record<string, number> };
+    e.n++; e.cargo[type] = (e.cargo[type] ?? 0) + 1;
     m.set(k, e);
   };
   const mine = game.units.filter((u) => u.owner === game.active);
@@ -260,11 +260,11 @@ export function moveLegs(game: GameState, startAt?: Map<string, string>): MoveLe
       : undefined;
     if (ferry && isSea(ferry.loc)) {
       const boardAt = isSea(ferry.from) && regionCoast(origin).includes(ferry.from) ? ferry.from : ferry.loc;
-      add(origin, boardAt, u.type, true);
-      if (!u.loadedOn) add(ferry.loc, u.loc, u.type, true);
+      add(origin, boardAt, u.type);
+      if (!u.loadedOn) add(ferry.loc, u.loc, u.type);
       continue;
     }
-    add(origin, u.loc, u.type, false);
+    add(origin, u.loc, u.type);
   }
   return [...m.values()];
 }

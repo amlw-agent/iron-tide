@@ -315,8 +315,9 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
             const { d, mx, my } = arc(a.from, a.to, i);
             return (
               <g key={`${a.from}-${a.to}-${a.kind}`}>
+                <path d={d} className={`arrowcase ${a.kind}`} />
                 <path d={d} className={`arrow ${a.kind}`} style={{ stroke: a.kind !== "plan" ? a.color : undefined }} markerEnd={`url(#arr-${a.kind === "plan" ? "plan" : "done"})`} />
-                <g transform={`translate(${mx} ${my})`} className={a.cargo ? "abtn" : undefined} pointerEvents={a.cargo ? "all" : undefined} onClick={a.cargo && onBadge ? (e) => { e.stopPropagation(); onBadge(a, e.clientX, e.clientY); } : undefined}><circle r={a.cargo ? 8 : 6.5} className="abadge" /><text className="atext" y={2.6} fontSize={7.5}>{a.n}</text></g>
+                <g transform={`translate(${mx} ${my})`} className={a.cargo ? "abtn" : undefined} pointerEvents={a.cargo ? "all" : undefined} onClick={a.cargo && onBadge ? (e) => { e.stopPropagation(); onBadge(a, e.clientX, e.clientY); } : undefined}><circle r={a.cargo ? 8.5 : 6.5} className="abadge" /><text className="atext" y={2.6} fontSize={7.5}>{a.n}</text></g>
               </g>
             );
           })}

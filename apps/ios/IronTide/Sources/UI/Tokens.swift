@@ -20,6 +20,10 @@ enum Tokens {
     static let teams: [String: String] = ["Allies": "#2f6fe0", "Axis": "#0a0a0b", "edge": "#9b9279"]
     /// Label colour on a button filled with the power colour.
     static let powerInks: [String: String] = ["J": "#231806", "B": "#ffffff", "G": "#ffffff", "A": "#0d1d12", "R": "#ffffff", "N": "#231806"]
+    static let arrowCasing = "#1b140a"
+    static let arrowCasingAlpha: Float = 0.85
+    static let arrowWidth: Float = 3.6
+    static let arrowCasingWidth: Float = 7.2
     static let fontUI = "Inter"
     static let fontSerif = "Cormorant Garamond"
     static let fontCaps = "Cinzel"

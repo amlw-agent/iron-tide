@@ -23,5 +23,6 @@
   --team-allies: #2f6fe0;
   --team-axis: #0a0a0b;
   --team-edge: #9b9279;
+  --arrow-casing: #1b140a; --arrow-casing-alpha: 0.85; --arrow-width: 3.6; --arrow-casing-width: 7.2;
   --r: 10px; --r-sm: 7px;
 }
