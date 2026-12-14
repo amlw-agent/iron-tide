@@ -254,7 +254,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
     const p = anchor(a); let q = anchor(b);
     if (q.x - p.x > W / 2) q = { ...q, x: q.x - W }; else if (p.x - q.x > W / 2) q = { ...q, x: q.x + W }; // the short way round the globe
     const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1;
-    const off = Math.min(60, len * 0.22) * (i % 2 ? -1 : 1);
+    const off = Math.max(24, Math.min(60, len * 0.22)) * (i % 2 ? -1 : 1); // short hops (land to the transport beside it) still bow out enough to show
     const cx = (p.x + q.x) / 2 - (dy / len) * off, cy = (p.y + q.y) / 2 + (dx / len) * off;
     const shrink = 9 / len; // stop short of the token
     const ex = q.x - dx * shrink, ey = q.y - dy * shrink;
