@@ -5,7 +5,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RULES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
-  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadAction, unitById,
+  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadAction, moveLegs, unitById,
   OPTION_INFO, POWER_ABILITIES, type OptionKey,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
@@ -153,20 +153,14 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
     supportStart.current = { key: phaseKey, at: new Map(game.units.map((u) => [u.id, u.loc])) };
   const arrows = useMemo(() => {
     if (!game || game.winner) return [];
-    const m = new Map<string, number>();
-    for (const u of game.units) {
-      const origin = game.phase === "noncombat" ? supportStart.current.at.get(u.id) ?? u.loc : u.from;
-      if (u.owner !== game.active || origin === u.loc) continue;
-      const k = `${origin}>${u.loc}`; m.set(k, (m.get(k) ?? 0) + 1);
-    }
+    type Arrow = { from: string; to: string; n: number; kind: "done" | "plan" | "ghost"; color: string; cargo?: Record<string, number> };
     const live = game.phase === "combat_move" || game.phase === "combat" || game.phase === "noncombat";
-    const out: { from: string; to: string; n: number; kind: "done" | "plan" | "ghost"; color: string }[] = (live || trail ? [...m.entries()] : []).map(([k, n]) => {
-      const [from, to] = k.split(">") as [string, string];
-      return { from, to, n, kind: (live ? "done" : "ghost") as "done" | "ghost", color: powerColor(game.active) };
-    });
+    const legs = moveLegs(game, game.phase === "noncombat" ? supportStart.current.at : undefined);
+    const out: Arrow[] = (live || trail ? legs : []).map((l) => ({ ...l, kind: (live ? "done" : "ghost") as "done" | "ghost", color: powerColor(game.active) }));
     if (plan) for (const src of new Set(pickedUnits.map((u) => u.loc))) out.push({ from: src, to: plan, n: pickedUnits.filter((u) => u.loc === src).length, kind: "plan", color: "#b9791a" });
     return out;
   }, [game, plan, pickedUnits, trail]);
+  const [cargoPop, setCargoPop] = useState<{ x: number; y: number; from: string; to: string; cargo: Record<string, number> } | null>(null);
   const warn = useMemo(() => (game && human && game.phase === "noncombat" ? new Set(unlandedAir(game).map((u) => u.loc)) : new Set<string>()), [game, human]);
   const deployTargets = useMemo(() => {
     if (!game || game.phase !== "deploy" || !deployUnit) return new Set<string>();
@@ -273,7 +267,11 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
 
       <main className={`body ${sideOff ? "nopanel" : ""}`}>
         <MapView game={game} selected={selected} sources={new Set(pickedUnits.map((u) => u.loc))}
-          targets={mapTargets} battles={battles} onPick={onPick} arrows={arrows} warn={warn} costs={costs} focus={focus} />
+          targets={mapTargets} battles={battles} onPick={onPick} arrows={arrows} onBadge={(a, x, y) => a.cargo && setCargoPop({ x, y, from: a.from, to: a.to, cargo: a.cargo })} warn={warn} costs={costs} focus={focus} />
+        {cargoPop && <div className="cargopop" style={{ left: cargoPop.x, top: cargoPop.y }} role="dialog" onClick={() => setCargoPop(null)}>
+          <b>{isSea(cargoPop.from) ? seaName(cargoPop.from) : nm(cargoPop.from)} → {isSea(cargoPop.to) ? seaName(cargoPop.to) : nm(cargoPop.to)}</b>
+          {Object.entries(cargoPop.cargo).map(([t, n]) => <div key={t} className="cargorow"><Piece owner={game.active as PowerId} type={t as UnitType} size={22} /><span>{n}× {label(t as UnitType)}</span></div>)}
+        </div>}
         <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
@@ -573,7 +571,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
     })}
     {autos.length > 0 && (
       <div className="autoload">
-        <h4>⚓ Auto-load transport</h4>
+        <h4>⚓ Auto-load transport{autos.length > 1 ? " — choose the territory to load from" : ""}</h4>
         {autos.map((o) => (
           <button key={o.transportId + o.from} onClick={() => act(autoLoadAction(o, game))}>
             Load {o.text}<em>from {o.fromName}</em>

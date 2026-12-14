@@ -257,7 +257,32 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         guard let renderer, renderer.camera.scale > 0 else { return }
+        if showCargo(at: g.location(in: self)) { return }
         onTap?(location(under: g.location(in: self)))
+    }
+
+    /// A tap on a transport-leg number badge opens a popover of the units that moved, with their icons and counts.
+    private func showCargo(at p: CGPoint) -> Bool {
+        guard let renderer else { return false }
+        let c = renderer.camera, width = world.x * c.scale
+        let hit = renderer.badges.first { b in
+            let o = b.at * c.scale + c.offset
+            let x = o.x + ((Float(p.x) - o.x) / width).rounded() * width   // whichever copy of the world is under the finger
+            return hypot(Float(p.x) - x, Float(p.y) - o.y) <= 22
+        }
+        guard let hit, let top = window?.rootViewController else { return false }
+        var presenter = top
+        while let next = presenter.presentedViewController { presenter = next }
+        let host = UIHostingController(rootView: CargoPopover(owner: hit.owner, from: (rules.regions[hit.from]?.name ?? rules.seaNames[hit.from] ?? hit.from), to: (rules.regions[hit.to]?.name ?? rules.seaNames[hit.to] ?? hit.to), cargo: hit.cargo))
+        host.modalPresentationStyle = .popover
+        host.preferredContentSize = host.sizeThatFits(in: CGSize(width: 280, height: 400))
+        if let pop = host.popoverPresentationController {
+            pop.sourceView = self
+            pop.sourceRect = CGRect(x: p.x - 1, y: p.y - 1, width: 2, height: 2)
+            pop.delegate = PopoverStyle.shared
+        }
+        presenter.present(host, animated: true)
+        return true
     }
 
     private func location(under p: CGPoint) -> String? {
@@ -348,5 +373,30 @@ private final class PaddedLabel: UILabel {
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let s = super.sizeThatFits(CGSize(width: size.width - inset.left - inset.right, height: size.height))
         return CGSize(width: s.width + inset.left + inset.right, height: s.height + inset.top + inset.bottom)
+    }
+}
+
+
+/// Keeps the cargo list a popover on iPhone too, instead of a full-screen sheet.
+final class PopoverStyle: NSObject, UIPopoverPresentationControllerDelegate {
+    static let shared = PopoverStyle()
+    func adaptivePresentationStyle(for controller: UIPresentationController) -> UIModalPresentationStyle { .none }
+}
+
+struct CargoPopover: View {
+    let owner, from, to: String
+    let cargo: [String: Int]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(from) → \(to)").font(.headline)
+            ForEach(cargo.keys.sorted(), id: \.self) { t in
+                HStack(spacing: 10) {
+                    PieceIcon(owner: owner, type: t, size: 26)
+                    Text("\(cargo[t] ?? 0)× \(t.replacingOccurrences(of: "_", with: " ").capitalized)")
+                }
+            }
+        }
+        .padding(14)
+        .frame(minWidth: 200, alignment: .leading)
     }
 }

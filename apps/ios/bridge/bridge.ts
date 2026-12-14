@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, groupPlannedOrders, autoLoadOptions, autoLoadAction,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, groupPlannedOrders, autoLoadOptions, autoLoadAction, moveLegs,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import { runScenario } from "../../../packages/scenarios/src/run";
@@ -481,13 +481,10 @@ function view() {
   }
   // The support move draws only its own moves: positions are taken when that phase begins, so combat-move arrows drop away.
   if (game.phase === "noncombat" && supportStart.key !== phaseKey) supportStart = { key: phaseKey, at: new Map(game.units.map((u) => [u.id, u.loc])) };
-  const arrows = new Map<string, number>();
-  if (!game.winner && ["combat_move", "combat", "noncombat"].includes(game.phase))
-    for (const u of game.units) {
-      const origin = game.phase === "noncombat" ? supportStart.at.get(u.id) ?? u.loc : u.from;
-      if (u.owner === p && origin !== u.loc) { const k = `${origin}>${u.loc}`; arrows.set(k, (arrows.get(k) ?? 0) + 1); }
-    }
-  const arrowList = [...arrows].map(([k, n]) => { const [from, to] = k.split(">") as [string, string]; return { from, to, n, plan: false, color: COLORS[p]! }; });
+  const arrowList: { from: string; to: string; n: number; plan: boolean; color: string; cargo?: Record<string, number> }[] =
+    !game.winner && ["combat_move", "combat", "noncombat"].includes(game.phase)
+      ? moveLegs(game, game.phase === "noncombat" ? supportStart.at : undefined).map((l) => ({ ...l, plan: false, color: COLORS[p]! }))
+      : [];
   if (ui.plan) for (const src of new Set(picked.map((u) => u.loc))) arrowList.push({ from: src, to: ui.plan, n: picked.filter((u) => u.loc === src).length, plan: true, color: "#b9791a" });
 
   const stacks = new Map<string, { loc: string; owner: string; type: UnitType; n: number; dmg: number; cargo: number }>();

@@ -41,7 +41,7 @@ struct Header: Decodable, Sendable, Equatable {
 }
 
 struct MapVM: Decodable, Sendable, Equatable {
-    struct Arrow: Decodable, Sendable, Equatable { let from, to, color: String; let n: Int; let plan: Bool }
+    struct Arrow: Decodable, Sendable, Equatable { let from, to, color: String; let n: Int; let plan: Bool; let cargo: [String: Int]? }
     struct Stack: Decodable, Sendable, Equatable { let loc, owner, type: String; let n, dmg, cargo: Int }
     struct Facility: Decodable, Sendable, Equatable { let id: String; let capacity, max, damage: Int }
     struct Canal: Decodable, Sendable, Equatable { let id, owner: String; let open: Bool }

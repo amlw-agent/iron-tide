@@ -195,3 +195,7 @@ button.danger { border-color: #7a2d2d; color: #ff9b9b; }
 .cthead, .ctrow { display: grid; grid-template-columns: 1fr 1.2fr 1fr; align-items: center; gap: 8px; text-align: center; } .cthead b { font-size: 12px; color: #d9b84a; padding-bottom: 6px; }
 .ctrow { padding: 6px 0; border-top: 1px solid #3a2e1c; } .ctrow .v { font: 700 17px Inter, sans-serif; } .ctrow .l { font-size: 11px; color: #b8a77f; text-transform: uppercase; letter-spacing: .06em; } .ctrow .l i { font-style: normal; margin-right: 5px; font-size: 14px; }
 .ctrow .v.good { color: #8ee6a5; } .ctrow .v.bad { color: #ff9d90; }
+.abtn { cursor: pointer; } .abtn .abadge { stroke-width: 1.6; }
+.cargopop { position: fixed; z-index: 40; transform: translate(-50%, 10px); background: #231b10; color: #f3e8c8; border: 1px solid #b9791a; border-radius: 10px; padding: 8px 12px; box-shadow: 0 6px 18px #0008; font-size: 13px; }
+.cargopop b { display: block; margin-bottom: 4px; } .cargorow { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.autoload h4 + .hint { opacity: .7; font-size: 12px; }

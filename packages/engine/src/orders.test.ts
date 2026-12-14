@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SEA_NAMES, apply, autoLoadAction, autoLoadOptions, cancelOrder, newGame, plannedOrders, reachable, isSea, RULES, type Action, type GameState } from "./index";
+import { SEA_NAMES, apply, autoLoadAction, autoLoadOptions, moveLegs, cancelOrder, newGame, plannedOrders, reachable, isSea, RULES, type Action, type GameState } from "./index";
 
 const put = (s: GameState, type: any, owner: any, loc: string, moves: number) => {
   const id = `t${s.nextId++}`;
@@ -115,5 +115,18 @@ describe("transport trips", () => {
     const g = apply(s, autoLoadAction(opts[0]!, s));
     expect(g.units.filter((u) => u.loadedOn === tr).length).toBe(2);
     void zone;
+  });
+  it("fills inf+art first, then inf+tank, then two infantry", () => {
+    const mk = (types: string[]) => { const { s, x, tr } = setup(); for (const t of types) put(s, t, "A", x, 1); return autoLoadOptions(s, tr).find((o) => o.from === x)!.unitIds.map((id) => s.units.find((u) => u.id === id)!.type).sort(); };
+    expect(mk(["tank", "artillery", "infantry", "infantry"])).toEqual(["artillery", "infantry"]);
+    expect(mk(["tank", "infantry", "infantry", "tank"])).toEqual(["infantry", "tank"]);
+    expect(mk(["infantry", "infantry", "infantry"])).toEqual(["infantry", "infantry"]);
+  });
+  it("draws a transport crossing as land-to-transport and transport-to-land legs", () => {
+    const { s, zone, x, tr } = setup();
+    const inf = put(s, "infantry", "A", x, 1);
+    const g1 = apply(s, { type: "move", unitIds: [inf], to: zone, onto: tr });
+    const legs = moveLegs(g1);
+    expect(legs.find((l) => l.from === x && l.to === zone)?.cargo).toEqual({ infantry: 1 });
   });
 });

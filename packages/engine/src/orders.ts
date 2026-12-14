@@ -1,6 +1,6 @@
 import { apply } from "./engine";
 import { EngineError } from "./types";
-import { RULES, isSea, coastRegions } from "./data";
+import { RULES, isSea, coastRegions, regionCoast } from "./data";
 import { cargoOf, carrierCap, def, hostileAt, powerTeam, reachable, regionTeam, unitById, unitTeam } from "./query";
 import type { Action, GameState, Phase, PowerId, Team, Unit } from "./types";
 
@@ -180,6 +180,24 @@ export interface AutoLoadOption {
 }
 
 const FILL_ORDER = ["infantry", "artillery", "tank"];
+/** Default loads, best first: infantry + artillery, infantry + tank, then two infantry. */
+const FILL_PAIRS: string[][] = [["infantry", "artillery"], ["infantry", "tank"], ["infantry", "infantry"]];
+
+/** The default cargo for a transport with `room` free slots, taken from `pool`. */
+export function pickAutoLoad(pool: Unit[], room: number): Unit[] {
+  const left = [...pool];
+  const take = (type: string) => { const i = left.findIndex((u) => u.type === type); return i < 0 ? null : left.splice(i, 1)[0]!; };
+  const out: Unit[] = [];
+  for (const pair of FILL_PAIRS) {
+    if (pair.length > room) continue;
+    const have = new Map<string, number>();
+    for (const t of pair) have.set(t, (have.get(t) ?? 0) + 1);
+    if ([...have].every(([t, n]) => left.filter((u) => u.type === t).length >= n)) { for (const t of pair) out.push(take(t)!); break; }
+  }
+  // spare room (a bigger hull) or only one kind on hand: top up in the same order
+  for (const t of FILL_ORDER) while (out.length < room) { const u = take(t); if (!u) break; out.push(u); }
+  return out;
+}
 
 /**
  * Ways to fill a transport from land beside its sea zone, one option per territory (a transport takes cargo from a
@@ -199,13 +217,54 @@ export function autoLoadOptions(game: GameState, transportId: string): AutoLoadO
     if (regionTeam(game, r) !== team || hostileAt(game, r, team).length) continue;
     const pool = game.units
       .filter((u) => u.loc === r && !u.loadedOn && u.owner === game.active && FILL_ORDER.includes(u.type) && u.moves > 0 && reachable(game, u).has(tr.loc))
-      .sort((a, b) => FILL_ORDER.indexOf(a.type) - FILL_ORDER.indexOf(b.type));
-    const pick = pool.slice(0, room);
+    ;
+    const pick = pickAutoLoad(pool, room);
     if (!pick.length) continue;
     out.push({ transportId, from: r, fromName: place(r), unitIds: pick.map((u) => u.id), text: tally(pick) });
   }
-  return out.sort((a, b) => b.unitIds.length - a.unitIds.length || a.fromName.localeCompare(b.fromName));
+  const rank = (o: AutoLoadOption) => { const ts = o.unitIds.map((id) => unitById(game, id)!.type); return ts.includes("artillery") ? 0 : ts.includes("tank") ? 1 : 2; };
+  return out.sort((a, b) => rank(a) - rank(b) || b.unitIds.length - a.unitIds.length || a.fromName.localeCompare(b.fromName));
 }
 
 /** The one order that carries out an auto-load option. */
 export const autoLoadAction = (o: AutoLoadOption, game: GameState): Action => ({ type: "move", unitIds: o.unitIds, to: unitById(game, o.transportId)!.loc, onto: o.transportId });
+
+
+// ---- Move arrows: what the map draws for the moves made this turn ------------------------------------------------------
+
+export interface MoveLeg {
+  from: string; to: string; n: number;
+  /** Set on the land-to-transport and transport-to-land legs of a sea trip: how many of each unit type moved. */
+  cargo?: Record<string, number>;
+}
+
+/**
+ * The legs to draw for the active power's moves. Units that crossed by transport are drawn as two legs, land to
+ * transport and transport to land, instead of one land-to-land line. `startAt` gives where each unit stood when the
+ * phase began (default: where it started the turn).
+ */
+export function moveLegs(game: GameState, startAt?: Map<string, string>): MoveLeg[] {
+  const m = new Map<string, MoveLeg>();
+  const add = (from: string, to: string, type: string, trip: boolean) => {
+    const k = `${from}>${to}${trip ? ">trip" : ""}`;
+    const e = m.get(k) ?? { from, to, n: 0, ...(trip ? { cargo: {} as Record<string, number> } : {}) };
+    e.n++; if (e.cargo) e.cargo[type] = (e.cargo[type] ?? 0) + 1;
+    m.set(k, e);
+  };
+  const mine = game.units.filter((u) => u.owner === game.active);
+  for (const u of mine) {
+    const origin = startAt?.get(u.id) ?? u.from;
+    if (origin === u.loc) continue;
+    const ferry = def(u.type).dom === "land" && !isSea(origin)
+      ? (u.loadedOn ? mine.find((x) => x.id === u.loadedOn) : mine.find((x) => x.type === "transport" && x.landedAt === u.loc))
+      : undefined;
+    if (ferry && isSea(ferry.loc)) {
+      const boardAt = isSea(ferry.from) && regionCoast(origin).includes(ferry.from) ? ferry.from : ferry.loc;
+      add(origin, boardAt, u.type, true);
+      if (!u.loadedOn) add(ferry.loc, u.loc, u.type, true);
+      continue;
+    }
+    add(origin, u.loc, u.type, false);
+  }
+  return [...m.values()];
+}
