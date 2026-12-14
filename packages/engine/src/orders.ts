@@ -236,6 +236,8 @@ export interface MoveLeg {
   from: string; to: string; n: number;
   /** How many of each unit type moved along this leg (shown when the number badge is tapped). */
   cargo: Record<string, number>;
+  /** On a transport or carrier's own leg: the units riding aboard, by type. */
+  aboard?: Record<string, number>;
 }
 
 /**
@@ -265,6 +267,10 @@ export function moveLegs(game: GameState, startAt?: Map<string, string>): MoveLe
       continue;
     }
     add(origin, u.loc, u.type);
+    if (u.type === "transport" || u.type === "carrier") {
+      const leg = m.get(`${origin}>${u.loc}`)!;
+      for (const c of game.units) if (c.loadedOn === u.id) { leg.aboard ??= {}; leg.aboard[c.type] = (leg.aboard[c.type] ?? 0) + 1; }
+    }
   }
   return [...m.values()];
 }

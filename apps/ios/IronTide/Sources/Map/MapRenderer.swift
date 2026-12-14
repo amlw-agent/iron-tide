@@ -57,7 +57,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
     private var arrowBuffer: MTLBuffer?
     private var arrowCount = 0
     private(set) var hits: [(loc: String, anchor: SIMD2<Float>, min: SIMD2<Float>, max: SIMD2<Float>)] = []
-    private(set) var badges: [(at: SIMD2<Float>, owner: String, from: String, to: String, cargo: [String: Int])] = []
+    private(set) var badges: [(at: SIMD2<Float>, owner: String, from: String, to: String, cargo: [String: Int], aboard: [String: Int])] = []
 
     private var vm: MapVM?
     private var overlayScale: Float = 0

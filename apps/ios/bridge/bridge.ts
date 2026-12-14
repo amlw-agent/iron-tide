@@ -481,7 +481,7 @@ function view() {
   }
   // The support move draws only its own moves: positions are taken when that phase begins, so combat-move arrows drop away.
   if (game.phase === "noncombat" && supportStart.key !== phaseKey) supportStart = { key: phaseKey, at: new Map(game.units.map((u) => [u.id, u.loc])) };
-  const arrowList: { from: string; to: string; n: number; plan: boolean; color: string; owner: string; cargo?: Record<string, number> }[] =
+  const arrowList: { from: string; to: string; n: number; plan: boolean; color: string; owner: string; cargo?: Record<string, number>; aboard?: Record<string, number> }[] =
     !game.winner && ["combat_move", "combat", "noncombat"].includes(game.phase)
       ? moveLegs(game, game.phase === "noncombat" ? supportStart.at : undefined).map((l) => ({ ...l, plan: false, color: COLORS[p]!, owner: p }))
       : [];

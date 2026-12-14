@@ -160,7 +160,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
     if (plan) for (const src of new Set(pickedUnits.map((u) => u.loc))) { const us = pickedUnits.filter((u) => u.loc === src), cargo: Record<string, number> = {}; for (const u of us) cargo[u.type] = (cargo[u.type] ?? 0) + 1; out.push({ from: src, to: plan, n: us.length, kind: "plan", color: "#b9791a", cargo }); }
     return out;
   }, [game, plan, pickedUnits, trail]);
-  const [cargoPop, setCargoPop] = useState<{ x: number; y: number; from: string; to: string; cargo: Record<string, number> } | null>(null);
+  const [cargoPop, setCargoPop] = useState<{ x: number; y: number; from: string; to: string; cargo: Record<string, number>; aboard?: Record<string, number> } | null>(null);
   const warn = useMemo(() => (game && human && game.phase === "noncombat" ? new Set(unlandedAir(game).map((u) => u.loc)) : new Set<string>()), [game, human]);
   const deployTargets = useMemo(() => {
     if (!game || game.phase !== "deploy" || !deployUnit) return new Set<string>();
@@ -267,10 +267,11 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
 
       <main className={`body ${sideOff ? "nopanel" : ""}`}>
         <MapView game={game} selected={selected} sources={new Set(pickedUnits.map((u) => u.loc))}
-          targets={mapTargets} battles={battles} onPick={onPick} arrows={arrows} onBadge={(a, x, y) => a.cargo && setCargoPop({ x, y, from: a.from, to: a.to, cargo: a.cargo })} warn={warn} costs={costs} focus={focus} />
+          targets={mapTargets} battles={battles} onPick={onPick} arrows={arrows} onBadge={(a, x, y) => a.cargo && setCargoPop({ x, y, from: a.from, to: a.to, cargo: a.cargo, aboard: a.aboard })} warn={warn} costs={costs} focus={focus} />
         {cargoPop && <div className="cargopop" style={{ left: cargoPop.x, top: cargoPop.y }} role="dialog" onClick={() => setCargoPop(null)}>
           <b>{isSea(cargoPop.from) ? seaName(cargoPop.from) : nm(cargoPop.from)} → {isSea(cargoPop.to) ? seaName(cargoPop.to) : nm(cargoPop.to)}</b>
           {Object.entries(cargoPop.cargo).map(([t, n]) => <div key={t} className="cargorow"><Piece owner={game.active as PowerId} type={t as UnitType} size={22} /><span>{n}× {label(t as UnitType)}</span></div>)}
+          {cargoPop.aboard && <><small className="cargohead">Aboard</small>{Object.entries(cargoPop.aboard).map(([t, n]) => <div key={"a" + t} className="cargorow"><Piece owner={game.active as PowerId} type={t as UnitType} size={22} /><span>{n}× {label(t as UnitType)}</span></div>)}</>}
         </div>}
         <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>

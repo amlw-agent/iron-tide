@@ -16,7 +16,7 @@ export const unitAbbr: Record<string, string> = {
 };
 export const powerColor = (p: PowerId | "N") => designPowerColor(p);
 
-export interface Arrow { from: string; to: string; n: number; kind: "done" | "plan" | "ghost"; color: string; cargo?: Record<string, number> }
+export interface Arrow { from: string; to: string; n: number; kind: "done" | "plan" | "ghost"; color: string; cargo?: Record<string, number>; aboard?: Record<string, number> }
 interface Props {
   game: GameState;
   selected: string | null;
