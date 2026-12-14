@@ -157,3 +157,17 @@ describe("battle odds skip repositioning", () => {
     expect(plannedOrderOdds(plannedOrders(history, acts, "noncombat", game), history, game, 20).size).toBe(0);
   });
 });
+
+describe("battle odds at sea", () => {
+  it("gives a naval attack odds", () => {
+    const s = base("combat_move");
+    const d = put(s, "destroyer", "A", "nw_atl", 2), d2 = put(s, "destroyer", "A", "nw_atl", 2);
+    const seas = [...reachable(s, s.units.find((u) => u.id === d)!).keys()].filter((k) => isSea(k) && k !== "nw_atl");
+    const foe = seas.find((k) => { try { const t = structuredClone(s); t.units.push({ id: "foe", type: "destroyer", owner: "G", loc: k, dmg: 0, moves: 0, from: k } as any); apply(t, { type: "move", unitIds: [d], to: k }); return true; } catch { return false; } })!;
+    expect(foe).toBeTruthy();
+    s.units.push({ id: "foe", type: "destroyer", owner: "G", loc: foe, dmg: 0, moves: 0, from: foe } as any);
+    const { game, history, acts } = play(s, [{ type: "move", unitIds: [d, d2], to: foe }]);
+    const o = plannedOrderOdds(plannedOrders(history, acts, "combat_move", game), history, game, 60).get(0)!;
+    expect(o.win).toBeGreaterThan(0.5);
+  });
+});
