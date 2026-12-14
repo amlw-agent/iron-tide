@@ -13,18 +13,25 @@ export function useSim(game: GameState, loc: string, trials = 250): SimResult | 
   }, [game, loc, trials]);
 }
 
+/** The green / grey / red win, draw and loss bar with its labels, as in the attack card. */
+export function OddsTriple({ win, draw, lose, title }: { win: number; draw: number; lose: number; title?: string }) {
+  return <>
+    <div className="triple" title={title ?? "Simulated with the real combat rules"}>
+      <div className="w" style={{ flex: win }}>{win > 0.07 ? pct(win) : ""}</div>
+      <div className="d" style={{ flex: draw }}>{draw > 0.07 ? pct(draw) : ""}</div>
+      <div className="l" style={{ flex: lose }}>{lose > 0.07 ? pct(lose) : ""}</div>
+    </div>
+    <div className="trilabels"><span>Attacker wins {pct(win)}</span><span>Draw {pct(draw)}</span><span>Defender wins {pct(lose)}</span></div>
+  </>;
+}
+
 export function BattleCalc({ game, loc, act, sim, compact = false }: { game: GameState; loc: string; act?: (a: Action) => boolean; sim: SimResult | null; compact?: boolean }) {
   const pol = game.policy;
   void loc;
   if (!sim) return <div className="note">Odds unavailable.</div>;
   return (
     <div className={`calc ${compact ? "compact" : ""}`}>
-      <div className="triple" title={`Simulated ${sim.trials} times with the real combat rules`}>
-        <div className="w" style={{ flex: sim.win }}>{sim.win > 0.07 ? pct(sim.win) : ""}</div>
-        <div className="d" style={{ flex: sim.draw }}>{sim.draw > 0.07 ? pct(sim.draw) : ""}</div>
-        <div className="l" style={{ flex: sim.lose }}>{sim.lose > 0.07 ? pct(sim.lose) : ""}</div>
-      </div>
-      <div className="trilabels"><span>Attacker wins {pct(sim.win)}</span><span>Draw {pct(sim.draw)}</span><span>Defender wins {pct(sim.lose)}</span></div>
+      <OddsTriple win={sim.win} draw={sim.draw} lose={sim.lose} title={`Simulated ${sim.trials} times with the real combat rules`} />
       <table className="calctab">
         <tbody>
           <tr><th></th><th>Attacker</th><th>Defender</th></tr>

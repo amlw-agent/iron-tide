@@ -84,19 +84,21 @@ struct PieceIcon: View {
 }
 
 struct OddsBar: View {
-    let odds: Odds
+    let win, draw, lose: Double
+    init(odds: Odds) { win = odds.win; draw = odds.draw; lose = odds.lose }
+    init(odds: OrderOdds) { win = odds.win; draw = odds.draw; lose = odds.lose }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             GeometryReader { g in
                 HStack(spacing: 0) {
-                    Theme.good.frame(width: g.size.width * odds.win)
-                    Theme.dim.frame(width: g.size.width * odds.draw)
-                    Theme.bad.frame(width: g.size.width * odds.lose)
+                    Theme.good.frame(width: g.size.width * win)
+                    Theme.dim.frame(width: g.size.width * draw)
+                    Theme.bad.frame(width: g.size.width * lose)
                 }
             }
             .frame(height: 8)
             .clipShape(.capsule)
-            Text("Attacker wins \(Int((odds.win * 100).rounded()))% · defender holds \(Int((odds.lose * 100).rounded()))%")
+            Text("Attacker wins \(Int((win * 100).rounded()))% · draw \(Int((draw * 100).rounded()))% · defender holds \(Int((lose * 100).rounded()))%")
                 .font(.caption).foregroundStyle(Theme.dim)
         }
     }

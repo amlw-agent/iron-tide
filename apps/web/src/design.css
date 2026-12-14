@@ -352,3 +352,4 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .techrow .abil { font-size: 12px; line-height: 1.4; }
 .phase.pending{border-left:3px solid #d9a441;background:rgba(217,164,65,.12)}
 .arrowcase.ghost{opacity:.3}
+.mrow{flex-wrap:wrap}.mrow .orderodds{flex:0 0 100%;order:9}.mrow .orderodds .triple{height:16px;font-size:11px}.mrow .orderodds .trilabels{margin:2px 0 0;font-size:10.5px}
