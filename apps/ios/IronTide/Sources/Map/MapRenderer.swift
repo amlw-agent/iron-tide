@@ -57,6 +57,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
     private var arrowBuffer: MTLBuffer?
     private var arrowCount = 0
     private(set) var hits: [(loc: String, anchor: SIMD2<Float>, min: SIMD2<Float>, max: SIMD2<Float>)] = []
+    private(set) var badges: [(at: SIMD2<Float>, owner: String, from: String, to: String, cargo: [String: Int])] = []
 
     private var vm: MapVM?
     private var overlayScale: Float = 0
@@ -259,6 +260,7 @@ final class MapRenderer: NSObject, MTKViewDelegate {
         arrowCount = out.arrows.count
         arrowBuffer = out.arrows.isEmpty ? nil : device.makeBuffer(bytes: out.arrows, length: MemoryLayout<Segment>.stride * out.arrows.count)
         hits = out.hits
+        badges = out.badges
     }
 
     /// Re-lay out labels and pieces once the zoom has drifted far enough from the last layout.
