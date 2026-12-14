@@ -10,5 +10,5 @@ export { armiesAt, effectiveLossOrder, defaultLossOrder } from "./combat";
 export { revealTech, knownTech, TECH_NAME, TECH_INFO, techText } from "./reveal";
 export { OPTION_INFO, POWER_ABILITIES, optionInfo, type OptionKey } from "./info";
 export { note as _note, CHAT_MAX } from "./engine";
-export { botTurn, botAction } from "./ai";
+export { botTurn, botAction, DEFAULT_STYLE, type BotStyle } from "./ai";
 export { plannedOrders, cancelOrder, canCancelOrders, describeOrder, droppedSummary, groupPlannedOrders, autoLoadOptions, autoLoadAction, type PlannedOrder, type CancelResult, type OrderGroup, type ChainRole, type AutoLoadOption } from "./orders";

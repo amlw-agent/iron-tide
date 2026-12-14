@@ -1,0 +1,14 @@
+{
+  "name": "@game/balance",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sim": "node cli.mjs run",
+    "report": "node cli.mjs report",
+    "typecheck": "tsc -p .",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": { "@game/engine": "workspace:*" },
+  "devDependencies": { "vitest": "^4.0.0", "typescript": "^5.9.0", "@types/node": "^22.0.0" }
+}

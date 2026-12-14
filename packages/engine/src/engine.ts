@@ -202,7 +202,8 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
     }
     void from;
   }
-  if (raid) for (const { u } of plans) { u.raiding = true; u.raidPending = true; }
+  // a later attack move replaces the order: a bomber sent elsewhere is no longer raiding
+  if (s.phase === "combat_move") for (const { u } of plans) { u.raiding = !!raid; u.raidPending = !!raid; }
   for (const { u, used } of plans) {
     const d = def(u.type), spent = used;
     if (wasCargo.has(u.id) && d.dom === "land") continue;

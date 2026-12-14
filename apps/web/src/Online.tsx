@@ -91,10 +91,11 @@ function CreateGame({ onClose, onCreated }: { onClose: () => void; onCreated: (i
   const [power, setPower] = useState<PowerId>("G");
   const [hours, setHours] = useState(24);
   const [bots, setBots] = useState<Record<string, boolean>>({});
+  const [research, setResearch] = useState(true);
   const [err, setErr] = useState("");
   const go = async () => {
     try {
-      const r = await api<{ id: string }>("POST", "/games", { name, power, turnHours: hours, seats: Object.fromEntries(Object.entries(bots).filter(([, v]) => v).map(([k]) => [k, "bot"])) });
+      const r = await api<{ id: string }>("POST", "/games", { name, power, turnHours: hours, toggles: { research }, seats: Object.fromEntries(Object.entries(bots).filter(([, v]) => v).map(([k]) => [k, "bot"])) });
       onCreated(r.id);
     } catch (e: any) { setErr(e.message); }
   };
@@ -104,6 +105,7 @@ function CreateGame({ onClose, onCreated }: { onClose: () => void; onCreated: (i
     <label>You play <select value={power} onChange={(e) => setPower(e.target.value as PowerId)}>{POWERS.map((p) => <option key={p} value={p}>{RULES.factions[p].name}</option>)}</select></label>
     <label>Time per turn <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
       <option value={0.25}>15 minutes (blitz)</option><option value={1}>1 hour</option><option value={12}>12 hours</option><option value={24}>24 hours</option><option value={48}>48 hours</option><option value={72}>3 days</option></select></label>
+    <label className="chk"><input type="checkbox" checked={research} onChange={(e) => setResearch(e.target.checked)} /> Research breakthroughs</label>
     <div className="note">Other seats are filled by invited players. Tick to make a seat a bot instead:</div>
     <div className="botpick">{POWERS.filter((p) => p !== power).map((p) => <label key={p} className="chk"><input type="checkbox" checked={!!bots[p]} onChange={(e) => setBots({ ...bots, [p]: e.target.checked })} /><i style={{ background: powerColor(p) }} className="dot" /> {RULES.factions[p].name}</label>)}</div>
     {err && <div className="formerr">{err}</div>}
@@ -129,7 +131,7 @@ function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise
   const call = async (path: string, body?: unknown) => { setErr(""); try { await api("POST", `/games/${view.id}${path}`, body); await reload(); } catch (e: any) { setErr(e.message); } };
   return <div className="setup wide">
     <h1>{view.name}</h1>
-    <p className="sub">Waiting for players · {view.config.turnHours >= 1 ? `${view.config.turnHours}h` : `${Math.round(view.config.turnHours * 60)}m`} per turn</p>
+    <p className="sub">Waiting for players · {view.config.turnHours >= 1 ? `${view.config.turnHours}h` : `${Math.round(view.config.turnHours * 60)}m`} per turn · Research {view.config.toggles.research === false ? "off" : "on"}</p>
     <div className="players">{view.seats.map((s) => (
       <div key={s.power} className="prow"><i style={{ background: powerColor(s.power) }} /><span>{RULES.factions[s.power].name}<small> {RULES.factions[s.power].team}</small></span>
         {s.kind === "human" ? <b>{s.userName}</b> : isHost ? (

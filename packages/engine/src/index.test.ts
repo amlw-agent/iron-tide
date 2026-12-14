@@ -864,6 +864,13 @@ describe("bombing raids", () => {
     const own = Object.keys(facilityMap(g)).find((h) => g.owners[h] === "A")!;
     expect(() => apply(g, { type: "move", unitIds: ["bx"], to: own, raid: true } as Action)).toThrow();
   });
+  it("moving the bomber again cancels the raid order", () => {
+    const { g, loc } = setup();
+    const back = g.units.find((u) => u.id === "bx")!.loc;
+    const g2 = apply(apply(g, { type: "move", unitIds: ["bx"], to: loc, raid: true } as Action), { type: "move", unitIds: ["bx"], to: back } as Action);
+    expect(g2.units.find((u) => u.id === "bx")!.raidPending).toBe(false);
+    expect(apply(g2, { type: "endPhase" }).raidLog ?? []).toHaveLength(0);
+  });
   it("an AA gun gets a shot at the raider", () => {
     const { g, loc } = setup();
     g.units.push({ id: "aax", type: "aa_gun", owner: "G", loc, dmg: 0, moves: 1, from: loc } as Unit);
