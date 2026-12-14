@@ -481,11 +481,11 @@ function view() {
   }
   // The support move draws only its own moves: positions are taken when that phase begins, so combat-move arrows drop away.
   if (game.phase === "noncombat" && supportStart.key !== phaseKey) supportStart = { key: phaseKey, at: new Map(game.units.map((u) => [u.id, u.loc])) };
-  const arrowList: { from: string; to: string; n: number; plan: boolean; color: string; cargo?: Record<string, number> }[] =
+  const arrowList: { from: string; to: string; n: number; plan: boolean; color: string; owner: string; cargo?: Record<string, number> }[] =
     !game.winner && ["combat_move", "combat", "noncombat"].includes(game.phase)
-      ? moveLegs(game, game.phase === "noncombat" ? supportStart.at : undefined).map((l) => ({ ...l, plan: false, color: COLORS[p]! }))
+      ? moveLegs(game, game.phase === "noncombat" ? supportStart.at : undefined).map((l) => ({ ...l, plan: false, color: COLORS[p]!, owner: p }))
       : [];
-  if (ui.plan) for (const src of new Set(picked.map((u) => u.loc))) { const us = picked.filter((u) => u.loc === src), cargo: Record<string, number> = {}; for (const u of us) cargo[u.type] = (cargo[u.type] ?? 0) + 1; arrowList.push({ from: src, to: ui.plan, n: us.length, plan: true, color: "#b9791a", cargo }); }
+  if (ui.plan) for (const src of new Set(picked.map((u) => u.loc))) { const us = picked.filter((u) => u.loc === src), cargo: Record<string, number> = {}; for (const u of us) cargo[u.type] = (cargo[u.type] ?? 0) + 1; arrowList.push({ from: src, to: ui.plan, n: us.length, plan: true, color: "#b9791a", owner: p, cargo }); }
 
   const stacks = new Map<string, { loc: string; owner: string; type: UnitType; n: number; dmg: number; cargo: number }>();
   for (const u of game.units) {

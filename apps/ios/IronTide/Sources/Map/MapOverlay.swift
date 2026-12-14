@@ -391,7 +391,7 @@ struct MapOverlay {
             out.arrows += segs
             let mid = 0.25 * p + 0.5 * c + 0.25 * q
             out.sprites.append(sprite(badge("\(a.n)", diameter: a.cargo == nil ? 15 : 19, fill: Self.parchment, textColor: Self.ink, stroke: Self.ink), at: mid))
-            if let cargo = a.cargo { out.badges.append((at: mid, owner: ownerKey(a.color), from: a.from, to: a.to, cargo: cargo)) }
+            if let cargo = a.cargo { out.badges.append((at: mid, owner: a.owner ?? ownerKey(a.color), from: a.from, to: a.to, cargo: cargo)) }
         }
     }
 
