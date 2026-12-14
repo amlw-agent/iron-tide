@@ -5,7 +5,7 @@ import {
   incomeOf, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, seasonOf, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
 } from "./query";
-import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions } from "./combat";
+import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless } from "./combat";
 import { luckOf } from "./luck";
 import { revealTech } from "./reveal";
 import { EngineError } from "./types";
@@ -202,7 +202,8 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
     }
     void from;
   }
-  if (raid) for (const { u } of plans) { u.raiding = true; u.raidPending = true; }
+  // a later attack move replaces the order: a bomber sent elsewhere is no longer raiding
+  if (s.phase === "combat_move") for (const { u } of plans) { u.raiding = !!raid; u.raidPending = !!raid; }
   for (const { u, used } of plans) {
     const d = def(u.type), spent = used;
     if (wasCargo.has(u.id) && d.dom === "land") continue;
@@ -236,8 +237,7 @@ function runBattle(s: GameState, loc: string, all: boolean) {
     guard++;
     if (battleStatus(s, loc) !== "ongoing") break;
     // stalemate check: attackers cannot hit anything
-    const { atk } = battleSides(s, loc);
-    if (atk.every((u) => def(u.type).atk === 0)) {
+    if (attackersHarmless(s, loc)) {
       lines.push("Attackers cannot damage the defenders; they fall back.");
       doRetreat(s, loc, true);
       s.battles[loc]!.done = true;
@@ -273,9 +273,16 @@ function doRetreat(s: GameState, loc: string, forced = false, to?: string) {
   const movers = retreaters(s, loc);
   if (!forced && !movers.length) fail("Units that landed from ships cannot retreat");
   if (to && !forced && !retreatOptions(s, loc).includes(to)) fail("Every retreating unit must be able to reach that territory (held by you or an ally, next to the battle)");
+  if (isSea(loc) && !forced && !to) {
+    const ok = retreatOptions(s, loc);
+    if (!ok.length) fail("There is no clear sea zone to fall back to where every aircraft can still land");
+    to = ok.find((z) => movers.some((u) => u.from === z)) ?? ok[0];
+  }
   const choice = new Map<string, string>();
   const tally = new Map<string, number>();
+  const atSea = isSea(loc);
   for (const u of movers) {
+    if (atSea && def(u.type).dom === "air") continue; // aircraft follow the fleet (see below)
     const opts = retreatFor(s, u, loc);
     if (!opts.length) continue;
     const pick = to && opts.includes(to) ? to : opts.includes(u.from) ? u.from : opts.slice().sort((a, b) => (unitsAt(s, b).length) - (unitsAt(s, a).length))[0]!;
@@ -284,11 +291,20 @@ function doRetreat(s: GameState, loc: string, forced = false, to?: string) {
   if (to && !choice.size && !forced) fail("Units can only retreat to a neighbouring territory held by you or an ally");
   if (!choice.size && !forced) fail("There is nowhere safe to retreat to");
   let moved = 0;
+  // at sea, aircraft follow the fleet onto a carrier or fly to the nearest landing they can reach
+  const target = [...tally.keys()][0];
+  const airPlan = atSea ? seaRetreatAir(s, loc, target ?? loc) ?? new Map() : new Map();
   for (const u of movers) {
+    const air = airPlan.get(u.id);
+    if (air) {
+      u.loc = air.dest; u.moves = Math.max(0, u.moves - (air.dest === target ? 0 : air.cost)); moved++;
+      continue;
+    }
     const d = choice.get(u.id); if (!d) continue;
     u.loc = d; u.moves = 0; moved++;
     for (const c of cargoOf(s, u.id)) c.loc = d;
   }
+  for (const u of movers) if (def(u.type).dom === "air" && airPlan.has(u.id) && isSea(u.loc)) autoLoadAir(s, u);
   if (moved) s.battles[loc] ??= { round: 0, done: false };
   const dest = [...tally.keys()].map(nm).join(", ");
   note(s, "battle", `Attackers retreat from ${nm(loc)}${dest ? ` to ${dest}` : ""}.`, { loc, to: [...tally.keys()][0], result: "retreated" });

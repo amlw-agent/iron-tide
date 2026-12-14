@@ -16,7 +16,7 @@ describe("recorded scenarios replay to identical states", () => {
       expect(r.error).toBeNull();
       expect(r.checkpoints).toEqual(sc.expect.checkpoints);
       expect(r.summary).toEqual(sc.expect.summary);
-    });
+    }, 30_000); // a whole bot war takes a few seconds on a CI runner
   }
   it("covers the situations parity cares about", () => {
     const all = files.map((f) => (JSON.parse(readFileSync(join(dir, f), "utf8")) as Scenario).expect.summary);

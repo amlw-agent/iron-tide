@@ -36,7 +36,7 @@ A unit **hits** when its roll is at or below its attack (attacking) or defense (
 | Anti-Air Gun | 6 | 0 | 2 | 1 | 1 | one pre-combat shot (hits on 4 or less) at each attacking aircraft |
 | Fighter | 10 | 7 | 8 | 4 | 1 | must end turn in a friendly region or on a carrier |
 | Bomber | 13 | 6 | 2 | 6 | 1 | may raid a hub instead of fighting (choose "Bombing raid" when moving in; flak shoots first) |
-| Submarine | 8 | 5 | 3 | 2 | 1 | first strike; may submerge; cannot hit aircraft |
+| Submarine | 8 | 5 | 3 | 2 | 1 | first strike; may submerge; cannot hit aircraft; aircraft cannot hit it without a destroyer on their side |
 | Transport | 7 | 0 | 1 | 2 | 1 | carries 2 land units |
 | Destroyer | 9 | 5 | 5 | 3 | 1 | cancels submarine first strike and submerging |
 | Cruiser | 12 | 6 | 6 | 3 | 1 | one shore bombardment on a landing |
@@ -62,6 +62,8 @@ Async: a turn is one validated order submission. On timer expiry the engine subm
 2. **Round:** both sides roll every unit simultaneously. Each hit deals 1 damage; **the receiving side chooses casualties**.
 3. Dead units are removed after the round (first-strike kills are removed before the defender rolls).
 4. After any round the attacker may retreat, choosing the destination: any neighbouring territory held by their side that every retreating land or sea unit can reach (aircraft follow if they can, otherwise land where they can). Units that landed from ships cannot retreat. Defenders never retreat.
+   - **Naval retreat:** after at least one round the attacking fleet may fall back to any adjacent sea zone with no enemy units in it (normally the zone it sailed from; allied ships there are welcome). Aircraft that fought in the battle must still be able to land: they ride along onto a carrier with a free slot in the destination, otherwise they fly to the nearest friendly territory or carrier within their remaining movement. If any aircraft would be left with nowhere to land, that destination is not offered. Ships that began the turn in the zone, and defenders, never retreat.
+   - **Aircraft versus submarines:** aircraft cannot hit submarines at sea unless their own side has a destroyer in the battle (the same destroyer that cancels submarine first strike). Without one, hits rolled by aircraft are assigned only to other ships (or wasted if only submarines remain). Surface ships and submarines hit submarines as normal. If the attackers are only aircraft and the defenders only submarines, with no destroyer on the attacking side, the battle ends at once and the attackers fall back. Sonar (+1 for destroyers against submarines) needs a destroyer anyway, so it does not change this.
 5. Repeat until one side is out of units. A land attacker captures if at least one land unit survives.
 6. **Loot (on):** capturing a hub steals half the victim's current credits (rounded down).
 7. **Neutral penalty (on):** attacking a neutral region costs the attacker 3 credits (min 0), and every neutral region next to it gains 1 extra infantry.

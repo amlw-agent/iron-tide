@@ -162,6 +162,69 @@ describe("industrial facilities and retreat", () => {
   });
 });
 
+describe("sea battles: aircraft vs submarines and naval retreat", () => {
+  const seaBattle = (atk: string[], dfn: string[], opts: { atkAt?: string } = {}) => {
+    const s = newGame(5);
+    const p = s.active; // attacker
+    const team = RULES.factions[p].team;
+    const foe = (Object.keys(RULES.factions) as PowerId[]).find((q) => RULES.factions[q].team !== team)!;
+    const friend = (Object.keys(RULES.factions) as PowerId[]).find((q) => q !== p && RULES.factions[q].team === team) ?? p;
+    const loc = "mid_atl", from = "ne_atl";
+    s.units = s.units.filter((u) => ![loc, from, "azores", "approaches", "irminger", "grand_banks", "sargasso", "labrador"].includes(u.loc));
+    let n = 0;
+    const add = (type: string, owner: PowerId, at: string, extra: object = {}) => s.units.push({ id: `t${n++}`, type: type as any, owner, loc: at, dmg: 0, moves: 0, from: at, ...extra });
+    s.phase = "combat";
+    for (const t of atk) add(t, p, loc, { from: opts.atkAt ?? from });
+    for (const t of dfn) add(t, foe, loc);
+    s.battles[loc] = { round: 0, done: false };
+    return { s, p, foe, friend, loc, from, add };
+  };
+  const roundsHit = (atk: string[], dfn: string[], trials = 60) => {
+    let subsKilled = 0;
+    for (let i = 0; i < trials; i++) {
+      const { s, loc } = seaBattle(atk, dfn);
+      s.rng = 1000 + i;
+      const out = apply(s, { type: "fight", loc, mode: "round" });
+      subsKilled += dfn.filter((t) => t === "submarine").length - out.units.filter((u) => u.loc === loc && u.type === "submarine").length;
+    }
+    return subsKilled;
+  };
+  it("aircraft cannot hit submarines unless their side has a destroyer in the battle", () => {
+    expect(roundsHit(["fighter", "fighter", "fighter"], ["submarine"])).toBe(0);
+    expect(roundsHit(["fighter", "fighter", "fighter", "destroyer"], ["submarine"])).toBeGreaterThan(0);
+    // a battleship still hits the sub; aircraft hits go to the other target
+    const { s, loc } = seaBattle(["fighter", "fighter", "fighter", "fighter"], ["submarine", "cruiser"]);
+    s.rng = 7;
+    const out = apply(s, { type: "fight", loc, mode: "round" });
+    expect(out.units.some((u) => u.loc === loc && u.type === "submarine")).toBe(true);
+  });
+  it("an air-only attack on submarines falls back instead of looping", () => {
+    const { s, loc } = seaBattle(["fighter"], ["submarine"]);
+    const out = apply(s, { type: "fight", loc, mode: "all" });
+    expect(out.units.some((u) => u.loc === loc && u.type === "submarine")).toBe(true);
+    expect(out.units.find((u) => u.type === "fighter" && u.owner === s.active)?.loc).not.toBe(loc);
+  });
+  it("a fleet may retreat after a round to a clear sea zone and aircraft land on the retreating carrier", () => {
+    const { s, loc, from, p, add } = seaBattle(["battleship", "carrier"], ["battleship", "battleship"]);
+    add("fighter", p, loc, { from: "ne_atl", moves: 1 });
+    s.battles[loc] = { round: 1, done: false };
+    const opts = retreatOptions(s, loc);
+    expect(opts).toContain(from);
+    const out = apply(s, { type: "retreat", loc, to: from });
+    expect(out.units.filter((u) => u.owner === p && u.loc === from).length).toBe(3);
+    expect(out.units.some((u) => u.owner === p && u.loc === loc)).toBe(false);
+    const fresh = structuredClone(s); fresh.battles[loc] = { round: 0, done: false };
+    expect(() => apply(fresh, { type: "retreat", loc })).toThrow();
+  });
+  it("a fleet cannot retreat if its aircraft would be left with nowhere to land", () => {
+    const { s, loc, p, add } = seaBattle(["battleship"], ["battleship"]);
+    add("fighter", p, loc, { from: "ne_atl", moves: 0 });
+    s.battles[loc] = { round: 1, done: false };
+    expect(retreatOptions(s, loc)).toEqual([]);
+    expect(() => apply(s, { type: "retreat", loc })).toThrow();
+  });
+});
+
 describe("chat and research results", () => {
   it("stores chat without touching the rules state and trims input", () => {
     const s = newGame(2);
@@ -800,6 +863,13 @@ describe("bombing raids", () => {
     const { g } = setup();
     const own = Object.keys(facilityMap(g)).find((h) => g.owners[h] === "A")!;
     expect(() => apply(g, { type: "move", unitIds: ["bx"], to: own, raid: true } as Action)).toThrow();
+  });
+  it("moving the bomber again cancels the raid order", () => {
+    const { g, loc } = setup();
+    const back = g.units.find((u) => u.id === "bx")!.loc;
+    const g2 = apply(apply(g, { type: "move", unitIds: ["bx"], to: loc, raid: true } as Action), { type: "move", unitIds: ["bx"], to: back } as Action);
+    expect(g2.units.find((u) => u.id === "bx")!.raidPending).toBe(false);
+    expect(apply(g2, { type: "endPhase" }).raidLog ?? []).toHaveLength(0);
   });
   it("an AA gun gets a shot at the raider", () => {
     const { g, loc } = setup();

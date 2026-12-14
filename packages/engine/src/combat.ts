@@ -3,7 +3,8 @@ import { RULES, landNeighbors, seaNeighbors, isSea, teamOf } from "./data";
 import { regionCoast } from "./data";
 import { roll } from "./rng";
 import { revealTech } from "./reveal";
-import { pendingBattles, def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors } from "./query";
+import { pendingBattles, def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors, reachable } from "./query";
+const AIR_TYPES = new Set<string>(["fighter", "bomber"]);
 import type { UnitType, CasualtyPolicy, Casualty, DieRoll, GameState, PowerId, PreEvent, RoundDetail, Team, Unit, UnitSnap } from "./types";
 
 export function removeUnit(s: GameState, id: string) {
@@ -89,7 +90,8 @@ type Order = ((a: Unit, b: Unit) => number) | { pick: (pool: Unit[]) => Unit | u
 /** Give every die a target: hits get the unit they struck (in order), misses get a unit the shot went wide of. */
 function assign(rolls: DieRoll[], hitTargets: string[], enemies: Unit[], subFirst = false) {
   const hits = rolls.filter((r) => r.hit);
-  const ordered = subFirst ? [...hits.filter((r) => r.type === "submarine"), ...hits.filter((r) => r.type !== "submarine")] : hits;
+  const rank = (r: DieRoll) => (r.type === "submarine" ? 0 : AIR_TYPES.has(r.type) ? 1 : 2);
+  const ordered = subFirst ? hits.map((r, i) => [r, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]) : hits;
   ordered.forEach((r, i) => { r.targetId = hitTargets[i]; });
   let k = 0;
   for (const r of rolls) {
@@ -98,10 +100,10 @@ function assign(rolls: DieRoll[], hitTargets: string[], enemies: Unit[], subFirs
 }
 const snap = (u: Unit): UnitSnap => ({ id: u.id, type: u.type, owner: u.owner, dmg: u.dmg });
 export const snapshot = (us: Unit[]) => us.map(snap);
-function applyHits(s: GameState, side: Unit[], hits: number, noAir: boolean, log: Casualty[] | undefined, order: Order, targets?: string[]): number {
+function applyHits(s: GameState, side: Unit[], hits: number, noAir: boolean, log: Casualty[] | undefined, order: Order, targets?: string[], noSub = false): number {
   let applied = 0;
   for (let i = 0; i < hits; i++) {
-    const pool = side.filter((u) => s.units.includes(u) && (!noAir || def(u.type).dom !== "air"));
+    const pool = side.filter((u) => s.units.includes(u) && (!noAir || def(u.type).dom !== "air") && (!noSub || u.type !== "submarine"));
     const t = typeof order === "function" ? pool.sort(order)[0] : order.pick(pool);
     if (!t) break;
     applied++;
@@ -116,6 +118,8 @@ function applyHits(s: GameState, side: Unit[], hits: number, noAir: boolean, log
   }
   return applied;
 }
+
+const enemyDestroyer = (side: Unit[]) => side.some((u) => u.type === "destroyer");
 
 export function battleSides(s: GameState, loc: string) {
   const team = powerTeam(s.active);
@@ -147,8 +151,40 @@ export function retreatFor(s: GameState, u: Unit, loc: string): string[] {
   return out;
 }
 const unitsCarrier = (s: GameState, u: Unit, z: string) => s.units.some((c) => c.loc === z && unitTeam(c) === unitTeam(u) && c.type === "carrier");
+/**
+ * Where the aircraft of a retreating fleet would end up if the fleet falls back to `to` (sea battles only).
+ * Aircraft ride along when a retreating carrier (or one already at `to`) has a free slot; otherwise each flies to the
+ * nearest friendly landing within its remaining movement. Returns null when some aircraft would have nowhere to land.
+ */
+export function seaRetreatAir(s: GameState, loc: string, to: string): Map<string, { dest: string; cost: number }> | null {
+  const out = new Map<string, { dest: string; cost: number }>();
+  const team = powerTeam(s.active);
+  const movers = retreaters(s, loc);
+  const air = movers.filter((u) => def(u.type).dom === "air");
+  if (!air.length) return out;
+  const going = new Set(movers.filter((u) => def(u.type).dom === "sea").map((u) => u.id));
+  const slots = new Map<string, number>(); // free carrier slots by zone
+  const addSlots = (z: string, n: number) => slots.set(z, (slots.get(z) ?? 0) + n);
+  for (const c of s.units) if (c.type === "carrier" && unitTeam(c) === team && c.loc !== loc && !going.has(c.id)) addSlots(c.loc, Math.max(0, carrierCapOf(s, c) - cargoOf(s, c.id).length));
+  for (const c of movers) if (c.type === "carrier") addSlots(to, Math.max(0, carrierCapOf(s, c) - cargoOf(s, c.id).length));
+  for (const u of air) {
+    if ((slots.get(to) ?? 0) > 0) { addSlots(to, -1); out.set(u.id, { dest: to, cost: 1 }); continue; }
+    let best: { dest: string; cost: number } | null = null;
+    for (const [d, r] of reachable(s, u, "noncombat")) {
+      if (isSea(d) && (slots.get(d) ?? 0) <= 0) continue;
+      if (!best || r.cost < best.cost) best = { dest: d, cost: r.cost };
+    }
+    if (!best) return null;
+    if (isSea(best.dest)) addSlots(best.dest, -1);
+    out.set(u.id, best);
+  }
+  return out;
+}
+const carrierCapOf = (s: GameState, c: Unit) => (c.owner === "J" && abilities(s) ? 3 : 2);
+
 /** Destinations the attacker may pick for a retreat from `loc`: every retreating non-air unit must be able to reach it
- *  (aircraft just fall back to the pick if they can, otherwise to a landing spot of their own). */
+ *  (aircraft just fall back to the pick if they can, otherwise to a landing spot of their own).
+ *  At sea the aircraft must also be able to land (on a carrier or friendly ground within reach), or the fleet can't leave them behind. */
 export function retreatOptions(s: GameState, loc: string): string[] {
   const movers = retreaters(s, loc);
   const core = movers.filter((u) => def(u.type).dom !== "air");
@@ -158,7 +194,18 @@ export function retreatOptions(s: GameState, loc: string): string[] {
     const o = new Set(retreatFor(s, u, loc));
     set = set ? new Set([...set].filter((d: string) => o.has(d))) : o;
   }
-  return set ? [...set] : [];
+  const opts = set ? [...set] : [];
+  if (!isSea(loc)) return opts;
+  return opts.filter((to) => !!seaRetreatAir(s, loc, to));
+}
+
+/** True when the attacker has nothing in the fight that can hurt the defenders (so the battle can never end by itself). */
+export function attackersHarmless(s: GameState, loc: string): boolean {
+  const { atk, dfn } = battleSides(s, loc);
+  if (atk.every((u) => def(u.type).atk === 0)) return true;
+  // aircraft cannot find submarines without a destroyer on their own side
+  if (isShipFight(loc) && dfn.length && dfn.every((u) => u.type === "submarine") && !enemyDestroyer(atk)) return atk.every((u) => def(u.type).atk === 0 || def(u.type).dom === "air");
+  return false;
 }
 
 /** Roll one full round. Returns log lines and a structured breakdown for the UI. */
@@ -216,8 +263,10 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
   }
 
   const rollSide = (side: Unit[], enemies: Unit[], attacking: boolean, filter: (u: Unit) => boolean) => {
-    let subHits = 0, hits = 0;
+    let subHits = 0, hits = 0, airHits = 0;
     const rolls: DieRoll[] = [];
+    // aircraft cannot find submarines at sea unless their own side has a destroyer in the battle
+    const blind = sea && !enemyDestroyer(side) && enemies.some((e) => e.type === "submarine");
     const art = side.filter((u) => u.type === "artillery").length;
     let boost = attacking ? art : 0;
     for (const u of side.filter(filter)) {
@@ -227,14 +276,14 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
       if (need > 0) {
         const r = roll(s);
         const hit = r <= need;
-        rolls.push({ unitId: u.id, type: u.type, owner: u.owner, need, roll: r, hit, note: c.pairBoost ? "artillery support" : undefined });
-        if (hit) { if (u.type === "submarine") subHits++; else hits++; }
+        const air = def(u.type).dom === "air";
+        rolls.push({ unitId: u.id, type: u.type, owner: u.owner, need, roll: r, hit, note: c.pairBoost ? "artillery support" : air && blind ? "no destroyer: cannot hit submarines" : undefined });
+        if (hit) { if (u.type === "submarine") subHits++; else if (air) airHits++; else hits++; }
       } else rolls.push({ unitId: u.id, type: u.type, owner: u.owner, need: 0, roll: 0, hit: false });
     }
-    return { hits, subHits, rolls };
+    return { hits, subHits, airHits, rolls };
   };
 
-  const enemyDestroyer = (side: Unit[]) => side.some((u) => u.type === "destroyer");
   const firstStrike = (u: Unit, enemies: Unit[]) => u.type === "submarine" && !enemyDestroyer(enemies);
 
   let killedD = 0, killedA = 0;
@@ -250,12 +299,13 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
     if (dFS.rolls.length) detail.pre.push({ kind: "first_strike", label: "Submarine first strike", side: "defender", rolls: dFS.rolls, casualties: aCas });
     ({ atk, dfn } = battleSides(s, loc));
   }
+  const blindA = sea && !enemyDestroyer(atk), blindD = sea && !enemyDestroyer(dfn);
   const aG = rollSide(atk, dfn, true, (u) => !sea || !firstStrike(u, dfn));
   const dG = rollSide(dfn, atk, false, (u) => !sea || !firstStrike(u, atk));
   const aliveD = dfn.slice(), aliveA = atk.slice();
   const tD2: string[] = [], tA2: string[] = [];
-  killedD += applyHits(s, aliveD, aG.subHits, true, detail.defCas, dOrder, tD2) + applyHits(s, aliveD, aG.hits, false, detail.defCas, dOrder, tD2);
-  killedA += applyHits(s, aliveA, dG.subHits, true, detail.attCas, aOrder, tA2) + applyHits(s, aliveA, dG.hits, false, detail.attCas, aOrder, tA2);
+  killedD += applyHits(s, aliveD, aG.subHits, true, detail.defCas, dOrder, tD2) + applyHits(s, aliveD, aG.airHits, false, detail.defCas, dOrder, tD2, blindA) + applyHits(s, aliveD, aG.hits, false, detail.defCas, dOrder, tD2);
+  killedA += applyHits(s, aliveA, dG.subHits, true, detail.attCas, aOrder, tA2) + applyHits(s, aliveA, dG.airHits, false, detail.attCas, aOrder, tA2, blindD) + applyHits(s, aliveA, dG.hits, false, detail.attCas, aOrder, tA2);
   assign(aG.rolls, tD2, dfn, true); assign(dG.rolls, tA2, atk, true);
   detail.attRolls = aG.rolls; detail.defRolls = dG.rolls;
   lines.push(`Round ${info.round + 1}: attacker scores ${killedD} hit${killedD === 1 ? "" : "s"}, defender scores ${killedA}`);
@@ -330,7 +380,8 @@ export function previewBattle(s: GameState, loc: string) {
     let pair = false;
     if (attacking && u.type === "infantry" && boost > 0) { pair = true; boost--; }
     const need = statFor(s, u, attacking, { loc, round, enemies, pairBoost: pair });
-    const note = pair ? "artillery +2" : u.type === "submarine" && sea && !enemies.some((e) => e.type === "destroyer") ? "first strike" : undefined;
+    const blind = sea && def(u.type).dom === "air" && !(attacking ? atk : dfn).some((x) => x.type === "destroyer") && enemies.some((e) => e.type === "submarine");
+    const note = blind ? "can't hit subs: no destroyer" : pair ? "artillery +2" : u.type === "submarine" && sea && !enemies.some((e) => e.type === "destroyer") ? "first strike" : undefined;
     return { id: u.id, type: u.type, owner: u.owner, dmg: u.dmg, need, note };
   };
   return {
