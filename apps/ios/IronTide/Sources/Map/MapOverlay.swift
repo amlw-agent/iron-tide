@@ -369,7 +369,7 @@ struct MapOverlay {
             guard let p = map.anchor(a.from), var q = map.anchor(a.to), let style = arrowStyle[a.plan ? "plan" : ownerKey(a.color)] else { continue }
             q.x = map.nearest(q.x, to: p.x)   // the short way round the world
             let d = q - p, len = max(simd_length(d), 1)
-            let off = max(24, min(60, len * 0.22)) * (i % 2 == 0 ? 1 : -1)   // short hops (land to the transport beside it) still bow out enough to show
+            let off = (len < 100 ? 42 : min(60, len * 0.22)) * (i % 2 == 0 ? 1 : -1)   // short hops (land to the transport beside it) still bow out enough to show
             let c = (p + q) / 2 + SIMD2<Float>(-d.y, d.x) / len * off
             let end = q - d * min(0.3, 12 / (len * scale))
             func at(_ t: Float) -> SIMD2<Float> { let u = 1 - t; return u * u * p + 2 * u * t * c + t * t * end }
