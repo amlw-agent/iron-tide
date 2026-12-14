@@ -1,14 +1,14 @@
 import { ArmiesEditor } from "./LossOrder";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, apply, roundLoss, battleLoss, battleLuck, previewBattle, def, retreatOptions, type Action, type Casualty, type DieRoll, type GameState, type PowerId, type RoundDetail, type UnitSnap, type UnitType,
+  RULES, SEA_NAMES, apply, roundLoss, battleLoss, battleLuck, previewBattle, def, retreatOptions, type Action, type Casualty, type DieRoll, type GameState, type PowerId, type RoundDetail, type UnitSnap, type UnitType,
 } from "@game/engine";
 import { powerColor, unitAbbr } from "./MapView";
 import { BattleCalc, useSim } from "./BattleCalc";
 import { stageRegistry } from "./battleStage";
 import { BattleBoard, CostTable, LossLine, OutcomeBanner, SpecialEvents } from "./BattleBoard";
 
-const nm = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const label = (t: UnitType) => (t === "aa_gun" ? "AA gun" : t.replace("_", " "));
 const owner = (o: PowerId | "N") => (o === "N" ? "Neutral" : RULES.factions[o].name);
 

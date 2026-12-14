@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { canLand, def, plannedOrders, describeOrder, groupPlannedOrders, isSea, RULES, unitById, type GameState, type Unit } from "@game/engine";
+import { canLand, def, plannedOrders, describeOrder, groupPlannedOrders, isSea, RULES, SEA_NAMES, unitById, type GameState, type Unit } from "@game/engine";
 import type { Session } from "./store";
 
 const NAME: Record<string, string> = { infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "AA gun", fighter: "Fighter", bomber: "Bomber", submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport" };
-const nm = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const sum = (us: { type: string }[]) => { const c = new Map<string, number>(); for (const u of us) c.set(u.type, (c.get(u.type) ?? 0) + 1); return [...c].map(([t, n]) => `${n} ${NAME[t] ?? t}`).join(", "); };
 
 /** Aircraft of the active power that are not yet somewhere they can safely end the turn. */

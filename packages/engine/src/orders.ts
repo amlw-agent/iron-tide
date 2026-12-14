@@ -1,6 +1,6 @@
 import { apply } from "./engine";
 import { EngineError } from "./types";
-import { RULES, isSea, coastRegions, regionCoast } from "./data";
+import { RULES, SEA_NAMES, isSea, coastRegions, regionCoast } from "./data";
 import { cargoOf, carrierCap, def, hostileAt, powerTeam, reachable, regionTeam, unitById, unitTeam } from "./query";
 import type { Action, GameState, Phase, PowerId, Team, Unit } from "./types";
 
@@ -135,7 +135,7 @@ export function cancelOrder(game: GameState, history: GameState[], acts: Action[
 
 const LABEL: Record<string, string> = { aa_gun: "AA gun" };
 const label = (t: string) => LABEL[t] ?? t[0]!.toUpperCase() + t.slice(1).replace("_", " ");
-const place = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const place = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const tally = (us: { type: string }[]) => { const c = new Map<string, number>(); for (const u of us) c.set(u.type, (c.get(u.type) ?? 0) + 1); return [...c].map(([t, n]) => `${n} ${label(t)}`).join(", "); };
 
 /** One line of text and a sub-line for a planned order, shared by the web panel and the iOS bridge. */
