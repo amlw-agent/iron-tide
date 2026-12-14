@@ -16,6 +16,7 @@ export const unitAbbr: Record<string, string> = {
 };
 export const powerColor = (p: PowerId | "N") => designPowerColor(p);
 
+export interface Arrow { from: string; to: string; n: number; kind: "done" | "plan" | "ghost"; color: string; cargo?: Record<string, number> }
 interface Props {
   game: GameState;
   selected: string | null;
@@ -23,7 +24,9 @@ interface Props {
   targets: Set<string>;
   battles: Set<string>;
   onPick: (id: string) => void;
-  arrows?: { from: string; to: string; n: number; kind: "done" | "plan" | "ghost"; color: string }[];
+  arrows?: Arrow[];
+  /** A numbered transport-leg badge was tapped: where, in screen pixels. */
+  onBadge?: (a: Arrow, x: number, y: number) => void;
   /** locations holding aircraft that still need a safe landing */
   warn?: Set<string>;
   costs?: Map<string, number>;
@@ -84,7 +87,7 @@ const BaseLayer = memo(function BaseLayer({ owners, selected, targets, sources, 
   );
 });
 
-function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows = [], warn, costs, onHover, focus }: Props) {
+function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows = [], onBadge, warn, costs, onHover, focus }: Props) {
   const seaCells = useMemo(() => buildSeaCells(), []);
   type T = { k: number; x: number; y: number };
   const [t, setTState] = useState<T>({ k: 1, x: 0, y: 0 });
@@ -313,7 +316,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
             return (
               <g key={`${a.from}-${a.to}-${a.kind}`}>
                 <path d={d} className={`arrow ${a.kind}`} style={{ stroke: a.kind !== "plan" ? a.color : undefined }} markerEnd={`url(#arr-${a.kind === "plan" ? "plan" : "done"})`} />
-                <g transform={`translate(${mx} ${my})`}><circle r={6.5} className="abadge" /><text className="atext" y={2.6} fontSize={7.5}>{a.n}</text></g>
+                <g transform={`translate(${mx} ${my})`} className={a.cargo ? "abtn" : undefined} pointerEvents={a.cargo ? "all" : undefined} onClick={a.cargo && onBadge ? (e) => { e.stopPropagation(); onBadge(a, e.clientX, e.clientY); } : undefined}><circle r={a.cargo ? 8 : 6.5} className="abadge" /><text className="atext" y={2.6} fontSize={7.5}>{a.n}</text></g>
               </g>
             );
           })}
