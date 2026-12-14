@@ -57,4 +57,4 @@ function App() {
     {open && <CombatCinematic key={`${kind}${seed}${n}`} replay={demo(kind, seed)} outcome="Victory" onClose={() => setOpen(false)} />}
   </>;
 }
-createRoot(document.getElementById("root")!).render(<App />);
+if (!(window as unknown as { __noDemo?: boolean }).__noDemo) createRoot(document.getElementById("root")!).render(<App />);

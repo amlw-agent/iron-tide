@@ -11,12 +11,13 @@ import {
 import { runScenario } from "../../../packages/scenarios/src/run";
 import { powerColors } from "../../../packages/design/src/tokens";
 import { freshBattleScene, markPlayed, type Replay } from "../../web/src/combat3d/replay";
+import { buildScene2D, type Scene2D } from "../../web/src/battle2d/scene2d";
 
 type Controller = "human" | "bot";
 interface Session { game: GameState; history: GameState[]; acts: Action[]; controllers: Record<PowerId, Controller> }
 interface UI {
   selected: string | null; picked: string[]; mode: "move" | "uk"; deployUnit: UnitType | null; deployHub: string | null;
-  build: boolean; raidMode: boolean; plan: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean;
+  build: boolean; raidMode: boolean; plan: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean; battleView: "2d" | "3d";
 }
 
 const SAVE_REV = 3;
@@ -43,7 +44,7 @@ const tally = (us: { type: string }[]) => {
 };
 
 let session: Session | null = null;
-const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true });
+const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d" });
 let ui = freshUI();
 let toast: string | null = null;
 let replays: { replay: Replay; outcome: string }[] = [];
@@ -51,6 +52,10 @@ let played = new Map<string, number>();
 let phaseKey = "";
 let supportStart: { key: string; at: Map<string, string> } = { key: "", at: new Map() };
 let dirty = false;
+
+/** The 2D board for a battle, built once per battle (the replay itself is unchanged and stays available for the 3D scene). */
+let sceneCache: { key: string; scene: Scene2D } | null = null;
+const sceneFor = (r: Replay): Scene2D => (sceneCache?.key === r.key ? sceneCache.scene : (sceneCache = { key: r.key, scene: buildScene2D(r) }).scene);
 
 const say = (m: string) => { toast = m; };
 const human = () => !!session && !session.game.winner && session.controllers[session.game.active] === "human";
@@ -187,14 +192,14 @@ function handle(e: any) {
   if (e.kind === "newGame") {
     const controllers = e.controllers as Record<PowerId, Controller>;
     session = { game: newGame(e.seed >>> 0, e.toggles ?? {}), history: [], acts: [], controllers };
-    const watch3d = ui.watch3d; ui = freshUI(); ui.watch3d = watch3d; replays = []; played = new Map(); dirty = true; return;
+    const { watch3d, battleView } = ui; ui = freshUI(); ui.watch3d = watch3d; ui.battleView = battleView; replays = []; played = new Map(); dirty = true; return;
   }
   if (e.kind === "load") {
     try {
       const s = JSON.parse(e.data);
       if (s.rev !== SAVE_REV || s.game?.version !== 1) { say("Your saved game is from an older version. Start a new one."); return; }
       session = { game: s.game, history: [], acts: [], controllers: s.controllers };
-      ui = freshUI(); ui.watch3d = s.watch3d ?? true; replays = []; played = new Map();
+      ui = freshUI(); ui.watch3d = s.watch3d ?? true; ui.battleView = s.battleView === "3d" ? "3d" : "2d"; replays = []; played = new Map();
       markPlayed(session.game, played);
     } catch { say("Couldn't read the saved game."); }
     return;
@@ -292,6 +297,7 @@ function handle(e: any) {
     case "replayDone": replays.shift(); break;
     case "setController": session.controllers[e.power as PowerId] = e.controller; dirty = true; break;
     case "setWatch3d": ui.watch3d = e.on; if (!e.on) replays = []; dirty = true; break;
+    case "setBattleView": ui.battleView = e.view === "3d" ? "3d" : "2d"; dirty = true; break;
     case "quit": session = null; ui = freshUI(); replays = []; dirty = true; break;
   }
 }
@@ -511,7 +517,7 @@ function view() {
         phases: Object.keys(PHASE_LABEL).filter((x) => game.toggles.research || x !== "research").map((x) => ({ id: x, label: PHASE_LABEL[x] })),
         credits: game.credits[p], income: incomeOf(game, p), axis: vpOf(game, "Axis"), allies: vpOf(game, "Allies"), vpTarget: game.toggles.victory_vp,
         human: me, bot: !game.winner && session.controllers[p] === "bot", canUndo: me && session.history.length > 0,
-        vpPending: game.vpPending ?? [], winner: game.winner, winReason: game.winReason ?? null, watch3d: ui.watch3d,
+        vpPending: game.vpPending ?? [], winner: game.winner, winReason: game.winReason ?? null, watch3d: ui.watch3d, battleView: ui.battleView,
       },
       controllers: session.controllers,
       map: {
@@ -528,7 +534,7 @@ function view() {
       report: warReport(game, me ? p : null),
       diary: (game.diary ?? []).filter((e) => !e.only || (me && e.only === p)).slice(-60).reverse().map((e, i) => ({ id: i, round: e.round, power: e.power, text: e.text, loc: e.loc ?? null })),
     },
-    replay: replays[0] ?? null,
+    replay: replays[0] ? { ...replays[0], scene2d: ui.battleView === "2d" ? sceneFor(replays[0].replay) : null } : null,
   };
 }
 
@@ -567,7 +573,7 @@ export function dispatch(json: string): string {
   const out: any = view();
   if (dirty) {
     dirty = false;
-    out.save = session ? JSON.stringify({ rev: SAVE_REV, game: session.game, controllers: session.controllers, watch3d: ui.watch3d }) : "";
+    out.save = session ? JSON.stringify({ rev: SAVE_REV, game: session.game, controllers: session.controllers, watch3d: ui.watch3d, battleView: ui.battleView }) : "";
   }
   return JSON.stringify(out);
 }

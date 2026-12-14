@@ -124,7 +124,11 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    Toggle("Play 3D battle scenes", isOn: Binding(get: { game.header.watch3d }, set: { store.send(["kind": "setWatch3d", "on": $0]) }))
+                    Toggle("Play battle scenes", isOn: Binding(get: { game.header.watch3d }, set: { store.send(["kind": "setWatch3d", "on": $0]) }))
+                    Picker("Battle view", selection: Binding(get: { game.header.battleView ?? "2d" }, set: { store.send(["kind": "setBattleView", "view": $0]) })) {
+                        Text("Top-down board (2D)").tag("2d")
+                        Text("Cinematic (3D)").tag("3d")
+                    }
                 }
                 Section {
                     Button("New game…", role: .destructive) { confirming = true }

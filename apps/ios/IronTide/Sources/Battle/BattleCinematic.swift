@@ -1,4 +1,4 @@
-// Full-screen battle scene with its HUD: round banner, dice, speed and skip.
+// Full-screen battle scene with its HUD: round banner, dice, speed and skip. Shows the top-down 2D board by default, or the 3D cinematic when chosen in settings.
 import Combine
 import RealityKit
 import SwiftUI
@@ -20,7 +20,11 @@ struct BattleCinematic: View {
 
     private func stage(below: CGFloat) -> some View {
         ZStack {
-            BattleSceneView(store: store, replay: item.replay, hud: hud).padding(.bottom, below).ignoresSafeArea()
+            if let scene = item.scene2d {
+                Battle2DSceneView(scene: scene, hud: hud).padding(.bottom, below).ignoresSafeArea()
+            } else {
+                BattleSceneView(store: store, replay: item.replay, hud: hud).padding(.bottom, below).ignoresSafeArea()
+            }
             VStack(spacing: 10) {
                 header
                 Text(item.replay.sea ? "Sea battle · \(item.replay.name)" : "Battle for \(item.replay.name)")
