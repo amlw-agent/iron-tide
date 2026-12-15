@@ -102,7 +102,7 @@ final class OnlineService: NSObject {
                 } else {
                     self.signedIn = false
                     self.launchChecked = true
-                    if let error { self.signInNote = error.localizedDescription }
+                    if error != nil { self.signInNote = "Sign in to Game Center in Settings to play online and see games waiting for you." }
                     else if vc == nil { self.signInNote = "Sign in to Game Center in Settings to play online." }
                     if vc == nil, self.afterSignIn != nil {
                         self.afterSignIn = nil
