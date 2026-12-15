@@ -7,6 +7,7 @@ import {
 } from "./query";
 import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless } from "./combat";
 import { luckOf } from "./luck";
+import { recordLoot } from "./profit";
 import { revealTech } from "./reveal";
 import { EngineError } from "./types";
 import type { Action, DiaryKind, DiaryEntry, ResearchResult, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
@@ -105,7 +106,7 @@ function captureRegion(s: GameState, region: string, by: PowerId) {
   if (prev !== "N" && teamOf(prev) !== powerTeam(by)) {
     if (hasFacility(s, region) && s.toggles.loot) {
       const loot = Math.floor(s.credits[prev]! / 2);
-      if (loot > 0) { s.credits[prev]! -= loot; s.credits[by] += loot; s.log.push(`Loot: ${loot} credits seized from ${RULES.factions[prev].name}.`); }
+      if (loot > 0) { s.credits[prev]! -= loot; s.credits[by] += loot; recordLoot(s, by, loot); s.log.push(`Loot: ${loot} credits seized from ${RULES.factions[prev].name}.`); }
     }
     if (abilities(s) && prev === "R" && nu !== "R") s.noIncome[region] = true;
   }

@@ -6,6 +6,7 @@ export { bombardShips, bombardOptions, bombardChoices, isAmphibious, battleSides
 export * from "./stats";
 export * from "./chat";
 export * from "./losses";
+export { powerProfit, type PowerProfit } from "./profit";
 export { battleLuck, powerLuck, type Luck, type BattleLuck } from "./luck";
 export { armiesAt, effectiveLossOrder, defaultLossOrder } from "./combat";
 export { revealTech, knownTech, TECH_NAME, TECH_INFO, techText } from "./reveal";
