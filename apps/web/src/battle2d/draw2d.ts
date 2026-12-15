@@ -48,8 +48,10 @@ function drawActor(ctx: CanvasRenderingContext2D, s: Scene2D, a: Actor, t: numbe
   if (dead && !a.air && !a.sea) { ctx.globalAlpha = Math.min(0.45, since * 1.2); ctx.fillStyle = "#14100a"; ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.34, w * 0.15, 0, 0, Math.PI * 2); ctx.fill(); }
   // soft ground shadow (the light comes from the upper left) and, for ships, a ring of foam on the waterline
   ctx.globalAlpha = (a.air ? 0.22 : 0.3) * fade; ctx.fillStyle = "#0a0804"; ctx.beginPath(); ctx.ellipse(x + w * (a.air ? 0.1 : 0.12) + lift * 0.45, y + w * 0.03 + lift * 0.1, w * (a.air ? 0.34 : 0.4), w * (a.air ? 0.12 : 0.15), 0.15, 0, Math.PI * 2); ctx.fill();
+  // the owner's colour: a ring under every piece (and a pennant-coloured base for aircraft shadows) so the sides read at a glance
   if (a.sea) { ctx.globalAlpha = 0.22 * fade; ctx.strokeStyle = "#eaf4f4"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y + 2, w * 0.38, w * 0.13, 0, 0, Math.PI * 2); ctx.stroke(); }
-  else if (!a.air) { ctx.globalAlpha = 0.16 * fade; ctx.fillStyle = a.color; ctx.beginPath(); ctx.ellipse(x, y, w * 0.32, w * 0.13, 0, 0, Math.PI * 2); ctx.fill(); }
+  if (!a.air) { const rw = a.sea ? 0.3 : 0.34; ctx.globalAlpha = 0.3 * fade; ctx.fillStyle = a.color; ctx.beginPath(); ctx.ellipse(x, y, w * rw, w * rw * 0.42, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 0.9 * fade; ctx.strokeStyle = a.color; ctx.lineWidth = 2.5; ctx.stroke(); }
+  else { ctx.globalAlpha = 0.9 * fade; ctx.strokeStyle = a.color; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(x + w * 0.1 + lift * 0.45, y + w * 0.03 + lift * 0.1, w * 0.34, w * 0.12, 0.15, 0, Math.PI * 2); ctx.stroke(); }
   ctx.globalAlpha = fade;
   const hurt = a.hurtAt !== undefined && t >= a.hurtAt;
   if (sp) {

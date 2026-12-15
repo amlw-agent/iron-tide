@@ -39,7 +39,7 @@ struct BattleCinematic: View {
                         .background(.black.opacity(0.45), in: .capsule)
                 }
                 Spacer()
-                if hud.finished { result } else { dice; controls }
+                if hud.finished { result } else { if item.scene2d != nil { diceCorners } else { dice }; controls }
             }
             .padding(12)
             .foregroundStyle(.white)
@@ -53,7 +53,7 @@ struct BattleCinematic: View {
         let atk = side(item.replay.attackerOwner, hud.attackers, "Attacking", hud.attackerPower)
         let def = side(item.replay.defenderOwner, hud.defenders, "Defending", hud.defenderPower)
         return HStack {
-            if item.replay.atkEast == true { def; Spacer(); atk } else { atk; Spacer(); def }
+            if item.scene2d == nil && item.replay.atkEast == true { def; Spacer(); atk } else { atk; Spacer(); def }
         }
     }
 
@@ -80,6 +80,19 @@ struct BattleCinematic: View {
             diceRow(hud.rolls.filter { $0.side == "atk" }, owner: item.replay.attackerOwner, role: "Attacker")
             diceRow(hud.rolls.filter { $0.side == "def" }, owner: item.replay.defenderOwner, role: "Defender")
         }
+    }
+
+    /// 2D board: each side's dice sit in its own empty bottom corner of the picture, so they never cover the fighting.
+    private var diceCorners: some View {
+        GeometryReader { g in
+            HStack(alignment: .bottom, spacing: 8) {
+                diceRow(hud.rolls.filter { $0.side == "atk" }, owner: item.replay.attackerOwner, role: "Attacker").frame(maxWidth: g.size.width * 0.34)
+                Spacer(minLength: 0)
+                diceRow(hud.rolls.filter { $0.side == "def" }, owner: item.replay.defenderOwner, role: "Defender").frame(maxWidth: g.size.width * 0.34)
+            }
+            .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+        .frame(height: compact ? 74 : 110)
     }
 
     private func diceRow(_ rolls: [BattleHUD.Roll], owner: String, role: String) -> some View {

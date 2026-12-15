@@ -72,14 +72,10 @@ export function biomeId(loc: string, terrain: string): string {
 }
 
 
-/** Light framing over the picture: a soft vignette and a compass rose that points to where the attackers came from. */
-function buildOverlay(bearing: number): Op[] {
+/** Light framing over the picture: a soft vignette (the HUD cards carry everything else). */
+function buildOverlay(): Op[] {
   const ops: Op[] = [];
   ops.push({ k: "rg", x: W / 2, y: H / 2, r: 1000, c0: "#000000", c1: "#000000", a0: 0, a1: 0.3 });
-  const cx = W - 96, cy = 104, R = 40, tip = (deg: number, rr: number) => [r1(cx + Math.sin((deg * Math.PI) / 180) * rr), r1(cy - Math.cos((deg * Math.PI) / 180) * rr)];
-  ops.push({ k: "circ", x: cx, y: cy, r: R + 6, f: "#14110b", a: 0.5 }, { k: "circ", x: cx, y: cy, r: R, s: "#d6b66a", sw: 1.1, a: 0.85 });
-  for (const d of [0, 90, 180, 270]) ops.push({ k: "poly", c: true, p: [...tip(d, R), ...tip(d + 90, R * 0.22), cx, cy, ...tip(d - 90, R * 0.22)], f: d === 0 ? "#e9d9a8" : "#a8946a", a: 0.9 });
-  ops.push({ k: "poly", c: true, p: [...tip(bearing, R + 11), ...tip(bearing + 150, R * 0.45), ...tip(bearing - 150, R * 0.45)], f: "#c8442c", s: "#2a0d08", sw: 1 });
   return ops;
 }
 
@@ -235,7 +231,7 @@ export function buildScene2D(rp: Replay): Scene2D {
     sh.from = [f[0], r1(f[1] - (sa.air ? ISO.lift * 0.9 : sa.type === "infantry" ? 16 : 20))];
     sh.to = [o[0], r1(o[1] - (ta.air && sh.hit ? ISO.lift * 0.9 : sh.hit ? 14 : 0))];
   }
-  return { w: W, h: H, dur, sea: rp.sea, name: rp.name, terrain: rp.terrain, biome, bearing: rp.bearing, atkEast: rp.atkEast, bg, overlay: buildOverlay(rp.bearing), actors, shots, rolls, banners, unitScale: 1 };
+  return { w: W, h: H, dur, sea: rp.sea, name: rp.name, terrain: rp.terrain, biome, bearing: rp.bearing, atkEast: rp.atkEast, bg, overlay: buildOverlay(), actors, shots, rolls, banners, unitScale: 1 };
 }
 
 // ---------- evaluation helpers shared by every web renderer and the tests ----------

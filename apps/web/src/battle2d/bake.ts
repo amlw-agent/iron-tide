@@ -69,7 +69,7 @@ window.__sprite = async (type: string, owner: string, face: number) => {
   const sea = SEA_TYPES.has(type); m.group.position.set(0, sea ? -0.8 : 0, 0); m.group.rotation.y = face > 0 ? 0 : Math.PI; if (type === "infantry") m.group.scale.setScalar(ISO.inf); scene.add(m.group);
   if (sea) { const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.05); m.group.traverse((o) => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const q of ms) q.clippingPlanes = [plane]; } }); }
   m.group.traverse((o) => { if (o.isMesh) o.castShadow = false; });
-  const cam = ortho(world, world); renderer.toneMappingExposure = 1.05; renderer.render(scene, cam);
+  const cam = ortho(world, world); renderer.toneMappingExposure = ["tank", "artillery", "aa_gun"].includes(type) ? 1.8 : 1.05; renderer.render(scene, cam);
   const c = document.createElement("canvas"); c.width = c.height = size; const g = c.getContext("2d"); g.drawImage(renderer.domElement, 0, 0);
   const d = g.getImageData(0, 0, size, size).data; let x0 = size, y0 = size, x1 = 0, y1 = 0;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (d[(y * size + x) * 4 + 3] > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }

@@ -255,11 +255,19 @@ enum Battle2DPainter {
             shadow = shadow.applying(CGAffineTransform(rotationAngle: 0.15)).applying(CGAffineTransform(translationX: sx, y: sy))
             c.fill(shadow, with: .color(Color(hex: "#0a0804")))
         }
+        // the owner's colour: a ring under every piece (under the shadow for aircraft) so the sides read at a glance
         if a.sea {
             var c = ctx; c.opacity = 0.22 * fade
             c.stroke(Path(ellipseIn: CGRect(x: x - w * 0.38, y: y + 2 - w * 0.13, width: w * 0.76, height: w * 0.26)), with: .color(Color(hex: "#eaf4f4")), lineWidth: 2)
-        } else if !a.air {
-            oval(ctx, x, y, w * 0.32, w * 0.13, a.color, 0.16 * fade)
+        }
+        do {
+            var c = ctx
+            let rw = a.air ? 0.34 : (a.sea ? 0.3 : 0.34), ry = a.air ? w * 0.12 : w * rw * 0.42
+            let cx = a.air ? x + w * 0.1 + lift * 0.45 : x, cy = a.air ? y + w * 0.03 + lift * 0.1 : y
+            let ring = Path(ellipseIn: CGRect(x: cx - w * rw, y: cy - ry, width: w * rw * 2, height: ry * 2))
+            if !a.air { c.opacity = 0.3 * fade; c.fill(ring, with: .color(Color(hex: a.color))) }
+            c.opacity = 0.9 * fade
+            c.stroke(ring, with: .color(Color(hex: a.color)), lineWidth: 2.5)
         }
         if let sp {
             var c = ctx; c.opacity = fade
