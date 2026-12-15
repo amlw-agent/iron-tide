@@ -47,6 +47,12 @@ export function battleLoss(history: RoundDetail[]): BattleLoss {
   return { att, def: dfn };
 }
 
+/** Battle profit: the value of the enemy units a side destroyed minus the value it lost. Attacker +19 means defender -19. */
+export function battleProfit(history: RoundDetail[]): { att: number; def: number } {
+  const l = battleLoss(history), net = l.def.cost - l.att.cost;
+  return { att: net, def: -net };
+}
+
 // ---- the per-unit battle board, shared by web and iOS ----
 export interface BoardRow {
   id: string; type: UnitType; owner: Owner; dmg: number;
