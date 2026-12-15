@@ -412,6 +412,9 @@ struct BattleBoard: View {
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
     }
 
+    fileprivate func signed(_ n: Int) -> String { n > 0 ? "+\(n)" : n < 0 ? "−\(-n)" : "0" }
+    fileprivate func signedTone(_ n: Int) -> Color { n > 0 ? Theme.hit : n < 0 ? Theme.miss : Theme.text }
+
     fileprivate func costTable(_ t: BattleVM.Sides<BattleVM.Loss>) -> some View {
         let lk = battle.luck.battle
         func luckText(_ l: BattleVM.Luck?) -> String { guard let l, l.dice > 0 else { return "·" }; return "\(l.luck > 0.05 ? "+" : "")\(String(format: "%.1f", l.luck))" }
@@ -428,6 +431,8 @@ struct BattleBoard: View {
             costRow(Image(systemName: "flame.fill"), "Attack lost", Text("−\(t.att.atk)"), Text("−\(t.def.atk)"))
             costRow(Image(systemName: "shield.fill"), "Defence lost", Text("−\(t.att.def)"), Text("−\(t.def.def)"))
             costRow(Image(systemName: "dice.fill"), "Luck factor", Text(luckText(lk?.att)), Text(luckText(lk?.def)), left: luckTone(lk?.att), right: luckTone(lk?.def))
+            let net = t.def.cost - t.att.cost
+            costRow(Coin.glyph, "Profit", Text(signed(net)), Text(signed(-net)), left: signedTone(net), right: signedTone(-net))
         }
         .padding(12)
         .background(Theme.ink.opacity(0.55), in: .rect(cornerRadius: 12))
@@ -527,6 +532,7 @@ struct WarReportView: View {
                     if report.abilities == true { abilitiesCard }
                     if let tech = report.tech { breakthroughs(tech) }
                     forces
+                    if let pr = report.profit, pr.contains(where: { $0.battles > 0 || $0.loot > 0 }) { profitTable(pr) }
                     if report.luck.contains(where: { $0.dice > 0 }) { luckTable }
                     trends
                 }
@@ -704,6 +710,25 @@ struct WarReportView: View {
 
     private func value(_ pt: WarReportVM.Point) -> Double {
         switch metric { case .income: Double(pt.income); case .regions: Double(pt.regions); case .value: Double(pt.value); case .vp: Double(pt.vp); case .luck: pt.luck }
+    }
+
+    /// Net value won in battle plus credits seized from captured industrial facilities, per power.
+    private func profitTable(_ rows: [WarReportVM.Profit]) -> some View {
+        func s(_ n: Int) -> String { n > 0 ? "+\(n)" : n < 0 ? "−\(-n)" : "0" }
+        func tone(_ n: Int) -> Color { n > 0 ? Theme.hit : n < 0 ? Theme.miss : Theme.dim }
+        return Card {
+            Text("TOTAL WAR PROFIT").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+            Text("Enemy value destroyed minus your own value lost in every battle, plus credits seized by capturing industrial facilities.").font(.caption2).foregroundStyle(Theme.dim)
+            ForEach(rows) { r in
+                HStack {
+                    Circle().fill(store.color(r.power)).frame(width: 9, height: 9)
+                    Text(r.name).font(.caption)
+                    Spacer()
+                    Text("\(r.battles) battles · \(s(r.net)) battle · \(s(r.loot)) seized").font(.caption2).foregroundStyle(Theme.dim)
+                    Text(s(r.total)).font(.caption.monospacedDigit().bold()).frame(minWidth: 40, alignment: .trailing).foregroundStyle(tone(r.total))
+                }
+            }
+        }
     }
 
     /// Hits scored against the hits the target numbers predicted, per power, over the whole game.

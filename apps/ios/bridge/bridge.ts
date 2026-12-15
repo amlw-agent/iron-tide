@@ -4,7 +4,7 @@
 import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
-  incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
+  incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, powerProfit, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
   canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, diaryView, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
@@ -21,6 +21,8 @@ interface UI {
   chatAs: PowerId | null; chatSeen: number;
   /** War diary filters: power (null = all), round (-1 = current, 0 = whole war), troop moves shown. */
   dPower: PowerId | null; dRound: number; dMoves: boolean;
+  /** Dice from the research just rolled, shown until the player dismisses them (as the web ResearchModal). */
+  research: GameState["lastResearch"] | null;
 }
 
 const SAVE_REV = 3;
@@ -49,7 +51,7 @@ const tally = (us: { type: string }[]) => {
 let session: Session | null = null;
 // Beta: the 3D cinematic battle is switched off (paid art licence), so battles are always the 2D board. Flip to re-enable.
 const ENABLE_3D_BATTLES = false;
-const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d", chatAs: null, chatSeen: 0, dPower: null, dRound: -1, dMoves: false });
+const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d", chatAs: null, chatSeen: 0, research: null, dPower: null, dRound: -1, dMoves: false });
 let ui = freshUI();
 let toast: string | null = null;
 let replays: { replay: Replay; outcome: string }[] = [];
@@ -275,7 +277,8 @@ function handle(e: any) {
     case "selectAll": ui.picked = locationRows(game, ui.selected!).filter((r) => r.movable).flatMap((r) => r.ids); ui.plan = null; break;
     case "clearPick": clearPick(); break;
     case "ukMode": ui.mode = ui.mode === "uk" ? "move" : "uk"; break;
-    case "research": act({ type: "research", attempts: e.attempts }); break;
+    case "research": if (act({ type: "research", attempts: e.attempts }) && session.game.lastResearch && e.attempts > 0) ui.research = session.game.lastResearch; break;
+    case "closeResearch": ui.research = null; break;
     case "buy": act({ type: "buy", unit: e.unit, n: 1 }); break;
     case "unbuy": act({ type: "unbuy", unit: e.unit, n: 1 }); break;
     case "repair": act({ type: "repair", at: e.at, points: e.points }); break;
@@ -381,6 +384,11 @@ const unlandedAir = (game: GameState) => game.units.filter((u) => u.owner === ga
 function panel(game: GameState) {
   const p = game.active, ph = game.phase, me = human();
   const out: any = { help: PHASE_HELP[ph] };
+  if (ui.research) {
+    const r = ui.research;
+    out.researchResult = { power: r.power, name: RULES.factions[r.power].name, cost: r.cost,
+      attempts: r.attempts.map((a) => ({ roll: a.roll, hit: a.hit, name: a.tech ? TECH_INFO[a.tech].name : null, text: a.tech ? techText(a.tech, "Your") : null })) };
+  }
   if (ui.build) out.help = "Tap a highlighted territory to build a facility there (ready next turn).";
   if (ui.deployHub) out.help = "Now tap a highlighted sea zone beside the facility.";
   if (me && ph === "research") {
@@ -616,6 +624,7 @@ function warReport(game: GameState, viewer: PowerId | null) {
     }) : null,
     history: (game.history ?? []).map((h) => ({ round: h.round, power: h.power, income: h.income, regions: h.regions, value: h.value, vp: h.vp, luck: (h.luck ?? 0) / 10 })),
     luck: POWERS.map((q) => ({ power: q, name: RULES.factions[q].name, ...lk0(powerLuck(game, q)) })),
+    profit: POWERS.map((q) => ({ power: q, name: RULES.factions[q].name, ...powerProfit(game, q) })),
   };
 }
 
