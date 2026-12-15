@@ -45,7 +45,14 @@ function odds(attackers: Unit[], defenders: Unit[], shots = 0): number {
   if (!attackers.length) return 0;
   let d = power(defenders, false);
   if (shots) d *= Math.max(0.3, 1 - shots / defenders.length);
-  return d <= 0 ? 99 : Math.sqrt(power(attackers, true) / d);
+  let att = power(attackers, true);
+  // aircraft cannot hit submarines without a destroyer beside them
+  const subs = defenders.filter((u) => u.type === "submarine").length;
+  if (subs && !attackers.some((u) => u.type === "destroyer")) {
+    const dry = power(attackers.filter((u) => !isAir(u)), true);
+    att = dry + (att - dry) * (1 - subs / defenders.length);
+  }
+  return d <= 0 ? 99 : Math.sqrt(att / d);
 }
 
 /** Steps over land (all borders armies can walk) from each region to the nearest enemy or neutral ground. */
