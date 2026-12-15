@@ -1,7 +1,7 @@
 import { apply, simulateBattle } from "./engine";
 import { EngineError } from "./types";
 import { RULES, SEA_NAMES, isSea, coastRegions, regionCoast } from "./data";
-import { cargoOf, carrierCap, def, hostileAt, powerTeam, reachable, regionTeam, unitById, unitTeam } from "./query";
+import { cargoFits, cargoOf, carrierCap, def, hostileAt, powerTeam, reachable, regionTeam, unitById, unitTeam } from "./query";
 import type { Action, GameState, Phase, PowerId, Team, Unit } from "./types";
 
 /** Orders a player can plan and later cancel one by one. Fights and research roll dice and can never be taken back. */
@@ -231,18 +231,18 @@ const FILL_ORDER = ["infantry", "artillery", "tank"];
 const FILL_PAIRS: string[][] = [["infantry", "artillery"], ["infantry", "tank"], ["infantry", "infantry"]];
 
 /** The default cargo for a transport with `room` free slots, taken from `pool`. */
-export function pickAutoLoad(pool: Unit[], room: number): Unit[] {
+export function pickAutoLoad(pool: Unit[], room: number, aboard: string[] = []): Unit[] {
   const left = [...pool];
   const take = (type: string) => { const i = left.findIndex((u) => u.type === type); return i < 0 ? null : left.splice(i, 1)[0]!; };
   const out: Unit[] = [];
   for (const pair of FILL_PAIRS) {
-    if (pair.length > room) continue;
+    if (pair.length > room || !cargoFits(aboard, pair)) continue;
     const have = new Map<string, number>();
     for (const t of pair) have.set(t, (have.get(t) ?? 0) + 1);
     if ([...have].every(([t, n]) => left.filter((u) => u.type === t).length >= n)) { for (const t of pair) out.push(take(t)!); break; }
   }
   // spare room (a bigger hull) or only one kind on hand: top up in the same order
-  for (const t of FILL_ORDER) while (out.length < room) { const u = take(t); if (!u) break; out.push(u); }
+  for (const t of FILL_ORDER) while (out.length < room && cargoFits(aboard, [...out.map((x) => x.type), t])) { const u = take(t); if (!u) break; out.push(u); }
   return out;
 }
 
@@ -255,7 +255,8 @@ export function autoLoadOptions(game: GameState, transportId: string): AutoLoadO
   const tr = unitById(game, transportId);
   if (!tr || tr.type !== "transport" || tr.owner !== game.active || !isSea(tr.loc)) return [];
   if (game.phase !== "combat_move" && game.phase !== "noncombat") return [];
-  const room = carrierCap(game, tr) - cargoOf(game, tr.id).length;
+  const aboard = cargoOf(game, tr.id).map((c) => c.type as string);
+  const room = carrierCap(game, tr) - aboard.length;
   if (room <= 0) return [];
   const team = powerTeam(game.active as PowerId);
   if (hostileAt(game, tr.loc, team).length && game.phase !== "combat_move") return [];
@@ -285,7 +286,7 @@ export function autoLoadOptions(game: GameState, transportId: string): AutoLoadO
     seen.add(k); out.push(o);
   };
   const open = (r: string) => !done.length || done.includes(r) || tr.moves >= 1;
-  for (const [r, pool] of pools) if (open(r)) add(mk([{ from: r, units: pickAutoLoad(pool, room) }]));
+  for (const [r, pool] of pools) if (open(r)) add(mk([{ from: r, units: pickAutoLoad(pool, room, aboard) }]));
   if (room >= 2) {
     for (const [r1, p1] of pools) {
       if (!open(r1)) continue;
@@ -294,10 +295,10 @@ export function autoLoadOptions(game: GameState, transportId: string): AutoLoadO
         if (!first) continue;
         for (const [r2, p2] of pools) {
           if (r2 === r1) continue;
-          const rest = pickAutoLoad(p2, room - 1);
+          const rest = pickAutoLoad(p2, room - 1, [...aboard, first.type]);
           if (!rest.length) continue;
           // every single-unit choice from the second shore too, e.g. infantry or artillery
-          const choices = room === 2 ? FILL_ORDER.map((t) => p2.find((u) => u.type === t)).filter((u): u is Unit => !!u).map((u) => [u]) : [rest];
+          const choices = room === 2 ? FILL_ORDER.filter((t) => cargoFits(aboard, [first.type, t])).map((t) => p2.find((u) => u.type === t)).filter((u): u is Unit => !!u).map((u) => [u]) : [rest];
           for (const c of choices) add(mk([{ from: r1, units: [first] }, { from: r2, units: c }]));
         }
       }

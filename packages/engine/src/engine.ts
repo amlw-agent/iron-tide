@@ -171,8 +171,9 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
     if (d.dom === "land" && isSea(to)) {
       // load
       const tr = (onto ? unitById(s, onto) : null) ??
-        unitsAt(s, to).find((x) => unitTeam(x) === unitTeam(u) && x.type === "transport" && freeSlot(s, x, "land") && canBoardFrom(x, u.loc));
+        unitsAt(s, to).find((x) => unitTeam(x) === unitTeam(u) && x.type === "transport" && freeSlot(s, x, "land", u.type) && canBoardFrom(x, u.loc));
       if (!tr || tr.loc !== to || !freeSlot(s, tr, "land")) fail("No room on a transport there");
+      if (!freeSlot(s, tr!, "land", u.type)) fail("A transport carries 2 infantry, or 1 infantry and 1 heavy unit (tank, artillery or anti-air gun), never two heavy units");
       const lf = tr!.loadedFrom ?? [];
       if (!lf.includes(u.loc)) {
         // the first shore is free; every further shore in the same sea zone costs the transport 1 movement

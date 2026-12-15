@@ -23,7 +23,7 @@ const UNIT_NOTES: Record<UnitType, string> = {
   cruiser: "Shells one defender when troops land from the sea.",
   carrier: "Carries 2 aircraft. Cannot attack. Aircraft on a sunk carrier are lost.",
   battleship: "Two hit points, healed at the start of its owner's turn. Shells two defenders when troops land.",
-  transport: "Carries 2 land units. Cannot attack and defends poorly: protect it.",
+  transport: "Carries 2 infantry, or 1 infantry and 1 heavy unit (tank, artillery, anti-air gun). Cannot attack and defends poorly: protect it.",
 };
 const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
 
@@ -85,7 +85,7 @@ const combat = (): Chapter => ({
 const transports = (): Chapter => ({
   id: "transports", title: "Transports and landings", summary: "Loading, sailing and unloading troops.",
   blocks: [
-    p("A transport carries 2 land units. Troops board from a coast territory beside the transport's sea zone, and unload onto any coast territory beside it."),
+    p("A transport carries 2 infantry, or 1 infantry and 1 heavy unit (a tank, artillery or anti-air gun), never two heavy units. Troops board from a coast territory beside the transport's sea zone, and unload onto any coast territory beside it."),
     p("**Loading costs.** A transport starts its turn in a sea zone. It loads **free from one territory** beside that starting zone. Each extra territory it loads from in the starting zone costs **1 movement** (the transport shuffles from one shore to the next). For example, a transport beside Japan and Taiwan can take 1 infantry from Taiwan and 1 artillery from Japan, ending the loading with 1 movement left."),
     p("**Pickups along the way are free.** Once the transport has sailed into another sea zone, it can load there from a coast without paying that penalty. Pick up a unit, sail on, pick up another, then unload, all in one turn if it has the movement."),
     tip("The quick load buttons offer every legal mix. Loading by hand (pick the land units, then tap the sea zone) gives the same result."),

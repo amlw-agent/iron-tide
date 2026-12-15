@@ -118,6 +118,18 @@ describe("transport trips", () => {
     expect(g.units.filter((u) => u.loadedOn === tr).length).toBe(2);
     void zone;
   });
+  it("never carries two heavy units, but takes two infantry or infantry plus one heavy", () => {
+    const { s, zone, x, y, tr } = setup();
+    const tank = put(s, "tank", "A", x, 1), art = put(s, "artillery", "A", x, 1), inf = put(s, "infantry", "A", x, 1), inf2 = put(s, "infantry", "A", y, 1);
+    const g = apply(s, { type: "move", unitIds: [tank], to: zone, onto: tr });
+    expect(() => apply(g, { type: "move", unitIds: [art], to: zone, onto: tr })).toThrow(/never two heavy/);
+    expect(apply(g, { type: "move", unitIds: [inf], to: zone, onto: tr }).units.filter((u) => u.loadedOn === tr).length).toBe(2);
+    for (const o of autoLoadOptions(s, tr)) {
+      const ts = o.unitIds.map((id) => s.units.find((u) => u.id === id)!.type);
+      expect(ts.filter((t) => t !== "infantry").length).toBeLessThanOrEqual(1);
+    }
+    void inf2;
+  });
   it("a second shore in the same zone costs the transport 1 movement; later zones are free", () => {
     const { s, zone, x, y, tr } = setup();
     const inf = put(s, "infantry", "A", x, 1), art = put(s, "artillery", "A", y, 1);
