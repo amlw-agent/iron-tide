@@ -470,7 +470,7 @@ struct WarReportView: View {
         case income = "Income", regions = "Territories", value = "Army value", vp = "Victory points", luck = "Luck"
         var id: String { rawValue }
     }
-    private static let types = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"]
+    private static let types = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"]
     private static let short = ["Inf", "Art", "Tank", "AA", "Ftr", "Bmb", "Sub", "DD", "CA", "CV", "BB", "TR"]
     private let axisColor = Color(hex: Tokens.teams["Axis"]!), alliesColor = Color(hex: Tokens.teams["Allies"]!), teamEdge = Color(hex: Tokens.teams["edge"]!)
 

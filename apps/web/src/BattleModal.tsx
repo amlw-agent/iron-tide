@@ -9,7 +9,7 @@ import { stageRegistry } from "./battleStage";
 import { BattleBoard, CostTable, LossLine, OutcomeBanner, SpecialEvents } from "./BattleBoard";
 
 const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-const label = (t: UnitType) => (t === "aa_gun" ? "AA gun" : t.replace("_", " "));
+const label = (t: UnitType) => (t === "aa_gun" ? "Anti Air Gun" : t === "mobile_aa_gun" ? "Mobile Anti Air Gun" : t.replace("_", " "));
 const owner = (o: PowerId | "N") => (o === "N" ? "Neutral" : RULES.factions[o].name);
 
 export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameState; loc: string; act: (a: Action) => boolean; onClose: () => void; onNext: () => void }) {

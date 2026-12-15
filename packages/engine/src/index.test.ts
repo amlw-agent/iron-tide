@@ -1053,3 +1053,28 @@ describe("Arsenal of Democracy and Lend-Lease", () => {
     expect(s.credits.A - before.A).toBe(inc + ll.bonus - ll.aid);
   });
 });
+
+describe("anti-air guns: fixed and mobile", () => {
+  const setup = () => {
+    const g = newGame(3, { research: false });
+    g.active = "G"; g.phase = "combat_move";
+    const from = Object.keys(g.owners).find((r) => !isSea(r) && g.owners[r] === "G" && landNeighbors(r).some((n) => g.owners[n] !== "G" && g.owners[n] !== "N"))!;
+    const foe = landNeighbors(from).find((n) => g.owners[n] !== "G" && g.owners[n] !== "N")!;
+    const mk = (id: string, type: any) => ({ id, type, owner: "G", loc: from, dmg: 0, moves: 1, m0: 1, from } as Unit);
+    g.units = g.units.filter((u) => u.loc !== foe && u.loc !== from);
+    g.units.push(mk("fixed", "aa_gun"), mk("mobi", "mobile_aa_gun"));
+    return { g, from, foe };
+  };
+  it("a fixed Anti Air Gun never enters enemy ground, a Mobile one can", () => {
+    const { g, foe } = setup();
+    expect(reachable(g, g.units.find((u) => u.id === "fixed")!).has(foe)).toBe(false);
+    expect(whyCantMove(g, g.units.find((u) => u.id === "fixed")!, foe)).toMatch(/only defends/);
+    expect(reachable(g, g.units.find((u) => u.id === "mobi")!).has(foe)).toBe(true);
+  });
+  it("a Mobile gun can join an assault on a territory holding enemy aircraft", () => {
+    const { g, foe } = setup();
+    g.units.push({ id: "def-f", type: "fighter", owner: "B", loc: foe, dmg: 0, moves: 0, from: foe } as Unit);
+    const g2 = apply(g, { type: "move", unitIds: ["mobi"], to: foe } as Action);
+    expect(g2.units.some((u) => u.id === "mobi" && u.loc === foe)).toBe(true);
+  });
+});

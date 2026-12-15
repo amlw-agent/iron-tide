@@ -34,11 +34,11 @@ const PHASE_HELP: Record<string, string> = {
   noncombat: "Reposition. Aircraft must finish on friendly land or a carrier or they are lost.",
   deploy: "Place purchased units at facilities you've held since the turn began. Ships go to a sea zone beside one.",
 };
-const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "transport", "submarine", "destroyer", "cruiser", "carrier", "battleship"];
+const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "transport", "submarine", "destroyer", "cruiser", "carrier", "battleship"];
 const NO_UNDO = new Set(["fight", "retreat", "raid", "research"]);
 
 const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-const label = (t: string) => (t === "aa_gun" ? "AA gun" : t[0]!.toUpperCase() + t.slice(1).replace("_", " "));
+const label = (t: string) => (t === "aa_gun" ? "Anti Air Gun" : t === "mobile_aa_gun" ? "Mobile Anti Air Gun" : t[0]!.toUpperCase() + t.slice(1).replace("_", " "));
 const owner = (o: string) => (o === "N" ? "Neutral" : RULES.factions[o as PowerId].name);
 const tally = (us: { type: string }[]) => {
   const m = new Map<string, number>();
@@ -454,7 +454,7 @@ function panel(game: GameState) {
     const raidOk = game.phase === "combat_move" && canRaid(game, units, ui.plan);
     const raid = raidOk ? {
       on: ui.raidMode, canFight: isAttackMove(game, units, ui.plan), capacity: hubCapacity(game, ui.plan), max: facilityMax(game, ui.plan), damage: facilityDamage(game, ui.plan),
-      guns: hostileAt(game, ui.plan, powerTeam(p)).filter((x) => x.type === "aa_gun").length,
+      guns: hostileAt(game, ui.plan, powerTeam(p)).filter((x) => x.type === "aa_gun" || x.type === "mobile_aa_gun").length,
     } : null;
     out.plan = {
       raid, soloHint: raid ? undefined : raidNeedsSoloBombers(game, units, ui.plan), name: nm(ui.plan), army: tally(units), legal: !!hypo || (raid?.on ?? false),

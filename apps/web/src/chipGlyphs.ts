@@ -29,6 +29,7 @@ export const CHIP_GLYPH: Record<string, string> = {
   // tank: tracks, turret, long barrel
   tank: `<rect x="4" y="13.4" width="30" height="5.6" rx="2.8"/><circle cx="8.4" cy="16.2" r="1.3" ${D}/><circle cx="14.4" cy="16.2" r="1.3" ${D}/><circle cx="20.4" cy="16.2" r="1.3" ${D}/><circle cx="26.4" cy="16.2" r="1.3" ${D}/><circle cx="31.4" cy="16.2" r="1.3" ${D}/><path d="M8.4 13.4v-2.6h20l2.4 2.6z"/><path d="M12.4 10.8V7.4q0-1.4 1.4-1.4h8.6q1.4 0 1.4 1.4v3.4z"/><rect x="23.8" y="7.2" width="15" height="1.9" rx=".6"/><rect x="25" y="9.2" width="0" height="0"/>`,
   // AA gun: twin barrels pointing skyward over a round pedestal
+  mobile_aa_gun: `<path d="M12 18.4h20l-2.2-3.6H14.2z"/><circle cx="16" cy="21.2" r="2.4"/><circle cx="28" cy="21.2" r="2.4"/><circle cx="22" cy="13.4" r="3.2"/><path d="M17.6 12 12.6 3M24.6 11.6 20 2.8" stroke="rgba(25,18,8,.7)" stroke-width="3" fill="none"/><path d="M17.6 12 12.6 3M24.6 11.6 20 2.8" stroke="#f4ecd6" stroke-width="1.6" fill="none"/>`,
   aa_gun: `<path d="M13 19.8h18l-2.4-4H15.4z"/><circle cx="22" cy="14" r="3.6"/><path d="M17 12.6 10.4 1.6M24 12 18.6 1" stroke="rgba(25,18,8,.7)" stroke-width="3.3" fill="none"/><path d="M17 12.6 10.4 1.6M24 12 18.6 1" stroke="#f4ecd6" stroke-width="1.8" fill="none"/><rect x="26.6" y="12" width="5" height="3" rx=".8"/><circle cx="22" cy="14" r="1.2" ${D}/>`,
 };
 export const CHIP_GLYPH_STYLE = 'fill="#f4ecd6" stroke="rgba(25,18,8,.62)" stroke-width=".55" stroke-linejoin="round" stroke-linecap="round"';

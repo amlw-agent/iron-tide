@@ -8,7 +8,7 @@ import type { UnitType } from "@game/engine";
 
 /** Drawn width of each piece (height is always PIECE_H). */
 export const PIECE_W: Record<UnitType, number> = {
-  infantry: 18, artillery: 30, tank: 30, aa_gun: 26, fighter: 30, bomber: 38,
+  infantry: 18, artillery: 30, tank: 30, aa_gun: 26, mobile_aa_gun: 26, fighter: 30, bomber: 38,
   submarine: 36, destroyer: 38, cruiser: 42, carrier: 46, battleship: 46, transport: 40,
 };
 export const PIECE_H = 26;
@@ -22,6 +22,7 @@ const SIL: Record<UnitType, string> = {
   artillery: `<path d="M7 11l-6-6 2-1.8 6.4 6.4z"/><path d="M7 15l-6 6 2 1.8 6.4-6.4z"/><rect x="7.4" y="3.8" width="4.4" height="3.6" rx="1.2"/><rect x="7.4" y="18.6" width="4.4" height="3.6" rx="1.2"/><path d="M7.5 8.4h4.6v9.2H7.5z"/><path d="M12 11.8l16.8.5v1.6L12 14.2z"/>`,
   tank: `<rect x="1.6" y="3" width="25" height="5" rx="2.5"/><rect x="1.6" y="18" width="25" height="5" rx="2.5"/><path d="M3 7.6h22q1.6 0 1.6 1.8v7.2q0 1.8-1.6 1.8H3q-1.4 0-1.4-1.6V9.2Q1.6 7.6 3 7.6z"/><path d="M8.6 9h9q2.2 0 2.2 2.2v3.6q0 2.2-2.2 2.2h-9q-2.2 0-2.2-2.2v-3.6Q6.4 9 8.6 9z"/><path d="M20 11.9h9.4v2.2H20z"/>`,
   aa_gun: `<rect x="1" y="11.4" width="22" height="3.2" rx="1.4" transform="rotate(45 12 13)"/><rect x="1" y="11.4" width="22" height="3.2" rx="1.4" transform="rotate(-45 12 13)"/><circle cx="12" cy="13" r="5.4"/><path d="M13.6 10.6l11.2-4.2.8 1.9-11.2 4.2z"/><path d="M13.6 15.4l11.2 4.2.8-1.9-11.2-4.2z"/>`,
+  mobile_aa_gun: `<rect x="2" y="9.4" width="20" height="3" rx="1.4" transform="rotate(45 12 11)"/><rect x="2" y="9.4" width="20" height="3" rx="1.4" transform="rotate(-45 12 11)"/><circle cx="12" cy="11" r="2.4"/><rect x="4" y="19" width="18" height="3.2" rx="1.4"/><circle cx="7" cy="22.2" r="2"/><circle cx="19" cy="22.2" r="2"/>`,
   fighter: `<path d="M1.6 13q1.4-1.6 7.4-1.8l17.6-.2q3 .6 3 2t-3 2L9 14.8q-6-.2-7.4-1.8z"/>${both("M11 11.4L15.4 1.4h4.4l-.6 10z")}${both("M3 12.2L2.4 7h3.8l1.8 4.8z")}`,
   bomber: `<path d="M.8 13q1.6-1.6 7.4-1.8l23-.3q4.4.8 5.6 2.1-1.2 1.3-5.6 2.1l-23-.3Q2.4 14.6.8 13z"/>${both("M13 11.4L16.2.6h5.8l.6 10.8z")}${both("M3 12.2L1.8 6h6l1.6 5.8z")}`,
   submarine: `<path d="M.8 13Q.8 10.2 6 10h24q5 .4 5.4 3-.4 2.6-5.4 3H6Q.8 15.8.8 13z"/><ellipse cx="19" cy="13" rx="4.8" ry="3.4"/>`,
@@ -37,6 +38,7 @@ const DET: Record<UnitType, string> = {
   artillery: `<path d="M12 12.8l16.8.1" stroke="rgba(255,255,255,.5)" stroke-width=".7"/><rect x="7.4" y="3.8" width="4.4" height="3.6" rx="1.2" ${D}/><rect x="7.4" y="18.6" width="4.4" height="3.6" rx="1.2" ${D}/><path d="M8.4 9h2.6" stroke="rgba(255,255,255,.5)" stroke-width=".9"/>`,
   tank: `<rect x="1.6" y="3" width="25" height="5" rx="2.5" ${D}/><rect x="1.6" y="18" width="25" height="5" rx="2.5" ${D}/><path d="M4 5.5h20M4 20.5h20" stroke="rgba(255,255,255,.22)" stroke-width=".8" stroke-dasharray="1.4 1.6"/><circle cx="12.6" cy="13" r="2.1" ${D}/><path d="M8 10.2h8" stroke="rgba(255,255,255,.4)" stroke-width=".8" stroke-linecap="round"/>`,
   aa_gun: `<circle cx="12" cy="13" r="2.2" ${D}/><path d="M15 9.6l10-3.7M15 16.4l10 3.7" stroke="rgba(255,255,255,.4)" stroke-width=".6"/>`,
+  mobile_aa_gun: `<circle cx="12" cy="11" r="1.6" fill="rgba(10,8,4,.5)"/><circle cx="7" cy="22.2" r=".8" fill="rgba(255,255,255,.4)"/><circle cx="19" cy="22.2" r=".8" fill="rgba(255,255,255,.4)"/>`,
   fighter: `<ellipse cx="19.4" cy="13" rx="3.3" ry="1.5" fill="rgba(20,30,45,.62)"/><path d="M29.6 9.4v7.2" stroke="rgba(20,16,10,.5)" stroke-width="1.1"/><path d="M12.5 3.4l-1 8M12.5 22.6l-1-8" stroke="rgba(0,0,0,.25)" stroke-width=".6"/><circle cx="21" cy="3.6" r="1.1" ${L}/>`,
   bomber: `<ellipse cx="28" cy="13" rx="3.2" ry="1.5" fill="rgba(20,30,45,.62)"/><path d="M36.6 10.6v4.8" stroke="rgba(20,16,10,.35)" stroke-width="1"/><rect x="14.6" y="3.6" width="5.4" height="2.4" rx="1" ${D}/><rect x="14.6" y="9.2" width="5.4" height="2.2" rx="1" ${D}/><rect x="14.6" y="14.6" width="5.4" height="2.2" rx="1" ${D}/><rect x="14.6" y="20" width="5.4" height="2.4" rx="1" ${D}/><circle cx="3" cy="13" r="1.1" ${D}/>`,
   submarine: `<path d="M4 13h11.6M22.6 13h10" stroke="rgba(0,0,0,.28)" stroke-width=".7"/><rect x="17" y="11.6" width="4" height="2.8" rx="1" ${D}/><circle cx="29" cy="13" r=".9" ${D}/>`,
