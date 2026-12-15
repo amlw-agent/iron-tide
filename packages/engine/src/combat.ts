@@ -16,7 +16,7 @@ export function removeUnit(s: GameState, id: string) {
 
 const isShipFight = (loc: string) => RULES.seaZones.includes(loc);
 /** A Mobile gun fires at most this many dice per battle (still one die per aircraft). */
-export const MOBILE_FLAK_DICE = 2;
+export const MOBILE_FLAK_DICE = 3;
 export const isAAType = (t: string) => t === "aa_gun" || t === "mobile_aa_gun";
 export const isArmed = (u: Unit) => def(u.type).atk > 0 || isAAType(u.type) || u.type === "carrier";
 /** The gun a side fires (one volley per region): a fixed Anti Air Gun beats a Mobile one. */
