@@ -180,6 +180,7 @@
 		9745A3990820AF7925D61FFD /* OnlineService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 566DE2B43714EB38E7CEB6AD /* OnlineService.swift */; };
 		9770CB3098296614CEEAFF67 /* b2d_B_battleship_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1C0CBB96DC10CE17E8F24783 /* b2d_B_battleship_r.webp */; };
 		9771B60AA0FFBBB6C9F5B519 /* piece_G_tank.png in Resources */ = {isa = PBXBuildFile; fileRef = 78767D16958083997BEA416A /* piece_G_tank.png */; };
+		99D5B7B0199D6845AB9135EB /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAECF56FCA14FD6110549300 /* HomeView.swift */; };
 		9A7D5408CE33F574480300EC /* relief.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 70F2C5B066E615F8EEDDAAF3 /* relief.jpg */; };
 		9B0EDE3D4676675D7A7515C1 /* rulebook.json in Resources */ = {isa = PBXBuildFile; fileRef = DD2D433986CBCC49DF2FF89C /* rulebook.json */; };
 		9B98060A4C6C5C985E5143B7 /* piece_J_carrier.png in Resources */ = {isa = PBXBuildFile; fileRef = BDE7C0CAE5A019E3EE66F606 /* piece_J_carrier.png */; };
@@ -587,6 +588,7 @@
 		D72E22951787CD53F779D3B3 /* b2d_bg_stony_steppe.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_stony_steppe.jpg; sourceTree = "<group>"; };
 		D7FE418575B9435C3BEA9531 /* IronTideApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IronTideApp.swift; sourceTree = "<group>"; };
 		D921F7D5FD2C06FA6D1B198D /* piece_J_fighter.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_fighter.png; sourceTree = "<group>"; };
+		DAECF56FCA14FD6110549300 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		DAF856C8CE3D65431062D83D /* piece_R_battleship.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_battleship.png; sourceTree = "<group>"; };
 		DB3F9A57914481033C0B23E0 /* piece_A_submarine.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_submarine.png; sourceTree = "<group>"; };
 		DD1B5513826212F2564521A7 /* piece_N_cruiser.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_cruiser.png; sourceTree = "<group>"; };
@@ -871,6 +873,7 @@
 				CA0C9E909D2E81E154BCA049 /* Dialog.swift */,
 				4BF35A1A37C6813BE1E70DAA /* Fold.swift */,
 				280E95237364569AA0C98278 /* GameView.swift */,
+				DAECF56FCA14FD6110549300 /* HomeView.swift */,
 				0ECB2A54C845DD74CE120555 /* PanelView.swift */,
 				F1404D3E284DB8B5FBE0D6D1 /* RulebookView.swift */,
 				94D1947FFB5232A5141A85C4 /* Screens.swift */,
@@ -1465,6 +1468,7 @@
 				EBF2B07BC255CF381EE2190C /* Fold.swift in Sources */,
 				EA62D70557078172336CFF1C /* GameStore.swift in Sources */,
 				A10FCDD4C9AAAD75B4B7CD0D /* GameView.swift in Sources */,
+				99D5B7B0199D6845AB9135EB /* HomeView.swift in Sources */,
 				BFB42497DA17230AB824E100 /* IronTideApp.swift in Sources */,
 				A9F95312C9D435909269EA43 /* MapData.swift in Sources */,
 				AF200FDD568D9AA2E439472B /* MapOverlay.swift in Sources */,

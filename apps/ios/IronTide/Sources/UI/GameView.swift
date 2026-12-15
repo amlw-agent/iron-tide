@@ -148,19 +148,29 @@ struct TopBar: View {
             HStack(spacing: compact ? 7 : 10) {
                 Circle().fill(store.color(h.active)).frame(width: 22, height: 22).overlay(Circle().stroke(Theme.text.opacity(0.4), lineWidth: 1.5))
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(h.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(h.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(compact ? 0.7 : 0.9)
                     Text("\(compact ? "R" : "Round ")\(h.round)/\(h.turnLimit) · \(h.season)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 4)
                 if short { phases(h, labelled: false); Spacer(minLength: 4) }
                 VStack(alignment: .trailing, spacing: 0) {
                     Text("\(h.credits)\(Coin.glyph)  +\(h.income)").font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1)
-                    Text(compact ? "★ Axis \(h.axis) Allies \(h.allies)/\(h.vpTarget)" : "★ Axis \(h.axis) · Allies \(h.allies) of \(h.vpTarget)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
+                    Text(compact || short ? "★ Axis \(h.axis) Allies \(h.allies)/\(h.vpTarget)" : "★ Axis \(h.axis) · Allies \(h.allies) of \(h.vpTarget)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
                 }
-                Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }.labelStyle(.iconOnly).buttonStyle(.brass)
-                Button("War diary", systemImage: "book.closed") { sheet = .diary }.labelStyle(.iconOnly).buttonStyle(.brass)
+                if compact || short {
+                    // phones: one button for both records, so the Main menu button fits without squeezing the title and score
+                    Menu {
+                        Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }
+                        Button("War diary", systemImage: "book.closed") { sheet = .diary }
+                    } label: { Label("War records", systemImage: "book.closed") }
+                        .labelStyle(.iconOnly).buttonStyle(.brass)
+                } else {
+                    Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }.labelStyle(.iconOnly).buttonStyle(.brass)
+                    Button("War diary", systemImage: "book.closed") { sheet = .diary }.labelStyle(.iconOnly).buttonStyle(.brass)
+                }
                 Button("Chat", systemImage: "bubble.left.and.bubble.right") { sheet = .chat }.labelStyle(.iconOnly).buttonStyle(.brass)
                     .overlay(alignment: .topTrailing) { ChatBadge(unread: game.chat.unread).offset(x: 6, y: -6) }
+                Button("Main menu", systemImage: "house") { store.goHome() }.labelStyle(.iconOnly).buttonStyle(.brass)
                 Button("Settings", systemImage: "gearshape") { sheet = .settings }.labelStyle(.iconOnly).buttonStyle(.brass)
                 if let panelHidden {
                     Button(panelHidden.wrappedValue ? "Show panel" : "Hide panel", systemImage: "sidebar.right") { withAnimation(.snappy) { panelHidden.wrappedValue.toggle() } }
