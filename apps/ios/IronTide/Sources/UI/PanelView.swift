@@ -207,7 +207,7 @@ struct PanelView: View {
             } else if !d.types.isEmpty {
                 Text("Pick a unit above, then choose where it goes, here or on the map.").font(.caption).foregroundStyle(Theme.brass)
             }
-            EndTurnButton(title: "End turn", warning: d.types.isEmpty ? nil : "Keep them in reserve and end turn") { store.send(["kind": "endPhase"]) }
+            EndTurnButton(title: "End turn", warning: nil) { store.send(["kind": "endPhase"]) }
         }
     }
 

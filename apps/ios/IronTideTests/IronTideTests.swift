@@ -114,7 +114,7 @@ final class IronTideTests: XCTestCase {
         let store = GameStore()
         draw(SetupView(store: store))
         store.newGame(controllers: controllers(EngineHost(), human: ["J"]), toggles: [:], seed: 1942)
-        for event: [String: any Sendable] in [["kind": "research", "attempts": 0], ["kind": "endPhase"],
+        for event: [String: any Sendable] in [["kind": "research", "attempts": 0], ["kind": "advanceConfirm"],
                                              ["kind": "order", "from": "manchu_steppe", "to": "gobi_khanate"], ["kind": "planConfirm"], ["kind": "endPhase"]] {
             store.send(event)
         }
@@ -156,7 +156,7 @@ final class IronTideTests: XCTestCase {
         let engine = EngineHost()
         _ = await send(engine, ["kind": "newGame", "seed": 1942, "controllers": controllers(engine, human: ["J"]), "toggles": [String: Bool]()])
         _ = await send(engine, ["kind": "research", "attempts": 0])
-        let ready = await send(engine, ["kind": "endPhase"])
+        let ready = await send(engine, ["kind": "advanceConfirm"])
         XCTAssertEqual(ready.game?.header.phase, "combat_move")
 
         let view = await send(engine, ["kind": "order", "from": "manchu_steppe", "to": "gobi_khanate"])

@@ -359,7 +359,15 @@ function endPhase(s: GameState) {
       }
       break;
     }
-    case "deploy": return endTurn(s);
+    case "deploy": {
+      // Units bought but not placed are gone: their cost is not refunded (John, 2026-12-15).
+      if (s.reserve[p].length) {
+        note(s, "deploy", `${countText(s.reserve[p])} bought but never deployed: lost, cost not refunded.`);
+        s.log.push(`${RULES.factions[p].name} left ${s.reserve[p].length} purchased unit${s.reserve[p].length > 1 ? "s" : ""} undeployed; they are lost.`);
+        s.reserve[p] = [];
+      }
+      return endTurn(s);
+    }
   }
   let i = PHASE_ORDER.indexOf(s.phase) + 1;
   if (!s.toggles.research && PHASE_ORDER[i] === "research") i++;
