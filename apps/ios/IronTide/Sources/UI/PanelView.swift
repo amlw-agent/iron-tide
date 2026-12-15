@@ -309,13 +309,16 @@ struct PanelView: View {
     }
 
     private func orderRow(_ m: PanelVM.Move) -> some View {
-        HStack(spacing: 8) {
-            if m.step > 0 { Text("\(m.step)").font(.caption2.weight(.bold)).frame(width: 20, height: 20).background(Theme.brass.opacity(0.35), in: .circle) }
-            VStack(alignment: .leading, spacing: 1) { Text(m.text).font(.caption); Text(m.sub).font(.caption2).foregroundStyle(Theme.dim) }
-            Spacer(minLength: 0)
-            Button { store.send(["kind": "cancelOrder", "index": m.index]) } label: { Image(systemName: "xmark.circle.fill").font(.title3).frame(minWidth: 44, minHeight: 44) }
-                .buttonStyle(.plain).foregroundStyle(Theme.dim)
-                .accessibilityLabel("Cancel \(m.text), \(m.sub)")
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                if m.step > 0 { Text("\(m.step)").font(.caption2.weight(.bold)).frame(width: 20, height: 20).background(Theme.brass.opacity(0.35), in: .circle) }
+                VStack(alignment: .leading, spacing: 1) { Text(m.text).font(.caption); Text(m.sub).font(.caption2).foregroundStyle(Theme.dim) }
+                Spacer(minLength: 0)
+                Button { store.send(["kind": "cancelOrder", "index": m.index]) } label: { Image(systemName: "xmark.circle.fill").font(.title3).frame(minWidth: 44, minHeight: 44) }
+                    .buttonStyle(.plain).foregroundStyle(Theme.dim)
+                    .accessibilityLabel("Cancel \(m.text), \(m.sub)")
+            }
+            if let odds = m.odds { OddsBar(odds: odds).padding(.bottom, 6) }
         }
         .padding(.horizontal, 8).background(Theme.ink.opacity(0.5), in: .rect(cornerRadius: 8))
     }

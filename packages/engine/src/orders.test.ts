@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SEA_NAMES, apply, autoLoadAction, autoLoadOptions, moveLegs, cancelOrder, newGame, plannedOrders, reachable, isSea, RULES, type Action, type GameState } from "./index";
+import { SEA_NAMES, apply, autoLoadAction, autoLoadOptions, moveLegs, cancelOrder, newGame, plannedOrders, plannedOrderOdds, reachable, isSea, RULES, type Action, type GameState } from "./index";
 
 const put = (s: GameState, type: any, owner: any, loc: string, moves: number) => {
   const id = `t${s.nextId++}`;
@@ -132,5 +132,46 @@ describe("transport trips", () => {
     const sea2 = [...reachable(g1, g1.units.find((u) => u.id === tr)!).keys()].find((k) => isSea(k) && k !== zone)!;
     const g2 = apply(g1, { type: "move", unitIds: [tr], to: sea2 });
     expect(moveLegs(g2).find((l) => l.from === zone && l.to === sea2)?.aboard).toEqual({ infantry: 1 });
+  });
+});
+
+describe("battle odds on planned orders", () => {
+  it("gives every order into one hostile territory the same combined odds into the same territory", () => {
+    const s = base("combat_move");
+    const a = put(s, "tank", "A", "atl_seaboard", 2), b = put(s, "infantry", "A", "atl_seaboard", 1);
+    const nb = [...reachable(s, s.units[0]!).keys()].filter((k) => !isSea(k));
+    const foe = nb.find((k) => { try { const t = structuredClone(s); t.units.push({ id: "foe", type: "infantry", owner: "G", loc: k, dmg: 0, moves: 0, from: k } as any); apply(t, { type: "move", unitIds: [a], to: k }); return true; } catch { return false; } })!;
+    expect(foe).toBeTruthy();
+    s.units.push({ id: "foe", type: "infantry", owner: "G", loc: foe, dmg: 0, moves: 0, from: foe } as any);
+    const { game, history, acts } = play(s, [{ type: "move", unitIds: [a], to: foe }, { type: "move", unitIds: [b], to: foe }]);
+    const odds = plannedOrderOdds(plannedOrders(history, acts, "combat_move", game), history, game, 60);
+    expect([...odds.keys()].sort()).toEqual([0, 1]);
+    expect(odds.get(0)).toEqual(odds.get(1));
+    const o = odds.get(0)!;
+    expect(o.win + o.draw + o.lose).toBeCloseTo(1);
+  });
+});
+
+describe("battle odds skip repositioning", () => {
+  it("has no odds for a quiet move", () => {
+    const s = base("noncombat");
+    const a = put(s, "infantry", "A", "atl_seaboard", 1);
+    const to = [...reachable(s, s.units[0]!).keys()].find((k) => !isSea(k))!;
+    const { game, history, acts } = play(s, [{ type: "move", unitIds: [a], to }]);
+    expect(plannedOrderOdds(plannedOrders(history, acts, "noncombat", game), history, game, 20).size).toBe(0);
+  });
+});
+
+describe("battle odds at sea", () => {
+  it("gives a naval attack odds", () => {
+    const s = base("combat_move");
+    const d = put(s, "destroyer", "A", "nw_atl", 2), d2 = put(s, "destroyer", "A", "nw_atl", 2);
+    const seas = [...reachable(s, s.units.find((u) => u.id === d)!).keys()].filter((k) => isSea(k) && k !== "nw_atl");
+    const foe = seas.find((k) => { try { const t = structuredClone(s); t.units.push({ id: "foe", type: "destroyer", owner: "G", loc: k, dmg: 0, moves: 0, from: k } as any); apply(t, { type: "move", unitIds: [d], to: k }); return true; } catch { return false; } })!;
+    expect(foe).toBeTruthy();
+    s.units.push({ id: "foe", type: "destroyer", owner: "G", loc: foe, dmg: 0, moves: 0, from: foe } as any);
+    const { game, history, acts } = play(s, [{ type: "move", unitIds: [d, d2], to: foe }]);
+    const o = plannedOrderOdds(plannedOrders(history, acts, "combat_move", game), history, game, 60).get(0)!;
+    expect(o.win).toBeGreaterThan(0.5);
   });
 });
