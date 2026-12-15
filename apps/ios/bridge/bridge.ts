@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadAction, stackKey, cargoText, moveLegs,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import { runScenario } from "../../../packages/scenarios/src/run";
@@ -279,8 +279,8 @@ function handle(e: any) {
     }
     case "autoLoad": {
       if (!human()) break;
-      const o = autoLoadOptions(session.game, e.transportId).find((x) => x.from === e.from);
-      if (o) act(autoLoadAction(o, session.game));
+      const o = autoLoadOptions(session.game, e.transportId).find((x) => x.id === e.option);
+      if (o) for (const a of autoLoadActions(o, session.game)) if (!act(a)) break;
       break;
     }
     case "planOrder": if (ui.planOrder) {
@@ -393,7 +393,7 @@ function panel(game: GameState) {
       rows: rows.map(({ ids: _ids, ...r }) => r),
       canSelect: rows.some((r) => r.movable), picked: ui.picked.length,
       autoLoad: me && isSea(loc) && (ph === "combat_move" || ph === "noncombat")
-        ? game.units.filter((u) => u.owner === p && u.type === "transport" && u.loc === loc).flatMap((u) => autoLoadOptions(game, u.id)).map((o) => ({ transportId: o.transportId, from: o.from, fromName: o.fromName, text: o.text }))
+        ? game.units.filter((u) => u.owner === p && u.type === "transport" && u.loc === loc).flatMap((u) => autoLoadOptions(game, u.id)).map((o) => ({ transportId: o.transportId, optionId: o.id, from: o.from, fromName: o.fromName, text: o.text, cost: o.cost, shores: o.parts.length }))
         : [],
       ukAvailable: me && p === "B" && game.toggles.power_abilities && ph === "noncombat" && !game.ukSeaUsed && ui.picked.length === 1, ukOn: ui.mode === "uk",
     };

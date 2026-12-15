@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SEA_NAMES, apply, autoLoadAction, autoLoadOptions, stackKey, cargoText, moveLegs, cancelOrder, newGame, plannedOrders, plannedOrderOdds, reachable, isSea, RULES, type Action, type GameState } from "./index";
+import { SEA_NAMES, apply, autoLoadActions, autoLoadOptions, stackKey, cargoText, moveLegs, cancelOrder, newGame, plannedOrders, plannedOrderOdds, reachable, isSea, RULES, type Action, type GameState } from "./index";
 
 const put = (s: GameState, type: any, owner: any, loc: string, moves: number) => {
   const id = `t${s.nextId++}`;
@@ -73,12 +73,13 @@ describe("transport trips", () => {
     return { s, zone, x: x!, y: y!, tr };
   }
 
-  it("loads from only one territory per turn", () => {
+  it("a transport with no movement left loads from only one territory", () => {
     const { s, zone, x, y, tr } = setup();
+    s.units.find((u) => u.id === tr)!.moves = 0;
     const a = put(s, "infantry", "A", x, 1), b = put(s, "infantry", "A", y, 1);
     const g = apply(s, { type: "move", unitIds: [a], to: zone, onto: tr });
     expect(reachable(g, g.units.find((u) => u.id === b)!).has(zone)).toBe(false);
-    expect(() => apply(g, { type: "move", unitIds: [b], to: zone, onto: tr })).toThrow(/one territory/);
+    expect(() => apply(g, { type: "move", unitIds: [b], to: zone, onto: tr })).toThrow(/no movement left/);
   });
 
   it("groups load, sail and cancelling the load keeps the sail", () => {
@@ -105,19 +106,42 @@ describe("transport trips", () => {
     expect(c.returnTo).toBe(tr);
   });
 
-  it("auto-load offers one option per territory", () => {
+  it("auto-load offers each territory alone", () => {
     const { s, zone, x, y, tr } = setup();
     put(s, "infantry", "A", x, 1); put(s, "tank", "A", x, 1); put(s, "infantry", "A", y, 1);
     const opts = autoLoadOptions(s, tr);
-    expect(opts.map((o) => o.from).sort()).toEqual([x, y].sort());
-    expect(opts[0]!.from).toBe(x);
-    expect(opts[0]!.unitIds.length).toBe(2);
-    const g = apply(s, autoLoadAction(opts[0]!, s));
+    const single = opts.filter((o) => o.parts.length === 1);
+    expect(single.map((o) => o.from).sort()).toEqual([x, y].sort());
+    expect(single[0]!.from).toBe(x);
+    expect(single[0]!.unitIds.length).toBe(2);
+    const g = autoLoadActions(single[0]!, s).reduce(apply, s);
     expect(g.units.filter((u) => u.loadedOn === tr).length).toBe(2);
     void zone;
   });
+  it("a second shore in the same zone costs the transport 1 movement; later zones are free", () => {
+    const { s, zone, x, y, tr } = setup();
+    const inf = put(s, "infantry", "A", x, 1), art = put(s, "artillery", "A", y, 1);
+    const opts = autoLoadOptions(s, tr);
+    const mix = opts.find((o) => o.parts.length === 2 && o.parts[0]!.from === x)!;
+    expect(mix.cost).toBe(1);
+    expect(opts.some((o) => o.parts.length === 1 && o.cost === 0)).toBe(true);
+    const g = autoLoadActions(mix, s).reduce(apply, s);
+    expect(g.units.find((u) => u.id === tr)!.moves).toBe(s.units.find((u) => u.id === tr)!.moves - 1);
+    expect(g.units.filter((u) => u.loadedOn === tr).map((u) => u.id).sort()).toEqual([inf, art].sort());
+    // same result by hand, land first
+    const h = apply(apply(s, { type: "move", unitIds: [inf], to: zone, onto: tr }), { type: "move", unitIds: [art], to: zone, onto: tr });
+    expect(h.units.find((u) => u.id === tr)!.moves).toBe(g.units.find((u) => u.id === tr)!.moves);
+    // a transport with no movement left cannot take a second shore
+    const t2 = structuredClone(s); t2.units.find((u) => u.id === tr)!.moves = 0;
+    const once = apply(t2, { type: "move", unitIds: [inf], to: zone, onto: tr });
+    expect(() => apply(once, { type: "move", unitIds: [art], to: zone, onto: tr })).toThrow();
+    expect(autoLoadOptions(t2, tr).every((o) => o.cost === 0)).toBe(true);
+    // sailing resets: the first shore in the next zone is free again
+    const sea2 = [...reachable(g, g.units.find((u) => u.id === tr)!).keys()].find((k) => isSea(k) && k !== zone);
+    if (sea2) expect(apply(g, { type: "move", unitIds: [tr], to: sea2 }).units.find((u) => u.id === tr)!.loadedFrom).toBeUndefined();
+  });
   it("fills inf+art first, then inf+tank, then two infantry", () => {
-    const mk = (types: string[]) => { const { s, x, tr } = setup(); for (const t of types) put(s, t, "A", x, 1); return autoLoadOptions(s, tr).find((o) => o.from === x)!.unitIds.map((id) => s.units.find((u) => u.id === id)!.type).sort(); };
+    const mk = (types: string[]) => { const { s, x, tr } = setup(); for (const t of types) put(s, t, "A", x, 1); return autoLoadOptions(s, tr).find((o) => o.from === x && o.parts.length === 1)!.unitIds.map((id) => s.units.find((u) => u.id === id)!.type).sort(); };
     expect(mk(["tank", "artillery", "infantry", "infantry"])).toEqual(["artillery", "infantry"]);
     expect(mk(["tank", "infantry", "infantry", "tank"])).toEqual(["infantry", "tank"]);
     expect(mk(["infantry", "infantry", "infantry"])).toEqual(["infantry", "infantry"]);

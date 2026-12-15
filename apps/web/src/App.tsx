@@ -5,7 +5,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RULES, SEA_NAMES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
-  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadAction, stackKey, cargoText, moveLegs, unitById,
+  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, unitById,
   OPTION_INFO, POWER_ABILITIES, type OptionKey,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
@@ -573,13 +573,13 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
     })}
     {autos.length > 0 && (
       <div className="autoload">
-        <h4>⚓ Auto-load transport{autos.length > 1 ? " — choose the territory to load from" : ""}</h4>
+        <h4>⚓ Auto-load transport{autos.length > 1 ? " — choose what to load" : ""}</h4>
         {autos.map((o) => (
-          <button key={o.transportId + o.from} onClick={() => act(autoLoadAction(o, game))}>
-            Load {o.text}<em>from {o.fromName}</em>
+          <button key={o.transportId + o.id} onClick={() => { for (const a of autoLoadActions(o, game)) if (!act(a)) break; }}>
+            Load {o.text}<em>{o.parts.length > 1 ? `calls at ${o.parts.length} shores` : `from ${o.fromName}`}{o.cost > 0 ? ` · costs ${o.cost} movement` : ""}</em>
           </button>
         ))}
-        <div className="note">A transport loads from one territory per turn and unloads into one.</div>
+        <div className="note">A transport loads free from one shore per sea zone; each extra shore costs 1 movement. It unloads into one territory.</div>
       </div>
     )}
     {canMove && allMovable.length > 0 && (
