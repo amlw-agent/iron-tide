@@ -32,6 +32,7 @@ struct CoverView: View {
 
                 VStack(spacing: 8) {
                     topRow
+                    if let online = game.online { OnlineBanner(store: store, online: online) }
                     Spacer(minLength: 0)
                     HStack(alignment: .bottom, spacing: 8) {
                         if let tray { unitTray(tray) }

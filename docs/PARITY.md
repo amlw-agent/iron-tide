@@ -48,7 +48,8 @@ one-sided change; remove it in the change that closes the gap.
 
 | Item | On | Missing on | Notes / owner |
 | --- | --- | --- | --- |
-| Online play: accounts, server games, turn notifications | web | iOS | stage 2 (login from either must reach the same games) |
+| Online multiplayer (Game Center turn-based matches, `OnlineService.swift`, `OnlineViews.swift`) | iOS | web | **Accepted exception (John, 2026-12-15): multiplayer is iOS only.** Game Center has no web access. Web keeps single-player and hotseat. The rules are shared: `packages/engine/src/match.ts` (tested in the web suite) and the bridge online session (`apps/web/src/online-bridge.test.ts`). See docs/GAME-CENTER.md |
+| KNOWN-ISSUE(GA) online beta limits: chat only moves when a turn ends, hidden research and dice seed readable by inspection, soft deadlines, reminders only after the app has seen the turn | iOS | - | Fine for the friends beta (John, 2026-12-15). Must be resolved or re-accepted before general availability: docs/RELEASE.md, "Before general availability" |
 | 3D battle scenery: scanned rocks (`rocks.glb`) | web | iOS | iOS battle scene to load the same GLB (PR 23) |
 | Battle environment: per-mood procedural sky, fog, animated water | web | iOS | iOS has one daytime sky dome + haze ring, a static water normal map and no fog; tree cards, ground, rock and water texture are shared art in `public/env` |
 | Region biomes (`packages/design/biomes.json`, cosmetic) | web + iOS | - | both read the same table; iOS Swift unbuilt as of PR 37 |
