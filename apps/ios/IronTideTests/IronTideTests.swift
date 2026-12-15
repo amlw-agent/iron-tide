@@ -208,7 +208,7 @@ final class IronTideTests: XCTestCase {
     }
 
     func testAllUnitModelsBuild() {
-        for type in ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"] {
+        for type in ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"] {
             for (owner, allies) in [("A", true), ("G", false)] {
                 let e = ModelLibrary.shared.make(type, owner: owner, accent: .red, allies: allies)
                 let bounds = e.visualBounds(relativeTo: nil).extents
