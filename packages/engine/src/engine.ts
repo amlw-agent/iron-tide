@@ -3,7 +3,7 @@ import { roll } from "./rng";
 import {
   def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, unitById, reachable, maxMoves, canLand, freeSlot, airSeaBlock, hasReturn,
   incomeOf, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
-  hasFacility, seasonOf, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
+  hasFacility, seasonOf, lendLeaseStatus, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
 } from "./query";
 import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless } from "./combat";
 import { luckOf } from "./luck";
@@ -393,6 +393,18 @@ function endTurn(s: GameState) {
     if (s.noIncome[id]) { delete s.noIncome[id]; continue; }
     inc += Math.max(0, r.income - (s.incomeDamage[id] ?? 0));
     delete s.incomeDamage[id];
+  }
+  if (p === "A" && abilities(s)) {
+    const ll = lendLeaseStatus(s);
+    if (ll.bonus > 0) {
+      inc += ll.bonus - ll.aid;
+      const open = ll.routes.filter((r) => r.open).length;
+      note(s, "income", `Mobilisation: +${ll.bonus} credits.${ll.aid ? ` Lend-Lease sent ${ll.aid}: United Kingdom +${ll.ukAid}, Russia +${ll.ruAid}${ll.guaranteed ? " (all routes cut; minimum aid)" : ""}.` : ""}`);
+      if (ll.aid) {
+        s.credits.B += ll.ukAid; s.credits.R += ll.ruAid;
+        s.log.push(`Lend-Lease: United Kingdom +${ll.ukAid}, Russia +${ll.ruAid} (${open} of ${ll.routes.length} routes open).`);
+      }
+    }
   }
   s.credits[p] += inc;
   note(s, "income", `Collected ${inc} credits (treasury ${s.credits[p]}).`);

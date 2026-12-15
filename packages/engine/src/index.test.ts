@@ -941,3 +941,46 @@ describe("bot and submarines", () => {
     expect(hunters(setup(["destroyer"]))).not.toEqual([]);
   });
 });
+
+import { lendLeaseStatus, usMobilisation } from "./index";
+describe("Arsenal of Democracy and Lend-Lease", () => {
+  const playTo = (s: ReturnType<typeof newGame>, round: number, power: PowerId) => {
+    let guard = 0;
+    while (!(s.round === round && s.active === power) && !s.winner && guard++ < 2000) s = apply(s, { type: "endPhase" });
+    return s;
+  };
+  it("grows the US bonus by one per round up to six", () => {
+    const s = newGame(3);
+    const at = (r: number) => usMobilisation({ ...s, round: r });
+    expect([1, 2, 3, 7, 12].map(at)).toEqual([0, 1, 2, 6, 6]);
+    expect(usMobilisation({ ...s, toggles: { ...s.toggles, power_abilities: false }, round: 5 })).toBe(0);
+  });
+  it("routes close for ice, enemy ships and lost territory, and Russia keeps a minimum of 1", () => {
+    const s = newGame(3);
+    s.round = 2; // summer: Arctic open
+    expect(lendLeaseStatus(s).routes.filter((r) => r.open).length).toBeGreaterThan(0);
+    s.round = 4; // winter
+    const w = lendLeaseStatus(s);
+    expect(w.routes.find((r) => r.id === "arctic")!.open).toBe(false);
+    s.owners["caucasian_spine"] = "G"; s.owners["kamchatka"] = "J";
+    s.units.push({ id: "t1", type: "submarine", owner: "G", loc: "ne_atl", dmg: 0, moves: 2, from: "ne_atl" } as never);
+    const cut = lendLeaseStatus(s);
+    expect(cut.routes.every((r) => !r.open)).toBe(true);
+    expect(cut.guaranteed).toBe(true);
+    expect(cut.aid).toBe(Math.min(1, cut.bonus));
+    expect(cut.ruAid).toBe(cut.aid);
+  });
+  it("pays aid out of US income to the UK and Russia at the end of a US turn", () => {
+    let s = playTo(newGame(5), 3, "A");
+    const before = { A: s.credits.A, B: s.credits.B, R: s.credits.R };
+    const ll = lendLeaseStatus(s);
+    expect(ll.bonus).toBe(2);
+    expect(ll.aid).toBeGreaterThan(0);
+    const inc = incomeOf(s, "A");
+    // end the US turn without spending
+    let guard = 0; while (s.active === "A" && guard++ < 20) s = apply(s, { type: "endPhase" });
+    expect(s.credits.B - before.B).toBe(ll.ukAid);
+    expect(s.credits.R - before.R).toBe(ll.ruAid);
+    expect(s.credits.A - before.A).toBe(inc + ll.bonus - ll.aid);
+  });
+});

@@ -339,6 +339,32 @@ export function facilityBlock(s: GameState, id: string, p: PowerId): string | nu
 }
 export const unitCost = (s: GameState, p: PowerId, t: UnitType) =>
   t === "transport" && p === "B" && abilities(s) ? 5 : def(t).cost;
+/** US mobilisation bonus this round (Arsenal of Democracy): +1 per round after the first, up to +6. */
+export const usMobilisation = (s: GameState) => (abilities(s) ? Math.min(6, Math.max(0, s.round - 1)) : 0);
+export const LEND_LEASE_CAP = 4;
+export interface LendLeaseRoute { id: "atlantic" | "arctic" | "persian" | "pacific"; name: string; to: "B" | "R"; open: boolean; why: string }
+export interface LendLease { bonus: number; routes: LendLeaseRoute[]; ukAid: number; ruAid: number; aid: number; guaranteed: boolean }
+/** Lend-Lease: which supply routes are open this round, and what the US would ship (nothing is changed). */
+export function lendLeaseStatus(s: GameState): LendLease {
+  const bonus = usMobilisation(s);
+  const axisAt = (zones: string[]) => s.units.some((u) => zones.includes(u.loc) && unitTeam(u) === "Axis");
+  const subIn = (zones: string[]) => s.units.some((u) => zones.includes(u.loc) && u.owner === "G" && u.type === "submarine");
+  const route = (id: LendLeaseRoute["id"], name: string, to: "B" | "R", bad: string | null): LendLeaseRoute => ({ id, name, to, open: !bad, why: bad ?? "open" });
+  const iran = s.owners["iranian_plateau"] ?? "N";
+  const routes = [
+    route("atlantic", "North Atlantic convoys", "B", subIn(["n_sea", "ne_atl", "approaches"]) ? "German submarines at sea" : null),
+    route("arctic", "Arctic convoys", "R", arcticFrozen(s) ? "frozen in winter" : axisAt(["arctic"]) ? "enemy ships in the Barents Sea" : null),
+    route("persian", "Persian corridor", "R", iran !== "N" && powerTeam(iran as PowerId) === "Axis" ? "Iran is held by the Axis" : s.owners["caucasian_spine"] !== "R" ? "the Caucasus is lost" : null),
+    route("pacific", "Pacific route", "R", s.owners["kamchatka"] !== "R" ? "the Russian Far East is lost" : axisAt(["okhotsk", "n_pac"]) ? "enemy ships in the Okhotsk Sea or North Pacific" : null),
+  ];
+  const ukOpen = routes.filter((r) => r.to === "B" && r.open).length;
+  const ruOpen = routes.filter((r) => r.to === "R" && r.open).length;
+  const guaranteed = s.round >= 2 && ruOpen === 0;
+  const want = ukOpen + Math.max(ruOpen, s.round >= 2 ? 1 : 0);
+  const aid = Math.min(want, LEND_LEASE_CAP, bonus);
+  const ukAid = Math.min(ukOpen, aid);
+  return { bonus, routes, ukAid, ruAid: aid - ukAid, aid, guaranteed };
+}
 export const researchCost = (s: GameState, p: PowerId) => (p === "A" && abilities(s) ? 4 : 5);
 
 /** Locations with an unresolved fight this turn. */
