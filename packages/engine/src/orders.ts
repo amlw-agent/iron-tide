@@ -1,6 +1,6 @@
-import { apply } from "./engine";
+import { apply, simulateBattle } from "./engine";
 import { EngineError } from "./types";
-import { RULES, isSea, coastRegions, regionCoast } from "./data";
+import { RULES, SEA_NAMES, isSea, coastRegions, regionCoast } from "./data";
 import { cargoOf, carrierCap, def, hostileAt, powerTeam, reachable, regionTeam, unitById, unitTeam } from "./query";
 import type { Action, GameState, Phase, PowerId, Team, Unit } from "./types";
 
@@ -57,6 +57,31 @@ function chainOf(before: GameState, after: GameState | undefined, act: Extract<A
     if (tid) return { chain: { transportId: tid, role: "load" } };
   }
   return {};
+}
+
+export interface OrderOdds { win: number; draw: number; lose: number }
+
+/**
+ * Win / draw / loss odds for each planned order that causes a battle, keyed by the order's `index`. Orders that only
+ * reposition get no entry. Every order that moves into the same hostile territory shares one result: the odds of the
+ * combined attack as it stands once all planned orders are in. Bombing raids fight no ground battle and are skipped.
+ */
+export function plannedOrderOdds(orders: PlannedOrder[], history: GameState[], current: GameState, trials = 150): Map<number, OrderOdds> {
+  const out = new Map<number, OrderOdds>(), byPlace = new Map<string, OrderOdds | null>();
+  for (const o of orders) {
+    const a = o.act, first = o.units[0], before = history[o.index];
+    if (a.type !== "move" || a.raid || !first || !before) continue;
+    if (o.chain?.role === "load") continue;
+    if (!hostileAt(before, a.to, unitTeam(first) as Team).length) continue;
+    if (!byPlace.has(a.to)) {
+      let r: OrderOdds | null = null;
+      try { const s = simulateBattle({ ...current, diary: [], history: [], log: [], chat: [] } as GameState, a.to, trials); r = { win: s.win, draw: s.draw, lose: s.lose }; } catch { r = null; }
+      byPlace.set(a.to, r);
+    }
+    const r = byPlace.get(a.to);
+    if (r) out.set(o.index, r);
+  }
+  return out;
 }
 
 export interface OrderGroup {
@@ -135,7 +160,7 @@ export function cancelOrder(game: GameState, history: GameState[], acts: Action[
 
 const LABEL: Record<string, string> = { aa_gun: "AA gun" };
 const label = (t: string) => LABEL[t] ?? t[0]!.toUpperCase() + t.slice(1).replace("_", " ");
-const place = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const place = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const tally = (us: { type: string }[]) => { const c = new Map<string, number>(); for (const u of us) c.set(u.type, (c.get(u.type) ?? 0) + 1); return [...c].map(([t, n]) => `${n} ${label(t)}`).join(", "); };
 
 /** One line of text and a sub-line for a planned order, shared by the web panel and the iOS bridge. */
@@ -236,6 +261,8 @@ export interface MoveLeg {
   from: string; to: string; n: number;
   /** How many of each unit type moved along this leg (shown when the number badge is tapped). */
   cargo: Record<string, number>;
+  /** On a transport or carrier's own leg: the units riding aboard, by type. */
+  aboard?: Record<string, number>;
 }
 
 /**
@@ -265,6 +292,10 @@ export function moveLegs(game: GameState, startAt?: Map<string, string>): MoveLe
       continue;
     }
     add(origin, u.loc, u.type);
+    if (u.type === "transport" || u.type === "carrier") {
+      const leg = m.get(`${origin}>${u.loc}`)!;
+      for (const c of game.units) if (c.loadedOn === u.id) { leg.aboard ??= {}; leg.aboard[c.type] = (leg.aboard[c.type] ?? 0) + 1; }
+    }
   }
   return [...m.values()];
 }

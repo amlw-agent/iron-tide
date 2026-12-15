@@ -200,3 +200,4 @@ button.danger { border-color: #7a2d2d; color: #ff9b9b; }
 .cargopop { position: fixed; z-index: 40; transform: translate(-50%, 10px); background: #231b10; color: #f3e8c8; border: 1px solid #b9791a; border-radius: 10px; padding: 8px 12px; box-shadow: 0 6px 18px #0008; font-size: 13px; }
 .cargopop b { display: block; margin-bottom: 4px; } .cargorow { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
 .autoload h4 + .hint { opacity: .7; font-size: 12px; }
+.cargohead { display: block; margin-top: 6px; opacity: .7; text-transform: uppercase; letter-spacing: .06em; font-size: 10px; }
