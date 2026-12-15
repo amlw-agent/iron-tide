@@ -79,6 +79,7 @@ struct OnlineLobbyView: View {
 struct OnlineListView: View {
     let store: GameStore
     let done: () -> Void
+    @State private var leaving: OnlineService.Row?
 
     var body: some View {
         let service = store.online
@@ -117,6 +118,12 @@ struct OnlineListView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done", action: done) }
         }
+        .overlay {
+            if let row = leaving {
+                ConfirmDialog(title: "Leave this game?", message: "You drop out of the match and it comes off your list. Other players are told you have left.", confirm: "Leave game",
+                              onConfirm: { leaving = nil; service.leave(row.id) }, onCancel: { leaving = nil })
+            }
+        }
         .preferredColorScheme(.dark)
     }
 }
@@ -140,7 +147,7 @@ extension OnlineListView {
             .padding(.vertical, row.yourTurn ? 6 : 0)
         }
         .listRowBackground(row.yourTurn ? Theme.brass.opacity(0.18) : nil)
-        .swipeActions { Button("Leave", role: .destructive) { service.leave(row.id) } }
+        .swipeActions(allowsFullSwipe: false) { Button("Leave", role: .destructive) { leaving = row } }
         .accessibilityLabel(row.yourTurn ? "Your move. \(row.title)" : "\(row.title). \(row.status)")
     }
 }
