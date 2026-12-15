@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botAction, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter } from "./index";
+import { botAction, hasReturn, carrierCanCatch, hostileAt, seaNeighbors, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -698,6 +698,19 @@ describe("ship deploy and transport loading (regressions)", () => {
     expect(() => apply(s, { type: "move", unitIds: [f.id], to: far } as any)).toThrow(/land afterwards/);
     s.tech.J = ["kamikaze"];
     expect(whyCantMove(s, f, far)).toBeNull();
+  });
+
+  it("a fighter may attack if a carrier can sail to its landing zone in the support move", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "combat_move");
+    const cv = s.units.find((u) => u.owner === "J" && u.type === "carrier")!;
+    const zone = seaNeighbors(cv.loc).find((z) => !hostileAt(s, z, "Axis").length)!;
+    const f = { id: "tc1", type: "fighter", owner: "J", loc: cv.loc, dmg: 0, moves: 4, from: cv.loc, m0: 4 } as any;
+    s.units.push(f);
+    expect(hasReturn(s, { ...f, loc: zone, moves: 4 } as any, zone)).toBe(true);
+    // with the carrier gone from reach and deck full, no safe return exists far from home
+    expect(carrierCanCatch(s, zone, "Axis", f)).toBe(true);
   });
 
   it("aircraft can't land in a territory captured this turn", () => {
