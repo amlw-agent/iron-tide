@@ -16,7 +16,7 @@ const UNIT_NOTES: Record<UnitType, string> = {
   artillery: "Gives one infantry in the same attack +2 attack (one artillery supports one infantry).",
   tank: "Two hit points. May blitz: pass through an empty enemy territory and capture it on the way.",
   aa_gun: "Defence only. Before combat it fires one shot at each attacking aircraft (hits on 4 or less), and it shoots at bombers raiding its territory. It never moves.",
-  mobile_aa_gun: "A lighter gun that can go with an assault. Before combat it fires one shot at each enemy aircraft in the battle (hits on 3 or less, at most 2 dice), and it defends a territory the same way. Does not attack.",
+  mobile_aa_gun: "A lighter gun that can go with an assault. Before combat it fires one shot at each enemy aircraft in the battle (hits on 3 or less, at most 3 dice), and it defends a territory the same way. Does not attack.",
   fighter: "Must end every turn in a friendly territory or on a carrier with a free slot.",
   bomber: "Can bomb an industrial facility instead of fighting. Must land at the end of the turn.",
   submarine: "Fires first, before the other side rolls, unless a destroyer is present. Cannot hit aircraft.",
@@ -95,7 +95,7 @@ const GUIDE: Record<UnitType, { role: string; notes: string[] }> = {
   ] },
   mobile_aa_gun: { role: "A lighter, costlier gun that goes to war with the army.", notes: [
     "**Joins assaults.** Unlike the static gun it may enter enemy territory with an attacking army, but it does not roll to attack.",
-    "Fires **one die at each enemy aircraft in the battle, up to a maximum of 2 dice**, **whether its side is attacking or defending**, hitting on 3 or less (4 or less with Radar). It is a weaker shot than the static gun, but it works on offence too.",
+    "Fires **one die at each enemy aircraft in the battle, up to a maximum of 3 dice**, **whether its side is attacking or defending**, hitting on 3 or less (4 or less with Radar). It is a weaker shot than the static gun, but it works on offence too.",
     "Moves 1, so it keeps pace with infantry but not with tanks. Counts as a heavy unit for transports.",
     "Costs 2 more than the static gun (7 against 5). Buy the static gun for home defence and the mobile gun for escorting an advance.",
   ] },
