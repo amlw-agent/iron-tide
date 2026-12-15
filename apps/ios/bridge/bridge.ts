@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import { runScenario } from "../../../packages/scenarios/src/run";
@@ -18,6 +18,7 @@ interface Session { game: GameState; history: GameState[]; acts: Action[]; contr
 interface UI {
   selected: string | null; picked: string[]; mode: "move" | "uk"; deployUnit: UnitType | null; deployHub: string | null;
   build: boolean; raidMode: boolean; plan: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean; battleView: "2d" | "3d";
+  chatAs: PowerId | null; chatSeen: number;
 }
 
 const SAVE_REV = 3;
@@ -44,7 +45,7 @@ const tally = (us: { type: string }[]) => {
 };
 
 let session: Session | null = null;
-const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d" });
+const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d", chatAs: null, chatSeen: 0 });
 let ui = freshUI();
 let toast: string | null = null;
 let replays: { replay: Replay; outcome: string }[] = [];
@@ -71,6 +72,7 @@ function act(a: Action, quiet = false): boolean {
   const cur = session!;
   try {
     const game = apply(cur.game, a);
+    if (a.type === "chat") { cur.game = game; dirty = true; return true; } // talk never touches undo, as on the web
     let history = NO_UNDO.has(a.type) ? [] : [...cur.history.slice(-40), cur.game];
     if (a.type === "endPhase" && game.active !== cur.game.active) history = [];
     cur.acts = history.length ? [...cur.acts, a].slice(-history.length) : [];
@@ -190,7 +192,37 @@ function botStep() {
   }
 }
 
+/** Powers a person is playing on this device (hotseat: every human-controlled one). */
+const speakers = (): PowerId[] => session ? POWERS.filter((p) => session!.controllers[p] === "human") : [];
+const chatPower = (): PowerId | null => {
+  const sp = speakers(), g = session!.game;
+  return ui.chatAs && sp.includes(ui.chatAs) ? ui.chatAs : sp.includes(g.active) ? g.active : sp[0] ?? null;
+};
+/** Same as the web's Chat tab: the world channel, plus the speaker's own alliance. */
+function chatView(game: GameState) {
+  const sp = speakers(), as = chatPower();
+  const team = as ? teamOfPower(as) : null;
+  const msgs = as ? visibleChat(game, team!) : (game.chat ?? []).filter((m) => m.channel === "all");
+  return {
+    speakers: sp.map((id) => ({ id, name: RULES.factions[id].name })), as, team, max: CHAT_MAX,
+    unread: msgs.filter((m) => m.id > ui.chatSeen && !sp.includes(m.from)).length,
+    last: msgs[msgs.length - 1]?.id ?? 0,
+    messages: msgs.slice(-200).map((m) => ({ id: m.id, round: m.round, power: m.from, channel: m.channel, text: m.text, own: sp.includes(m.from) })),
+  };
+}
+/** Who held the turn when we last looked, so a bot can speak as its turn passes (local games only). */
+let lastTurn: { p: PowerId; round: number } | null = null;
+function botTalk() {
+  if (!session) { lastTurn = null; return; }
+  const g = session.game, prev = lastTurn;
+  lastTurn = { p: g.active, round: g.round };
+  if (!prev || (prev.p === g.active && prev.round === g.round) || session.controllers[prev.p] !== "bot") return;
+  const say = botChatter(g, prev);
+  if (say) act(say, true);
+}
+
 function handle(e: any) {
+  if (e.kind === "newGame" || e.kind === "load") lastTurn = null;
   if (e.kind === "newGame") {
     const controllers = e.controllers as Record<PowerId, Controller>;
     session = { game: newGame(e.seed >>> 0, e.toggles ?? {}), history: [], acts: [], controllers };
@@ -262,7 +294,7 @@ function handle(e: any) {
     case "bombardTarget": act({ type: "bombardTarget", shipId: e.shipId, loc: e.loc }); break;
     case "undo": {
       const prev = session.history.pop();
-      if (prev) { session.game = prev; session.acts.pop(); clearPick(); dirty = true; }
+      if (prev) { session.game = { ...prev, chat: session.game.chat }; session.acts.pop(); clearPick(); dirty = true; }
       break;
     }
     case "cancelOrder": {
@@ -296,6 +328,13 @@ function handle(e: any) {
     case "retreat": retreat(e.loc, e.to); break;
     case "keepLand": act({ type: "policy", policy: { attLandLast: e.on } }); break;
     case "botStep": botStep(); break;
+    case "chatAs": if (speakers().includes(e.power)) ui.chatAs = e.power; break;
+    case "chatSeen": ui.chatSeen = Math.max(ui.chatSeen, e.id | 0); break;
+    case "chatSend": {
+      const as = chatPower(), text = String(e.text ?? "").trim().slice(0, CHAT_MAX);
+      if (as && text) act({ type: "chat", from: as, channel: e.channel === "team" ? "team" : "all", text }, true);
+      break;
+    }
     case "replayDone": replays.shift(); break;
     case "setController": session.controllers[e.power as PowerId] = e.controller; dirty = true; break;
     case "setWatch3d": ui.watch3d = e.on; if (!e.on) replays = []; dirty = true; break;
@@ -537,6 +576,7 @@ function view() {
       panel: s,
       battle: b,
       report: warReport(game, me ? p : null),
+      chat: chatView(game),
       diary: (game.diary ?? []).filter((e) => !e.only || (me && e.only === p)).slice(-60).reverse().map((e, i) => ({ id: i, round: e.round, power: e.power, text: e.text, loc: e.loc ?? null })),
     },
     replay: replays[0] ? { ...replays[0], scene2d: ui.battleView === "2d" ? sceneFor(replays[0].replay) : null } : null,
@@ -575,7 +615,7 @@ export function dispatch(json: string): string {
   if (e.kind === "rules") return JSON.stringify(rules());
   // parity check: replay a recorded scenario (packages/scenarios) on this platform and report the digests
   if (e.kind === "scenario") return JSON.stringify(runScenario(e.scenario));
-  try { handle(e); } catch (err) { say(String((err as Error)?.message ?? err)); }
+  try { handle(e); botTalk(); } catch (err) { say(String((err as Error)?.message ?? err)); }
   const out: any = view();
   if (dirty) {
     dirty = false;

@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { RULES, CHAT_MAX, type Action, type ChatChannel, type GameState, type PowerId, type Team } from "@game/engine";
+import { RULES, CHAT_MAX, teamOfPower, visibleChat, type Action, type ChatChannel, type GameState, type PowerId } from "@game/engine";
 import { powerColor } from "./MapView";
 
-export const teamOfPower = (p: PowerId): Team => RULES.factions[p].team;
-/** Messages a viewer on `team` may see: the world channel plus their own alliance's channel. */
-export const visibleChat = (game: GameState, team: Team) => (game.chat ?? []).filter((m) => m.channel === "all" || teamOfPower(m.from) === team);
+export { teamOfPower, visibleChat };
 
 export function Chat({ game, speakers, as, setAs, act, seen }: {
   game: GameState; speakers: PowerId[]; as: PowerId; setAs: (p: PowerId) => void; act: (a: Action, quiet?: boolean) => boolean; seen: (id: number) => void;
