@@ -11,7 +11,7 @@ const BASE = import.meta.env.BASE_URL ?? "/";
 const SPEEDS = [1, 2, 4];
 /** The dice box always shows this many dice: it never grows. A bigger round shows the latest ones plus a tally, and the rest sit one tap away. */
 const SLOTS = 8;
-const unitLabel = (t: string) => (t === "aa_gun" ? "AA gun" : t.charAt(0).toUpperCase() + t.slice(1));
+const unitLabel = (t: string) => (t === "aa_gun" ? "Anti Air Gun" : t === "mobile_aa_gun" ? "Mobile Anti Air Gun" : t.charAt(0).toUpperCase() + t.slice(1));
 type Chip = RollEvent & { spin: boolean };
 interface Hud { banner: string; done: boolean; atk: number; def: number; ap: { a: number; d: number }; dp: { a: number; d: number }; dice: Record<"atk" | "def", { shown: Chip[]; total: number; hits: number }> }
 const EMPTY = { shown: [] as Chip[], total: 0, hits: 0 };

@@ -3,7 +3,7 @@ export type Team = "Axis" | "Allies";
 export type Owner = PowerId | "N";
 export type Phase = "research" | "purchase" | "combat_move" | "combat" | "noncombat" | "deploy";
 export type UnitType =
-  | "infantry" | "artillery" | "tank" | "aa_gun" | "fighter" | "bomber"
+  | "infantry" | "artillery" | "tank" | "aa_gun" | "mobile_aa_gun" | "fighter" | "bomber"
   | "submarine" | "destroyer" | "cruiser" | "carrier" | "battleship" | "transport";
 export type Breakthrough = "long_range" | "heavy_tanks" | "radar" | "logistics" | "sonar" | "fortified_hubs" | "kamikaze";
 

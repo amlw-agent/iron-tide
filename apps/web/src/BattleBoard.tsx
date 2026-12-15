@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { RULES, battleLuck, battleLoss, battleProfit, roundLoss, boardRows, sideHits, def, type BoardRow, type DieRoll, type PowerId, type RoundDetail, type SideLoss, type UnitSnap, type UnitType } from "@game/engine";
 import { powerColor, unitAbbr } from "./MapView";
 
-const label = (t: UnitType) => (t === "aa_gun" ? "AA gun" : t.replace("_", " "));
+const label = (t: UnitType) => (t === "aa_gun" ? "Anti Air Gun" : t === "mobile_aa_gun" ? "Mobile Anti Air Gun" : t.replace("_", " "));
 const nm = (o: PowerId | "N") => (o === "N" ? "Neutral" : RULES.factions[o].name);
 
 export interface BoardUnit extends UnitSnap { need?: number; note?: string }

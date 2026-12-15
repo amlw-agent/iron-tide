@@ -23,7 +23,7 @@ struct Battle2DArt {
     let bg: UIImage?
     let sprites: [String: Sprite]
 
-    static func key(_ a: Scene2D.Actor, face: Int? = nil) -> String { "\(a.owner)_\(a.type)_\((face ?? a.face) > 0 ? "r" : "l")" }
+    static func key(_ a: Scene2D.Actor, face: Int? = nil) -> String { "\(a.owner)_\(a.type == "mobile_aa_gun" ? "aa_gun" : a.type)_\((face ?? a.face) > 0 ? "r" : "l")" }
 
     static func load(for scene: Scene2D) -> Battle2DArt {
         func image(_ name: String, _ ext: String) -> UIImage? {

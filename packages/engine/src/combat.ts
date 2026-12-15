@@ -15,7 +15,12 @@ export function removeUnit(s: GameState, id: string) {
 }
 
 const isShipFight = (loc: string) => RULES.seaZones.includes(loc);
-export const isArmed = (u: Unit) => def(u.type).atk > 0 || u.type === "aa_gun" || u.type === "carrier";
+export const isAAType = (t: string) => t === "aa_gun" || t === "mobile_aa_gun";
+export const isArmed = (u: Unit) => def(u.type).atk > 0 || isAAType(u.type) || u.type === "carrier";
+/** The gun a side fires (one volley per region): a fixed Anti Air Gun beats a Mobile one. */
+export const bestGun = (us: Unit[]) => us.find((u) => u.type === "aa_gun") ?? us.find((u) => u.type === "mobile_aa_gun");
+/** Hit-on number for a gun on a d10: 4 fixed, 3 mobile, +1 with radar. */
+export const flakNeed = (s: GameState, gun: Unit) => (gun.type === "aa_gun" ? 4 : 3) + (gun.owner !== "N" && has(s, gun.owner as PowerId, "radar") ? 1 : 0);
 
 function statFor(s: GameState, u: Unit, attacking: boolean, ctx: { loc: string; round: number; enemies: Unit[]; pairBoost: boolean }): number {
   const d = def(u.type);
@@ -41,11 +46,11 @@ const makeOrder = (kind: "cheap" | "costly", keep?: string) => (a: Unit, b: Unit
   return kind === "cheap" ? d : -d;
 };
 /** The attacker's land unit that should die last (cheapest land unit), if the policy asks for it. */
-const keeper = (p: CasualtyPolicy, atk: Unit[]) => (p.attLandLast ? atk.filter((u) => def(u.type).dom === "land" && u.type !== "aa_gun").sort((a, b) => def(a.type).cost - def(b.type).cost)[0]?.id : undefined);
+const keeper = (p: CasualtyPolicy, atk: Unit[]) => (p.attLandLast ? atk.filter((u) => def(u.type).dom === "land" && !isAAType(u.type)).sort((a, b) => def(a.type).cost - def(b.type).cost)[0]?.id : undefined);
 /** Default loss order (first to die first): unarmed units, then by cost per the policy. */
 export function defaultLossOrder(policy: CasualtyPolicy | undefined): UnitType[] {
   const types = Object.keys(RULES.units) as UnitType[];
-  const armed = (t: UnitType) => (def(t).atk > 0 || t === "aa_gun" || t === "carrier" ? 1 : 0);
+  const armed = (t: UnitType) => (def(t).atk > 0 || isAAType(t) || t === "carrier" ? 1 : 0);
   const dir = policy?.attOrder === "costly" ? -1 : 1;
   return types.sort((a, b) => armed(a) - armed(b) || dir * (def(a).cost - def(b).cost));
 }
@@ -225,21 +230,23 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
 
   if (sea) for (const u of atk) u.navalFought = true; // a ship that fights at sea cannot also shell the shore this turn
   if (first && !sea) {
-    // anti-air volley (one per region)
-    const gun = dfn.find((u) => u.type === "aa_gun");
-    if (gun) {
-      const thr = gun.owner !== "N" && has(s, gun.owner, "radar") ? 5 : 4;
-      if (thr === 5 && dfn.length && atk.some((u) => def(u.type).dom === "air")) revealTech(s, gun.owner, "radar", "anti-air guns fired with radar", loc);
-      const air = atk.filter((u) => def(u.type).dom === "air");
+    // anti-air volleys (one per side per region): the defender's gun fires at attacking aircraft, and a Mobile gun
+    // that came with the assault fires at defending aircraft
+    for (const side of ["defender", "attacker"] as const) {
+      const gun = side === "defender" ? bestGun(dfn) : atk.find((u) => u.type === "mobile_aa_gun");
+      if (!gun) continue;
+      const thr = flakNeed(s, gun);
+      const air = (side === "defender" ? atk : dfn).filter((u) => def(u.type).dom === "air");
+      if (air.length && gun.owner !== "N" && has(s, gun.owner as PowerId, "radar")) revealTech(s, gun.owner as PowerId, "radar", "anti-air guns fired with radar", loc);
       const rolls: DieRoll[] = [], cas: Casualty[] = [];
       for (const a of air) {
         const r = roll(s);
-        rolls.push({ unitId: gun.id, type: "aa_gun", owner: gun.owner, need: thr, roll: r, hit: r <= thr, note: `at ${a.type}`, targetId: a.id });
+        rolls.push({ unitId: gun.id, type: gun.type, owner: gun.owner, need: thr, roll: r, hit: r <= thr, note: `at ${a.type}`, targetId: a.id });
         if (r <= thr) { cas.push({ unitId: a.id, type: a.type, owner: a.owner, fate: "destroyed" }); removeUnit(s, a.id); }
       }
       if (air.length) {
         lines.push(`Anti-air fires at ${air.length} aircraft: ${cas.length} shot down`);
-        detail.pre.push({ kind: "aa", label: "Anti-air fire", side: "defender", rolls, casualties: cas });
+        detail.pre.push({ kind: "aa", label: "Anti-air fire", side, rolls, casualties: cas });
       }
     }
     if (isAmphibious(s, loc)) {
@@ -391,6 +398,6 @@ export function previewBattle(s: GameState, loc: string) {
     def: dfn.map((u) => row(u, false, atk)),
     round, amphib: !!info?.amphibFrom, sea,
     bombard: round === 0 ? bombardShips(s, loc).map((u) => ({ id: u.id, type: u.type, owner: u.owner, shots: u2shots(u), need: def(u.type).atk })) : [],
-    aa: !sea && round === 0 && dfn.some((u) => u.type === "aa_gun") && atk.some((u) => def(u.type).dom === "air"),
+    aa: !sea && round === 0 && ((!!bestGun(dfn) && atk.some((u) => def(u.type).dom === "air")) || (atk.some((u) => u.type === "mobile_aa_gun") && dfn.some((u) => def(u.type).dom === "air"))),
   };
 }

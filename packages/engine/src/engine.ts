@@ -5,7 +5,7 @@ import {
   incomeOf, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, seasonOf, lendLeaseStatus, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
 } from "./query";
-import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless } from "./combat";
+import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless } from "./combat";
 import { luckOf } from "./luck";
 import { recordLoot } from "./profit";
 import { revealTech } from "./reveal";
@@ -593,12 +593,12 @@ function doRaid(s: GameState, id: string) {
 function resolveRaid(s: GameState, b: Unit) {
   b.raiding = true;
   const rep: import("./types").RaidReport = { loc: b.loc, power: b.owner as PowerId, unitId: b.id, shotDown: false, damage: 0, capacity: 0, max: facilityMax(s, b.loc) };
-  const gun = hostileAt(s, b.loc, team(s)).find((x) => x.type === "aa_gun");
+  const gun = bestGun(hostileAt(s, b.loc, team(s)));
   if (gun) {
     const owner = gun.owner as PowerId;
     const radar = has(s, owner, "radar");
     if (radar) revealTech(s, owner, "radar", "anti-air guns fired with radar", b.loc);
-    rep.aaNeed = radar ? 5 : 4; rep.aaRoll = roll(s);
+    rep.aaNeed = flakNeed(s, gun); rep.aaRoll = roll(s);
     if (rep.aaRoll <= rep.aaNeed) {
       rep.shotDown = true; rep.capacity = hubCapacity(s, b.loc);
       removeUnit(s, b.id);

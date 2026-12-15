@@ -5,8 +5,8 @@ import { teamColors } from "@game/design";
 
 const TEAM_COLOR = { Axis: teamColors.Axis, Allies: teamColors.Allies } as const;
 const Swatch = ({ team }: { team: "Axis" | "Allies" }) => <i className="tsw" style={{ background: TEAM_COLOR[team] }} />;
-const TYPES: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
-const SHORT: Record<UnitType, string> = { infantry: "Inf", artillery: "Art", tank: "Tank", aa_gun: "AA", fighter: "Ftr", bomber: "Bmb", submarine: "Sub", destroyer: "DD", cruiser: "CA", carrier: "CV", battleship: "BB", transport: "TR" };
+const TYPES: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
+const SHORT: Record<UnitType, string> = { infantry: "Inf", artillery: "Art", tank: "Tank", aa_gun: "AA", mobile_aa_gun: "mAA", fighter: "Ftr", bomber: "Bmb", submarine: "Sub", destroyer: "DD", cruiser: "CA", carrier: "CV", battleship: "BB", transport: "TR" };
 
 function Duel({ label, a, b, fmt = (n: number) => String(n) }: { label: string; a: number; b: number; fmt?: (n: number) => string }) {
   const t = a + b || 1;
