@@ -23,9 +23,18 @@ export function carrierCap(s: GameState, c: Unit): number {
 /** A transport can take troops from `loc` if it has loaded nowhere in this zone yet, already loads from `loc`, or can pay 1 move for another shore. */
 export const canBoardFrom = (t: Unit, loc: string) => !t.loadedFrom?.length || t.loadedFrom.includes(loc) || t.moves >= 1;
 export const cargoOf = (s: GameState, id: string) => s.units.filter((u) => u.loadedOn === id);
-export function freeSlot(s: GameState, c: Unit, kind: "land" | "air") {
+/** Heavy equipment: a transport carries at most one of these, never two (tank + artillery is illegal). */
+export const HEAVY_CARGO = new Set<string>(["tank", "artillery", "aa_gun", "mobile_aa_gun"]);
+export const isHeavy = (type: string) => HEAVY_CARGO.has(type);
+/** Can `types` (land unit types about to board) join `existing` cargo on a transport? 2 infantry, or 1 infantry + 1 heavy. */
+export function cargoFits(existing: string[], types: string[], cap = 2): boolean {
+  const all = [...existing, ...types];
+  return all.length <= cap && all.filter(isHeavy).length <= 1;
+}
+export function freeSlot(s: GameState, c: Unit, kind: "land" | "air", type?: string) {
   if (kind === "land" && c.type !== "transport") return false;
   if (kind === "air" && c.type !== "carrier") return false;
+  if (kind === "land" && type) return cargoFits(cargoOf(s, c.id).map((x) => x.type), [type], carrierCap(s, c));
   return cargoOf(s, c.id).length < carrierCap(s, c);
 }
 
