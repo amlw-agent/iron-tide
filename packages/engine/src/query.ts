@@ -171,18 +171,25 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
       if (n === start) continue;
       if (isClosed(n)) continue; // overflight only: no stopping in sealed terrain
       if (cm) offer(n, c + 1, loc);
-      else if (canLand(s, u, n)) offer(n, c + 1, loc);
+      else if (canLand(s, u, n) || (isSea(n) && carrierCanCatch(s, n, team, u))) offer(n, c + 1, loc);
     }
   }
   return out;
 }
 
-export const KAMIKAZE_MSG = "Aircraft can only attack when they keep enough movement to land afterwards on friendly territory or a carrier. A one-way sortie needs the Kamikaze sorties breakthrough.";
+export const KAMIKAZE_MSG = "Aircraft can only attack when they keep enough movement to land afterwards on friendly territory or a carrier (including a sea zone a friendly carrier with deck space can sail to in the support move; if you do not move it there, the aircraft is lost). A one-way sortie needs the Kamikaze sorties breakthrough.";
 /** Does this aircraft have no safe landing within its remaining movement after reaching `to`? (true when it would be a one-way trip and the owner lacks the breakthrough) */
 export function isOneWay(s: GameState, u: Unit, to: string): boolean {
   if (def(u.type).dom !== "air") return false;
   if (has(s, u.owner as PowerId, "kamikaze")) return false;
   return !hasReturn(s, u, to);
+}
+/** Can a friendly carrier with a free deck slot sail to sea zone `loc` during the support move, to catch aircraft `u` landing there? */
+export function carrierCanCatch(s: GameState, loc: string, team: Team, u: Unit): boolean {
+  if (s.phase !== "combat_move" && s.phase !== "combat" && s.phase !== "noncombat") return false;
+  return s.units.some((c) => c.type === "carrier" && c.owner === u.owner && !c.loadedOn && c.loc !== loc
+    && Math.max(0, carrierCap(s, c) - cargoOf(s, c.id).filter((x) => x.id !== u.id).length) > 0
+    && reachable(s, c, "noncombat").has(loc));
 }
 /** Is there a friendly landing within the aircraft's movement left after reaching `to`? */
 export function hasReturn(s: GameState, u: Unit, to: string): boolean {
@@ -197,7 +204,7 @@ export function hasReturn(s: GameState, u: Unit, to: string): boolean {
     for (const loc of frontier) {
       {
         if (!hostileAt(s, loc, team).length) {
-          if (isSea(loc)) { if (carrierRoom(s, loc, team, new Set([u.id])) > 0 || unitsAt(s, loc).some((c) => c.type === "carrier" && unitTeam(c) === team && cargoOf(s, c.id).some((x) => x.id === u.id))) return true; }
+          if (isSea(loc)) { if (carrierRoom(s, loc, team, new Set([u.id])) > 0 || unitsAt(s, loc).some((c) => c.type === "carrier" && unitTeam(c) === team && cargoOf(s, c.id).some((x) => x.id === u.id)) || carrierCanCatch(s, loc, team, u)) return true; }
           else if (regionTeam(s, loc) === team && !isClosed(loc) && !s.takenThisTurn?.includes(loc)) return true;
         }
       }
@@ -291,7 +298,10 @@ export function airSeaBlock(s: GameState, units: Unit[], to: string): string | n
   if (!air.length) return null;
   const team = unitTeam(air[0]!) as Team;
   if (hostileAt(s, to, team).length) return null;
-  const room = carrierRoom(s, to, team, new Set(air.map((u) => u.id)));
+  // carriers sailing in the same group bring their deck space along (cargo already aboard sails with them)
+  const sailing = units.filter((u) => u.type === "carrier" && u.loc !== to);
+  const room = carrierRoom(s, to, team, new Set(air.map((u) => u.id)))
+    + sailing.reduce((n, c) => n + Math.max(0, carrierCap(s, c) - cargoOf(s, c.id).filter((x) => !units.includes(x)).length), 0);
   if (air.length <= room) return null;
   const nm = RULES.regions[to]?.name ?? SEA_NAMES[to] ?? to;
   return room === 0
