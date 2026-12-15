@@ -214,6 +214,7 @@ button.danger { border-color: #7a2d2d; color: #ff9b9b; }
 .rb-page ul { padding-left: 18px; } .rb-page li { margin-bottom: 6px; }
 .rb-scroll { overflow-x: auto; } .rb-page table { border-collapse: collapse; font-size: 12.5px; width: 100%; }
 .rb-page th, .rb-page td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; vertical-align: top; }
+.rb-unit { margin: 22px 0 4px; padding-top: 10px; border-top: 1px solid #0002; font-size: 1.15em; }
 .rb-note { padding: 8px 10px; border-left: 3px solid #d4a64a; background: #d4a64a14; border-radius: 4px; }
 .rb-note.warn { border-color: #c0553a; background: #c0553a14; }
 @media (max-width: 700px) {
