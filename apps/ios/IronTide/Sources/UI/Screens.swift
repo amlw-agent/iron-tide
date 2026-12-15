@@ -55,8 +55,9 @@ struct SetupView: View {
                     Text("Uses Game Center. Turns are passed between phones, and everyone plays when they can.").font(.caption).foregroundStyle(Theme.dim)
                     HStack {
                         Button { onlineSheet = .new } label: { Text("New online game").frame(maxWidth: .infinity) }.buttonStyle(.brass)
-                        Button { onlineSheet = .list } label: { Text("My online games").frame(maxWidth: .infinity) }.buttonStyle(.brass)
+                        Button { findGame() } label: { Text("Find a game").frame(maxWidth: .infinity) }.buttonStyle(.brass)
                     }
+                    Button { onlineSheet = .list } label: { Text("My online games and friends").frame(maxWidth: .infinity) }.buttonStyle(.brass)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230))], alignment: .leading) {
                     ForEach(store.rules.options) { o in
@@ -86,6 +87,12 @@ struct SetupView: View {
             case .list: OnlineListView(store: store) { onlineSheet = nil }
             }
         }
+    }
+
+    /// Quick automatch with the default rules for a two-player game (the host takes the Allies).
+    private func findGame() {
+        store.online.start()
+        store.online.find(PendingMatch(seed: .random(in: 1..<1_000_000_000), toggles: toggles, players: 2, hostGroup: 0, turnHours: 24))
     }
 
     private func start(_ c: [String: String]) {

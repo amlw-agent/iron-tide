@@ -297,7 +297,7 @@ function handle(e: any) {
   if (e.kind === "onlineNew") {
     try {
       const players = e.players | 0;
-      const setup: MatchSetup = { seed: e.seed >>> 0, toggles: e.toggles ?? {}, turnHours: Number(e.turnHours) || 24, groups: buildGroups(players, e.hostGroup | 0) };
+      const setup: MatchSetup = { seed: e.seed >>> 0, toggles: e.toggles ?? {}, turnHours: Number(e.turnHours) || 24, groups: buildGroups(players, e.hostGroup | 0), auto: !!e.auto };
       startOnline(String(e.matchId ?? ""), newMatch(setup, Date.now()), 0, (e.joined as boolean[]) ?? setup.groups.map((_, i) => i === 0), true, (e.names as string[]) ?? [], false);
     } catch (err) { say(err instanceof MatchError || err instanceof Error ? err.message : "Couldn't start the match."); }
     return;

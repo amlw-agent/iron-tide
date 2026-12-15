@@ -15,6 +15,16 @@ describe("online match groups", () => {
     expect(() => buildGroups(1)).toThrow(MatchError);
     expect(() => buildGroups(6)).toThrow(MatchError);
   });
+  it("keeps the UK alone and pairs the US with Russia in 3 and 4 player games", () => {
+    for (const n of [3, 4]) {
+      const g = buildGroups(n, 0);
+      expect(g.find((x) => x.includes("B"))).toEqual(["B"]);
+      expect(g.find((x) => x.includes("A"))).toEqual(["A", "R"]);
+    }
+    expect(buildGroups(3, 0).find((x) => x.includes("J"))).toEqual(["J", "G"]);
+    expect(buildGroups(4, 0).find((x) => x.includes("J"))).toEqual(["J"]);
+    expect(buildGroups(4, 0).find((x) => x.includes("G"))).toEqual(["G"]);
+  });
   it("puts the host's chosen side first", () => {
     expect(buildGroups(2, 1)[0]).toEqual(POWERS.filter((p) => p === "J" || p === "G"));
     expect(buildGroups(5, 3)[0]).toEqual(["J"]);
@@ -60,6 +70,16 @@ describe("who plays what", () => {
     const alone = [false, false, false, false, false]; alone[other] = true;
     expect(handoff(s, env.state, other, alone)).toBeNull(); // the owner has not joined: a bot plays it
     expect(handoff(s, { ...env.state, winner: "Axis" }, other, alone)).toEqual({ over: true });
+  });
+  it("automatch games pass the turn to an open seat instead of using a bot", () => {
+    const s = { ...setup(2), auto: true };
+    const env = newMatch(s, 0);
+    const owner = ownerIndex(s, env.state.active);
+    const me = owner === 0 ? 1 : 0;
+    const alone = [false, false]; alone[me] = true;
+    expect(handoff(s, env.state, me, alone)).toEqual({ over: false, to: owner });
+    expect(roles(s, me, alone, true)[env.state.active]).toBe("remote");
+    expect(handoff({ ...s, auto: false }, env.state, me, alone)).toBeNull();
   });
   it("two devices can play rounds alternately through hand-offs", () => {
     const s = setup(2);

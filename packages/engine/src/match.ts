@@ -22,6 +22,11 @@ export interface MatchSetup {
   turnHours: number;
   /** One entry per participant, in Game Center participant order. Index 0 is the host. Powers a participant plays. */
   groups: PowerId[][];
+  /**
+   * Found through Game Center automatch: seats nobody has joined are NOT played by bots. The turn is passed to the open
+   * seat, which is what lets Game Center pair the match with another player (it only does so once the creator has ended a turn).
+   */
+  auto?: boolean;
 }
 
 export interface MatchEnvelope {
@@ -40,8 +45,8 @@ export class MatchError extends Error {}
 /** Powers in the fixed splits, by number of players. Teams stay together while there are few players. */
 const SPLITS: Record<number, PowerId[][]> = {
   2: [["B", "A", "R"], ["J", "G"]],
-  3: [["B", "A"], ["R"], ["J", "G"]],
-  4: [["B", "A"], ["R"], ["J"], ["G"]],
+  3: [["B"], ["A", "R"], ["J", "G"]],
+  4: [["B"], ["A", "R"], ["J"], ["G"]],
   5: [["B"], ["A"], ["R"], ["J"], ["G"]],
 };
 
@@ -101,7 +106,7 @@ export function roles(setup: MatchSetup, me: number, joined: boolean[], holdsTur
   const out = {} as Record<PowerId, Role>;
   for (const p of POWERS) {
     const o = ownerIndex(setup, p);
-    out[p] = o === me ? "human" : joined[o] ? "remote" : holdsTurn ? "bot" : "remote";
+    out[p] = o === me ? "human" : joined[o] ? "remote" : holdsTurn && !setup.auto ? "bot" : "remote";
   }
   return out;
 }
@@ -112,7 +117,7 @@ export type Handoff = { over: true } | { over: false; to: number };
 export function handoff(setup: MatchSetup, state: GameState, me: number, joined: boolean[]): Handoff | null {
   if (state.winner) return { over: true };
   const o = ownerIndex(setup, state.active);
-  if (o === me || !joined[o]) return null;
+  if (o === me || (!joined[o] && !setup.auto)) return null;
   return { over: false, to: o };
 }
 

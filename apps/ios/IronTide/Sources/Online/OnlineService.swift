@@ -20,6 +20,8 @@ struct PendingMatch: Codable, Sendable {
     var players: Int
     var hostGroup: Int
     var turnHours: Double
+    /// Found through automatch: an open seat is not played by a bot; the turn is passed to it so Game Center can pair the match.
+    var auto: Bool = false
 }
 
 @MainActor @Observable
@@ -87,11 +89,15 @@ final class OnlineService: NSObject {
         GKLocalPlayer.local.register(l)
     }
 
-    private static func present(_ vc: UIViewController) {
+    private static func present(_ vc: UIViewController) { presentOnTop(vc) }
+
+    private static func topController() -> UIViewController? {
         var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
         while let next = top?.presentedViewController { top = next }
-        top?.present(vc, animated: true)
+        return top
     }
+
+    private static func presentOnTop(_ vc: UIViewController) { topController()?.present(vc, animated: true) }
 
     // MARK: - The list
 
@@ -135,6 +141,44 @@ final class OnlineService: NSObject {
         matchmaker = r
     }
 
+    /// "Find a game": Game Center's automatch pairs this with another Iron Tide player looking for the same number of players.
+    /// Apple only pairs a match after its creator has ended a turn, so the game opens for the creator at once and the first
+    /// turn is passed to the open seat. KNOWN-ISSUE(GA): until someone is found the creator waits; there is no queue screen.
+    func find(_ setup: PendingMatch) {
+        guard GKLocalPlayer.local.isAuthenticated else { start(); store?.show("Sign in to Game Center first."); return }
+        var setup = setup
+        setup.auto = true
+        pending = setup
+        let r = GKMatchRequest()
+        r.minPlayers = setup.players
+        r.maxPlayers = setup.players
+        r.playerGroup = 194_200 + setup.players
+        GKTurnBasedMatch.find(for: r) { [weak self] m, error in
+            Task { @MainActor in
+                guard let self else { return }
+                if let error { self.pending = nil; self.store?.show("Couldn't find a game: \(error.localizedDescription)"); return }
+                if let m { self.open(m) }
+            }
+        }
+    }
+
+    // MARK: - Friends (Apple owns the friend list)
+
+    /// Apple's own friends list. Apps cannot read, add or remove friends themselves.
+    func showFriends() {
+        guard GKLocalPlayer.local.isAuthenticated else { start(); return }
+        let vc = GKGameCenterViewController(state: .localPlayerFriendsList)
+        vc.gameCenterDelegate = self
+        Self.presentOnTop(vc)
+    }
+
+    /// Apple's "add friend" sheet.
+    func addFriend() {
+        guard GKLocalPlayer.local.isAuthenticated else { start(); return }
+        guard let top = Self.topController() else { return }
+        do { try GKLocalPlayer.local.presentFriendRequestCreator(from: top) } catch { store?.show("Couldn't open the friend request: \(error.localizedDescription)") }
+    }
+
     func matchmakerClosed(cancelled: Bool) {
         matchmaker = nil
         if cancelled { pending = nil }
@@ -159,12 +203,13 @@ final class OnlineService: NSObject {
         let names = m.participants.map { $0.player?.displayName ?? "" }
         let holds = Self.holdsTurn(m)
         if let error { store?.show("Couldn't load the match: \(error.localizedDescription)"); return }
+        if let data, !data.isEmpty { pending = nil } // joined someone else's match: nothing of ours to start
         guard let data, !data.isEmpty else {
             // a match nobody has played in yet: only its creator can start it, from the lobby choices
             guard me == 0, let setup = pending else { store?.show("This match hasn't been started. Ask the host to open it first."); return }
             pending = nil
             store?.send(["kind": "onlineNew", "matchId": m.matchID, "seed": setup.seed, "toggles": setup.toggles, "players": setup.players,
-                         "hostGroup": setup.hostGroup, "turnHours": setup.turnHours, "joined": joined, "names": names])
+                         "hostGroup": setup.hostGroup, "turnHours": setup.turnHours, "auto": setup.auto, "joined": joined, "names": names])
             return
         }
         guard let json = Self.inflate(data) else { store?.show("This match's data could not be read."); return }
@@ -294,5 +339,11 @@ final class OnlineService: NSObject {
         func player(_ player: GKPlayer, matchEnded match: GKTurnBasedMatch) {
             Task { @MainActor in self.service?.refresh() }
         }
+    }
+}
+
+extension OnlineService: GKGameCenterControllerDelegate {
+    nonisolated func gameCenterViewControllerDidFinish(_ gameCenterViewController: GKGameCenterViewController) {
+        Task { @MainActor in gameCenterViewController.dismiss(animated: true) }
     }
 }

@@ -1,18 +1,11 @@
 // Screens for online play: the lobby (ruleset + friends), the list of matches, the banner shown over a match, and
 // Apple's matchmaker. See OnlineService.swift and docs/GAME-CENTER.md.
-// KNOWN-ISSUE(GA): the notices on these screens (soft deadlines, chat that only moves when a turn ends, game data that is
-// not private) are part of the beta and must be revisited before general availability.
+// KNOWN-ISSUE(GA): soft deadlines, chat that only moves when a turn ends (the notice is on the chat screen, see ChatView) and
+// game data that is not private are beta limits and must be revisited before general availability (docs/RELEASE.md).
 import GameKit
 import SwiftUI
 
 enum OnlineSheet: String, Identifiable { case new, list; var id: String { rawValue } }
-
-/// Shown wherever players might expect chat to be live. Mirrors CHAT_NOTE in bridge.ts, which also sets it on ChatVM.
-let onlineBetaNotes: [String] = [
-    "Beta: friends only. Everyone's phone receives the whole game, so don't treat chat or research as private.",
-    "Chat is an end-of-turn messaging system during the beta: your messages are sent when you end your turn. It will be developed further in future releases.",
-    "Time limits are soft. You get reminders 12, 6 and 1 hour before the limit, but nobody is skipped if they run late.",
-]
 
 struct OnlineLobbyView: View {
     let store: GameStore
@@ -20,18 +13,19 @@ struct OnlineLobbyView: View {
     @State private var players = 2
     @State private var side = 0
     @State private var hours = 24.0
+    @State private var limitInfo = false
     @State private var toggles = ["research": true, "power_abilities": true, "loot": true, "neutral_penalty": true,
                                   "panama_canal": true, "suez_canal": true, "impassable_borders": true, "arctic_winter": true]
 
     private var sides: [[String]] { store.rules.onlineSplits["\(players)"] ?? [] }
+    private var pending: PendingMatch {
+        PendingMatch(seed: .random(in: 1..<1_000_000_000), toggles: toggles, players: players, hostGroup: side, turnHours: hours)
+    }
     private func label(_ g: [String]) -> String { g.map(store.powerName).joined(separator: " and ") }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    ForEach(onlineBetaNotes, id: \.self) { Text($0).font(.footnote).foregroundStyle(Theme.dim) }
-                }
                 Section("Players") {
                     Stepper("\(players) players", value: $players, in: 2...5)
                     Picker("You play", selection: $side) {
@@ -40,9 +34,17 @@ struct OnlineLobbyView: View {
                     Text("Friends you invite get the other sides. A side nobody has joined yet is played by a bot until its player arrives.")
                         .font(.caption).foregroundStyle(Theme.dim)
                 }
-                Section("Turn time limit (soft)") {
-                    Picker("Time per turn", selection: $hours) {
-                        ForEach([12.0, 24, 48, 72, 168], id: \.self) { Text($0 == 168 ? "7 days" : "\(Int($0)) hours").tag($0) }
+                Section("Turn time limit") {
+                    HStack {
+                        Picker("Time per turn", selection: $hours) {
+                            ForEach([12.0, 24, 48, 72, 168], id: \.self) { Text($0 == 168 ? "7 days" : "\(Int($0)) hours").tag($0) }
+                        }
+                        Button { limitInfo.toggle() } label: { Image(systemName: "info.circle") }
+                            .buttonStyle(.plain).foregroundStyle(Theme.brass).accessibilityLabel("About time limits")
+                    }
+                    if limitInfo {
+                        Text("Time limits are soft. You get reminders 12, 6 and 1 hour before the limit, but nobody is skipped if they run late.")
+                            .font(.footnote).foregroundStyle(Theme.dim)
                     }
                 }
                 Section("Rules") {
@@ -53,9 +55,17 @@ struct OnlineLobbyView: View {
                 Section {
                     Button("Choose friends and start") {
                         store.online.start()
-                        store.online.create(PendingMatch(seed: .random(in: 1..<1_000_000_000), toggles: toggles, players: players, hostGroup: side, turnHours: hours))
+                        store.online.create(pending)
                         done()
                     }.buttonStyle(.brassProminent)
+                    Button("Find a game with these settings") {
+                        store.online.start()
+                        store.online.find(pending)
+                        done()
+                    }.buttonStyle(.brass)
+                    Button("Add a friend", systemImage: "person.badge.plus") { store.online.addFriend() }
+                } footer: {
+                    Text("Find a game pairs you with another Iron Tide player through Game Center. Your game opens now and starts once someone joins: your first turn is passed to the open seat.")
                 }
             }
             .onChange(of: players) { side = 0 }
@@ -75,6 +85,12 @@ struct OnlineListView: View {
         let service = store.online
         NavigationStack {
             List {
+                Section("Friends") {
+                    Button("Show my friends", systemImage: "person.2") { service.showFriends() }
+                    Button("Add a friend", systemImage: "person.badge.plus") { service.addFriend() }
+                    Text("Game Center keeps your friends list. To remove a friend, use Apple's friends list or Settings > Game Center; apps cannot remove friends.")
+                        .font(.caption).foregroundStyle(Theme.dim)
+                }
                 if !service.signedIn {
                     Section {
                         Text(service.signInNote ?? "Signing in to Game Center…").font(.footnote).foregroundStyle(Theme.dim)
@@ -116,7 +132,7 @@ struct OnlineBanner: View {
     }
 
     private var text: String {
-        if let w = online.waitingFor { return "Waiting for \(w.player ?? "a friend") (\(w.power))" + (deadline.map { ". Soft limit \($0)." } ?? ".") }
+        if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent") (\(w.power))" + (deadline.map { ". Soft limit \($0)." } ?? ".") }
         if online.holdsTurn { return "Your turn" + (deadline.map { ". Please play by \($0)." } ?? ".") }
         return "Online game finished."
     }
