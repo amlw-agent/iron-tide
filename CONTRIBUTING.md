@@ -32,3 +32,7 @@ Licensed models never go into this public repo. They live in the private `johnty
 ## Release gate
 
 `docs/PARITY.md` must have no open gaps that John has not accepted.
+
+## The rulebook
+
+The in-game rulebook (settings cog, web and iOS) is generated from `packages/rulebook`. Numbers come from the engine; the explanations are in `packages/rulebook/src/chapters.ts`. When you change a rule or a power ability, update the matching chapter, then run `pnpm ios:assets` and commit `Generated/rulebook.json`.

@@ -20,6 +20,8 @@ export function carrierCap(s: GameState, c: Unit): number {
   if (c.type === "transport") return 2;
   return c.owner === "J" && abilities(s) ? 3 : 2;
 }
+/** A transport can take troops from `loc` if it has loaded nowhere in this zone yet, already loads from `loc`, or can pay 1 move for another shore. */
+export const canBoardFrom = (t: Unit, loc: string) => !t.loadedFrom?.length || t.loadedFrom.includes(loc) || t.moves >= 1;
 export const cargoOf = (s: GameState, id: string) => s.units.filter((u) => u.loadedOn === id);
 export function freeSlot(s: GameState, c: Unit, kind: "land" | "air") {
   if (kind === "land" && c.type !== "transport") return false;
@@ -132,7 +134,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
         for (const sz of regionCoast(loc)) {
           // an enemy ship in the zone only starts a sea battle; boarding is fine during attack moves
           if (!cm && hostileAt(s, sz, team).length) continue;
-          const t = unitsAt(s, sz).find((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land") && (!x.loadedFrom || x.loadedFrom === loc));
+          const t = unitsAt(s, sz).find((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land") && canBoardFrom(x, loc));
           if (t) offer(sz, c + 1, loc);
         }
       }
@@ -344,6 +346,31 @@ export function facilityBlock(s: GameState, id: string, p: PowerId): string | nu
 }
 export const unitCost = (s: GameState, p: PowerId, t: UnitType) =>
   t === "transport" && p === "B" && abilities(s) ? 5 : def(t).cost;
+/** US mobilisation bonus this round (Arsenal of Democracy): +1 per round after the first, up to +6. */
+export const usMobilisation = (s: GameState) => (abilities(s) ? Math.min(6, Math.max(0, s.round - 1)) : 0);
+export const LEND_LEASE_CAP = 4;
+export interface LendLeaseRoute { id: "atlantic" | "arctic" | "persian" | "pacific"; name: string; to: "B" | "R"; open: boolean; why: string }
+export interface LendLease { bonus: number; routes: LendLeaseRoute[]; ukAid: number; ruAid: number; aid: number }
+/** Lend-Lease: which supply routes are open this round, and what the US would ship (nothing is changed). */
+export function lendLeaseStatus(s: GameState): LendLease {
+  const bonus = usMobilisation(s);
+  const axisAt = (zones: string[]) => s.units.some((u) => zones.includes(u.loc) && unitTeam(u) === "Axis");
+  const subIn = (zones: string[]) => s.units.some((u) => zones.includes(u.loc) && u.owner === "G" && u.type === "submarine");
+  const route = (id: LendLeaseRoute["id"], name: string, to: "B" | "R", bad: string | null): LendLeaseRoute => ({ id, name, to, open: !bad, why: bad ?? "open" });
+  const iran = s.owners["iranian_plateau"] ?? "N";
+  const routes = [
+    route("atlantic", "North Atlantic convoys", "B", subIn(["n_sea", "ne_atl", "approaches"]) ? "German submarines at sea" : null),
+    route("arctic", "Arctic convoys", "R", arcticFrozen(s) ? "frozen in winter" : axisAt(["arctic"]) ? "enemy ships in the Barents Sea" : null),
+    route("persian", "Persian corridor", "R", iran === "N" || powerTeam(iran as PowerId) !== "Allies" ? "the Allies do not hold Iran" : s.owners["caucasian_spine"] !== "R" ? "the Caucasus is lost" : null),
+    route("pacific", "Pacific route", "R", s.owners["kamchatka"] !== "R" ? "the Russian Far East is lost" : axisAt(["okhotsk", "n_pac"]) ? "enemy ships in the Okhotsk Sea or North Pacific" : null),
+  ];
+  const ukOpen = routes.filter((r) => r.to === "B" && r.open).length;
+  const ruOpen = routes.filter((r) => r.to === "R" && r.open).length;
+  const want = ukOpen + ruOpen;
+  const aid = Math.min(want, LEND_LEASE_CAP, bonus);
+  const ukAid = Math.min(ukOpen, aid);
+  return { bonus, routes, ukAid, ruAid: aid - ukAid, aid };
+}
 export const researchCost = (s: GameState, p: PowerId) => (p === "A" && abilities(s) ? 4 : 5);
 
 /** Locations with an unresolved fight this turn. */
@@ -381,8 +408,8 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
     if (!unitsAt(s, to).some((x) => unitTeam(x) === team && x.type === "transport")) return `There is no friendly transport in ${nm(to)} to board.`;
     if (hostileAt(s, to, team).length && s.phase !== "combat_move") return `An enemy ship is in ${nm(to)}. Troops can board there only during the attack-move phase, which starts the sea battle.`;
     const tt = unitsAt(s, to).filter((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land"));
-    const f = tt.find((x) => x.loadedFrom && x.loadedFrom !== u.loc);
-    if (tt.length && f) return `A transport loads from only one territory per turn: this one already took troops from ${nm(f.loadedFrom!)}.`;
+    const f = tt.find((x) => !canBoardFrom(x, u.loc));
+    if (tt.length && f) return `This transport already took troops from ${f.loadedFrom!.map(nm).join(" and ")} and has no movement left to call at another shore (each extra territory costs 1 movement).`;
     return `Every transport in ${nm(to)} is full.`;
   }
   if (d.dom === "land" && u.loadedOn) {

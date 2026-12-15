@@ -163,6 +163,21 @@ const label = (t: string) => LABEL[t] ?? t[0]!.toUpperCase() + t.slice(1).replac
 const place = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const tally = (us: { type: string }[]) => { const c = new Map<string, number>(); for (const u of us) c.set(u.type, (c.get(u.type) ?? 0) + 1); return [...c].map(([t, n]) => `${n} ${label(t)}`).join(", "); };
 
+/**
+ * Stack key for the territory panels. Units with the same key share one row with a +/- counter. A transport or carrier
+ * that has troops or planes aboard gets a row of its own (keyed by id), so each loaded ship can be picked and sent
+ * separately; empty identical ships still group.
+ */
+export function stackKey(game: GameState, u: Unit): string {
+  const base = `${u.owner}|${u.type}|${u.loadedOn ? "L" : ""}|${u.moves}|${u.dmg}`;
+  return (u.type === "transport" || u.type === "carrier") && cargoOf(game, u.id).length ? `${base}|${u.id}` : base;
+}
+
+/** What a transport or carrier carries, e.g. "1 Infantry, 1 Artillery"; "" when empty or not a carrier. */
+export function cargoText(game: GameState, u: Unit): string {
+  return u.type === "transport" || u.type === "carrier" ? tally(cargoOf(game, u.id)) : "";
+}
+
 /** One line of text and a sub-line for a planned order, shared by the web panel and the iOS bridge. */
 export function describeOrder(o: PlannedOrder): { text: string; sub: string } {
   const a = o.act;
@@ -196,12 +211,19 @@ export function droppedSummary(game: GameState, dropped: Action[]): string {
 
 export interface AutoLoadOption {
   transportId: string;
-  /** The territory the troops come from. */
+  /** Unique within one transport's options. */
+  id: string;
+  /** The first territory the troops come from (the free one). */
   from: string;
+  /** Where the troops come from, e.g. "Taiwan" or "Taiwan + Japan". */
   fromName: string;
+  /** One entry per territory, in loading order. */
+  parts: { from: string; fromName: string; unitIds: string[] }[];
   unitIds: string[];
-  /** e.g. "2 Infantry" */
+  /** e.g. "2 Infantry", or "1 Infantry from Taiwan + 1 Artillery from Japan" when it calls at two shores. */
   text: string;
+  /** Movement the transport spends: 1 for each shore after the first. */
+  cost: number;
 }
 
 const FILL_ORDER = ["infantry", "artillery", "tank"];
@@ -225,8 +247,9 @@ export function pickAutoLoad(pool: Unit[], room: number): Unit[] {
 }
 
 /**
- * Ways to fill a transport from land beside its sea zone, one option per territory (a transport takes cargo from a
- * single territory per turn). Empty when the transport can't be loaded now.
+ * Every legal way to fill a transport from land beside its sea zone: each territory alone (free), plus mixes of two
+ * territories, which cost the transport 1 movement (each shore after the first). Empty when it can't be loaded now.
+ * Loading in later sea zones along the path is not offered here; do that by hand after sailing.
  */
 export function autoLoadOptions(game: GameState, transportId: string): AutoLoadOption[] {
   const tr = unitById(game, transportId);
@@ -236,23 +259,57 @@ export function autoLoadOptions(game: GameState, transportId: string): AutoLoadO
   if (room <= 0) return [];
   const team = powerTeam(game.active as PowerId);
   if (hostileAt(game, tr.loc, team).length && game.phase !== "combat_move") return [];
-  const out: AutoLoadOption[] = [];
+  const done = tr.loadedFrom ?? [];
+  const pools = new Map<string, Unit[]>();
   for (const r of coastRegions(tr.loc)) {
-    if (tr.loadedFrom && tr.loadedFrom !== r) continue;
     if (regionTeam(game, r) !== team || hostileAt(game, r, team).length) continue;
-    const pool = game.units
-      .filter((u) => u.loc === r && !u.loadedOn && u.owner === game.active && FILL_ORDER.includes(u.type) && u.moves > 0 && reachable(game, u).has(tr.loc))
-    ;
-    const pick = pickAutoLoad(pool, room);
-    if (!pick.length) continue;
-    out.push({ transportId, from: r, fromName: place(r), unitIds: pick.map((u) => u.id), text: tally(pick) });
+    const pool = game.units.filter((u) => u.loc === r && !u.loadedOn && u.owner === game.active && FILL_ORDER.includes(u.type) && u.moves > 0 && reachable(game, u).has(tr.loc));
+    if (pool.length) pools.set(r, pool);
+  }
+  const mk = (parts: { from: string; units: Unit[] }[]): AutoLoadOption => {
+    const ps = parts.map((p) => ({ from: p.from, fromName: place(p.from), unitIds: p.units.map((u) => u.id) }));
+    const fresh = ps.filter((p) => !done.includes(p.from)).length;
+    return {
+      transportId, id: ps.map((p) => p.from + ":" + p.unitIds.join(",")).join("|"), from: ps[0]!.from, fromName: ps.map((p) => p.fromName).join(" + "),
+      parts: ps, unitIds: ps.flatMap((p) => p.unitIds),
+      text: ps.length === 1 ? tally(parts[0]!.units) : parts.map((p) => `${tally(p.units)} from ${place(p.from)}`).join(" + "),
+      cost: Math.max(0, fresh - (done.length ? 0 : 1)),
+    };
+  };
+  const out: AutoLoadOption[] = [];
+  const seen = new Set<string>();
+  const add = (o: AutoLoadOption) => {
+    // identical cargo from the same shores is one option, whichever units are named
+    const k = o.parts.map((p) => p.from + ":" + tally(p.unitIds.map((id) => unitById(game, id)!))).join("|");
+    if (seen.has(k) || (o.cost > 0 && tr.moves < o.cost)) return;
+    seen.add(k); out.push(o);
+  };
+  const open = (r: string) => !done.length || done.includes(r) || tr.moves >= 1;
+  for (const [r, pool] of pools) if (open(r)) add(mk([{ from: r, units: pickAutoLoad(pool, room) }]));
+  if (room >= 2) {
+    for (const [r1, p1] of pools) {
+      if (!open(r1)) continue;
+      for (const t1 of FILL_ORDER) {
+        const first = p1.find((u) => u.type === t1);
+        if (!first) continue;
+        for (const [r2, p2] of pools) {
+          if (r2 === r1) continue;
+          const rest = pickAutoLoad(p2, room - 1);
+          if (!rest.length) continue;
+          // every single-unit choice from the second shore too, e.g. infantry or artillery
+          const choices = room === 2 ? FILL_ORDER.map((t) => p2.find((u) => u.type === t)).filter((u): u is Unit => !!u).map((u) => [u]) : [rest];
+          for (const c of choices) add(mk([{ from: r1, units: [first] }, { from: r2, units: c }]));
+        }
+      }
+    }
   }
   const rank = (o: AutoLoadOption) => { const ts = o.unitIds.map((id) => unitById(game, id)!.type); return ts.includes("artillery") ? 0 : ts.includes("tank") ? 1 : 2; };
-  return out.sort((a, b) => rank(a) - rank(b) || b.unitIds.length - a.unitIds.length || a.fromName.localeCompare(b.fromName));
+  return out.sort((a, b) => a.cost - b.cost || rank(a) - rank(b) || b.unitIds.length - a.unitIds.length || a.fromName.localeCompare(b.fromName));
 }
 
-/** The one order that carries out an auto-load option. */
-export const autoLoadAction = (o: AutoLoadOption, game: GameState): Action => ({ type: "move", unitIds: o.unitIds, to: unitById(game, o.transportId)!.loc, onto: o.transportId });
+/** The orders that carry out an auto-load option: one move per territory, in loading order. */
+export const autoLoadActions = (o: AutoLoadOption, game: GameState): Action[] =>
+  o.parts.map((p) => ({ type: "move", unitIds: p.unitIds, to: unitById(game, o.transportId)!.loc, onto: o.transportId }));
 
 
 // ---- Move arrows: what the map draws for the moves made this turn ------------------------------------------------------

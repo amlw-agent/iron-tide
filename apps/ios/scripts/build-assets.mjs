@@ -30,6 +30,16 @@ await esbuild.build({
   target: "es2020", outfile: join(out, "engine.js"), alias, legalComments: "none", minify: true,
 });
 
+// 1b. Rulebook: the same chapters the web renders, as JSON for SwiftUI -------------------------------
+{
+  const tmp = mkdtempSync(join(tmpdir(), "rulebook-"));
+  const file = join(tmp, "rulebook.mjs");
+  await esbuild.build({ entryPoints: [join(root, "packages/rulebook/src/index.ts")], bundle: true, format: "esm", platform: "node", target: "node22", outfile: file, alias, logLevel: "error" });
+  const { buildRulebook } = await import(pathToFileURL(file));
+  writeFileSync(join(out, "rulebook.json"), JSON.stringify(buildRulebook()));
+  rmSync(tmp, { recursive: true, force: true });
+}
+
 // 2. Map ---------------------------------------------------------------------
 const THREE = await import(pathToFileURL(webRequire.resolve("three").replace(/three\.cjs$/, "three.module.js")));
 const d3 = await import(pathToFileURL(webRequire.resolve("d3-geo")));
