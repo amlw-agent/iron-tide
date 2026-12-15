@@ -286,7 +286,7 @@ export function airSeaBlock(s: GameState, units: Unit[], to: string): string | n
   if (hostileAt(s, to, team).length) return null;
   const room = carrierRoom(s, to, team, new Set(air.map((u) => u.id)));
   if (air.length <= room) return null;
-  const nm = RULES.regions[to]?.name ?? to;
+  const nm = RULES.regions[to]?.name ?? SEA_NAMES[to] ?? to;
   return room === 0
     ? `No friendly carrier in ${nm} to land on, so aircraft can't end their move there.`
     : `${nm} has room for only ${room} more aircraft on its carriers, but ${air.length} are moving there.`;
@@ -359,7 +359,7 @@ export const strongestDefense = (s: GameState, loc: string) => hostileAt(s, loc,
 export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): string | null {
   const grp = airSeaBlock(s, group?.length ? group : [u], to);
   if (grp && def(u.type).dom === "air" && s.phase === "noncombat") return grp;
-  const nm = (id: string) => RULES.regions[id]?.name ?? id;
+  const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id;
   const team = unitTeam(u) as Team;
   const d = def(u.type);
   if (u.owner !== s.active) return "That unit isn't yours to move this turn.";

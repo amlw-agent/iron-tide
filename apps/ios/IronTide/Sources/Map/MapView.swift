@@ -273,7 +273,7 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         guard let hit, let top = window?.rootViewController else { return false }
         var presenter = top
         while let next = presenter.presentedViewController { presenter = next }
-        let host = UIHostingController(rootView: CargoPopover(owner: hit.owner, from: (rules.regions[hit.from]?.name ?? rules.seaNames[hit.from] ?? hit.from), to: (rules.regions[hit.to]?.name ?? rules.seaNames[hit.to] ?? hit.to), cargo: hit.cargo))
+        let host = UIHostingController(rootView: CargoPopover(owner: hit.owner, from: (rules.regions[hit.from]?.name ?? rules.seaNames[hit.from] ?? hit.from), to: (rules.regions[hit.to]?.name ?? rules.seaNames[hit.to] ?? hit.to), cargo: hit.cargo, aboard: hit.aboard))
         host.modalPresentationStyle = .popover
         host.preferredContentSize = host.sizeThatFits(in: CGSize(width: 280, height: 400))
         if let pop = host.popoverPresentationController {
@@ -386,14 +386,22 @@ final class PopoverStyle: NSObject, UIPopoverPresentationControllerDelegate {
 struct CargoPopover: View {
     let owner, from, to: String
     let cargo: [String: Int]
+    var aboard: [String: Int] = [:]
+    private func rows(_ units: [String: Int]) -> some View {
+        ForEach(units.keys.sorted(), id: \.self) { t in
+            HStack(spacing: 10) {
+                PieceIcon(owner: owner, type: t, size: 26)
+                Text("\(units[t] ?? 0)× \(t.replacingOccurrences(of: "_", with: " ").capitalized)")
+            }
+        }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("\(from) → \(to)").font(.headline)
-            ForEach(cargo.keys.sorted(), id: \.self) { t in
-                HStack(spacing: 10) {
-                    PieceIcon(owner: owner, type: t, size: 26)
-                    Text("\(cargo[t] ?? 0)× \(t.replacingOccurrences(of: "_", with: " ").capitalized)")
-                }
+            rows(cargo)
+            if !aboard.isEmpty {
+                Text("ABOARD").font(.caption2).foregroundStyle(.secondary).padding(.top, 4)
+                rows(aboard)
             }
         }
         .padding(14)
