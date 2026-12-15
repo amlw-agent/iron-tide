@@ -271,7 +271,7 @@ function runBattle(s: GameState, loc: string, all: boolean) {
     const verb = st === "attacker_won" ? "won" : st === "draw" ? "ended in mutual destruction" : "was repulsed";
     note(s, "battle", `${isSea(loc) ? "Naval battle" : "Attack"} at ${nm(loc)} ${verb} after ${info.round} round${info.round === 1 ? "" : "s"}. Attacker lost ${aL}, defender lost ${dL}.${bombTxt}`, { loc, result: st === "attacker_won" ? "won" : st === "draw" ? "draw" : "lost" });
   }
-  s.lastReport = { loc, attacker: s.active, rounds: info.round, outcome: outcome as any, lines, start: info.start, history: info.history, amphib: !!info.amphibFrom };
+  s.lastReport = { loc, attacker: s.active, round: s.round, rounds: info.round, outcome: outcome as any, lines, start: info.start, history: info.history, amphib: !!info.amphibFrom };
   s.log.push(...lines.map((l) => `[${nm(loc)}] ${l}`));
 }
 const nm = (loc: string) => RULES.regions[loc]?.name ?? SEA_NAMES[loc] ?? loc;
@@ -557,7 +557,7 @@ export function apply(prev: GameState, a: Action): GameState {
       if (!pendingBattles(s).includes(a.loc)) fail("No battle there");
       if (!(s.battles[a.loc]?.round)) fail("Fight at least one round first (use Undo to take back the move)");
       doRetreat(s, a.loc, false, a.to);
-      { const inf = s.battles[a.loc]; s.lastReport = { loc: a.loc, attacker: s.active, rounds: inf?.round ?? 0, outcome: "retreated", lines: ["Attackers retreat."], start: inf?.start, history: inf?.history, amphib: !!inf?.amphibFrom }; }
+      { const inf = s.battles[a.loc]; s.lastReport = { loc: a.loc, attacker: s.active, round: s.round, rounds: inf?.round ?? 0, outcome: "retreated", lines: ["Attackers retreat."], start: inf?.start, history: inf?.history, amphib: !!inf?.amphibFrom }; }
       break;
     }
     case "buildFacility": doBuildFacility(s, a.at); break;

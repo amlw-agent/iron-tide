@@ -75,7 +75,7 @@ export function replayFromReport(report: BattleReport, from = 0, owners?: { atk?
 
 const OUTCOME: Record<string, string> = { attacker_won: "Victory", defender_won: "Attack repelled", retreated: "Retreat", draw: "Mutual destruction", stalemate: "Stalemate", ongoing: "" };
 export interface BattleScene { replay: Replay; outcome: string }
-export const battleKey = (game: GameState, r: BattleReport) => `${r.loc}|${game.round}|${game.active}`;
+export const battleKey = (game: GameState, r: BattleReport) => `${r.loc}|${r.round ?? game.round}|${r.attacker}`;
 /** Seed `played` from a loaded game so its last battle is not shown again. */
 export function markPlayed(game: GameState, played: Map<string, number>) {
   const r = game.lastReport; if (r?.history) played.set(battleKey(game, r), r.history.length);
@@ -88,6 +88,8 @@ export function markPlayed(game: GameState, played: Map<string, number>) {
 export function freshBattleScene(game: GameState, controllers: Record<PowerId, "human" | "bot" | "remote">, played: Map<string, number>, watching: boolean): BattleScene | null {
   const r = game.lastReport;
   if (!r?.history?.length || r.attacker !== game.active) return null;
+  // the report outlives its turn: the same power comes round again next round with the old report still attached
+  if (r.round !== undefined && r.round !== game.round) return null;
   const key = battleKey(game, r), done = played.get(key) ?? 0;
   if (r.history.length <= done) return null;
   played.set(key, r.history.length);
