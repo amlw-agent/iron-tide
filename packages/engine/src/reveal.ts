@@ -11,7 +11,7 @@ export const TECH_NAME: Record<Breakthrough, string> = {
 export const TECH_INFO: Record<Breakthrough, { name: string; text: string; counter: string }> = {
   long_range: { name: "Long-range aircraft", text: "{who} aircraft all gain +1 movement.", counter: "Expect fighters and bombers to strike from one zone further away." },
   heavy_tanks: { name: "Heavy tanks", text: "{who} tanks attack at +1.", counter: "Their tank attacks hit more often, so defend key territories with extra units." },
-  radar: { name: "Radar", text: "{who} AA guns hit on 5 or less instead of 4.", counter: "Air raids against them cost more aircraft." },
+  radar: { name: "Radar", text: "{who} anti-air guns hit one number higher (5 or less for fixed guns, 4 for mobile).", counter: "Air raids against them cost more aircraft." },
   logistics: { name: "Logistics", text: "{who} land units move +1 inside their own territory.", counter: "Their reinforcements reach the front a turn sooner." },
   sonar: { name: "Improved sonar", text: "{who} destroyers hit submarines at +1, so enemy subs are far easier to sink.", counter: "Submarines are much less safe near their destroyers." },
   fortified_hubs: { name: "Fortified facilities", text: "{who} infantry defend at +1 in territories with an industrial facility.", counter: "Attacking their industrial centres is harder than it looks." },

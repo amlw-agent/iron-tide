@@ -72,7 +72,7 @@ struct PieceIcon: View {
     var size: CGFloat = 26
     var body: some View {
         Group {
-            if let url = Bundle.main.url(forResource: "piece_\(owner)_\(type)", withExtension: "png"), let image = UIImage(contentsOfFile: url.path) {
+            if let url = Bundle.main.url(forResource: "piece_\(owner)_\(type == "mobile_aa_gun" ? "aa_gun" : type)", withExtension: "png"), let image = UIImage(contentsOfFile: url.path) {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
                 Image(systemName: "questionmark")
