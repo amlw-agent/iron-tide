@@ -44,8 +44,9 @@ const label = (t: UnitType) => (t === "aa_gun" ? "Anti Air Gun" : t === "mobile_
 export function App() {
   const api = useGame();
   const [cfg, setCfg] = useState<NewGameConfig>(defaultConfig);
-  if (!api.session) return <Setup cfg={cfg} setCfg={setCfg} onStart={() => api.start(cfg)} />;
-  return <Game api={api} />;
+  const [home, setHome] = useState(false); // main menu with a game still running (it is autosaved)
+  if (!api.session || home) return <Setup cfg={cfg} setCfg={setCfg} onStart={() => { setHome(false); api.start(cfg); }} onResume={api.session ? () => setHome(false) : undefined} />;
+  return <Game api={api} onHome={() => setHome(true)} />;
 }
 
 function countdown(iso: string) {
@@ -55,7 +56,7 @@ function countdown(iso: string) {
   return h >= 1 ? `${h}h ${m}m left` : `${m}m left`;
 }
 
-export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
+export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInfo; onHome?: () => void }) {
   const { session: session0, act, undo, cancelAt, quit, toast, say, setController, isBot } = api;
   const session = session0!;
   const [selected, setSelected] = useState<string | null>(null);
@@ -253,6 +254,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
           <VpTally game={game} axis={axis} allies={allies} onFocus={(id) => setFocus({ id, n: Date.now() })} />
         </div>
         <div className="menu">
+          {onHome && <button onClick={onHome} aria-label="Main menu" title="Main menu (your game is saved)">⌂ Menu</button>}
           <button onClick={undo} disabled={!session.history.length || !human}>↶ Undo</button>
           <button onClick={() => setSheet(sheet === "diary" ? null : "diary")}>Diary</button>
           <button onClick={() => setSheet(sheet === "report" ? null : "report")}>Report</button>
@@ -595,7 +597,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
   </section>;
 }
 
-function Setup({ cfg, setCfg, onStart }: { cfg: NewGameConfig; setCfg: (c: NewGameConfig) => void; onStart: () => void }) {
+function Setup({ cfg, setCfg, onStart, onResume }: { cfg: NewGameConfig; setCfg: (c: NewGameConfig) => void; onStart: () => void; onResume?: () => void }) {
   const [openInfo, setOpenInfo] = useState<string | null>(null);
   const tg = (k: OptionKey) => {
     const o = OPTION_INFO.find((x) => x.key === k)!;
@@ -622,6 +624,7 @@ function Setup({ cfg, setCfg, onStart }: { cfg: NewGameConfig; setCfg: (c: NewGa
       {OPTION_INFO.map((o) => tg(o.key))}
     </div>
     <div className="row">
+      {onResume && <button className="big" onClick={onResume}>Resume game in progress</button>}
       <button className="primary big" onClick={onStart}>Start game</button>
       <button onClick={() => setCfg({ ...cfg, controllers: Object.fromEntries(POWERS.map((p) => [p, "human"])) as any })}>Hotseat (all human)</button>
       <button onClick={() => setCfg({ ...cfg, controllers: { ...cfg.controllers, ...Object.fromEntries(POWERS.filter((p) => p !== "G").map((p) => [p, "bot"])) } as any })}>Solo as Germany</button>

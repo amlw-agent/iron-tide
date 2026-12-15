@@ -160,6 +160,7 @@ struct TopBar: View {
                 Button("War diary", systemImage: "book.closed") { sheet = .diary }.labelStyle(.iconOnly).buttonStyle(.brass)
                 Button("Chat", systemImage: "bubble.left.and.bubble.right") { sheet = .chat }.labelStyle(.iconOnly).buttonStyle(.brass)
                     .overlay(alignment: .topTrailing) { ChatBadge(unread: game.chat.unread).offset(x: 6, y: -6) }
+                Button("Main menu", systemImage: "house") { store.goHome() }.labelStyle(.iconOnly).buttonStyle(.brass)
                 Button("Settings", systemImage: "gearshape") { sheet = .settings }.labelStyle(.iconOnly).buttonStyle(.brass)
                 if let panelHidden {
                     Button(panelHidden.wrappedValue ? "Show panel" : "Hide panel", systemImage: "sidebar.right") { withAnimation(.snappy) { panelHidden.wrappedValue.toggle() } }
