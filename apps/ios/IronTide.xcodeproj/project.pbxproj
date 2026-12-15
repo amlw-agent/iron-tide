@@ -87,6 +87,7 @@
 		476700D8533BCE78D0E07EA2 /* b2d_J_transport_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = C9F8E3009EBA419C453B1B14 /* b2d_J_transport_l.webp */; };
 		48882A1CCF2A0F57734374AD /* env_tree_olive.png in Resources */ = {isa = PBXBuildFile; fileRef = 90AA52603522C2C137CC679A /* env_tree_olive.png */; };
 		488B9970E34E276EBD7E8B3E /* piece_A_aa_gun.png in Resources */ = {isa = PBXBuildFile; fileRef = F057C049FAEA9901BBCDD236 /* piece_A_aa_gun.png */; };
+		4A9F64E9F6C6A522D3EAC59B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FEE4148EB3ED508C76167D23 /* PrivacyInfo.xcprivacy */; };
 		4A9F7CE87FDDA114313ED58E /* b2d_N_aa_gun_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = AA953DE24433F1FFF758E718 /* b2d_N_aa_gun_r.webp */; };
 		4B1469EA36D01A3E095033D2 /* map.json in Resources */ = {isa = PBXBuildFile; fileRef = 9E2771FAF80B444DA1D2B202 /* map.json */; };
 		4C2F167974F8E0351B369B94 /* b2d_N_cruiser_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = A8CB2D49EF6CEA83B8C707EE /* b2d_N_cruiser_l.webp */; };
@@ -630,6 +631,7 @@
 		FD0FB6E974B15181019F9B9E /* b2d_N_cruiser_r.webp */ = {isa = PBXFileReference; path = b2d_N_cruiser_r.webp; sourceTree = "<group>"; };
 		FD7B06EB828232A81F97E002 /* piece_B_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_carrier.png; sourceTree = "<group>"; };
 		FD86AC32EB39D9EE606B6367 /* b2d_B_transport_l.webp */ = {isa = PBXFileReference; path = b2d_B_transport_l.webp; sourceTree = "<group>"; };
+		FEE4148EB3ED508C76167D23 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		FFD4976A2BED7B448E300EF7 /* b2d_R_fighter_r.webp */ = {isa = PBXFileReference; path = b2d_R_fighter_r.webp; sourceTree = "<group>"; };
 		FFF6A928AFB2CEFDF2C5092D /* b2d_N_bomber_l.webp */ = {isa = PBXFileReference; path = b2d_N_bomber_l.webp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -777,6 +779,7 @@
 			isa = PBXGroup;
 			children = (
 				5F6B06AB1BE0A82FF8D34ACB /* Assets.xcassets */,
+				FEE4148EB3ED508C76167D23 /* PrivacyInfo.xcprivacy */,
 				ABC3428E51853CE216451387 /* Shaders.msl */,
 				0F4025A16083F51947376EF4 /* Generated */,
 				C14AFCEEFD11981A7E8255B0 /* Tanks */,
@@ -1170,6 +1173,7 @@
 			files = (
 				B165C43BFE54D757216E0062 /* Assets.xcassets in Resources */,
 				A7E6B09D34B902EDE9D07B2C /* Licensed in Resources */,
+				4A9F64E9F6C6A522D3EAC59B /* PrivacyInfo.xcprivacy in Resources */,
 				5258C34D914BCD82014DAB84 /* Shaders.msl in Resources */,
 				87E642D4774D37CEA3E640E5 /* b2d_A_aa_gun_l.webp in Resources */,
 				D88442DA27CE717D0BB57A0D /* b2d_A_aa_gun_r.webp in Resources */,
@@ -1553,7 +1557,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = K2D5T4JT6T;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1639,7 +1643,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = K2D5T4JT6T;
 				ENABLE_NS_ASSERTIONS = NO;
