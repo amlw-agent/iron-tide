@@ -15,7 +15,7 @@ struct GameView: View {
     @Environment(\.preferredPencilDoubleTapAction) private var doubleTapAction
     @Environment(\.preferredPencilSqueezeAction) private var squeezeAction
 
-    enum Sheet: String, Identifiable { case diary, report, settings; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case diary, report, chat, settings; var id: String { rawValue } }
     enum Drawer { case peek, half, full }
 
     var body: some View {
@@ -44,6 +44,7 @@ struct GameView: View {
             switch s {
             case .diary: DiaryView(store: store, entries: game.diary) { sheet = nil }
             case .report: WarReportView(store: store, report: game.report) { sheet = nil }
+            case .chat: ChatView(store: store, game: game) { sheet = nil }
             case .settings: SettingsView(store: store, game: game) { sheet = nil }
             }
         }
@@ -154,6 +155,8 @@ struct TopBar: View {
                 }
                 Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }.labelStyle(.iconOnly).buttonStyle(.brass)
                 Button("War diary", systemImage: "book.closed") { sheet = .diary }.labelStyle(.iconOnly).buttonStyle(.brass)
+                Button("Chat", systemImage: "bubble.left.and.bubble.right") { sheet = .chat }.labelStyle(.iconOnly).buttonStyle(.brass)
+                    .overlay(alignment: .topTrailing) { ChatBadge(unread: game.chat.unread).offset(x: 6, y: -6) }
                 Button("Settings", systemImage: "gearshape") { sheet = .settings }.labelStyle(.iconOnly).buttonStyle(.brass)
                 if let panelHidden {
                     Button(panelHidden.wrappedValue ? "Show panel" : "Hide panel", systemImage: "sidebar.right") { withAnimation(.snappy) { panelHidden.wrappedValue.toggle() } }
