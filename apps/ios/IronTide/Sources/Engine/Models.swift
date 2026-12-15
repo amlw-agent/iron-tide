@@ -255,4 +255,6 @@ struct WarReportVM: Decodable, Sendable {
     let tech: [Tech]?
     let history: [Point]
     let luck: [PanelVM.PowerLuck]
+    struct Profit: Decodable, Sendable, Identifiable { let power, name: String; let battles, net, loot, total: Int; var id: String { power } }
+    let profit: [Profit]?
 }
