@@ -4,7 +4,7 @@
 import { RULES, landNeighbors, landNeighborsAll, regionCoast, coastRegions, seaNeighbors, isSea, POWERS } from "./data";
 import { apply } from "./engine";
 import {
-  def, powerTeam, unitTeam, hostileAt, reachable, moveTargets, unitsAt, cargoOf, freeSlot, pendingBattles, hubCapacity,
+  def, powerTeam, unitTeam, hostileAt, reachable, moveTargets, unitsAt, cargoOf, freeSlot, pendingBattles, hubCapacity, cargoFits,
   hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, walkNeighbors,
   canLand, incomeOf, deployOptions, canRaid,
 } from "./query";
@@ -319,14 +319,15 @@ function embarkStep(s: GameState): Action | null {
     // a transport loads from one territory per turn: take the coast that can fill it best
     let pool: Unit[] = [];
     const room = 2 - cargoOf(s, tr.id).length;
-    const worth = (us: Unit[]) => us.slice(0, room).reduce((n, u) => n + def(u.type).atk, 0);
+    const fit = (us: Unit[]) => { const out: Unit[] = []; for (const u of us) if (out.length < room && cargoFits(cargoOf(s, tr.id).map((c) => c.type), [...out.map((x) => x.type), u.type])) out.push(u); return out; };
+    const worth = (us: Unit[]) => fit(us).reduce((n, u) => n + def(u.type).atk, 0);
     for (const r of coastRegions(tr.loc)) {
       if (regionTeam(s, r) !== t || (front.get(r) ?? 99) <= 1) continue;
       const here = unitsAt(s, r).filter((u) => u.owner === p && u.moves > 0 && CARGO.includes(u.type) && moveTargets(s, u).has(tr.loc));
       const free = spare(s, here, t).sort((a, b) => def(b.type).atk - def(a.type).atk || a.id.localeCompare(b.id));
       if (worth(free) > worth(pool)) pool = free;
     }
-    if (pool.length) return move(pool.slice(0, room), tr.loc);
+    if (pool.length) { const load = fit(pool); if (load.length) return move(load, tr.loc); }
   }
   return null;
 }

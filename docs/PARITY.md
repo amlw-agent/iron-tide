@@ -59,6 +59,7 @@ one-sided change; remove it in the change that closes the gap.
 | Battle compass orientation (`bearing.ts`, `bearings.json`) | web + iOS | - | both mirror the layout by the attackers' real bearing; N/S-dominant bearings only choose east or west for now. Regenerate with `node apps/web/scripts/build-bearings.mjs` if the map changes. iOS Swift unbuilt |
 | Bombing raid choice + raid report (PR: make bombing raids playable) | web + iOS | - | both written in the same change; iOS Swift (`PanelView.planCard`, `Models.RaidPlan`) unbuilt until the Mac thread builds it |
 | Option help (ⓘ) and national abilities (setup, war report) | web + iOS | - | text lives in `packages/engine/src/info.ts` (`OPTION_INFO`, `POWER_ABILITIES`); iOS reads it via the bridge `rules` call. iOS Swift unbuilt |
+| Anti-air guns: fixed (cost 5, never moves) and Mobile (cost 7, max 2 dice, joins assaults) | web + iOS | - | rules in `packages/engine`; both UIs list both via `UNIT_ORDER`. The mobile gun reuses the fixed gun's baked art with its own wheeled map icon: a dedicated baked sprite is still to do. |
 
 Fixed in the setup of this pipeline: the web replayed the previous power's 3D battle (fixed on iOS only).
 `freshBattleScene` in `apps/web/src/combat3d/replay.ts` is now the single rule, used by both.
@@ -90,4 +91,10 @@ Isometric 2D battle board (default battle view; the 3D cinematic stays behind a 
 
 Battle odds on planned orders: each attack order in the "Planned orders" list shows the win / draw / loss bar of the combined attack on its territory (engine `plannedOrderOdds`, packages/engine/src/orders.ts; bridge `moves[].odds`). Repositioning, loads and raids show none. No gap. The Swift row bar is unbuilt on a Mac as of this change; the Mac thread builds it.
 2D battle polish (web + iOS): 2D battle polish: compact title, units kept clear of title and dice, wider sea spacing, circling aircraft, weakest-first synced dice, fixed-size dice tray + full dice list, optional animated dice. layout, flight loops and dice timing are shared scene data (`scene2d.ts`: `fly`, `diceLead`, `RollEvent.round`); web `Battle2D.tsx`, iOS `Battle2DView.swift` + `BattleCinematic.swift` (`DiceTray`, `allDice`). Setting: web localStorage `ironTide.animatedDice`, iOS `@AppStorage("animatedDice")`. iOS Swift unbuilt until the Mac thread builds it
+
+Transport cargo mix: a transport carries 2 infantry, or 1 infantry plus 1 heavy unit (tank, artillery, anti-air gun of either kind), never two heavy units (engine `cargoFits`/`freeSlot(…, type)`, `HEAVY_CARGO`). Auto-load, the bot and the load action all enforce it, so web and iOS (which call the engine) match with no UI rule of their own. Rulebook text updated. No gap.
+
+Balance note for the transport cargo rule: the rule alone moved bot games from 53.4% to 59.0% Axis, so the US now starts with a second transport on the Pacific Coast (see PR 98 for the final numbers). Setup data is shared by web and iOS. No gap.
 War diary browsing: pick a power and a round (with previous/next) on both platforms. Filtering lives in the engine (`diaryView` in `packages/engine/src/diary.ts`); private research notes stay with their owner. Web `Diary.tsx`, iOS `DiaryView` fed by the bridge `diary` view model. No gap. iOS Swift unbuilt in the cloud; the Mac thread builds it.
+
+Note: iOS no longer uses stock system alerts. Research results use `ResearchDialog`, the abandon-game confirm uses `ConfirmDialog` (both in `Dialog.swift`) and the transport cargo popover is themed; they match web `.rbox` and `.cargopop`. Avoid `.alert` and `.confirmationDialog` in new iOS UI.

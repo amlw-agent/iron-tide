@@ -15,8 +15,8 @@ const UNIT_NOTES: Record<UnitType, string> = {
   infantry: "Cheap and sturdy on defence. Pairs with artillery.",
   artillery: "Gives one infantry in the same attack +2 attack (one artillery supports one infantry).",
   tank: "Two hit points. May blitz: pass through an empty enemy territory and capture it on the way.",
-  aa_gun: "Defence only. Before combat it fires one shot at each attacking aircraft (hits on 4 or less), and it shoots at bombers raiding its territory. It can never move into enemy or neutral ground.",
-  mobile_aa_gun: "A lighter gun that can go with an assault. Before combat it fires one shot at each enemy aircraft in the battle (hits on 3 or less), and it defends a territory the same way. Does not attack.",
+  aa_gun: "Defence only. Before combat it fires one shot at each attacking aircraft (hits on 4 or less), and it shoots at bombers raiding its territory. It never moves.",
+  mobile_aa_gun: "A lighter gun that can go with an assault. Before combat it fires one shot at each enemy aircraft in the battle (hits on 3 or less, at most 2 dice), and it defends a territory the same way. Does not attack.",
   fighter: "Must end every turn in a friendly territory or on a carrier with a free slot.",
   bomber: "Can bomb an industrial facility instead of fighting. Must land at the end of the turn.",
   submarine: "Fires first, before the other side rolls, unless a destroyer is present. Cannot hit aircraft.",
@@ -24,7 +24,7 @@ const UNIT_NOTES: Record<UnitType, string> = {
   cruiser: "Shells one defender when troops land from the sea.",
   carrier: "Carries 2 aircraft. Cannot attack. Aircraft on a sunk carrier are lost.",
   battleship: "Two hit points, healed at the start of its owner's turn. Shells two defenders when troops land.",
-  transport: "Carries 2 land units. Cannot attack and defends poorly: protect it.",
+  transport: "Carries 2 infantry, or 1 infantry and 1 heavy unit (tank, artillery, anti-air gun). Cannot attack and defends poorly: protect it.",
 };
 const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
 
@@ -72,7 +72,7 @@ const GUIDE: Record<UnitType, { role: string; notes: string[] }> = {
   infantry: { role: "The backbone of every army: cheap, and the best defender for its price.", notes: [
     "Moves 1 territory a turn and can only cross land borders that are open to it.",
     "Artillery in the same attack lifts it to a higher attack, one artillery per infantry.",
-    "Two infantry fill a transport, or one infantry rides with one heavy unit (tank, artillery or anti-air gun).",
+    "Two infantry fill a transport, or one infantry rides with one heavy unit (tank, artillery or mobile anti-air gun).",
     "With the Fortified facilities breakthrough, infantry defend at +1 in territories that hold an industrial facility.",
   ] },
   artillery: { role: "Weak alone, deadly beside infantry.", notes: [
@@ -86,18 +86,18 @@ const GUIDE: Record<UnitType, { role: string; notes: string[] }> = {
     "With the Heavy tanks breakthrough it attacks at +1. Rivals only learn of this the first time it is used.",
     "Counts as a heavy unit for transports: one infantry plus one tank, never two tanks.",
   ] },
-  aa_gun: { role: "Fixed defence against bombers and fighters. Stays at home.", notes: [
-    "**Defence only.** It cannot attack and can never enter enemy or neutral territory, so it cannot join an assault. Its value is the shots it fires before round one.",
+  aa_gun: { role: "Home-territory defence against bombers and fighters. It never moves.", notes: [
+    "**Defence only.** It cannot attack and has no movement at all, so it cannot join an assault. Its value is the shots it fires before round one.",
     "Fires **one die at each attacking aircraft** before combat, with no cap on the number of aircraft, hitting on 4 or less (5 or less with Radar). Aircraft that are hit are removed before they roll.",
     "Only **one gun fires per side** in a battle, so a second static gun in the same territory adds nothing to the volley. It is insurance, not firepower.",
     "It also fires at bombers sent to raid an industrial facility, before the bomber rolls for damage.",
-    "Moves 1 inside your own territory. Counts as a heavy unit for transports.",
+    "**Cannot move at all** (movement 0), so it can never be loaded on a transport or sent anywhere: it stays where you buy it. Buy it where you need cover, such as beside a production facility, and use the Mobile gun to travel.",
   ] },
   mobile_aa_gun: { role: "A lighter, costlier gun that goes to war with the army.", notes: [
     "**Joins assaults.** Unlike the static gun it may enter enemy territory with an attacking army, but it does not roll to attack.",
-    "Fires one die at each enemy aircraft in the battle, **whether its side is attacking or defending**, hitting on 3 or less (4 or less with Radar). It is a weaker shot than the static gun, but it works on offence too.",
+    "Fires **one die at each enemy aircraft in the battle, up to a maximum of 2 dice**, **whether its side is attacking or defending**, hitting on 3 or less (4 or less with Radar). It is a weaker shot than the static gun, but it works on offence too.",
     "Moves 1, so it keeps pace with infantry but not with tanks. Counts as a heavy unit for transports.",
-    "Costs 1 more than the static gun. Buy the static gun for home defence and the mobile gun for escorting an advance.",
+    "Costs 2 more than the static gun (7 against 5). Buy the static gun for home defence and the mobile gun for escorting an advance.",
   ] },
   fighter: { role: "Long-range air power that is strong on both offence and defence.", notes: [
     "Moves 4 (5 with Long-range aircraft). It must end every turn in a friendly territory or on a carrier with a free slot, otherwise it is lost.",
@@ -145,7 +145,7 @@ const GUIDE: Record<UnitType, { role: string; notes: string[] }> = {
   ] },
   transport: { role: "Moves troops across the sea. It does not fight.", notes: [
     "Cannot attack and defends at 1: protect it with warships. If the escort is sunk, its cargo is lost with it.",
-    "**Capacity: 2 land units**, as two infantry, or one infantry plus one heavy unit (tank, artillery or anti-air gun). Never two heavy units.",
+    "**Capacity: 2 land units**, as two infantry, or one infantry plus one heavy unit (tank, artillery or mobile anti-air gun). Never two heavy units.",
     "**Loading:** a transport loads free from **one** territory beside its starting sea zone. Each extra territory loaded from in that same zone costs 1 movement. Loading in later zones along its path is free.",
     "**Unloading:** onto one territory a turn; it cannot move again after unloading. Troops landing in a fight are an amphibious assault and cannot retreat.",
     "It may sail empty and ferry troops to your own coast in one phase. A loaded transport can be selected on its own, listed by its cargo.",
@@ -197,7 +197,7 @@ const combat = (): Chapter => ({
 const transports = (): Chapter => ({
   id: "transports", title: "Transports and landings", summary: "Loading, sailing and unloading troops.",
   blocks: [
-    p("A transport carries 2 land units. Troops board from a coast territory beside the transport's sea zone, and unload onto any coast territory beside it."),
+    p("A transport carries 2 infantry, or 1 infantry and 1 heavy unit (a tank, artillery or anti-air gun), never two heavy units. Troops board from a coast territory beside the transport's sea zone, and unload onto any coast territory beside it."),
     p("**Loading costs.** A transport starts its turn in a sea zone. It loads **free from one territory** beside that starting zone. Each extra territory it loads from in the starting zone costs **1 movement** (the transport shuffles from one shore to the next). For example, a transport beside Japan and Taiwan can take 1 infantry from Taiwan and 1 artillery from Japan, ending the loading with 1 movement left."),
     p("**Pickups along the way are free.** Once the transport has sailed into another sea zone, it can load there from a coast without paying that penalty. Pick up a unit, sail on, pick up another, then unload, all in one turn if it has the movement."),
     tip("The quick load buttons offer every legal mix. Loading by hand (pick the land units, then tap the sea zone) gives the same result."),

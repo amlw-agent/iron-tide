@@ -23,9 +23,18 @@ export function carrierCap(s: GameState, c: Unit): number {
 /** A transport can take troops from `loc` if it has loaded nowhere in this zone yet, already loads from `loc`, or can pay 1 move for another shore. */
 export const canBoardFrom = (t: Unit, loc: string) => !t.loadedFrom?.length || t.loadedFrom.includes(loc) || t.moves >= 1;
 export const cargoOf = (s: GameState, id: string) => s.units.filter((u) => u.loadedOn === id);
-export function freeSlot(s: GameState, c: Unit, kind: "land" | "air") {
+/** Heavy equipment: a transport carries at most one of these, never two (tank + artillery is illegal). */
+export const HEAVY_CARGO = new Set<string>(["tank", "artillery", "aa_gun", "mobile_aa_gun"]);
+export const isHeavy = (type: string) => HEAVY_CARGO.has(type);
+/** Can `types` (land unit types about to board) join `existing` cargo on a transport? 2 infantry, or 1 infantry + 1 heavy. */
+export function cargoFits(existing: string[], types: string[], cap = 2): boolean {
+  const all = [...existing, ...types];
+  return all.length <= cap && all.filter(isHeavy).length <= 1;
+}
+export function freeSlot(s: GameState, c: Unit, kind: "land" | "air", type?: string) {
   if (kind === "land" && c.type !== "transport") return false;
   if (kind === "air" && c.type !== "carrier") return false;
+  if (kind === "land" && type) return cargoFits(cargoOf(s, c.id).map((x) => x.type), [type], carrierCap(s, c));
   return cargoOf(s, c.id).length < carrierCap(s, c);
 }
 
@@ -407,7 +416,7 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
   if (u.owner !== s.active) return "That unit isn't yours to move this turn.";
   if (u.offloaded) return "This transport has already unloaded troops this turn, so it can't move again.";
   if (moveTargets(s, u).has(to)) return null;
-  if (u.type === "aa_gun" && !isSea(to) && regionTeam(s, to) !== team) return "An Anti Air Gun only defends: it can never enter enemy or neutral ground. A Mobile Anti Air Gun can go with an assault.";
+  if (u.type === "aa_gun") return "An Anti Air Gun never moves: it guards the territory where it is bought. A Mobile Anti Air Gun can travel and go with an assault.";
   if (d.dom === "air" && s.phase === "noncombat" && s.takenThisTurn?.includes(to)) return `${nm(to)} was captured this turn, so aircraft can't land there until next turn.`;
   const r = reachable(s, u);
   if (r.has(to)) return attackMoveBlock(s, u, to);

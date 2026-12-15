@@ -197,15 +197,18 @@ struct SettingsView: View {
                         Text("The match stays in Game Center. Open it again from My online games.").font(.caption).foregroundStyle(Theme.dim)
                     } else {
                         Button("New game…", role: .destructive) { confirming = true }
-                            .confirmationDialog("Abandon this game and start a new one?", isPresented: $confirming, titleVisibility: .visible) {
-                                Button("Abandon game", role: .destructive) { done(); store.send(["kind": "quit"]) }
-                            }
                     }
                 }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done", action: done) }
+            .overlay {
+                if confirming {
+                    ConfirmDialog(title: "Abandon this game and start a new one?", message: nil, confirm: "Abandon game",
+                                  onConfirm: { confirming = false; done(); store.send(["kind": "quit"]) }, onCancel: { confirming = false })
+                }
+            }
             .sheet(isPresented: $showRules) { RulebookView { showRules = false } }
         }
     }

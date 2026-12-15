@@ -33,8 +33,8 @@ A unit **hits** when its roll is at or below its attack (attacking) or defense (
 | Infantry | 3 | 3 | 4 | 1 | 1 | |
 | Artillery | 5 | 5 | 3 | 1 | 1 | gives one paired infantry +2 attack |
 | Tank | 8 | 6 | 5 | 2 | 2 | blitz: may pass through an empty enemy region and capture it |
-| Anti Air Gun | 6 | 0 | 2 | 1 | 1 | defence only: one pre-combat shot (hits on 4 or less) at each attacking aircraft or raiding bomber; never enters enemy or neutral ground |
-| Mobile Anti Air Gun | 7 | 0 | 2 | 1 | 1 | one pre-combat shot (hits on 3 or less) at each enemy aircraft, on offence or defence; may join assaults |
+| Anti Air Gun | 5 | 0 | 2 | 0 | 1 | immobile, defence only: one pre-combat shot (hits on 4 or less) at each attacking aircraft or raiding bomber; never moves |
+| Mobile Anti Air Gun | 7 | 0 | 2 | 1 | 1 | one pre-combat shot (hits on 3 or less) at each enemy aircraft, at most 2 dice, on offence or defence; may join assaults |
 | Fighter | 10 | 7 | 8 | 4 | 1 | must end turn in a friendly region or on a carrier |
 | Bomber | 13 | 6 | 2 | 6 | 1 | may raid a hub instead of fighting (choose "Bombing raid" when moving in; flak shoots first) |
 | Submarine | 8 | 5 | 3 | 2 | 1 | first strike; may submerge; cannot hit aircraft; aircraft cannot hit it without a destroyer on their side |

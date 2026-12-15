@@ -38,9 +38,9 @@ struct GameView: View {
         .onChange(of: game.panel.plan != nil) { _, planning in
             if planning { withAnimation(.snappy) { drawer = .half } }
         }
-        .alert(researchTitle, isPresented: Binding(get: { game.panel.researchResult != nil }, set: { if !$0 { store.send(["kind": "closeResearch"]) } })) {
-            Button("Continue to purchase") { }
-        } message: { Text(researchMessage) }
+        .overlay {
+            if let r = game.panel.researchResult { ResearchDialog(r: r) { store.send(["kind": "closeResearch"]) } }
+        }
         .onChange(of: sheet) { _, s in store.paused = s != nil }
         .onDisappear { store.paused = false }
         .sheet(item: $sheet) { s in
@@ -51,20 +51,6 @@ struct GameView: View {
             case .settings: SettingsView(store: store, game: game) { sheet = nil }
             }
         }
-    }
-
-    private var researchTitle: String {
-        guard let r = game.panel.researchResult else { return "" }
-        let wins = r.attempts.filter(\.hit).count
-        return wins == 0 ? "\(r.name)'s research comes up empty" : wins == 1 ? "\(r.name) makes a breakthrough" : "\(wins) breakthroughs for \(r.name)"
-    }
-
-    private var researchMessage: String {
-        guard let r = game.panel.researchResult else { return "" }
-        var lines = ["Each attempt succeeds on a roll of 2 or less. Rolled \(r.attempts.map { String($0.roll) }.joined(separator: ", ")). Spent \(r.cost) credits."]
-        for a in r.attempts where a.hit { if let n = a.name { lines.append("\(n): \(a.text ?? "")") } }
-        if !r.attempts.contains(where: \.hit) { lines.append("Misses carry nothing forward; each attempt is rolled fresh next turn.") }
-        return lines.joined(separator: "\n\n")
     }
 
     private var adaptive: some View {
