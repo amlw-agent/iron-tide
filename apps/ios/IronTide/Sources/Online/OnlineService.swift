@@ -1,0 +1,298 @@
+// Online play through Apple Game Center turn-based matches. No server of our own: Game Center holds the saved game,
+// passes the turn and sends the "your turn" notification. The rules, who plays which power and when a turn must pass
+// are decided by the shared engine (packages/engine/src/match.ts) through the bridge; this file only talks to GameKit.
+// Design notes and test results: docs/GAME-CENTER.md.
+//
+// KNOWN-ISSUE(GA): beta only, friends only. Every player's device receives the whole match, so chat, hidden research and the
+// dice seed are readable by anyone who inspects the data. Deadlines are SOFT: a late player is never skipped and nobody else
+// can end their turn. Before general availability this needs a server (hard timers, secrecy, a bot for skipped turns) and
+// Game Center exchanges or a server for private team chat. See docs/RELEASE.md, "Before general availability".
+import Compression
+import GameKit
+import Observation
+import SwiftUI
+import UserNotifications
+
+/// What the lobby chose, kept until Game Center has made the match.
+struct PendingMatch: Codable, Sendable {
+    var seed: Int
+    var toggles: [String: Bool]
+    var players: Int
+    var hostGroup: Int
+    var turnHours: Double
+}
+
+@MainActor @Observable
+final class OnlineService: NSObject {
+    struct Row: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let status: String
+        let yourTurn: Bool
+        let finished: Bool
+        let updated: Date
+    }
+
+    private(set) var signedIn = false
+    private(set) var signInNote: String?
+    private(set) var rows: [Row] = []
+    private(set) var loading = false
+    /// Setting this shows Apple's matchmaker (friend invitations) for the pending match.
+    var matchmaker: GKMatchRequest?
+    /// The turn is ready but Game Center did not take it yet: show a Retry button.
+    private(set) var sendFailed = false
+    private(set) var sending = false
+
+    @ObservationIgnored weak var store: GameStore?
+    @ObservationIgnored private var matches: [String: GKTurnBasedMatch] = [:]
+    @ObservationIgnored private var current: GKTurnBasedMatch?
+    @ObservationIgnored private var sendingKey: String?
+    @ObservationIgnored private var failedKey: String?
+    @ObservationIgnored private var listener: Listener?
+    @ObservationIgnored private var started = false
+
+    private static let pendingKey = "onlinePendingMatch"
+    private var pending: PendingMatch? {
+        get { UserDefaults.standard.data(forKey: Self.pendingKey).flatMap { try? JSONDecoder().decode(PendingMatch.self, from: $0) } }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.pendingKey) }
+    }
+
+    // MARK: - Signing in
+
+    /// Called when the player first opens an online screen, so people who only play solo never see Game Center.
+    func start() {
+        if GKLocalPlayer.local.isAuthenticated { signedIn = true; register(); refresh(); return }
+        guard !started else { return }
+        started = true
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        GKLocalPlayer.local.authenticateHandler = { [weak self] vc, error in
+            Task { @MainActor in
+                guard let self else { return }
+                if let vc { Self.present(vc) }
+                if GKLocalPlayer.local.isAuthenticated {
+                    self.signedIn = true; self.signInNote = nil
+                    self.register(); self.refresh()
+                } else {
+                    self.signedIn = false
+                    if let error { self.signInNote = error.localizedDescription }
+                    else if vc == nil { self.signInNote = "Sign in to Game Center in Settings to play online." }
+                }
+            }
+        }
+    }
+
+    private func register() {
+        guard listener == nil else { return }
+        let l = Listener(); l.service = self; listener = l
+        GKLocalPlayer.local.register(l)
+    }
+
+    private static func present(_ vc: UIViewController) {
+        var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+        while let next = top?.presentedViewController { top = next }
+        top?.present(vc, animated: true)
+    }
+
+    // MARK: - The list
+
+    func refresh() {
+        guard GKLocalPlayer.local.isAuthenticated else { return }
+        loading = true
+        GKTurnBasedMatch.loadMatches { [weak self] found, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.loading = false
+                let list = found ?? []
+                for m in list { self.matches[m.matchID] = m }
+                self.rows = list.map(Self.row).sorted { $0.updated > $1.updated }
+            }
+        }
+    }
+
+    private static var meID: String { GKLocalPlayer.local.gamePlayerID }
+    private static func isJoined(_ p: GKTurnBasedParticipant) -> Bool { p.player != nil && (p.status == .active || p.status == .done) }
+    private static func holdsTurn(_ m: GKTurnBasedMatch) -> Bool { m.status == .open && m.currentParticipant?.player?.gamePlayerID == meID }
+
+    private static func row(_ m: GKTurnBasedMatch) -> Row {
+        let others = m.participants.compactMap { $0.player }.filter { $0.gamePlayerID != meID }.map(\.displayName)
+        let who = others.isEmpty ? "Waiting for friends to join" : others.joined(separator: ", ")
+        let over = m.status == .ended
+        let mine = holdsTurn(m)
+        let waiting = m.currentParticipant?.player?.displayName ?? "a friend"
+        return Row(id: m.matchID, title: who, status: over ? "Finished" : mine ? "Your turn" : "Waiting for \(waiting)",
+                   yourTurn: mine, finished: over,
+                   updated: m.participants.compactMap(\.lastTurnDate).max() ?? m.creationDate)
+    }
+
+    // MARK: - Making and opening matches
+
+    func create(_ setup: PendingMatch) {
+        guard GKLocalPlayer.local.isAuthenticated else { start(); store?.show("Sign in to Game Center first."); return }
+        pending = setup
+        let r = GKMatchRequest()
+        r.minPlayers = setup.players
+        r.maxPlayers = setup.players
+        matchmaker = r
+    }
+
+    func matchmakerClosed(cancelled: Bool) {
+        matchmaker = nil
+        if cancelled { pending = nil }
+        refresh()
+    }
+
+    func open(_ id: String) {
+        guard let m = matches[id] else { return }
+        open(m)
+    }
+
+    private func open(_ m: GKTurnBasedMatch) {
+        current = m; matches[m.matchID] = m
+        m.loadMatchData { [weak self] data, error in
+            Task { @MainActor in self?.opened(m, data: data, error: error) }
+        }
+    }
+
+    private func opened(_ m: GKTurnBasedMatch, data: Data?, error: Error?) {
+        guard let me = m.participants.firstIndex(where: { $0.player?.gamePlayerID == Self.meID }) else { store?.show("You are not in this match."); return }
+        let joined = m.participants.map(Self.isJoined)
+        let names = m.participants.map { $0.player?.displayName ?? "" }
+        let holds = Self.holdsTurn(m)
+        if let error { store?.show("Couldn't load the match: \(error.localizedDescription)"); return }
+        guard let data, !data.isEmpty else {
+            // a match nobody has played in yet: only its creator can start it, from the lobby choices
+            guard me == 0, let setup = pending else { store?.show("This match hasn't been started. Ask the host to open it first."); return }
+            pending = nil
+            store?.send(["kind": "onlineNew", "matchId": m.matchID, "seed": setup.seed, "toggles": setup.toggles, "players": setup.players,
+                         "hostGroup": setup.hostGroup, "turnHours": setup.turnHours, "joined": joined, "names": names])
+            return
+        }
+        guard let json = Self.inflate(data) else { store?.show("This match's data could not be read."); return }
+        store?.send(["kind": "onlineLoad", "matchId": m.matchID, "data": json, "me": me, "joined": joined, "holdsTurn": holds, "names": names])
+        if holds { scheduleReminders(matchID: m.matchID, json: json) } else { cancelReminders(matchID: m.matchID) }
+    }
+
+    fileprivate func turnEvent(_ m: GKTurnBasedMatch, becameActive: Bool) {
+        matches[m.matchID] = m
+        refresh()
+        let fresh = (m.matchData ?? Data()).isEmpty
+        if fresh, pending != nil {
+            matchmaker = nil
+            open(m)
+        } else if current?.matchID == m.matchID, store?.game?.online?.matchId == m.matchID {
+            open(m) // the match on screen changed: show it
+        } else if becameActive {
+            m.loadMatchData { [weak self] data, _ in
+                Task { @MainActor in
+                    guard let self, let data, let json = Self.inflate(data) else { return }
+                    self.scheduleReminders(matchID: m.matchID, json: json)
+                }
+            }
+        }
+    }
+
+    /// The player left the match screen. Game Center keeps the match.
+    func closed() { current = nil }
+
+    // MARK: - Passing the turn
+
+    /// Called with every new view while a turn is waiting to be sent.
+    func sync(_ vm: OnlineVM?) {
+        guard let vm, let h = vm.handoff else { sending = false; return }
+        let key = "\(vm.matchId)|\(h.data.count)|\(h.to)|\(h.data.hashValue)"
+        guard key != sendingKey, key != failedKey else { return }
+        send(h, vm: vm, key: key)
+    }
+
+    func retry() {
+        failedKey = nil
+        sendFailed = false
+        if let vm = store?.game?.online { sync(vm) }
+    }
+
+    private func send(_ h: OnlineVM.Handoff, vm: OnlineVM, key: String) {
+        guard let m = current ?? matches[vm.matchId], let blob = Self.deflate(h.data) else { fail(key, "Couldn't prepare your turn."); return }
+        guard blob.count <= m.matchDataMaximumSize else { fail(key, "The game is too big to save. Please report this."); return }
+        sendingKey = key; sending = true; sendFailed = false
+        let done: @Sendable (Error?) -> Void = { [weak self] error in
+            Task { @MainActor in self?.sent(key: key, matchID: vm.matchId, error: error) }
+        }
+        if h.over {
+            for (i, p) in m.participants.enumerated() {
+                p.matchOutcome = i < h.outcomes.count ? (h.outcomes[i] == "won" ? .won : h.outcomes[i] == "lost" ? .lost : .tied) : .tied
+            }
+            m.message = h.message
+            m.endMatchInTurn(withMatch: blob, completionHandler: done)
+        } else {
+            guard h.to >= 0, h.to < m.participants.count else { fail(key, "Couldn't find the next player."); return }
+            let by = Date(timeIntervalSinceNow: vm.turnHours * 3600).formatted(.dateTime.weekday(.abbreviated).hour().minute())
+            m.message = "\(h.message) Please play by \(by)."
+            m.endTurn(withNextParticipants: [m.participants[h.to]], turnTimeout: GKTurnTimeoutNone, match: blob, completionHandler: done)
+        }
+    }
+
+    private func fail(_ key: String, _ message: String) {
+        sendingKey = nil; sending = false; failedKey = key; sendFailed = true
+        store?.show(message)
+    }
+
+    private func sent(key: String, matchID: String, error: Error?) {
+        if let error { fail(key, "Couldn't send your turn: \(error.localizedDescription)"); return }
+        sendingKey = nil; sending = false; failedKey = nil; sendFailed = false
+        cancelReminders(matchID: matchID)
+        store?.send(["kind": "onlineSent"])
+        refresh()
+    }
+
+    // MARK: - Soft deadline reminders (local notifications)
+
+    /// KNOWN-ISSUE(GA): these exist only after this phone has seen the turn (the app was opened, or running when it arrived).
+    /// A player who never opens the app gets only Game Center's own "your turn" banner. Hard deadlines and reliable
+    /// reminders need a server. The times mirror `reminderTimes` in packages/engine/src/match.ts.
+    nonisolated static func reminderDates(startedAtMs: Double, turnHours: Double, now: Date = .now) -> [(hoursLeft: Int, date: Date)] {
+        let end = startedAtMs / 1000 + turnHours * 3600
+        return [12, 6, 1].filter { Double($0) < turnHours }
+            .map { (hoursLeft: $0, date: Date(timeIntervalSince1970: end - Double($0) * 3600)) }
+            .filter { $0.date > now }
+    }
+
+    private func scheduleReminders(matchID: String, json: String) {
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+              let started = obj["turnStartedAt"] as? Double,
+              let setup = obj["setup"] as? [String: Any], let hours = setup["turnHours"] as? Double else { return }
+        cancelReminders(matchID: matchID)
+        let center = UNUserNotificationCenter.current()
+        for r in Self.reminderDates(startedAtMs: started, turnHours: hours) {
+            let content = UNMutableNotificationContent()
+            content.title = "Iron Tide"
+            content.body = r.hoursLeft == 1 ? "Your turn's time limit is up in 1 hour." : "Your turn's time limit is up in \(r.hoursLeft) hours."
+            content.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, r.date.timeIntervalSinceNow), repeats: false)
+            center.add(UNNotificationRequest(identifier: "irontide.\(matchID).\(r.hoursLeft)", content: content, trigger: trigger))
+        }
+    }
+
+    private func cancelReminders(matchID: String) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [12, 6, 1].map { "irontide.\(matchID).\($0)" })
+    }
+
+    // MARK: - Compression (the engine's JSON, zlib, well under Game Center's 512 KB)
+
+    nonisolated static func deflate(_ json: String) -> Data? { try? (Data(json.utf8) as NSData).compressed(using: .zlib) as Data }
+    nonisolated static func inflate(_ data: Data) -> String? {
+        guard let raw = try? (data as NSData).decompressed(using: .zlib) as Data else { return nil }
+        return String(data: raw, encoding: .utf8)
+    }
+
+    // MARK: - Game Center events
+
+    private final class Listener: NSObject, GKLocalPlayerListener {
+        weak var service: OnlineService?
+        func player(_ player: GKPlayer, receivedTurnEventFor match: GKTurnBasedMatch, didBecomeActive: Bool) {
+            Task { @MainActor in self.service?.turnEvent(match, becameActive: didBecomeActive) }
+        }
+        func player(_ player: GKPlayer, matchEnded match: GKTurnBasedMatch) {
+            Task { @MainActor in self.service?.refresh() }
+        }
+    }
+}

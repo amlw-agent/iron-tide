@@ -85,7 +85,7 @@ export function markPlayed(game: GameState, played: Map<string, number>) {
  * so the two clients cannot drift. The last report outlives its turn, so only the power that fought it may queue it;
  * `played` counts the rounds already shown per battle.
  */
-export function freshBattleScene(game: GameState, controllers: Record<PowerId, "human" | "bot">, played: Map<string, number>, watching: boolean): BattleScene | null {
+export function freshBattleScene(game: GameState, controllers: Record<PowerId, "human" | "bot" | "remote">, played: Map<string, number>, watching: boolean): BattleScene | null {
   const r = game.lastReport;
   if (!r?.history?.length || r.attacker !== game.active) return null;
   const key = battleKey(game, r), done = played.get(key) ?? 0;

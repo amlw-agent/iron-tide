@@ -20,6 +20,8 @@ final class GameStore {
         didSet { if paused { botTask?.cancel() } else { scheduleBot() } }
     }
 
+    /// Online play (Game Center). Created once; people who only play solo never trigger its sign-in.
+    @ObservationIgnored let online = OnlineService()
     @ObservationIgnored private let engine = EngineHost()
     @ObservationIgnored private var botTask: Task<Void, Never>?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
@@ -32,6 +34,7 @@ final class GameStore {
 
     init() {
         rules = engine.rules()
+        online.store = self
         let crashed = UserDefaults.standard.bool(forKey: Self.unfinishedKey)
         if Self.savedGame == nil {
             ready = true
@@ -84,6 +87,13 @@ final class GameStore {
         engine.send(event, failed: failed) { [weak self] view in self?.apply(view) }
     }
 
+    /// A short message over the game, the same one bridge messages use.
+    func show(_ message: String) {
+        toast = message
+        toastTask?.cancel()
+        toastTask = Task { try? await Task.sleep(for: .seconds(3.2)); if !Task.isCancelled { toast = nil } }
+    }
+
     func focus(on loc: String) { focus = (loc, (focus?.n ?? 0) + 1) }
     func tap(_ loc: String?) { send(loc.map { ["kind": "tap", "loc": $0] } ?? ["kind": "tap"]) }
 
@@ -95,7 +105,9 @@ final class GameStore {
         inFlight -= 1
         ready = true
         game = view.game
+        online.sync(view.game?.online)
         if view.replay?.replay.key != replay?.replay.key { replay = view.replay }
+        // an online match lives in Game Center and never sends a save, so the solo save is left alone
         if let save = view.save { try? save.write(to: Self.saveURL, atomically: true, encoding: .utf8) }
         if let t = view.toast {
             toast = t

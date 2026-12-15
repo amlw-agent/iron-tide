@@ -181,6 +181,7 @@ struct TopBar: View {
                 }
             }
             if !short { phases(h, labelled: !compact) }
+            if let online = game.online { OnlineBanner(store: store, online: online) }
         }
         .foregroundStyle(Theme.text)
         .padding(.horizontal, 12).padding(.vertical, 6)

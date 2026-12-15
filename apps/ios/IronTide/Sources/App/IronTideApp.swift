@@ -40,13 +40,19 @@ struct RootView: View {
             if let toast = store.toast { toastView(toast) }
         }
         .animation(.snappy, value: store.toast)
+        .sheet(isPresented: Binding(get: { store.online.matchmaker != nil }, set: { if !$0 && store.online.matchmaker != nil { store.online.matchmakerClosed(cancelled: false) } })) {
+            MatchmakerSheet(service: store.online)
+        }
         // a launch counts as good once the game has been on screen for a few seconds, or the player leaves it
         .task(id: store.game != nil) {
             guard store.game != nil else { return }
             try? await Task.sleep(for: .seconds(5))
             if !Task.isCancelled { store.launchSettled() }
         }
-        .onChange(of: scenePhase) { _, phase in if phase != .active && !store.recovering { store.launchSettled() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active && !store.recovering { store.launchSettled() }
+            if phase == .active, store.online.signedIn { store.online.refresh() }
+        }
     }
 
     /// Partly open like a book, the message keeps to one page instead of lying across the fold.

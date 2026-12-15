@@ -11,6 +11,8 @@ struct Rules: Decodable, Sendable {
     let abilities: [Ability]
     let regions: [String: Region]
     let seaNames: [String: String]
+    /// Online games: for each number of players, the powers in each side a host can pick.
+    let onlineSplits: [String: [[String]]]
 }
 
 struct ViewModel: Decodable, Sendable {
@@ -29,6 +31,23 @@ struct GameVM: Decodable, Sendable {
     let diary: [DiaryVM]
     let chat: ChatVM
     let report: WarReportVM
+    /// Set while a Game Center match is open.
+    let online: OnlineVM?
+}
+
+/// A Game Center match as the bridge sees it (see bridge.ts `onlineView`).
+struct OnlineVM: Decodable, Sendable, Equatable {
+    struct Waiting: Decodable, Sendable, Equatable { let player: String?; let power: String }
+    struct Handoff: Decodable, Sendable, Equatable { let over: Bool; let to: Int; let data, message: String; let outcomes: [String] }
+    let matchId: String
+    let holdsTurn: Bool
+    let me, players: Int
+    let turnHours: Double
+    let waitingFor: Waiting?
+    /// Soft deadline, milliseconds since 1970. Never enforced.
+    let deadline: Double?
+    let mine: [String]
+    let handoff: Handoff?
 }
 
 struct Header: Decodable, Sendable, Equatable {
@@ -154,6 +173,9 @@ struct BattleVM: Decodable, Sendable {
 }
 
 struct ChatVM: Decodable, Sendable {
+    /// Online games: the beta notice that chat only moves when a turn ends. KNOWN-ISSUE(GA).
+    let note: String?
+    let canSend: Bool
     struct Speaker: Decodable, Sendable, Identifiable { let id, name: String }
     struct Message: Decodable, Sendable, Identifiable { let id, round: Int; let power, channel, text: String; let own: Bool }
     let speakers: [Speaker]

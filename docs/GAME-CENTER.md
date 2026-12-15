@@ -30,3 +30,18 @@ Run on two iPhones (iPhone Duo, iPhone 14 Pro Max) against Apple's sandbox, with
 ## KNOWN-ISSUE(GA)
 
 Chat travels inside the match data during the beta and works as an end-of-turn messaging system. Every device receives the whole match, so chat, research and the dice seed are readable by inspection. Revisit before general availability: see the plan, section "Secrecy and chat".
+
+## What is built (beta, soft deadlines; John, 2026-12-15)
+
+Online multiplayer on Game Center turn-based matches, iOS only (web keeps single-player; accepted exception in PARITY.md). No server.
+
+- **Rules (shared engine):** `packages/engine/src/match.ts`. Two to five players, each playing a group of powers (2: Allies vs Axis; 3: UK+US, Russia, Axis; 4: Axis split; 5: one each). The host's side is picked in the lobby. The match data is the engine's JSON (setup, game state, when the turn started, a counter), zlib-compressed by the Swift side (a whole game is far under the 512 KB cap).
+- **Who plays what:** group `i` is Game Center participant `i`; the creator is participant 0. A seat nobody has joined is played by a bot, but only on the phone that holds the turn. When a power owned by another joined player is next, the bridge stages a hand-off and Swift calls `endTurn`. If every turn ends and nobody else has joined, the creator simply keeps playing.
+- **Bridge:** `apps/ios/bridge/bridge.ts` (`onlineNew`, `onlineLoad`, `onlineSent`). Other players' powers are "remote": this phone only watches. Online matches never write the solo save file. Tested in `apps/web/src/online-bridge.test.ts`.
+- **iOS:** `Sources/Online/OnlineService.swift` (GameKit, hand-offs, reminders) and `OnlineViews.swift` (lobby, list, banner, matchmaker). Entry points are on the setup screen ("Play online with friends (beta)").
+- **Soft deadline:** the limit is chosen in the lobby (12h to 7 days), shown in the banner and in the turn message the next player sees, and nobody is skipped. Local reminders 12, 6 and 1 hour before (only those shorter than the limit). No grace period, because nothing is enforced.
+- **Chat:** uses the existing in-game chat inside the match data. The chat screen says it is an end-of-turn messaging system during the beta (it can only be written on your own turn).
+- **Not built:** spectators and the "since you were away" replay (the War Diary and log show what happened), rematch, resign, hard timers, grace, bot takeover.
+
+### To verify on devices (TestFlight)
+Friend invitation through the matchmaker, the matchmaker creating a match we can open (the match arrives as a turn event), automatch behaviour, the turn notification on a locked phone, reminders, finishing a match (outcomes), and the Retry button after a failed send.
