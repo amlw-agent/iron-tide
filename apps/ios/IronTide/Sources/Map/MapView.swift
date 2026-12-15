@@ -280,6 +280,7 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
             pop.sourceView = self
             pop.sourceRect = CGRect(x: p.x - 1, y: p.y - 1, width: 2, height: 2)
             pop.delegate = PopoverStyle.shared
+            pop.backgroundColor = UIColor(Theme.ink2)   // arrow and body match the dark in-game panels
         }
         presenter.present(host, animated: true)
         return true
@@ -397,14 +398,17 @@ struct CargoPopover: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("\(from) → \(to)").font(.headline)
+            Text("\(from) → \(to)").font(.system(size: 17, weight: .bold, design: .serif))
             rows(cargo)
             if !aboard.isEmpty {
-                Text("ABOARD").font(.caption2).foregroundStyle(.secondary).padding(.top, 4)
+                Text("ABOARD").font(.caption2).kerning(1.2).foregroundStyle(Theme.dim).padding(.top, 4)
                 rows(aboard)
             }
         }
+        .foregroundStyle(Theme.text)
         .padding(14)
         .frame(minWidth: 200, alignment: .leading)
+        .background(Theme.ink2)
+        .preferredColorScheme(.dark)
     }
 }
