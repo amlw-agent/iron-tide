@@ -171,7 +171,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
       if (n === start) continue;
       if (isClosed(n)) continue; // overflight only: no stopping in sealed terrain
       if (cm) offer(n, c + 1, loc);
-      else if (canLand(s, u, n)) offer(n, c + 1, loc);
+      else if (canLand(s, u, n) || (isSea(n) && carrierCanCatch(s, n, team, u))) offer(n, c + 1, loc);
     }
   }
   return out;
@@ -186,7 +186,7 @@ export function isOneWay(s: GameState, u: Unit, to: string): boolean {
 }
 /** Can a friendly carrier with a free deck slot sail to sea zone `loc` during the support move, to catch aircraft `u` landing there? */
 export function carrierCanCatch(s: GameState, loc: string, team: Team, u: Unit): boolean {
-  if (s.phase !== "combat_move" && s.phase !== "combat") return false;
+  if (s.phase !== "combat_move" && s.phase !== "combat" && s.phase !== "noncombat") return false;
   return s.units.some((c) => c.type === "carrier" && c.owner === u.owner && !c.loadedOn && c.loc !== loc
     && Math.max(0, carrierCap(s, c) - cargoOf(s, c.id).filter((x) => x.id !== u.id).length) > 0
     && reachable(s, c, "noncombat").has(loc));
@@ -298,7 +298,10 @@ export function airSeaBlock(s: GameState, units: Unit[], to: string): string | n
   if (!air.length) return null;
   const team = unitTeam(air[0]!) as Team;
   if (hostileAt(s, to, team).length) return null;
-  const room = carrierRoom(s, to, team, new Set(air.map((u) => u.id)));
+  // carriers sailing in the same group bring their deck space along (cargo already aboard sails with them)
+  const sailing = units.filter((u) => u.type === "carrier" && u.loc !== to);
+  const room = carrierRoom(s, to, team, new Set(air.map((u) => u.id)))
+    + sailing.reduce((n, c) => n + Math.max(0, carrierCap(s, c) - cargoOf(s, c.id).filter((x) => !units.includes(x)).length), 0);
   if (air.length <= room) return null;
   const nm = RULES.regions[to]?.name ?? SEA_NAMES[to] ?? to;
   return room === 0

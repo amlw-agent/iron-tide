@@ -713,6 +713,23 @@ describe("ship deploy and transport loading (regressions)", () => {
     expect(carrierCanCatch(s, zone, "Axis", f)).toBe(true);
   });
 
+  it("a carrier and a loose fighter can sail together in one move", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "noncombat");
+    const cv = s.units.find((u) => u.owner === "J" && u.type === "carrier")!;
+    s.units = s.units.filter((u) => !(u.loadedOn === cv.id));
+    const zone = [...reachable(s, cv).keys()].find((z) => isSea(z) && !hostileAt(s, z, "Axis").length && !unitsAt(s, z).some((x) => x.type === "carrier"))!;
+    const f = { id: "tc2", type: "fighter", owner: "J", loc: cv.loc, dmg: 0, moves: 4, from: cv.loc, m0: 4 } as any;
+    s.units.push(f);
+    expect(reachable(s, f).has(zone)).toBe(true);
+    expect(() => apply(s, { type: "move", unitIds: [f.id], to: zone } as any)).toThrow(/carrier/i);
+    const n = apply(s, { type: "move", unitIds: [cv.id, f.id], to: zone } as any);
+    const f2 = n.units.find((u) => u.id === "tc2")!;
+    expect(f2.loc).toBe(zone);
+    expect(f2.loadedOn).toBe(cv.id);
+  });
+
   it("aircraft can't land in a territory captured this turn", () => {
     let s = newGame(3, { research: false }); let g = 0;
     while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
