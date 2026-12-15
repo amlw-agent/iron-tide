@@ -211,6 +211,8 @@ function attackStep(s: GameState, style: BotStyle): Action | null {
     joiners = joiners.filter((u) => (sea ? !isLand(u) : !isShip(u)));
     joiners = [...joiners.filter((u) => !isLand(u)), ...spare(s, joiners.filter(isLand), t)];
     if (!joiners.length) continue;
+    // a Mobile gun escorts an assault on a territory that holds aircraft
+    if (!sea && defenders.some((d) => isAir(d))) joiners = [...joiners, ...canReach(s, movable, loc).filter((u) => u.type === "mobile_aa_gun" && !u.loadedOn)];
     const all = [...committed, ...joiners];
     const empty = !defenders.length;
     // only land units can take ground
@@ -429,6 +431,9 @@ function nextPurchase(s: GameState, style: BotStyle): UnitType {
   // hubs under air threat get guns
   const guns = Object.keys(facilityMap(s)).filter((h) => s.owners[h] === p).length;
   if (have("aa_gun") < guns && ordered.length === 2) return "aa_gun";
+  // a field gun to escort advances once the enemy fields real air power
+  const enemyAir = s.units.filter((u) => u.owner !== "N" && unitTeam(u) !== powerTeam(p) && isAir(u)).length;
+  if (enemyAir >= 5 && have("mobile_aa_gun") < Math.min(3, Math.ceil(enemyAir / 4)) && ordered.length === 4) return "mobile_aa_gun";
 
   // a land power with no fleet leaves the sea to its allies; transports are wasted while enemy ships rule it
   const atSea = coastal && (overseas || owned.some(isShip));
