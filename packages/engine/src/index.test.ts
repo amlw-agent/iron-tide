@@ -1026,7 +1026,7 @@ describe("war diary view", () => {
     expect(as("G", { round: 2 }).turns.map((t) => t.round)).toEqual([2]);
     expect(as("G", { power: "R" }).turns.every((t) => t.power === "R")).toBe(true);
     expect(as("G").rounds).toEqual([1, 2]);
-    expect(as("G", { round: 2 }).turns[0].items.map((e) => e.text)).toEqual(["c"]);
-    expect(as("G", { round: 2, moves: true }).turns[0].items.length).toBe(2);
+    expect(as("G", { round: 2 }).turns[0]!.items.map((e) => e.text)).toEqual(["c"]);
+    expect(as("G", { round: 2, moves: true }).turns[0]!.items.length).toBe(2);
   });
 });
