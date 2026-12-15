@@ -10,6 +10,10 @@ struct ChatView: View {
     @State private var channel = "all"
     @State private var text = ""
     @FocusState private var typing: Bool
+    /// A phone held sideways: with the keyboard up there is room for about a line, so the channel picker moves into
+    /// the title bar and the helper text goes, leaving the rest of the height to the messages.
+    @Environment(\.verticalSizeClass) private var vSize
+    private var short: Bool { vSize == .compact }
 
     private var chat: ChatVM { game.chat }
     private var teamLabel: String { chat.team == "Allies" ? "Allies" : "Axis" }
@@ -19,12 +23,7 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Channel", selection: $channel) {
-                    Text("World at war").tag("all")
-                    Text("\(teamLabel) only").tag("team")
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 12).padding(.vertical, 8)
+                if !short { channelPicker.padding(.horizontal, 12).padding(.vertical, 8) }
 
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -58,9 +57,10 @@ struct ChatView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { composer }
             .background(Theme.ink2)
             .foregroundStyle(Theme.text)
-            .navigationTitle("Chat")
+            .navigationTitle(short ? "" : "Chat")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if short { ToolbarItem(placement: .principal) { channelPicker.frame(maxWidth: 320) } }
                 ToolbarItem(placement: .topBarLeading) {
                     if chat.speakers.count > 1 {
                         Menu {
@@ -78,6 +78,14 @@ struct ChatView: View {
         .onChange(of: chat.last) { markSeen() }
     }
 
+    private var channelPicker: some View {
+        Picker("Channel", selection: $channel) {
+            Text("World at war").tag("all")
+            Text("\(teamLabel) only").tag("team")
+        }
+        .pickerStyle(.segmented)
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
@@ -91,14 +99,16 @@ struct ChatView: View {
                     .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.line))
                 Button("Send", action: send).buttonStyle(.brassProminent).disabled(!canSend)
             }
-            if chat.speakers.count > 1 {
+            if short && typing {
+                EmptyView()
+            } else if chat.speakers.count > 1 {
                 Text("Hotseat: pick who is speaking. Alliance messages are hidden from the other side while they play.")
                     .font(.caption2).foregroundStyle(Theme.dim)
             } else if chat.as == nil {
                 Text("Nobody on this device is a human player, so there is no one to speak for.").font(.caption2).foregroundStyle(Theme.dim)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.horizontal, 12).padding(.vertical, short ? 4 : 8)
         .background(Theme.ink2)
     }
 
