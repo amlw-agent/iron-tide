@@ -46,6 +46,13 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         # keeps the lock on iPadOS 26 and earlier, and App Store Connect asks for it without all orientations
         UIRequiresFullScreen: true
+        # online play (Game Center): Apple's friend picker asks for this before showing a friend list
+        NSGKFriendListUsageDescription: Find friends to invite to an online game of Iron Tide.
+    # Game Center needs the paid team (K2D5T4JT6T) and the Game Center capability on the app id
+    entitlements:
+      path: IronTide/IronTide.entitlements
+      properties:
+        com.apple.developer.game-center: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.johntyler.irontide
