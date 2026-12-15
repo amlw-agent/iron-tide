@@ -22,13 +22,13 @@ struct RootView: View {
             Theme.ink.ignoresSafeArea()
             if store.recovering {
                 RecoveryView(store: store)
-            } else if let game = store.game {
+            } else if let game = store.game, !store.atHome {
                 GameView(store: store, game: game)
                 if let battle = game.battle, store.replay == nil {
                     BattleBoard(store: store, battle: battle)
                 }
             } else if store.ready {
-                SetupView(store: store)
+                HomeView(store: store)
             } else {
                 ProgressView()
             }
@@ -44,11 +44,13 @@ struct RootView: View {
             MatchmakerSheet(service: store.online)
         }
         // a launch counts as good once the game has been on screen for a few seconds, or the player leaves it
-        .task(id: store.game != nil) {
-            guard store.game != nil else { return }
+        .task(id: store.game != nil && !store.atHome) {
+            guard store.game != nil, !store.atHome else { return }
             try? await Task.sleep(for: .seconds(5))
             if !Task.isCancelled { store.launchSettled() }
         }
+        // people who have played online before get their waiting games on the home screen right away
+        .task { store.online.startIfUsed() }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active && !store.recovering { store.launchSettled() }
             if phase == .active, store.online.signedIn { store.online.refresh() }

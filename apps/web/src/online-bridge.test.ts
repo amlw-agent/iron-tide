@@ -54,6 +54,26 @@ describe("online match through the bridge", () => {
     expect(v.game.header.phase).not.toBe(phase);
   });
 
+  it("uploads the state after each committed action mid-turn (no chat), and a watcher can read it", () => {
+    const env = envFor();
+    let v = send({ kind: "onlineLoad", matchId: "live", data: encodeMatch(env), me: 1, joined: [true, true], holdsTurn: true, names });
+    expect(v.game.online.live).toBeFalsy();
+    v = send({ kind: "chatSend", text: "secret plan", channel: "team" });
+    expect(v.game.online.live).toBeFalsy(); // talk is not an action
+    const phase = v.game.header.phase;
+    v = send({ kind: "endPhase" });
+    const live = v.game.online.live;
+    expect(live).toBeTruthy();
+    expect(v.game.online.liveSeq).toBe(1);
+    expect(live).not.toMatch(/secret plan/);
+    expect(send({ kind: "pick", id: "none" }).game.online.live).toBeFalsy(); // only sent once per action
+    // the waiting player's device opens it read-only and sees the new phase
+    const w = send({ kind: "onlineLoad", matchId: "live", data: live, me: 0, joined: [true, true], holdsTurn: false, names });
+    expect(w.game.online.holdsTurn).toBe(false);
+    expect(w.game.header.phase).not.toBe(phase);
+    expect(w.game.header.active).toBe("J");
+  });
+
   it("automatch: passes the turn to the open seat straight away", () => {
     const v = send({ kind: "onlineNew", matchId: "auto", seed: 5, toggles: {}, players: 2, hostGroup: 0, turnHours: 24, auto: true, joined: [true, false], names });
     expect(v.game.header.bot).toBe(false);

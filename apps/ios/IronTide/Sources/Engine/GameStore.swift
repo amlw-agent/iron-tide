@@ -12,6 +12,12 @@ final class GameStore {
     /// The last launch died before it settled, or the save would not load: ask before opening it again.
     private(set) var recovering = false
     let rules: Rules
+    /// The home screen shows (every launch starts there). Opening or starting a game sets it false; Home in settings sets it true.
+    var atHome = true {
+        didSet { if atHome { botTask?.cancel() } else { scheduleBot() } }
+    }
+    /// A solo war is saved on this device and can be resumed from the home screen.
+    private(set) var soloSaved = false
     /// Bumped to ask the map to fly to a location.
     private(set) var focus: (loc: String, n: Int)?
 
@@ -35,6 +41,7 @@ final class GameStore {
     init() {
         rules = engine.rules()
         online.store = self
+        soloSaved = Self.savedGame != nil
         let crashed = UserDefaults.standard.bool(forKey: Self.unfinishedKey)
         if Self.savedGame == nil {
             ready = true
@@ -105,10 +112,11 @@ final class GameStore {
         inFlight -= 1
         ready = true
         game = view.game
+        if view.game == nil { atHome = true }
         online.sync(view.game?.online)
         if view.replay?.replay.key != replay?.replay.key { replay = view.replay }
         // an online match lives in Game Center and never sends a save, so the solo save is left alone
-        if let save = view.save { try? save.write(to: Self.saveURL, atomically: true, encoding: .utf8) }
+        if let save = view.save { try? save.write(to: Self.saveURL, atomically: true, encoding: .utf8); soloSaved = !save.isEmpty }
         if let t = view.toast {
             toast = t
             toastTask?.cancel()
@@ -120,7 +128,7 @@ final class GameStore {
     /// Bots play one action at a time so the player can watch the war move.
     private func scheduleBot() {
         botTask?.cancel()
-        guard !paused, inFlight == 0, let h = game?.header, h.bot, replay == nil else { return }
+        guard !paused, !atHome, inFlight == 0, let h = game?.header, h.bot, replay == nil else { return }
         let delay = h.phase == "combat" ? 450 : 110
         botTask = Task {
             try? await Task.sleep(for: .milliseconds(delay))
@@ -128,9 +136,18 @@ final class GameStore {
         }
     }
 
+    func goHome() { atHome = true }
+
+    /// Back into the saved solo war. An online match may have replaced it in the engine, so it is loaded again from the save.
+    func resumeSolo() {
+        atHome = false
+        if game == nil || game?.online != nil { load() }
+    }
+
     // MARK: - New games
 
     func newGame(controllers: [String: String], toggles: [String: Bool], seed: Int = .random(in: 1..<1_000_000_000)) {
+        atHome = false
         send(["kind": "newGame", "seed": seed, "controllers": controllers, "toggles": toggles])
     }
 
@@ -138,6 +155,7 @@ final class GameStore {
     private static func applyLaunchArguments(_ store: GameStore) {
         #if DEBUG
         guard let demo = UserDefaults.standard.string(forKey: "demo") else { return }
+        if demo == "home" { store.online.loadDemoRows(); return }
         let ids = store.rules.powers.map(\.id)
         let controllers = Dictionary(uniqueKeysWithValues: ids.map { ($0, demo == "hotseat" || $0 == "J" ? "human" : "bot") })
         store.recovering = false

@@ -5,7 +5,6 @@
 import GameKit
 import SwiftUI
 
-enum OnlineSheet: String, Identifiable { case new, list; var id: String { rawValue } }
 
 struct OnlineLobbyView: View {
     let store: GameStore
@@ -99,18 +98,18 @@ struct OnlineListView: View {
                 } else if service.rows.isEmpty {
                     Section { Text(service.loading ? "Loading…" : "No online games yet. Start one from the setup screen.").font(.footnote).foregroundStyle(Theme.dim) }
                 }
-                ForEach(service.rows) { row in
-                    Button { service.open(row.id); done() } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(row.title).font(.subheadline.weight(.semibold))
-                                Text(row.status).font(.caption).foregroundStyle(row.yourTurn ? Theme.brass : Theme.dim)
-                            }
-                            Spacer()
-                            if row.yourTurn { Image(systemName: "bell.badge").foregroundStyle(Theme.brass) }
-                        }
+                let mine = service.rows.filter(\.yourTurn)
+                let waiting = service.rows.filter { !$0.yourTurn && !$0.finished }
+                let finished = service.rows.filter(\.finished)
+                if !mine.isEmpty {
+                    Section {
+                        ForEach(mine) { gameRow($0, service: service) }
+                    } header: {
+                        Label("Your move (\(mine.count))", systemImage: "bell.badge.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.brass)
                     }
                 }
+                if !waiting.isEmpty { Section("Waiting for others") { ForEach(waiting) { gameRow($0, service: service) } } }
+                if !finished.isEmpty { Section("Finished") { ForEach(finished) { gameRow($0, service: service) } } }
             }
             .refreshable { service.refresh() }
             .onAppear { service.start() }
@@ -119,6 +118,29 @@ struct OnlineListView: View {
             .toolbar { Button("Done", action: done) }
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+extension OnlineListView {
+    /// A game it is your move in gets a brass badge, a brass edge and a tinted background so it can't be missed.
+    @ViewBuilder fileprivate func gameRow(_ row: OnlineService.Row, service: OnlineService) -> some View {
+        Button { service.open(row.id); done() } label: {
+            HStack(spacing: 10) {
+                if row.yourTurn { Capsule().fill(Theme.brass).frame(width: 4) }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(row.title).font(row.yourTurn ? .headline : .subheadline.weight(.semibold))
+                    Text(row.status).font(.caption).foregroundStyle(Theme.dim)
+                }
+                Spacer()
+                if row.yourTurn {
+                    Text("YOUR MOVE").font(.caption.weight(.heavy)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.brass, in: .capsule)
+                }
+            }
+            .padding(.vertical, row.yourTurn ? 6 : 0)
+        }
+        .listRowBackground(row.yourTurn ? Theme.brass.opacity(0.18) : nil)
+        .accessibilityLabel(row.yourTurn ? "Your move. \(row.title)" : "\(row.title). \(row.status)")
     }
 }
 

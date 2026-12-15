@@ -9,7 +9,8 @@ struct SetupView: View {
                                   "panama_canal": true, "suez_canal": true, "impassable_borders": true, "arctic_winter": true]
 
     @State private var infoOpen: String?
-    @State private var onlineSheet: OnlineSheet?
+    /// Closes the sheet this screen is shown in (back to the home screen).
+    var close: (() -> Void)? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -50,15 +51,6 @@ struct SetupView: View {
                         Text("Solo as Germany").frame(maxWidth: .infinity)
                     }.buttonStyle(.brass)
                 }
-                Card {
-                    Text("Play online with friends (beta)").font(.subheadline.weight(.semibold))
-                    Text("Uses Game Center. Turns are passed between phones, and everyone plays when they can.").font(.caption).foregroundStyle(Theme.dim)
-                    HStack {
-                        Button { onlineSheet = .new } label: { Text("New online game").frame(maxWidth: .infinity) }.buttonStyle(.brass)
-                        Button { findGame() } label: { Text("Find a game").frame(maxWidth: .infinity) }.buttonStyle(.brass)
-                    }
-                    Button { onlineSheet = .list } label: { Text("My online games and friends").frame(maxWidth: .infinity) }.buttonStyle(.brass)
-                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230))], alignment: .leading) {
                     ForEach(store.rules.options) { o in
                         VStack(alignment: .leading, spacing: 4) {
@@ -81,18 +73,9 @@ struct SetupView: View {
             }
         }
         .background(Theme.ink)
-        .sheet(item: $onlineSheet) { sheet in
-            switch sheet {
-            case .new: OnlineLobbyView(store: store) { onlineSheet = nil }
-            case .list: OnlineListView(store: store) { onlineSheet = nil }
-            }
+        .overlay(alignment: .topTrailing) {
+            if let close { Button("Cancel", action: close).buttonStyle(.brass).padding(12) }
         }
-    }
-
-    /// Quick automatch with the default rules for a two-player game (the host takes the Allies).
-    private func findGame() {
-        store.online.start()
-        store.online.find(PendingMatch(seed: .random(in: 1..<1_000_000_000), toggles: toggles, players: 2, hostGroup: 0, turnHours: 24))
     }
 
     private func start(_ c: [String: String]) {
@@ -184,6 +167,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    Button("Home", systemImage: "house") { done(); store.goHome() }
                     Button("Rulebook", systemImage: "book") { showRules = true }
                 }
                 if game.online == nil { Section("Players") {

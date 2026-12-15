@@ -48,6 +48,9 @@ struct OnlineVM: Decodable, Sendable, Equatable {
     let deadline: Double?
     let mine: [String]
     let handoff: Handoff?
+    /// The state after the latest committed action, present in the one view that follows it (live spectating).
+    let live: String?
+    let liveSeq: Int?
 }
 
 struct Header: Decodable, Sendable, Equatable {

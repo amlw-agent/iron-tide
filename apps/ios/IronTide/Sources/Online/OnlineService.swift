@@ -33,7 +33,11 @@ final class OnlineService: NSObject {
         let yourTurn: Bool
         let finished: Bool
         let updated: Date
+        var rank: Int { yourTurn ? 0 : finished ? 2 : 1 }
     }
+
+    /// How many games are waiting for this player.
+    var yourMoveCount: Int { rows.filter(\.yourTurn).count }
 
     private(set) var signedIn = false
     private(set) var signInNote: String?
@@ -52,6 +56,11 @@ final class OnlineService: NSObject {
     @ObservationIgnored private var failedKey: String?
     @ObservationIgnored private var listener: Listener?
     @ObservationIgnored private var started = false
+    /// What the player asked for before Game Center finished signing in; it runs as soon as sign-in completes.
+    @ObservationIgnored private var afterSignIn: (() -> Void)?
+    @ObservationIgnored private var liveSeq = -1
+    @ObservationIgnored private var liveBusy = false
+    @ObservationIgnored private var liveLatest: (matchID: String, blob: Data)?
 
     private static let pendingKey = "onlinePendingMatch"
     private var pending: PendingMatch? {
@@ -62,7 +71,13 @@ final class OnlineService: NSObject {
     // MARK: - Signing in
 
     /// Called when the player first opens an online screen, so people who only play solo never see Game Center.
+    private static let usedKey = "onlineUsed"
+    /// The player has opened an online screen before, so the home screen signs in at launch to show games waiting for them.
+    var hasUsed: Bool { UserDefaults.standard.bool(forKey: Self.usedKey) }
+    func startIfUsed() { if hasUsed { start() } }
+
     func start() {
+        UserDefaults.standard.set(true, forKey: Self.usedKey)
         if GKLocalPlayer.local.isAuthenticated { signedIn = true; register(); refresh(); return }
         guard !started else { return }
         started = true
@@ -74,10 +89,16 @@ final class OnlineService: NSObject {
                 if GKLocalPlayer.local.isAuthenticated {
                     self.signedIn = true; self.signInNote = nil
                     self.register(); self.refresh()
+                    let next = self.afterSignIn; self.afterSignIn = nil
+                    next?()
                 } else {
                     self.signedIn = false
                     if let error { self.signInNote = error.localizedDescription }
                     else if vc == nil { self.signInNote = "Sign in to Game Center in Settings to play online." }
+                    if vc == nil, self.afterSignIn != nil {
+                        self.afterSignIn = nil
+                        self.store?.show("Couldn't sign in to Game Center. Sign in under Settings, then try again.")
+                    }
                 }
             }
         }
@@ -110,10 +131,22 @@ final class OnlineService: NSObject {
                 self.loading = false
                 let list = found ?? []
                 for m in list { self.matches[m.matchID] = m }
-                self.rows = list.map(Self.row).sorted { $0.updated > $1.updated }
+                // games waiting for this player first, then the others, finished last; newest first within each
+                self.rows = list.map(Self.row).sorted { ($0.rank, $1.updated) < ($1.rank, $0.updated) }
             }
         }
     }
+
+    #if DEBUG
+    /// `-demo home`: sample games so the home screen can be screenshotted in a simulator without Game Center.
+    func loadDemoRows() {
+        let now = Date()
+        rows = [Row(id: "d1", title: "Alex", status: "Your turn", yourTurn: true, finished: false, updated: now.addingTimeInterval(-5400)),
+                Row(id: "d2", title: "Sam, Jo", status: "Your turn", yourTurn: true, finished: false, updated: now.addingTimeInterval(-20000)),
+                Row(id: "d3", title: "Priya", status: "Waiting for Priya", yourTurn: false, finished: false, updated: now.addingTimeInterval(-3000)),
+                Row(id: "d4", title: "Chris", status: "Finished", yourTurn: false, finished: true, updated: now.addingTimeInterval(-90000))]
+    }
+    #endif
 
     private static var meID: String { GKLocalPlayer.local.gamePlayerID }
     private static func isJoined(_ p: GKTurnBasedParticipant) -> Bool { p.player != nil && (p.status == .active || p.status == .done) }
@@ -133,7 +166,7 @@ final class OnlineService: NSObject {
     // MARK: - Making and opening matches
 
     func create(_ setup: PendingMatch) {
-        guard GKLocalPlayer.local.isAuthenticated else { start(); store?.show("Sign in to Game Center first."); return }
+        guard GKLocalPlayer.local.isAuthenticated else { whenSignedIn { [weak self] in self?.create(setup) }; return }
         pending = setup
         let r = GKMatchRequest()
         r.minPlayers = setup.players
@@ -145,7 +178,7 @@ final class OnlineService: NSObject {
     /// Apple only pairs a match after its creator has ended a turn, so the game opens for the creator at once and the first
     /// turn is passed to the open seat. KNOWN-ISSUE(GA): until someone is found the creator waits; there is no queue screen.
     func find(_ setup: PendingMatch) {
-        guard GKLocalPlayer.local.isAuthenticated else { start(); store?.show("Sign in to Game Center first."); return }
+        guard GKLocalPlayer.local.isAuthenticated else { whenSignedIn { [weak self] in self?.find(setup) }; return }
         var setup = setup
         setup.auto = true
         pending = setup
@@ -162,11 +195,18 @@ final class OnlineService: NSObject {
         }
     }
 
+    /// Game Center may still be signing in (it takes a few seconds after launch). Wait for it instead of giving up.
+    private func whenSignedIn(_ action: @escaping () -> Void) {
+        afterSignIn = action
+        store?.show("Signing in to Game Center…")
+        start()
+    }
+
     // MARK: - Friends (Apple owns the friend list)
 
     /// Apple's own friends list. Apps cannot read, add or remove friends themselves.
     func showFriends() {
-        guard GKLocalPlayer.local.isAuthenticated else { start(); return }
+        guard GKLocalPlayer.local.isAuthenticated else { whenSignedIn { [weak self] in self?.showFriends() }; return }
         let vc = GKGameCenterViewController(state: .localPlayerFriendsList)
         vc.gameCenterDelegate = self
         Self.presentOnTop(vc)
@@ -174,7 +214,7 @@ final class OnlineService: NSObject {
 
     /// Apple's "add friend" sheet.
     func addFriend() {
-        guard GKLocalPlayer.local.isAuthenticated else { start(); return }
+        guard GKLocalPlayer.local.isAuthenticated else { whenSignedIn { [weak self] in self?.addFriend() }; return }
         guard let top = Self.topController() else { return }
         do { try GKLocalPlayer.local.presentFriendRequestCreator(from: top) } catch { store?.show("Couldn't open the friend request: \(error.localizedDescription)") }
     }
@@ -190,14 +230,15 @@ final class OnlineService: NSObject {
         open(m)
     }
 
-    private func open(_ m: GKTurnBasedMatch) {
+    /// `reveal`: leave the home screen for the match. A refresh of a match that is already open must not pull the player out of home.
+    private func open(_ m: GKTurnBasedMatch, reveal: Bool = true) {
         current = m; matches[m.matchID] = m
         m.loadMatchData { [weak self] data, error in
-            Task { @MainActor in self?.opened(m, data: data, error: error) }
+            Task { @MainActor in self?.opened(m, data: data, error: error, reveal: reveal) }
         }
     }
 
-    private func opened(_ m: GKTurnBasedMatch, data: Data?, error: Error?) {
+    private func opened(_ m: GKTurnBasedMatch, data: Data?, error: Error?, reveal: Bool) {
         guard let me = m.participants.firstIndex(where: { $0.player?.gamePlayerID == Self.meID }) else { store?.show("You are not in this match."); return }
         let joined = m.participants.map(Self.isJoined)
         let names = m.participants.map { $0.player?.displayName ?? "" }
@@ -208,11 +249,13 @@ final class OnlineService: NSObject {
             // a match nobody has played in yet: only its creator can start it, from the lobby choices
             guard me == 0, let setup = pending else { store?.show("This match hasn't been started. Ask the host to open it first."); return }
             pending = nil
+            if reveal { store?.atHome = false }
             store?.send(["kind": "onlineNew", "matchId": m.matchID, "seed": setup.seed, "toggles": setup.toggles, "players": setup.players,
                          "hostGroup": setup.hostGroup, "turnHours": setup.turnHours, "auto": setup.auto, "joined": joined, "names": names])
             return
         }
         guard let json = Self.inflate(data) else { store?.show("This match's data could not be read."); return }
+        if reveal { store?.atHome = false }
         store?.send(["kind": "onlineLoad", "matchId": m.matchID, "data": json, "me": me, "joined": joined, "holdsTurn": holds, "names": names])
         if holds { scheduleReminders(matchID: m.matchID, json: json) } else { cancelReminders(matchID: m.matchID) }
     }
@@ -220,12 +263,14 @@ final class OnlineService: NSObject {
     fileprivate func turnEvent(_ m: GKTurnBasedMatch, becameActive: Bool) {
         matches[m.matchID] = m
         refresh()
+        // our own mid-turn uploads come back as events: this phone is ahead of Game Center, so never reload from them
+        if store?.game?.online?.matchId == m.matchID, store?.game?.online?.holdsTurn == true { return }
         let fresh = (m.matchData ?? Data()).isEmpty
         if fresh, pending != nil {
             matchmaker = nil
             open(m)
         } else if current?.matchID == m.matchID, store?.game?.online?.matchId == m.matchID {
-            open(m) // the match on screen changed: show it
+            open(m, reveal: false) // the match on screen changed: show it
         } else if becameActive {
             m.loadMatchData { [weak self] data, _ in
                 Task { @MainActor in
@@ -243,10 +288,34 @@ final class OnlineService: NSObject {
 
     /// Called with every new view while a turn is waiting to be sent.
     func sync(_ vm: OnlineVM?) {
+        if let vm, let live = vm.live, let seq = vm.liveSeq, seq != liveSeq, vm.handoff == nil { liveSeq = seq; uploadLive(live, vm: vm) }
         guard let vm, let h = vm.handoff else { sending = false; return }
+        if liveBusy { return } // the turn is sent as soon as the mid-turn upload finishes
         let key = "\(vm.matchId)|\(h.data.count)|\(h.to)|\(h.data.hashValue)"
         guard key != sendingKey, key != failedKey else { return }
         send(h, vm: vm, key: key)
+    }
+
+    /// Live spectating: after each committed action the state so far is saved to the match (the turn stays ours) and the
+    /// waiting players' phones refresh within a second or two. Uploads are coalesced: only the newest waits behind the one in flight.
+    /// Chat is not included (the bridge leaves it out), so messages still move only at end of turn.
+    private func uploadLive(_ json: String, vm: OnlineVM) {
+        guard let m = current ?? matches[vm.matchId], m.status == .open, let blob = Self.deflate(json), blob.count <= m.matchDataMaximumSize else { return }
+        liveLatest = (vm.matchId, blob)
+        pumpLive()
+    }
+
+    private func pumpLive() {
+        guard !liveBusy, let next = liveLatest, let m = current ?? matches[next.matchID] else { return }
+        liveLatest = nil; liveBusy = true
+        m.saveCurrentTurn(withMatch: next.blob) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.liveBusy = false
+                if self.liveLatest != nil, self.store?.game?.online?.handoff == nil { self.pumpLive() }
+                else if let vm = self.store?.game?.online, vm.handoff != nil { self.liveLatest = nil; self.sync(vm) }
+            }
+        }
     }
 
     func retry() {

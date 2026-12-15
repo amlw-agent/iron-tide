@@ -49,3 +49,10 @@ Friend invitation through the matchmaker, the matchmaker creating a match we can
 ### Find a game and friends (John, 2026-12-15)
 - **Find a game** uses Game Center automatch (`GKTurnBasedMatch.find`), pooled by number of players. Apple only pairs a match after its creator has ended a turn, so these games set `auto`: an open seat is *not* played by a bot, the creator's first turn is passed to the open seat, and the creator waits for an opponent. The joiner gets the creator's rules. Friend-invite games keep the bot-until-joined behaviour.
 - **Friends:** Game Center owns the friend list. The app can show Apple's friends list (`GKGameCenterViewController`, friends state) and Apple's add-friend sheet. **Apple gives apps no way to read, add silently, or remove friends**, so removing one is done in Apple's friends list or Settings > Game Center (to verify on a phone which of these offers it).
+
+## Live spectating and the home screen (2026-12-15)
+
+- After every committed action in your turn the bridge hands the app the state so far (`online.live`, without new chat), and `OnlineService.uploadLive` saves it with `saveCurrentTurn` (one upload in flight, only the newest waits). Waiting players get `receivedTurnEvent` within 1-2 s and the open match refreshes read-only. Chat still moves only when a turn ends. KNOWN-ISSUE(GA): the state in the match data still includes research and the seed on every device.
+- Your own uploads come back to you as events; the phone ignores them while it holds the turn.
+- Create, Find a game and the friends buttons wait for Game Center sign-in and then carry on, instead of failing.
+- Home screen: every launch opens `HomeView`. If the player has opened online screens before, the app signs in at launch so games waiting for them show first.
