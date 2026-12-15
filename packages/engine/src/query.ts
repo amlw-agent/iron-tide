@@ -20,6 +20,8 @@ export function carrierCap(s: GameState, c: Unit): number {
   if (c.type === "transport") return 2;
   return c.owner === "J" && abilities(s) ? 3 : 2;
 }
+/** A transport can take troops from `loc` if it has loaded nowhere in this zone yet, already loads from `loc`, or can pay 1 move for another shore. */
+export const canBoardFrom = (t: Unit, loc: string) => !t.loadedFrom?.length || t.loadedFrom.includes(loc) || t.moves >= 1;
 export const cargoOf = (s: GameState, id: string) => s.units.filter((u) => u.loadedOn === id);
 export function freeSlot(s: GameState, c: Unit, kind: "land" | "air") {
   if (kind === "land" && c.type !== "transport") return false;
@@ -132,7 +134,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
         for (const sz of regionCoast(loc)) {
           // an enemy ship in the zone only starts a sea battle; boarding is fine during attack moves
           if (!cm && hostileAt(s, sz, team).length) continue;
-          const t = unitsAt(s, sz).find((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land") && (!x.loadedFrom || x.loadedFrom === loc));
+          const t = unitsAt(s, sz).find((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land") && canBoardFrom(x, loc));
           if (t) offer(sz, c + 1, loc);
         }
       }
@@ -406,8 +408,8 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
     if (!unitsAt(s, to).some((x) => unitTeam(x) === team && x.type === "transport")) return `There is no friendly transport in ${nm(to)} to board.`;
     if (hostileAt(s, to, team).length && s.phase !== "combat_move") return `An enemy ship is in ${nm(to)}. Troops can board there only during the attack-move phase, which starts the sea battle.`;
     const tt = unitsAt(s, to).filter((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land"));
-    const f = tt.find((x) => x.loadedFrom && x.loadedFrom !== u.loc);
-    if (tt.length && f) return `A transport loads from only one territory per turn: this one already took troops from ${nm(f.loadedFrom!)}.`;
+    const f = tt.find((x) => !canBoardFrom(x, u.loc));
+    if (tt.length && f) return `This transport already took troops from ${f.loadedFrom!.map(nm).join(" and ")} and has no movement left to call at another shore (each extra territory costs 1 movement).`;
     return `Every transport in ${nm(to)} is full.`;
   }
   if (d.dom === "land" && u.loadedOn) {
