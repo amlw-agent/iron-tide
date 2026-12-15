@@ -130,10 +130,6 @@ struct SettingsView: View {
                 }
                 Section {
                     Toggle("Play battle scenes", isOn: Binding(get: { game.header.watch3d }, set: { store.send(["kind": "setWatch3d", "on": $0]) }))
-                    Picker("Battle view", selection: Binding(get: { game.header.battleView ?? "2d" }, set: { store.send(["kind": "setBattleView", "view": $0]) })) {
-                        Text("Top-down board (2D)").tag("2d")
-                        Text("Cinematic (3D)").tag("3d")
-                    }
                     Toggle("Animated dice (2D board)", isOn: $animatedDice)
                 }
                 Section {
