@@ -586,6 +586,14 @@ struct WarReportView: View {
                     Spacer(minLength: 0)
                 }
             }
+            if let ll = report.lendLease {
+                Text("Lend-Lease routes this round. US mobilisation +\(ll.bonus); this turn it would send \(ll.aid) (\(ll.ukAid) to the UK, \(ll.ruAid) to Russia).")
+                    .font(.caption.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                ForEach(ll.routes) { r in
+                    Text("\(r.open ? "Open" : "Cut"): \(r.name) (\(store.powerName(r.to)))\(r.open ? "" : ", \(r.why)")")
+                        .font(.caption).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 

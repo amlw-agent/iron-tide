@@ -84,7 +84,7 @@ Phase 2: pay 5 credits per attempt, up to 3 attempts, roll d10 per attempt, hit 
 - **Japan: Carrier doctrine.** Carriers carry 3 aircraft; aircraft have +1 attack against ships.
 - **United Kingdom: Imperial shipping.** Transports cost 5; one free sea move of 1 land unit per turn between two UK-owned coastal regions.
 - **Germany: Armored doctrine.** In the first round of an attack from its own territory, tanks hit on 7.
-- **United States: Arsenal.** Every hub gets +2 production capacity; research attempts cost 4.
+- **United States: Arsenal of democracy.** US income grows by 1 each round after the first, up to +6. Each US turn the US pays Lend-Lease out of that growth, up to 4 credits: 1 to the UK while no German submarine is in the North Sea, North Atlantic or Western Approaches, and 1 to Russia for each open route (Arctic convoys: not winter and no Axis ships in the Barents Sea; Persian corridor: the Allies hold Iran and Russia holds the Caucasus; Pacific route: Russia holds the Far East and no Axis ships in the Okhotsk Sea or North Pacific). Every US hub also gets +2 production capacity; research attempts cost 4. Russia starts with 3 infantry in the Far East.
 - **Russia: Mass levy.** Place 1 free infantry in each hub it holds; if Russia loses a region its captor gets no income from it for one turn.
 
 ## 10. Start balance tuning (simulator)

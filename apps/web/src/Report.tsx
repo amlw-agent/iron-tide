@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { RULES, POWERS, powerStats, teamStats, powerLuck, knownTech, TECH_INFO, techText, type Breakthrough, type GameState, type PowerId, type RoundStat, type UnitType, POWER_ABILITIES } from "@game/engine";
+import { RULES, POWERS, powerStats, teamStats, powerLuck, knownTech, TECH_INFO, techText, type Breakthrough, type GameState, type PowerId, type RoundStat, type UnitType, POWER_ABILITIES, lendLeaseStatus } from "@game/engine";
 import { powerColor } from "./MapView";
 import { teamColors } from "@game/design";
 
@@ -96,6 +96,12 @@ export function Report({ game, viewer = null }: { game: GameState; viewer?: Powe
               <span className="tname"><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}</span>
               <span className="abil"><b>{POWER_ABILITIES[p].name}.</b> {POWER_ABILITIES[p].text}</span>
             </div>))}</div>
+          {(() => { const ll = lendLeaseStatus(game); return (
+            <div className="techlist lendlease">
+              <span className="abil"><b>Lend-Lease routes this round.</b> US mobilisation +{ll.bonus}; this turn it would send {ll.aid} ({ll.ukAid} to the UK, {ll.ruAid} to Russia).</span>
+              {ll.routes.map((r) => (
+                <span key={r.id} className="abil"><b>{r.open ? "Open" : "Cut"}:</b> {r.name} ({RULES.factions[r.to].name}){r.open ? "" : `, ${r.why}`}</span>))}
+            </div>); })()}
         </section>
       )}
       {game.toggles.research && (

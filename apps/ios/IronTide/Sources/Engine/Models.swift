@@ -227,7 +227,10 @@ struct WarReportVM: Decodable, Sendable {
     struct Point: Decodable, Sendable { let round: Int; let power: String; let income, regions, value, vp: Int; let luck: Double }
     let teams: [Team]
     let powers: [Power]
+    struct LendRoute: Decodable, Sendable, Identifiable { let id, name, to, why: String; let open: Bool }
+    struct LendLease: Decodable, Sendable { let bonus, ukAid, ruAid, aid: Int; let routes: [LendRoute] }
     let abilities: Bool?
+    let lendLease: LendLease?
     let tech: [Tech]?
     let history: [Point]
     let luck: [PanelVM.PowerLuck]
