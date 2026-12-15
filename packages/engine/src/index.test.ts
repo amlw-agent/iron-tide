@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast } from "./index";
+import { botAction, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -917,5 +917,27 @@ describe("victory points are decided at the end of the round", () => {
     s = botTurn(s);
     expect(s.winner).not.toBeNull();
     expect(s.winReason).toMatch(/round|threshold/);
+  });
+});
+
+describe("bot and submarines", () => {
+  const setup = (ships: Unit["type"][]) => {
+    const s = newGame(1, { research: false });
+    s.active = "A"; s.phase = "combat_move";
+    const unit = (id: string, type: Unit["type"], owner: PowerId, loc: string) =>
+      ({ id, type, owner, loc, dmg: 0, moves: 6, m0: 6, from: loc }) as Unit;
+    s.units = [unit("sub", "submarine", "G", "mid_atl"), unit("air", "bomber", "A", "atl_seaboard"),
+      ...ships.map((t, i) => unit(`ship${i}`, t, "A", "nw_atl"))];
+    return s;
+  };
+  const hunters = (s: GameState) => {
+    const a = botAction(s);
+    return a.type === "move" && a.to === "mid_atl" ? a.unitIds : [];
+  };
+  it("does not send aircraft alone after a submarine they cannot hit", () => {
+    expect(hunters(setup([]))).toEqual([]);
+  });
+  it("hunts it when a destroyer can go along", () => {
+    expect(hunters(setup(["destroyer"]))).not.toEqual([]);
   });
 });
