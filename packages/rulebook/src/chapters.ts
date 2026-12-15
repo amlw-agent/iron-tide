@@ -51,7 +51,7 @@ const turn = (): Chapter => ({
       "**Attack moves.** Move the units that will fight. Every move here must end in an enemy-held or neutral territory, or in a sea zone holding enemy ships. Also allowed now: land units boarding a transport, loaded transports sailing to a landing, and battleships and cruisers moving beside an enemy coast to shell a landing. Repositioning waits for the support move.",
       "**Combat.** Resolve each contested location, in any order you choose. Fight round by round or all at once.",
       "**Support moves.** Non-combat moves: reposition, reinforce, bring aircraft home. Aircraft must land safely by the end of this phase.",
-      "**Deploy.** Place your reserve units at your industrial facilities (ships go in a sea zone beside the facility).",
+      "**Deploy.** Place your reserve units at your industrial facilities (ships go in a sea zone beside the facility). Anything still in reserve when you end the turn is lost, and its cost is not refunded.",
       "**Income.** Collect credits, then check for victory. The next power begins.",
     ),
     tip("Movement is spent per step. Moving one territory or one sea zone costs 1. Units never lose movement by being close to enemies."),

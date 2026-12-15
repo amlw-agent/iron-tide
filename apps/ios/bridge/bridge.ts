@@ -2,7 +2,7 @@
 // from apps/web (selection, attack planning, undo, bots), exposed as `IronTide.dispatch(json) -> json`.
 // Swift only draws the returned view model and reports what the player touched.
 import {
-  RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
+  RULES, POWERS, SEA_NAMES, idleAdvance, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, powerProfit, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
   canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, diaryView, teamOfPower, CHAT_MAX,
@@ -36,6 +36,8 @@ interface UI {
   selected: string | null; picked: string[]; mode: "move" | "uk"; deployUnit: UnitType | null; deployHub: string | null;
   build: boolean; raidMode: boolean; plan: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean; battleView: "2d" | "3d";
   chatAs: PowerId | null; chatSeen: number;
+  /** Set while the "move on without doing anything?" dialog is up (same wording as the web, from the engine). */
+  advanceAsk: { title: string; body: string; confirm: string } | null;
   /** War diary filters: power (null = all), round (-1 = current, 0 = whole war), troop moves shown. */
   dPower: PowerId | null; dRound: number; dMoves: boolean;
   /** Dice from the research just rolled, shown until the player dismisses them (as the web ResearchModal). */
@@ -68,7 +70,7 @@ const tally = (us: { type: string }[]) => {
 let session: Session | null = null;
 // Beta: the 3D cinematic battle is switched off (paid art licence), so battles are always the 2D board. Flip to re-enable.
 const ENABLE_3D_BATTLES = false;
-const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d", chatAs: null, chatSeen: 0, research: null, dPower: null, dRound: -1, dMoves: false });
+const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d", chatAs: null, chatSeen: 0, advanceAsk: null, research: null, dPower: null, dRound: -1, dMoves: false });
 let ui = freshUI();
 let toast: string | null = null;
 let replays: { replay: Replay; outcome: string }[] = [];
@@ -376,9 +378,21 @@ function handle(e: any) {
     }
     case "endPhase": {
       if (!human()) break;
+      const g = session.game, left = g.phase === "deploy" ? g.reserve[g.active].length : 0;
+      const room = g.heldHubs.some((h) => (g.deployed[h] ?? 0) < hubCapacity(g, h));
+      const ask = left
+        ? { title: "End turn without deploying everything?", body: `${left} purchased unit${left > 1 ? "s are" : " is"} still undeployed${room ? "" : " (your facilities are full)"}. Undeployed units are not placed on the map and the credits you spent on them are lost.`, confirm: "End turn and lose them" }
+        : idleAdvance(g, session.history, session.acts);
+      if (ask) { ui.advanceAsk = { title: ask.title, body: ask.body, confirm: ask.confirm }; break; }
+    }
+    // falls through: nothing to ask, or the player confirmed
+    case "advanceConfirm": {
+      if (!human()) break;
+      ui.advanceAsk = null;
       clearPick(); ui.deployUnit = null; ui.deployHub = null; ui.build = false;
       act({ type: "endPhase" }); break;
     }
+    case "advanceCancel": ui.advanceAsk = null; break;
     case "raid": act({ type: "raid", unitId: e.unitId }); break;
     case "bombardTarget": act({ type: "bombardTarget", shipId: e.shipId, loc: e.loc }); break;
     case "undo": {
@@ -472,6 +486,7 @@ function panel(game: GameState) {
     out.researchResult = { power: r.power, name: RULES.factions[r.power].name, cost: r.cost,
       attempts: r.attempts.map((a) => ({ roll: a.roll, hit: a.hit, name: a.tech ? TECH_INFO[a.tech].name : null, text: a.tech ? techText(a.tech, "Your") : null })) };
   }
+  if (ui.advanceAsk) out.advanceAsk = ui.advanceAsk;
   if (ui.build) out.help = "Tap a highlighted territory to build a facility there (ready next turn).";
   if (ui.deployHub) out.help = "Now tap a highlighted sea zone beside the facility.";
   if (me && ph === "research") {

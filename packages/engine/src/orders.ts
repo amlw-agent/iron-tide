@@ -357,3 +357,32 @@ export function moveLegs(game: GameState, startAt?: Map<string, string>): MoveLe
   }
   return [...m.values()];
 }
+
+/** What to ask a player who moves on from a phase without having done anything in it. */
+export interface IdleAdvance { phase: Phase; title: string; body: string; confirm: string }
+
+/**
+ * The confirmation owed when the active power presses "next phase" having taken no action in the current one, else null.
+ * Purely a UI aid for the web and iOS apps (so both agree): the engine itself still lets any phase be skipped, and bots never ask.
+ * Combat and deploy never ask: battles are mandatory, and unplaced units get their own warning.
+ * Purchase and combat-move read the game state itself (units bought, diary of this turn's moves), so they survive a reload and an undo.
+ * Noncombat has to read the undo stack and its action log, which only line up one-to-one in a live session; when they don't, it stays quiet rather than guess.
+ */
+export function idleAdvance(game: GameState, history: GameState[], acts: Action[]): IdleAdvance | null {
+  const p = game.active, phase = game.phase;
+  const aligned = canCancelOrders(history, acts);
+  const did = aligned && acts.some((a, i) => history[i]!.phase === phase && a.type !== "endPhase" && a.type !== "chat");
+  const turnNotes = (kinds: string[]) => (game.diary ?? []).some((d) => d.round === game.round && d.power === p && kinds.includes(d.kind));
+  switch (phase) {
+    case "purchase":
+      if (game.reserve[p].length || turnNotes(["industry"])) return null;
+      return { phase, title: "Buy nothing this turn?", body: "You have not bought any units or touched a facility. Moving on means nothing will be deployed at the end of this turn.", confirm: "Skip purchase" };
+    case "combat_move":
+      if (turnNotes(["move", "raid"])) return null;
+      return { phase, title: "Make no attacks or advances?", body: "You have not moved any units yet. Moving on means there will be no battles this turn.", confirm: "Skip to combat" };
+    case "noncombat":
+      if (!aligned || did) return null;
+      return { phase, title: "Finish without any support moves?", body: "You have not moved any units in this phase. Moving on goes to deployment.", confirm: "Skip support moves" };
+    default: return null;
+  }
+}

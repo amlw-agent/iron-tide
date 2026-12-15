@@ -40,6 +40,7 @@ struct GameView: View {
         }
         .overlay {
             if let r = game.panel.researchResult { ResearchDialog(r: r) { store.send(["kind": "closeResearch"]) } }
+            if let a = game.panel.advanceAsk { AdvanceDialog(ask: a, confirm: { store.send(["kind": "advanceConfirm"]) }, cancel: { store.send(["kind": "advanceCancel"]) }) }
         }
         .onChange(of: sheet) { _, s in store.paused = s != nil }
         .onDisappear { store.paused = false }

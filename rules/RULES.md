@@ -53,7 +53,7 @@ Two-HP units heal fully at the start of their owner's turn. Aircraft on a sunk c
 4. **Attack move:** only units that will fight may move now. A move must end in an enemy-held or neutral territory, or in a sea zone holding enemy units. Also allowed: land units boarding a transport, loaded transports sailing to the landing, and battleships/cruisers sailing to a sea zone beside an enemy or neutral coast to shell a landing. All other repositioning (including aircraft returning, reinforcing friendly territory, empty transports) waits for the support move.
 5. **Combat:** resolve each contested location in an order the player chooses.
 6. **Support move:** non-combat moves; aircraft land.
-7. **Deploy:** place reserve units at hubs held since the turn began, up to capacity.
+7. **Deploy:** place reserve units at hubs held since the turn began, up to capacity. Units left in reserve at the end of the turn are lost (no refund).
 8. **Income and victory check.**
 
 Async: a turn is one validated order submission. On timer expiry the engine submits an automatic pass (no purchase, no moves) **[?] or a configurable auto-defend policy?**.
