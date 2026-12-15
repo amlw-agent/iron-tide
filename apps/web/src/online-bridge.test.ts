@@ -54,6 +54,14 @@ describe("online match through the bridge", () => {
     expect(v.game.header.phase).not.toBe(phase);
   });
 
+  it("automatch: passes the turn to the open seat straight away", () => {
+    const v = send({ kind: "onlineNew", matchId: "auto", seed: 5, toggles: {}, players: 2, hostGroup: 0, turnHours: 24, auto: true, joined: [true, false], names });
+    expect(v.game.header.bot).toBe(false);
+    expect(v.game.online.handoff).toMatchObject({ over: false, to: 1 }); // Japan moves first and belongs to the open seat
+    const sent = send({ kind: "onlineSent" });
+    expect(sent.game.online.waitingFor.power).toBe("Japan");
+  });
+
   it("refuses data from something else", () => {
     const v = send({ kind: "onlineLoad", matchId: "x", data: "{}", me: 0, joined: [true], holdsTurn: true, names });
     expect(v.toast).toMatch(/could not be read/);

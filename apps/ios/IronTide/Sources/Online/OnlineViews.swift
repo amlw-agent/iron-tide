@@ -13,10 +13,14 @@ struct OnlineLobbyView: View {
     @State private var players = 2
     @State private var side = 0
     @State private var hours = 24.0
+    @State private var limitInfo = false
     @State private var toggles = ["research": true, "power_abilities": true, "loot": true, "neutral_penalty": true,
                                   "panama_canal": true, "suez_canal": true, "impassable_borders": true, "arctic_winter": true]
 
     private var sides: [[String]] { store.rules.onlineSplits["\(players)"] ?? [] }
+    private var pending: PendingMatch {
+        PendingMatch(seed: .random(in: 1..<1_000_000_000), toggles: toggles, players: players, hostGroup: side, turnHours: hours)
+    }
     private func label(_ g: [String]) -> String { g.map(store.powerName).joined(separator: " and ") }
 
     var body: some View {
@@ -30,9 +34,17 @@ struct OnlineLobbyView: View {
                     Text("Friends you invite get the other sides. A side nobody has joined yet is played by a bot until its player arrives.")
                         .font(.caption).foregroundStyle(Theme.dim)
                 }
-                Section("Turn time limit (soft)") {
-                    Picker("Time per turn", selection: $hours) {
-                        ForEach([12.0, 24, 48, 72, 168], id: \.self) { Text($0 == 168 ? "7 days" : "\(Int($0)) hours").tag($0) }
+                Section("Turn time limit") {
+                    HStack {
+                        Picker("Time per turn", selection: $hours) {
+                            ForEach([12.0, 24, 48, 72, 168], id: \.self) { Text($0 == 168 ? "7 days" : "\(Int($0)) hours").tag($0) }
+                        }
+                        Button { limitInfo.toggle() } label: { Image(systemName: "info.circle") }
+                            .buttonStyle(.plain).foregroundStyle(Theme.brass).accessibilityLabel("About time limits")
+                    }
+                    if limitInfo {
+                        Text("Time limits are soft. You get reminders 12, 6 and 1 hour before the limit, but nobody is skipped if they run late.")
+                            .font(.footnote).foregroundStyle(Theme.dim)
                     }
                 }
                 Section("Rules") {
@@ -43,9 +55,17 @@ struct OnlineLobbyView: View {
                 Section {
                     Button("Choose friends and start") {
                         store.online.start()
-                        store.online.create(PendingMatch(seed: .random(in: 1..<1_000_000_000), toggles: toggles, players: players, hostGroup: side, turnHours: hours))
+                        store.online.create(pending)
                         done()
                     }.buttonStyle(.brassProminent)
+                    Button("Find a game with these settings") {
+                        store.online.start()
+                        store.online.find(pending)
+                        done()
+                    }.buttonStyle(.brass)
+                    Button("Add a friend", systemImage: "person.badge.plus") { store.online.addFriend() }
+                } footer: {
+                    Text("Find a game pairs you with another Iron Tide player through Game Center. Your game opens now and starts once someone joins: your first turn is passed to the open seat.")
                 }
             }
             .onChange(of: players) { side = 0 }
@@ -65,6 +85,12 @@ struct OnlineListView: View {
         let service = store.online
         NavigationStack {
             List {
+                Section("Friends") {
+                    Button("Show my friends", systemImage: "person.2") { service.showFriends() }
+                    Button("Add a friend", systemImage: "person.badge.plus") { service.addFriend() }
+                    Text("Game Center keeps your friends list. To remove a friend, use Apple's friends list or Settings > Game Center; apps cannot remove friends.")
+                        .font(.caption).foregroundStyle(Theme.dim)
+                }
                 if !service.signedIn {
                     Section {
                         Text(service.signInNote ?? "Signing in to Game Center…").font(.footnote).foregroundStyle(Theme.dim)
@@ -106,7 +132,7 @@ struct OnlineBanner: View {
     }
 
     private var text: String {
-        if let w = online.waitingFor { return "Waiting for \(w.player ?? "a friend") (\(w.power))" + (deadline.map { ". Soft limit \($0)." } ?? ".") }
+        if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent") (\(w.power))" + (deadline.map { ". Soft limit \($0)." } ?? ".") }
         if online.holdsTurn { return "Your turn" + (deadline.map { ". Please play by \($0)." } ?? ".") }
         return "Online game finished."
     }

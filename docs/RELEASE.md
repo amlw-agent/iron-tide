@@ -61,7 +61,7 @@ After any merge to main: republish the preview artifact, pull main in ~/AA1942, 
 - [ ] (J) App Store Connect > the app > Game Center: enable it (no leaderboards or achievements needed). Allow about 30 minutes for Apple to recognise it.
 - [ ] (C) After `xcodegen`, confirm the Game Center capability is on the app id and `IronTide.entitlements` is in the target. Personal Team signing is not enough for Game Center: use the paid team.
 - [ ] (J) Two sandbox Game Center accounts, signed in under Settings > Game Center on each phone.
-- [ ] (Mac thread) On TestFlight builds, check: friend invitation through the matchmaker, the matchmaker creating a match we can open, the turn notification on a locked phone, reminders appearing after the turn is seen, finishing a match.
+- [ ] (Mac thread) On TestFlight builds, check: friend invitation through the matchmaker, the matchmaker creating a match we can open, the turn notification on a locked phone, reminders appearing after the turn is seen, finishing a match, Find a game pairing two phones, the friends list and add-friend sheet.
 - [ ] Update the App Store Connect privacy answers and `docs/PRIVACY.md` (Game Center, local notifications). The app still sends nothing to us.
 
 ## Before general availability (multiplayer)
