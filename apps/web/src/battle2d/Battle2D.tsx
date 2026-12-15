@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RULES } from "@game/engine";
 import type { Replay } from "../combat3d/replay";
-import { drawOps, drawScene, spriteKey, type Sprites } from "./draw2d";
+import { drawScene, spriteKey, type Sprites } from "./draw2d";
 import { buildScene2D, tallies, type RollEvent, type Scene2D } from "./scene2d";
 import "./b2d.css";
 
@@ -9,24 +9,29 @@ export interface Battle2DProps { replay: Replay; outcome?: string; onClose: () =
 const BASE = import.meta.env.BASE_URL ?? "/";
 const SPEEDS = [1, 2, 4];
 
-/** Loads each distinct owner/type sprite once. A missing file just leaves a plain coloured block. */
-function loadSprites(s: Scene2D): Promise<Sprites> {
-  const out: Sprites = new Map();
-  const jobs = [...new Set(s.actors.map(spriteKey))].map((k) => new Promise<void>((done) => {
-    const img = new Image(); img.onload = img.onerror = () => done(); img.src = `${BASE}pieces/${k}.png`; out.set(k, img);
-  }));
-  return Promise.all(jobs).then(() => out);
+type Man = Record<string, { w: number; h: number; ax: number; ay: number }>;
+let manifest: Promise<Man> | null = null;
+const loadImg = (src: string) => new Promise<HTMLImageElement | undefined>((done) => { const img = new Image(); img.onload = () => done(img); img.onerror = () => done(undefined); img.src = src; });
+/** Loads the baked backdrop and each distinct owner/type/facing sprite once. A missing file leaves a plain block / flat colour. */
+function loadArt(s: Scene2D): Promise<{ sprites: Sprites; bg?: HTMLImageElement }> {
+  manifest ??= fetch(`${BASE}battle2d/sprites.json`).then((r) => r.json() as Promise<Man>).catch(() => ({}));
+  return manifest.then(async (man) => {
+    const sprites: Sprites = new Map();
+    const keys = [...new Set(s.actors.map(spriteKey))];
+    const [bg] = await Promise.all([loadImg(`${BASE}battle2d/bg/${s.bg}.jpg`), ...keys.map(async (k) => { const img = await loadImg(`${BASE}battle2d/sprites/${k}.webp`); const m = man[k]; if (img && m) sprites.set(k, { img, ...m }); })]);
+    return { sprites, bg };
+  });
 }
 
 export function Battle2D({ replay, outcome, onClose }: Battle2DProps) {
   const scene = useMemo(() => buildScene2D(replay), [replay]);
   const cv = useRef<HTMLCanvasElement>(null);
-  const [sprites, setSprites] = useState<Sprites | null>(null);
+  const [art, setArt] = useState<{ sprites: Sprites; bg?: HTMLImageElement } | null>(null); const sprites = art?.sprites ?? null;
   const [speed, setSpeed] = useState(1);
   const speedRef = useRef(1); speedRef.current = speed;
   const clock = useRef(0);
   const [hud, setHud] = useState({ banner: scene.name, done: false, atk: 0, def: 0, ap: { a: 0, d: 0 }, dp: { a: 0, d: 0 }, rolls: [] as RollEvent[] });
-  useEffect(() => { let live = true; loadSprites(scene).then((s) => { if (live) setSprites(s); }); return () => { live = false; }; }, [scene]);
+  useEffect(() => { let live = true; loadArt(scene).then((s) => { if (live) setArt(s); }); return () => { live = false; }; }, [scene]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" || e.key === " ") { e.preventDefault(); onClose(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   useEffect(() => { if (!hud.done) return; const t = setTimeout(onClose, 4200); return () => clearTimeout(t); }, [hud.done, onClose]);
 
@@ -35,9 +40,7 @@ export function Battle2D({ replay, outcome, onClose }: Battle2DProps) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const fit = () => { const r = c.getBoundingClientRect(); c.width = Math.max(2, Math.round(r.width * dpr)); c.height = Math.max(2, Math.round(r.height * dpr)); };
     fit(); const ro = new ResizeObserver(fit); ro.observe(c);
-    // terrain is painted once and reused every frame
-    const ground = document.createElement("canvas"); ground.width = scene.w; ground.height = scene.h;
-    drawOps(ground.getContext("2d")!, scene.ground);
+    const ground = art?.bg;
     const ctx = c.getContext("2d")!;
     let raf = 0, last = performance.now(), shown = -1, bannerI = -1;
     const paint = (t: number) => {
@@ -66,12 +69,12 @@ export function Battle2D({ replay, outcome, onClose }: Battle2DProps) {
     raf = requestAnimationFrame(frame);
     if (import.meta.env.DEV) { const w = window as unknown as Record<string, unknown>; w.__b2dScene = scene; w.__b2dSeek = (t: number) => { clock.current = t; paint(t); }; }
     return () => { cancelAnimationFrame(raf); ro.disconnect(); };
-  }, [scene, sprites]);
+  }, [scene, art]);
 
   const name = (o: string) => (o === "N" ? "Neutral" : RULES.factions[o as keyof typeof RULES.factions]?.name ?? o);
   const col = (o: string) => RULES.factions[o as keyof typeof RULES.factions]?.color ?? "#999";
   const card = (side: "atk" | "def") => ({ side, owner: side === "atk" ? replay.attackerOwner : replay.defenderOwner, n: side === "atk" ? hud.atk : hud.def, p: side === "atk" ? hud.ap : hud.dp });
-  const cards = replay.atkEast ? [card("def"), card("atk")] : [card("atk"), card("def")];
+  const cards = [card("atk"), card("def")];
   return (
     <div className="b2d" role="dialog" aria-label="Battle">
       <div className="b2d-stage">
@@ -96,7 +99,7 @@ export function Battle2D({ replay, outcome, onClose }: Battle2DProps) {
           <button className="primary" onClick={onClose}>{hud.done ? "Continue" : "Skip ⏭"}</button>
         </div>
         {hud.done && <div className="b2d-result" onClick={onClose}><div>{outcome || "Battle ends"}</div><small>tap to continue</small></div>}
-        {!sprites && <div className="b2d-result" style={{ fontSize: 14 }}>Laying out the board…</div>}
+        {!art && <div className="b2d-result" style={{ fontSize: 14 }}>Laying out the board…</div>}
       </div>
     </div>
   );

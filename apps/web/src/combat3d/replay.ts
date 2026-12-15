@@ -67,7 +67,7 @@ export function replayFromReport(report: BattleReport, from = 0, owners?: { atk?
   const reg = RULES.regions[report.loc];
   return {
     key: `${report.loc}:${from}:${hist.length}:${report.rounds}`, loc: report.loc, name: reg?.name ?? report.loc.replace(/_/g, " "), sea: RULES.seaZones.includes(report.loc),
-    terrain: reg?.terrain ?? "sea", amphib: !!report.amphib, ...((b) => ({ bearing: b.deg, atkEast: b.atkEast }))(battleBearing(report.loc, report.attacker, !!report.amphib)), units, rounds, seed: hash(`${report.loc}:${from}:${report.rounds}`),
+    terrain: reg?.terrain ?? "sea", amphib: !!report.amphib, ...((b) => ({ bearing: b.deg, atkEast: b.atkEast }))(battleBearing(report.loc, report.attacker, !!report.amphib)), units, rounds, seed: hash(`${report.loc}:${from}`),
     attackerOwner: owners?.atk ?? att[0]?.owner ?? report.attacker, defenderOwner: owners?.def ?? dfn[0]?.owner ?? "N",
   };
 }

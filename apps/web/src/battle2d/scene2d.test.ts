@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply, botAction, newGame, type GameState } from "@game/engine";
 import { replayFromReport } from "../combat3d/replay";
-import { aliveAt, buildScene2D, posAt, tallies, W, H } from "./scene2d";
+import { ISO, aliveAt, buildScene2D, posAt, project, tallies, unproject, W, H } from "./scene2d";
 
 function battles(max: number) {
   let g: GameState = newGame(12345, { research: true, power_abilities: true, loot: true, neutral_penalty: true, panama_canal: true, suez_canal: true });
@@ -48,14 +48,25 @@ describe("buildScene2D", () => {
       for (const a of s.actors) { const p = posAt(a, s.dur / 2); expect(Number.isFinite(p.x)).toBe(true); }
     }
   });
-  it("attackers stand on the side the real map says", () => {
-    const rp = reps[0]!;
-    for (const east of [false, true]) {
-      const s = buildScene2D({ ...rp, atkEast: east });
-      const atk = s.actors.filter((a) => a.side === "atk" && !a.sea), def = s.actors.filter((a) => a.side === "def");
-      if (!atk.length || !def.length) continue;
-      const mean = (xs: number[]) => xs.reduce((t, x) => t + x, 0) / xs.length;
-      expect(mean(atk.map((a) => a.path[0]!.x)) < mean(def.map((a) => a.path[0]!.x))).toBe(!east);
+  it("land units stand on land, ships in water, and the shore is where the backdrop puts it", () => {
+    for (const rp of reps) {
+      const s = buildScene2D(rp);
+      const plane = (a: (typeof s.actors)[number]) => unproject(a.path[0]!.x, a.path[0]!.y);
+      if (s.sea) { expect(s.bg).toBe("sea"); continue; }
+      for (const a of s.actors) {
+        const [x] = plane(a);
+        if (a.sea) expect(x).toBeLessThan(ISO.coastX); // ships lie in the sea strip off the coast
+        else if (!a.air) expect(x).toBeGreaterThan(ISO.coastX + 20); // troops and guns never start in the surf
+      }
+      if (s.actors.some((a) => a.sea) || rp.amphib) expect(s.bg.endsWith("_coast")).toBe(true); else expect(s.bg.endsWith("_coast")).toBe(false);
     }
   });
+  it("attackers stand on the west of the picture, and the layout is the same whichever way the map says they came from", () => {
+    const rp = reps[0]!;
+    const a = buildScene2D({ ...rp, atkEast: false }), b = buildScene2D({ ...rp, atkEast: true });
+    expect(JSON.stringify(a.actors)).toBe(JSON.stringify(b.actors));
+    const atk = a.actors.filter((x) => x.side === "atk" && !x.sea), def = a.actors.filter((x) => x.side === "def");
+    if (atk.length && def.length) { const m = (xs: number[]) => xs.reduce((t, x) => t + x, 0) / xs.length; expect(m(atk.map((x) => unproject(x.path[0]!.x, x.path[0]!.y)[0]))).toBeLessThan(m(def.map((x) => unproject(x.path[0]!.x, x.path[0]!.y)[0]))); }
+  });
+  it("projection round-trips", () => { for (const [x, y] of [[200, 100], [800, 450], [1400, 800]]) { const [px, py] = project(x!, y!); const [qx, qy] = unproject(px, py); expect(Math.abs(qx - x!)).toBeLessThan(3); expect(Math.abs(qy - y!)).toBeLessThan(3); } });
 });

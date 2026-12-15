@@ -1,4 +1,4 @@
-// Top-down 2D battle board. The scene (terrain primitives, unit paths, timed shots) is built by the shared TypeScript
+// Isometric 2D battle board. The scene (backdrop name, unit paths, timed shots, all in picture pixels) is built by the shared TypeScript
 // scene builder (apps/web/src/battle2d/scene2d.ts), so web and iOS show the same battle; this file only paints it,
 // mirroring apps/web/src/battle2d/draw2d.ts, and feeds the shared HUD (dice, counts, round banner).
 import SwiftUI
@@ -16,21 +16,45 @@ final class Battle2DClock {
     }
 }
 
+/// Baked art for one battle: the terrain backdrop and one sprite per owner/type/facing, from the app bundle
+/// (copied from apps/web/public/battle2d by `pnpm ios:assets`, flattened to b2d_* names).
+struct Battle2DArt {
+    struct Sprite { let image: UIImage; let w, h, ax, ay: Double }
+    let bg: UIImage?
+    let sprites: [String: Sprite]
+
+    static func key(_ a: Scene2D.Actor) -> String { "\(a.owner)_\(a.type)_\(a.face > 0 ? "r" : "l")" }
+
+    static func load(for scene: Scene2D) -> Battle2DArt {
+        func image(_ name: String, _ ext: String) -> UIImage? {
+            guard let url = Bundle.main.url(forResource: name, withExtension: ext) else { return nil }
+            return UIImage(contentsOfFile: url.path)
+        }
+        var meta: [String: [String: Double]] = [:]
+        if let url = Bundle.main.url(forResource: "b2d_sprites", withExtension: "json"), let data = try? Data(contentsOf: url) {
+            meta = (try? JSONDecoder().decode([String: [String: Double]].self, from: data)) ?? [:]
+        }
+        var sprites: [String: Sprite] = [:]
+        for a in scene.actors {
+            let k = key(a)
+            if sprites[k] == nil, let m = meta[k], let img = image("b2d_\(k)", "webp"), let w = m["w"], let h = m["h"], let ax = m["ax"], let ay = m["ay"] {
+                sprites[k] = Sprite(image: img, w: w, h: h, ax: ax, ay: ay)
+            }
+        }
+        return Battle2DArt(bg: image("b2d_bg_\(scene.bg)", "jpg"), sprites: sprites)
+    }
+}
+
 struct Battle2DSceneView: View {
     let scene: Scene2D
     let hud: BattleHUD
     @State private var clock = Battle2DClock()
-    private let sprites: [String: UIImage]
+    private let art: Battle2DArt
 
     init(scene: Scene2D, hud: BattleHUD) {
         self.scene = scene
         self.hud = hud
-        var loaded: [String: UIImage] = [:]
-        for a in scene.actors {
-            let key = "\(a.owner)_\(a.type)"
-            if loaded[key] == nil, let url = Bundle.main.url(forResource: "piece_\(key)", withExtension: "png"), let image = UIImage(contentsOfFile: url.path) { loaded[key] = image }
-        }
-        sprites = loaded
+        art = Battle2DArt.load(for: scene)
     }
 
     var body: some View {
@@ -40,7 +64,11 @@ struct Battle2DSceneView: View {
             Canvas { ctx, size in
                 var c = ctx
                 c.scaleBy(x: size.width / scene.w, y: size.height / scene.h)
-                Battle2DPainter.ops(&c, scene.ground)
+                if let bg = art.bg {
+                    c.draw(Image(uiImage: bg), in: CGRect(x: 0, y: 0, width: scene.w, height: scene.h))
+                } else {
+                    c.fill(Path(CGRect(x: 0, y: 0, width: scene.w, height: scene.h)), with: .color(Color(hex: scene.sea ? "#2a4a5a" : "#9a8a60")))
+                }
             }
             .aspectRatio(scene.w / scene.h, contentMode: .fit)
             .overlay {
@@ -49,7 +77,7 @@ struct Battle2DSceneView: View {
                     Canvas { ctx, size in
                         var c = ctx
                         c.scaleBy(x: size.width / scene.w, y: size.height / scene.h)
-                        Battle2DPainter.paint(&c, scene, t, sprites)
+                        Battle2DPainter.paint(&c, scene, t, art.sprites)
                     }
                 }
             }
@@ -156,10 +184,8 @@ enum Battle2DPainter {
     static func ramp(_ x: Double) -> Double { max(0, min(1, x)) }
     static func ease(_ x: Double) -> Double { let c = ramp(x); return c * c * (3 - 2 * c) }
 
-    static func size(_ a: Scene2D.Actor) -> Double {
-        let base: [String: Double] = ["infantry": 70, "artillery": 118, "tank": 130, "aa_gun": 96, "fighter": 118, "bomber": 150, "submarine": 128, "destroyer": 150, "cruiser": 168, "carrier": 190, "battleship": 190, "transport": 160]
-        return (base[a.type] ?? 100) * a.sc
-    }
+    /// Height (in picture pixels) an aircraft hovers above its shadow; matches ISO.lift in scene2d.ts.
+    static let lift: Double = 96
 
     static func position(_ a: Scene2D.Actor, _ t: Double) -> CGPoint {
         let p = a.path
@@ -173,13 +199,13 @@ enum Battle2DPainter {
         return CGPoint(x: p[p.count - 1].x, y: p[p.count - 1].y)
     }
 
-    static func paint(_ ctx: inout GraphicsContext, _ s: Scene2D, _ t: Double, _ sprites: [String: UIImage]) {
+    static func paint(_ ctx: inout GraphicsContext, _ s: Scene2D, _ t: Double, _ sprites: [String: Battle2DArt.Sprite]) {
         // shell scars stay on the ground once the blast has gone
         for sh in s.shots where sh.hit && !sh.water && sh.kind != "flak" && t >= sh.t1 {
             let k = min(1, (t - sh.t1) / 0.4) * (sh.big ? 1 : 0.6)
             let m = sh.big ? 1.3 : 0.8
             var c = ctx; c.opacity = 0.3 * k
-            c.fill(Path(ellipseIn: CGRect(x: sh.to[0] - 15 * m, y: sh.to[1] + 3 - 8 * m, width: 30 * m, height: 16 * m)), with: .color(Color(hex: "#17110a")))
+            c.fill(Path(ellipseIn: CGRect(x: sh.to[0] - 15 * m, y: sh.to[1] + 14 - 8 * m, width: 30 * m, height: 16 * m)), with: .color(Color(hex: "#17110a")))
         }
         var recoil: [String: Double] = [:]
         for sh in s.shots {
@@ -190,7 +216,7 @@ enum Battle2DPainter {
             if a.air != b.air { return !a.air }
             return position(a, t).y < position(b, t).y
         }
-        for a in order { actor(&ctx, a, t, sprites["\(a.owner)_\(a.type)"], recoil[a.id] ?? 0) }
+        for a in order { actor(&ctx, a, t, sprites[Battle2DArt.key(a)], recoil[a.id] ?? 0) }
         for sh in s.shots where t >= sh.t0 - 0.01 && t < sh.t1 + 1.5 { shot(&ctx, sh, t) }
         ops(&ctx, s.overlay)
     }
@@ -205,44 +231,54 @@ enum Battle2DPainter {
         c.fill(Path(ellipseIn: CGRect(x: x - rx, y: y - ry, width: rx * 2, height: ry * 2)), with: .color(Color(hex: color)))
     }
 
-    private static func actor(_ ctx: inout GraphicsContext, _ a: Scene2D.Actor, _ t: Double, _ image: UIImage?, _ recoil: Double) {
+    private static func actor(_ ctx: inout GraphicsContext, _ a: Scene2D.Actor, _ t: Double, _ sp: Battle2DArt.Sprite?, _ recoil: Double) {
         let dead = a.dieAt != nil && t >= a.dieAt!
         let since = dead ? t - a.dieAt! : 0
-        let p = position(a, t), w = size(a)
-        let idle = dead ? 0 : sin(t * 1.7 + hash(a.id) * 6.28) * (a.air ? 3 : a.sea ? 2.4 : 0.8)
-        let lift: Double = a.air ? 20 : 0
-        let x = p.x - Double(a.face) * recoil * 7, y = p.y + idle
-        if dead { oval(ctx, p.x, p.y + 4, w * 0.3, w * 0.14, "#14100a", min(0.4, since * 1.2)) }
-        if dead && a.air && since > 0.6 { return }
-        let fade = dead ? (a.air ? 1 - ramp(since / 0.5) : 0.38) : 1
-        oval(ctx, x + 4 + lift * 0.5, y + w * 0.16 + lift, w * 0.42, w * 0.17, "#0a0804", 0.28 * fade)
-        if !a.air {
-            let ring = Path(ellipseIn: CGRect(x: x - w * 0.46, y: y + w * 0.12 - w * 0.2, width: w * 0.92, height: w * 0.4))
-            var c = ctx; c.opacity = 0.9 * fade
-            c.stroke(ring, with: .color(Color(hex: a.color)), lineWidth: 3)
-            c.opacity = 0.18 * fade
-            c.fill(ring, with: .color(Color(hex: a.color)))
+        let p = position(a, t)
+        let u = max(0.62, min(1.1, a.sc)) * (a.sea ? 0.8 : 1)
+        let idle = dead ? 0 : sin(t * 1.7 + hash(a.id) * 6.28) * (a.air ? 2.5 : a.sea ? 1.6 : 0)
+        let lift: Double = a.air ? Battle2DPainter.lift * u : 0
+        let x = p.x - Double(a.face) * recoil * 3, y = p.y + idle
+        let w = sp.map { $0.w * 0.5 * u } ?? 60 * u, h = sp.map { $0.h * 0.5 * u } ?? 40 * u
+        if dead && a.air && since > 0.7 { return }
+        if dead && a.sea && since > 1.8 { return }
+        let fade = dead ? (a.air ? 1 - ramp(since / 0.6) : a.sea ? 1 - ramp(since / 1.8) : 0.5) : 1
+        let sink = dead && a.sea ? ramp(since / 1.8) * h * 0.35 : 0
+        // scorch where it fell
+        if dead && !a.air && !a.sea { oval(ctx, p.x, p.y, w * 0.34, w * 0.15, "#14100a", min(0.45, since * 1.2)) }
+        // soft ground shadow (the light comes from the upper left) and, for ships, a ring of foam on the waterline
+        do {
+            var c = ctx; c.opacity = (a.air ? 0.22 : 0.3) * fade
+            let sx = x + w * (a.air ? 0.1 : 0.12) + lift * 0.45, sy = y + w * 0.03 + lift * 0.1
+            let rx = w * (a.air ? 0.34 : 0.4), ry = w * (a.air ? 0.12 : 0.15)
+            var shadow = Path(ellipseIn: CGRect(x: -rx, y: -ry, width: rx * 2, height: ry * 2))
+            shadow = shadow.applying(CGAffineTransform(rotationAngle: 0.15)).applying(CGAffineTransform(translationX: sx, y: sy))
+            c.fill(shadow, with: .color(Color(hex: "#0a0804")))
         }
-        if let image {
-            let h = w * Double(image.size.height / image.size.width)
+        if a.sea {
+            var c = ctx; c.opacity = 0.22 * fade
+            c.stroke(Path(ellipseIn: CGRect(x: x - w * 0.38, y: y + 2 - w * 0.13, width: w * 0.76, height: w * 0.26)), with: .color(Color(hex: "#eaf4f4")), lineWidth: 2)
+        } else if !a.air {
+            oval(ctx, x, y, w * 0.32, w * 0.13, a.color, 0.16 * fade)
+        }
+        if let sp {
             var c = ctx; c.opacity = fade
-            c.translateBy(x: x, y: y - lift)
-            if a.face < 0 { c.scaleBy(x: -1, y: 1) }
-            if dead && a.air { c.rotate(by: .radians(since * 2.2)); c.scaleBy(x: 1 + since * 0.3, y: 1 + since * 0.3) }
-            c.draw(Image(uiImage: image), in: CGRect(x: -w / 2, y: -h * 0.62, width: w, height: h))
+            c.translateBy(x: x, y: y - lift + sink)
+            if dead && a.air { c.rotate(by: .radians(since * 1.6)); c.translateBy(x: 0, y: since * 90) }
+            c.draw(Image(uiImage: sp.image), in: CGRect(x: -sp.ax * 0.5 * u, y: -sp.ay * 0.5 * u, width: w, height: h))
         } else {
             var c = ctx; c.opacity = fade
-            c.fill(Path(CGRect(x: x - w / 2, y: y - w * 0.3, width: w, height: w * 0.6)), with: .color(Color(hex: a.color)))
+            c.fill(Path(CGRect(x: x - w / 2, y: y - h, width: w, height: h)), with: .color(Color(hex: a.color)))
         }
         // smoke: a lingering column from damaged and wrecked pieces
         let hurt = a.hurtAt != nil && t >= a.hurtAt!
-        if hurt || dead {
+        if hurt || (dead && !(a.sea && since > 1.2)) {
             let t0 = dead ? a.dieAt! : a.hurtAt!
             let age = t - t0
             for i in 0..<4 {
                 let q = (age * 0.5 + Double(i) * 0.25).truncatingRemainder(dividingBy: 1)
                 let k = hash(a.id + String(i))
-                disc(ctx, p.x + (k - 0.5) * w * 0.4 + q * 14, p.y - lift - q * 46, 5 + q * 15, dead ? "#2b2824" : "#6c6860", (1 - q) * (dead ? 0.5 : 0.32))
+                disc(ctx, p.x + (k - 0.5) * w * 0.3 + q * 12, p.y - lift - h * 0.35 - q * 46, 5 + q * 14, dead ? "#2b2824" : "#6c6860", (1 - q) * (dead ? 0.5 : 0.32))
             }
         }
     }

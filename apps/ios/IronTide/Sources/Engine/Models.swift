@@ -205,7 +205,8 @@ struct Scene2D: Decodable, Sendable {
     let w, h, dur: Double
     let sea: Bool
     let name: String
-    let ground, overlay: [Op]
+    let bg: String
+    let overlay: [Op]
     let actors: [Actor]
     let shots: [Shot]
     let rolls: [Roll]
