@@ -81,28 +81,72 @@ struct SetupView: View {
 
 struct DiaryView: View {
     let store: GameStore
-    let entries: [DiaryVM]
+    let diary: DiaryVM
     let done: () -> Void
+
+    private func icon(_ kind: String) -> String {
+        ["round": "diamond", "income": "dollarsign.circle", "research": "sparkles", "purchase": "hammer", "move": "arrow.right", "battle": "burst", "capture": "flag", "raid": "airplane", "deploy": "shippingbox", "industry": "gearshape", "intel": "eye"][kind] ?? "circle.fill"
+    }
+
+    /// Round 0 means the whole war; the picker walks the rounds that have entries.
+    private func setRound(_ r: Int) { store.send(["kind": "diaryRound", "round": r]) }
 
     var body: some View {
         NavigationStack {
-            List(entries) { e in
-                Button {
-                    if let loc = e.loc { store.focus(on: loc); store.tap(loc); done() }
-                } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Circle().fill(store.color(e.power)).frame(width: 9, height: 9)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(e.text).font(.subheadline)
-                            Text("\(store.powerName(e.power)) · round \(e.round)").font(.caption2).foregroundStyle(.secondary)
+            List {
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            chip("All powers", on: diary.power == nil, color: nil) { store.send(["kind": "diaryPower", "power": ""]) }
+                            ForEach(diary.powers, id: \.self) { p in
+                                chip(store.powerName(p), on: diary.power == p, color: store.color(p)) { store.send(["kind": "diaryPower", "power": p]) }
+                            }
+                        }.padding(.vertical, 2)
+                    }
+                    HStack {
+                        let i = diary.rounds.firstIndex(of: diary.round)
+                        Button { if let i, i > 0 { setRound(diary.rounds[i - 1]) } } label: { Image(systemName: "chevron.left") }
+                            .disabled(i == nil || i == 0).accessibilityLabel("Previous round")
+                        Picker("Round", selection: Binding(get: { diary.round }, set: setRound)) {
+                            Text("Whole war").tag(0)
+                            ForEach(diary.rounds.reversed(), id: \.self) { r in Text("Round \(r)").tag(r) }
+                        }.pickerStyle(.menu)
+                        Button { if let i, i < diary.rounds.count - 1 { setRound(diary.rounds[i + 1]) } } label: { Image(systemName: "chevron.right") }
+                            .disabled(i == nil || i == diary.rounds.count - 1).accessibilityLabel("Next round")
+                        Spacer()
+                        Toggle("Troop moves", isOn: Binding(get: { diary.moves }, set: { store.send(["kind": "diaryMoves", "on": $0]) })).toggleStyle(.button).font(.caption)
+                    }.buttonStyle(.borderless)
+                }
+                if diary.turns.isEmpty { Text("Nothing to report.").foregroundStyle(.secondary) }
+                ForEach(diary.turns) { t in
+                    Section {
+                        ForEach(t.items) { e in
+                            Button {
+                                if let loc = e.loc { store.focus(on: loc); store.tap(loc); done() }
+                            } label: {
+                                Label { Text(e.text).font(.subheadline) } icon: { Image(systemName: icon(e.kind)).foregroundStyle(.secondary) }
+                            }.buttonStyle(.plain)
+                        }
+                    } header: {
+                        HStack(spacing: 6) {
+                            Circle().fill(store.color(t.power)).frame(width: 9, height: 9)
+                            Text(store.powerName(t.power)); Spacer(); Text("Round \(t.round)")
                         }
                     }
-                }.buttonStyle(.plain)
+                }
             }
             .navigationTitle("War diary")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done", action: done) }
         }
+    }
+
+    private func chip(_ title: String, on: Bool, color: Color?, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) { if let color { Circle().fill(color).frame(width: 8, height: 8) }; Text(title).font(.caption) }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(on ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.12), in: Capsule())
+        }.buttonStyle(.plain)
     }
 }
 
@@ -134,14 +178,17 @@ struct SettingsView: View {
                 }
                 Section {
                     Button("New game…", role: .destructive) { confirming = true }
-                        .confirmationDialog("Abandon this game and start a new one?", isPresented: $confirming, titleVisibility: .visible) {
-                            Button("Abandon game", role: .destructive) { done(); store.send(["kind": "quit"]) }
-                        }
                 }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done", action: done) }
+            .overlay {
+                if confirming {
+                    ConfirmDialog(title: "Abandon this game and start a new one?", message: nil, confirm: "Abandon game",
+                                  onConfirm: { confirming = false; done(); store.send(["kind": "quit"]) }, onCancel: { confirming = false })
+                }
+            }
             .sheet(isPresented: $showRules) { RulebookView { showRules = false } }
         }
     }

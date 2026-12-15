@@ -93,3 +93,6 @@ Battle odds on planned orders: each attack order in the "Planned orders" list sh
 Transport cargo mix: a transport carries 2 infantry, or 1 infantry plus 1 heavy unit (tank, artillery, anti-air gun of either kind), never two heavy units (engine `cargoFits`/`freeSlot(…, type)`, `HEAVY_CARGO`). Auto-load, the bot and the load action all enforce it, so web and iOS (which call the engine) match with no UI rule of their own. Rulebook text updated. No gap.
 
 Balance note for the transport cargo rule: the rule alone moved bot games from 53.4% to 59.0% Axis, so the US now starts with a second transport in the Western Atlantic (500 games: 52.7% Axis, 95% interval 48.3 to 57.1). Setup data is shared by web and iOS. No gap.
+War diary browsing: pick a power and a round (with previous/next) on both platforms. Filtering lives in the engine (`diaryView` in `packages/engine/src/diary.ts`); private research notes stay with their owner. Web `Diary.tsx`, iOS `DiaryView` fed by the bridge `diary` view model. No gap. iOS Swift unbuilt in the cloud; the Mac thread builds it.
+
+Note: iOS no longer uses stock system alerts. Research results use `ResearchDialog`, the abandon-game confirm uses `ConfirmDialog` (both in `Dialog.swift`) and the transport cargo popover is themed; they match web `.rbox` and `.cargopop`. Avoid `.alert` and `.confirmationDialog` in new iOS UI.
