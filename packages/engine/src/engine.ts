@@ -1,7 +1,7 @@
 import { RULES, POWERS, SEA_NAMES, teamOf, isSea, regionCoast, landNeighbors, coastRegions } from "./data";
 import { roll } from "./rng";
 import {
-  def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, unitById, reachable, maxMoves, canLand, freeSlot, airSeaBlock, hasReturn,
+  def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, canBoardFrom, unitById, reachable, maxMoves, canLand, freeSlot, airSeaBlock, hasReturn,
   incomeOf, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, seasonOf, lendLeaseStatus, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
 } from "./query";
@@ -124,7 +124,7 @@ function applyNeutralPenalty(s: GameState, region: string) {
 const OFFLOADED_MSG = "This transport has already unloaded troops this turn, so it can't move again.";
 
 const nameOf = (id: string) => RULES.regions[id]?.name ?? id;
-const LOAD_ONE_MSG = (_t: Unit, from: string) => `A transport loads from only one territory per turn, and this one already took troops from ${nameOf(from)}.`;
+const LOAD_MORE_MSG = (t: Unit) => `This transport already took troops from ${(t.loadedFrom ?? []).map(nameOf).join(" and ")} and has no movement left to call at another shore (each extra territory costs 1 movement).`;
 const LAND_ONE_MSG = (at: string) => `A transport unloads into only one territory per turn, and this one already landed troops in ${nameOf(at)}.`;
 
 function doMove(s: GameState, unitIds: string[], to: string, onto?: string, lossOrder?: UnitType[], raid?: boolean) {
@@ -171,10 +171,14 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
     if (d.dom === "land" && isSea(to)) {
       // load
       const tr = (onto ? unitById(s, onto) : null) ??
-        unitsAt(s, to).find((x) => unitTeam(x) === unitTeam(u) && x.type === "transport" && freeSlot(s, x, "land") && (!x.loadedFrom || x.loadedFrom === u.loc));
+        unitsAt(s, to).find((x) => unitTeam(x) === unitTeam(u) && x.type === "transport" && freeSlot(s, x, "land") && canBoardFrom(x, u.loc));
       if (!tr || tr.loc !== to || !freeSlot(s, tr, "land")) fail("No room on a transport there");
-      if (tr!.loadedFrom && tr!.loadedFrom !== u.loc) fail(LOAD_ONE_MSG(tr!, tr!.loadedFrom!));
-      tr!.loadedFrom = u.loc;
+      const lf = tr!.loadedFrom ?? [];
+      if (!lf.includes(u.loc)) {
+        // the first shore is free; every further shore in the same sea zone costs the transport 1 movement
+        if (lf.length) { if (tr!.moves < 1) fail(LOAD_MORE_MSG(tr!)); tr!.moves -= 1; }
+        tr!.loadedFrom = [...lf, u.loc];
+      }
       u.loc = to; u.loadedOn = tr!.id; u.moves = 0;
     } else if (d.dom === "land" && wasLoaded) {
       const ferry = wasLoaded ? unitById(s, wasLoaded) : undefined;
@@ -198,6 +202,7 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
         else if (d.dom === "land" && regionTeam(s, to) !== t) u.moves = Math.min(u.moves, 0);
       }
       if (d.dom !== "air") delete u.loadedOn;
+      if (u.type === "transport") delete u.loadedFrom; // a new sea zone: its first shore is free again
       for (const c of cargoOf(s, u.id)) c.loc = to;
     }
     void from;
@@ -302,6 +307,7 @@ function doRetreat(s: GameState, loc: string, forced = false, to?: string) {
     }
     const d = choice.get(u.id); if (!d) continue;
     u.loc = d; u.moves = 0; moved++;
+    if (u.type === "transport") delete u.loadedFrom;
     for (const c of cargoOf(s, u.id)) c.loc = d;
   }
   for (const u of movers) if (def(u.type).dom === "air" && airPlan.has(u.id) && isSea(u.loc)) autoLoadAir(s, u);

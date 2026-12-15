@@ -406,14 +406,14 @@ struct PanelView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Auto-load transport", systemImage: "ferry").font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
                     ForEach(loc.autoLoad) { o in
-                        Button { store.send(["kind": "autoLoad", "transportId": o.transportId, "from": o.from]) } label: {
+                        Button { store.send(["kind": "autoLoad", "transportId": o.transportId, "option": o.optionId]) } label: {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text("Load \(o.text)").font(.subheadline)
-                                Text("from \(o.fromName)").font(.caption2).foregroundStyle(Theme.dim)
+                                Text((o.shores > 1 ? "calls at \(o.shores) shores" : "from \(o.fromName)") + (o.cost > 0 ? " · costs \(o.cost) movement" : "")).font(.caption2).foregroundStyle(Theme.dim)
                             }.frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44)
                         }.buttonStyle(.brass)
                     }
-                    Text("A transport loads from one territory per turn and unloads into one.").font(.caption2).foregroundStyle(Theme.dim)
+                    Text("A transport loads free from one shore per sea zone; each extra shore costs 1 movement. It unloads into one territory.").font(.caption2).foregroundStyle(Theme.dim)
                 }
             }
             if loc.canSelect {
