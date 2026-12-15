@@ -1,4 +1,4 @@
-import { apply } from "./engine";
+import { apply, simulateBattle } from "./engine";
 import { EngineError } from "./types";
 import { RULES, isSea, coastRegions, regionCoast } from "./data";
 import { cargoOf, carrierCap, def, hostileAt, powerTeam, reachable, regionTeam, unitById, unitTeam } from "./query";
@@ -57,6 +57,31 @@ function chainOf(before: GameState, after: GameState | undefined, act: Extract<A
     if (tid) return { chain: { transportId: tid, role: "load" } };
   }
   return {};
+}
+
+export interface OrderOdds { win: number; draw: number; lose: number }
+
+/**
+ * Win / draw / loss odds for each planned order that causes a battle, keyed by the order's `index`. Orders that only
+ * reposition get no entry. Every order that moves into the same hostile territory shares one result: the odds of the
+ * combined attack as it stands once all planned orders are in. Bombing raids fight no ground battle and are skipped.
+ */
+export function plannedOrderOdds(orders: PlannedOrder[], history: GameState[], current: GameState, trials = 150): Map<number, OrderOdds> {
+  const out = new Map<number, OrderOdds>(), byPlace = new Map<string, OrderOdds | null>();
+  for (const o of orders) {
+    const a = o.act, first = o.units[0], before = history[o.index];
+    if (a.type !== "move" || a.raid || !first || !before) continue;
+    if (o.chain?.role === "load") continue;
+    if (!hostileAt(before, a.to, unitTeam(first) as Team).length) continue;
+    if (!byPlace.has(a.to)) {
+      let r: OrderOdds | null = null;
+      try { const s = simulateBattle({ ...current, diary: [], history: [], log: [], chat: [] } as GameState, a.to, trials); r = { win: s.win, draw: s.draw, lose: s.lose }; } catch { r = null; }
+      byPlace.set(a.to, r);
+    }
+    const r = byPlace.get(a.to);
+    if (r) out.set(o.index, r);
+  }
+  return out;
 }
 
 export interface OrderGroup {
