@@ -2,7 +2,7 @@
 // from apps/web (selection, attack planning, undo, bots), exposed as `IronTide.dispatch(json) -> json`.
 // Swift only draws the returned view model and reports what the player touched.
 import {
-  RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
+  RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
   canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadAction, moveLegs,
@@ -408,7 +408,7 @@ function panel(game: GameState) {
       guns: hostileAt(game, ui.plan, powerTeam(p)).filter((x) => x.type === "aa_gun").length,
     } : null;
     out.plan = {
-      raid, name: nm(ui.plan), army: tally(units), legal: !!hypo || (raid?.on ?? false),
+      raid, soloHint: raid ? undefined : raidNeedsSoloBombers(game, units, ui.plan), name: nm(ui.plan), army: tally(units), legal: !!hypo || (raid?.on ?? false),
       order: (ui.planOrder ?? []).filter((t) => types.has(t)).map((t) => ({ unit: t, label: label(t) })),
       odds: hypo ? sim(hypo, ui.plan, 100) : null, keepLand: game.policy.attLandLast,
     };
