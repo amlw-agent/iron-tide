@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apply, botAction, newGame, type GameState } from "@game/engine";
 import { replayFromReport } from "../combat3d/replay";
-import { ISO, aliveAt, buildScene2D, posAt, project, tallies, unproject, W, H } from "./scene2d";
+import { ISO, SAFE_BOTTOM, SAFE_TOP, aliveAt, buildScene2D, faceAt, posAt, project, tallies, unproject, W, H } from "./scene2d";
 
 function battles(max: number) {
   let g: GameState = newGame(12345, { research: true, power_abilities: true, loot: true, neutral_penalty: true, panama_canal: true, suez_canal: true });
@@ -69,4 +69,41 @@ describe("buildScene2D", () => {
     if (atk.length && def.length) { const m = (xs: number[]) => xs.reduce((t, x) => t + x, 0) / xs.length; expect(m(atk.map((x) => unproject(x.path[0]!.x, x.path[0]!.y)[0]))).toBeLessThan(m(def.map((x) => unproject(x.path[0]!.x, x.path[0]!.y)[0]))); }
   });
   it("projection round-trips", () => { for (const [x, y] of [[200, 100], [800, 450], [1400, 800]]) { const [px, py] = project(x!, y!); const [qx, qy] = unproject(px, py); expect(Math.abs(qx - x!)).toBeLessThan(3); expect(Math.abs(qy - y!)).toBeLessThan(3); } });
+  it("keeps the fighting clear of the title and the dice trays", () => {
+    for (const rp of reps) {
+      const s = buildScene2D(rp);
+      for (const a of s.actors) { const k = a.path[0]!; if (!a.air) { expect(k.y).toBeGreaterThanOrEqual(SAFE_TOP - 15); } expect(k.y).toBeLessThanOrEqual(SAFE_BOTTOM + 15); }
+    }
+  });
+  it("aircraft never hover: every one circles its station and turns with its loop", () => {
+    let air = 0;
+    for (const rp of reps) {
+      const s = buildScene2D(rp);
+      for (const a of s.actors.filter((x) => x.air)) {
+        air++;
+        expect(a.fly).toBeDefined();
+        const p0 = posAt(a, 0.5), p1 = posAt(a, 1.5);
+        expect(Math.hypot(p1.x - p0.x, p1.y - p0.y)).toBeGreaterThan(5);
+        const faces = new Set([0, 1, 2, 3, 4, 5, 6, 7].map((t) => faceAt(a, t * 0.9)));
+        expect(faces.size).toBe(2);
+      }
+    }
+    expect(air).toBeGreaterThan(0);
+  });
+  it("dice go weakest to strongest with both sides together, and each lands as its shot is fired", () => {
+    for (const rp of reps) {
+      const s = buildScene2D(rp);
+      expect(s.rolls.length).toBe(s.shots.length);
+      for (let i = 1; i < s.rolls.length; i++) expect(s.rolls[i]!.t).toBeGreaterThanOrEqual(s.rolls[i - 1]!.t);
+      const byRound = new Map<number, typeof s.rolls>();
+      for (const r of s.rolls) byRound.set(r.round, [...(byRound.get(r.round) ?? []), r]);
+      for (const rolls of byRound.values()) for (const side of ["atk", "def"] as const) {
+        const mine = rolls.filter((r) => r.side === side);
+        // within one phase the needs only rise; a new phase (flak, bombardment, main fight) may start lower again, so allow at most 3 restarts
+        let restarts = 0; for (let i = 1; i < mine.length; i++) if (mine[i]!.need < mine[i - 1]!.need) restarts++;
+        expect(restarts).toBeLessThanOrEqual(3);
+      }
+      expect(s.diceLead).toBeGreaterThan(0);
+    }
+  });
 });

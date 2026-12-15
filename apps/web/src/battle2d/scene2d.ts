@@ -26,6 +26,8 @@ export interface Actor {
   /** base size multiplier for this unit's sprite */
   sc: number;
   atk: number; def: number; dmg: number;
+  /** aircraft never hover: they circle their station (picture pixels; position = path + ellipse offset, see `flyOff`) */
+  fly?: { rx: number; ry: number; w: number; ph: number };
   /** whether the unit counts in the HUD tallies (ships bombarding a land battle do not) */
   counts: boolean;
   path: Key[]; hurtAt?: number; dieAt?: number;
@@ -37,7 +39,7 @@ export interface Shot {
   hit: boolean; kill: boolean; big: boolean; water: boolean;
   shooter: string; target: string; arc: number;
 }
-export interface RollEvent { t: number; id: number; shooter: UnitType; owner: string; side: "atk" | "def"; need: number; roll: number; hit: boolean }
+export interface RollEvent { t: number; id: number; round: number; shooter: UnitType; owner: string; side: "atk" | "def"; need: number; roll: number; hit: boolean }
 export interface Banner { t: number; text: string }
 export interface Scene2D {
   w: number; h: number; dur: number; sea: boolean; name: string; terrain: string; biome: string;
@@ -47,6 +49,8 @@ export interface Scene2D {
   bg: string; overlay: Op[]; actors: Actor[]; shots: Shot[]; rolls: RollEvent[]; banners: Banner[];
   /** drawn size of the biggest sprite, for the renderer's own scale decisions */
   unitScale: number;
+  /** how long (seconds) an animated die tumbles before it lands; it lands exactly when its shot is fired */
+  diceLead: number;
 }
 
 // ---------- tiny deterministic helpers ----------
@@ -95,6 +99,17 @@ export function unproject(px: number, py: number): [number, number] {
   return [r1(W / 2 + (a * SA + b * CA) / ISO.k), r1(H / 2 + (b * SA - a * CA) / ISO.k)];
 }
 
+/** Picture rows per flat unit of x+y (the picture row only depends on x+y). */
+const ROWK = PPU * SE * ISO.k * CA;
+const sumAt = (py: number) => (py - H / 2) / ROWK + W / 2 + H / 2;
+/** Keeps the fighting clear of the title (top) and the dice (bottom): the flat y range a column at `x` may use so that its picture rows stay on the open part of the board. */
+export const SAFE_TOP = 250, SAFE_TOP_AIR = 400, SAFE_BOTTOM = 715;
+function band(x: number, air: boolean, ymin = 90, ymax = H - 90): [number, number] {
+  const hi = Math.min(ymax, sumAt(SAFE_BOTTOM) - x);
+  const lo = Math.min(Math.max(ymin, sumAt(air ? SAFE_TOP_AIR : SAFE_TOP) - x), hi - 40);
+  return [lo, hi];
+}
+
 // ---------- layout ----------
 const LAND_LANE: Partial<Record<UnitType, number>> = { tank: 0, infantry: 1, artillery: 2, aa_gun: 2, fighter: 3, bomber: 3 };
 const SEA_LANE: Partial<Record<UnitType, number>> = { destroyer: 0, submarine: 0, cruiser: 1, battleship: 1, fighter: 1, carrier: 2, transport: 2, bomber: 2 };
@@ -112,10 +127,11 @@ function layout(rp: Replay): { x: number; y: number; sc: number; face: 1 | -1 }[
   const isWater = (u: { type: UnitType }) => !rp.sea && SEA_TYPES.has(u.type);
   const water = rp.units.map((u, i) => (isWater(u) ? i : -1)).filter((i) => i >= 0).sort((a, b) => (rp.units[a]!.side === rp.units[b]!.side ? (SEA_LANE[rp.units[a]!.type] ?? 0) - (SEA_LANE[rp.units[b]!.type] ?? 0) : rp.units[a]!.side === "atk" ? -1 : 1));
   if (water.length) {
-    const rows = Math.max(1, Math.min(water.length, Math.floor(640 / (120 * sc))));
+    const rows = Math.max(1, Math.min(water.length, Math.floor(640 / (130 * sc))));
     for (let c = 0; c * rows < water.length; c++) {
-      const col = water.slice(c * rows, (c + 1) * rows), px = Math.min(48 + c * 58, ISO.coastX - 50), pitch = clamp(620 / Math.max(col.length, 1), 96, 150);
-      col.forEach((ui, k) => { out[ui] = { x: r1(px), y: r1(clamp(H / 2 + (k - (col.length - 1) / 2) * pitch + (c % 2) * pitch * 0.3, 100, H - 100)), sc, face: rp.units[ui]!.side === "atk" ? 1 : -1 }; });
+      const col = water.slice(c * rows, (c + 1) * rows), px = Math.min(48 + c * 58, ISO.coastX - 50);
+      const [lo, hi] = band(px, false, 100, H - 100), pitch = clamp((hi - lo) / Math.max(col.length, 1), 110, 160);
+      col.forEach((ui, k) => { out[ui] = { x: r1(px), y: r1(clamp((lo + hi) / 2 + (k - (col.length - 1) / 2) * pitch + (c % 2) * pitch * 0.3, lo, hi)), sc, face: rp.units[ui]!.side === "atk" ? 1 : -1 }; });
     }
   }
   for (const side of ["atk", "def"] as const) {
@@ -124,24 +140,25 @@ function layout(rp: Replay): { x: number; y: number; sc: number; face: 1 | -1 }[
     rp.units.forEach((u, i) => {
       if (u.side !== side || isWater(u)) return;
       const lane = (rp.sea ? SEA_LANE : LAND_LANE)[u.type] ?? 1;
-      const key = Math.round(lane * 10); const g = groups.get(key) ?? []; g.push(i); groups.set(key, g);
+      const key = Math.round(lane * 10) + (AIR.has(u.type) ? 1 : 0); const g = groups.get(key) ?? []; g.push(i); groups.set(key, g);
     });
     const lanes = [...groups.keys()].sort((a, b) => a - b);
     // split each lane into columns that fit the height of the board, then squeeze the columns to the width the side has
     const cols: number[][] = [];
     for (const key of lanes) {
       const idx = groups.get(key)!;
-      const rows = Math.max(1, Math.min(idx.length, Math.floor(640 / (96 * sc))));
+      const rows = Math.max(1, Math.min(idx.length, Math.floor(rp.sea ? 600 / (160 * sc) : 640 / (96 * sc))));
       for (let c = 0; c < Math.ceil(idx.length / rows); c++) cols.push(idx.slice(c * rows, (c + 1) * rows));
     }
     const x0 = onWest ? (rp.amphib ? 520 : 600) : 1040;
-    const avail = onWest ? x0 - (rp.sea ? 150 : ISO.coastX + 70) : W - 150 - x0;
-    const step = Math.min((rp.sea ? 128 : 118) * sc, avail / Math.max(cols.length - 1, 1));
+    const avail = onWest ? x0 - (rp.sea ? 190 : ISO.coastX + 70) : W - 150 - x0;
+    const step = Math.min((rp.sea ? 205 : 118) * sc, avail / Math.max(cols.length - 1, 1));
     cols.forEach((col, li) => {
-      const n = col.length, pitch = clamp(660 / Math.max(n, 1), 40, 112 * sc * 1.15);
+      const n = col.length, cx = x0 - dir * li * step, [lo, hi] = band(cx, col.every((ui) => AIR.has(rp.units[ui]!.type)));
+      const pitch = rp.sea ? clamp((hi - lo) / Math.max(n, 1), 145 * sc, 190 * sc) : clamp(Math.min(660, hi - lo) / Math.max(n, 1), 40, 112 * sc * 1.15);
       col.forEach((ui, k) => {
-        const y = H / 2 + (k - (n - 1) / 2) * pitch + (li % 2 ? pitch * 0.3 : 0);
-        out[ui] = { x: r1(x0 - dir * li * step), y: r1(clamp(y, 90, H - 90)), sc, face: (dir > 0 ? 1 : -1) as 1 | -1 };
+        const y = (lo + hi) / 2 + (k - (n - 1) / 2) * pitch + (li % 2 ? pitch * 0.3 : 0);
+        out[ui] = { x: r1(cx), y: r1(clamp(y, lo, hi)), sc, face: (dir > 0 ? 1 : -1) as 1 | -1 };
       });
     });
   }
@@ -174,6 +191,10 @@ export function buildScene2D(rp: Replay): Scene2D {
     byId.set(u.id, i);
     return { id: u.id, type: u.type, owner: u.owner, side: u.side, color: colorOf(u.owner), face: p.face, air: AIR.has(u.type), sea: SEA_TYPES.has(u.type), sc: p.sc, atk: u.atk ?? 0, def: u.def ?? 0, dmg: u.dmg, counts: rp.sea || !SEA_TYPES.has(u.type) || u.side === "def", path: [{ t: 0, x: p.x, y: p.y }] };
   });
+  // aircraft cannot hover: each circles its station, in a staggered phase so a flight does not move as one
+  const fr = rng(rp.seed ^ 0x51ed270b);
+  let nAir = 0;
+  for (const a of actors) if (a.air) { const k = nAir++; a.fly = { rx: r1(58 + fr() * 34), ry: r1(24 + fr() * 14), w: r1(0.75 + fr() * 0.35), ph: r1(k * 2.4 + fr() * 1.2) }; }
   const at = (a: Actor, t: number) => { let k = a.path[0]!; for (const q of a.path) if (q.t <= t) k = q; return k; };
   const shots: Shot[] = [], rolls: RollEvent[] = [], banners: Banner[] = [];
   let t = 0.9, rollId = 0;
@@ -190,17 +211,25 @@ export function buildScene2D(rp: Replay): Scene2D {
       if (!(a.sea && !rp.sea) && Math.abs(nx - W / 2) > 70) a.path.push({ t, x: r1(cur.x), y: cur.y }, { t: t + 0.7, x: r1(nx), y: r1(cur.y + between(r, -4, 4)) });
     }
     const beats = rd.beats;
-    const span = clamp(0.5 + beats.length * 0.11, 0.9, 3.4);
-    // interleave attackers and defenders so the fire reads as an exchange
-    const atkB = beats.filter((b) => b.shooterSide === "atk"), defB = beats.filter((b) => b.shooterSide === "def");
-    const ordered: Beat[] = [];
-    for (let i = 0; i < Math.max(atkB.length, defB.length); i++) { if (atkB[i]) ordered.push(atkB[i]!); if (defB[i]) ordered.push(defB[i]!); }
+    // Each phase (flak, bombardment, strikes, main exchange) fires weakest to strongest, the two sides together: the nth weakest
+    // attacker's die and the nth weakest defender's die land at the same moment, so the dice and the guns stay in step.
+    const phases: Beat[][] = [];
+    for (const b of beats) { let ph = phases.find((p) => p[0]!.kind === b.kind); if (!ph) phases.push((ph = [])); ph.push(b); }
+    const slots: Beat[][] = [];
+    for (const ph of phases) {
+      const strength = (x: Beat[]) => x.map((b, i) => ({ b, i })).sort((p, q) => p.b.need - q.b.need || p.i - q.i).map((p) => p.b);
+      const atkB = strength(ph.filter((b) => b.shooterSide === "atk")), defB = strength(ph.filter((b) => b.shooterSide === "def"));
+      for (let i = 0; i < Math.max(atkB.length, defB.length); i++) slots.push([atkB[i], defB[i]].filter((b): b is Beat => !!b));
+    }
+    const span = clamp(0.5 + slots.length * 0.2, 0.9, 3.6);
     let end = t + 0.7;
-    ordered.forEach((b, i) => {
+    slots.forEach((slot, si0) => {
+      const slotT = t + 0.7 + (slots.length > 1 ? (si0 / (slots.length - 1)) * span : 0);
+      for (const b of slot) {
       const si = byId.get(b.shooterId), ti = byId.get(b.targetId);
-      if (si === undefined || ti === undefined) return;
+      if (si === undefined || ti === undefined) continue;
       const s = actors[si]!, tg = actors[ti]!;
-      const t0 = t + 0.7 + (ordered.length > 1 ? (i / (ordered.length - 1)) * span : 0) + between(r, 0, 0.08);
+      const t0 = slotT + between(r, 0, 0.04);
       const sp = at(s, t0), tp = at(tg, t0 + 0.2);
       const k = SHOT_KIND(s.type, b, tg.air, rp.sea);
       let tx = tp.x, ty = tp.y;
@@ -210,10 +239,11 @@ export function buildScene2D(rp: Replay): Scene2D {
       const mz = actorSize(s) * 0.4;
       const dx = (tx - sp.x) / (dist || 1), dy = (ty - sp.y) / (dist || 1);
       shots.push({ kind: k.kind, t0, t1: t0 + dur, from: [r1(sp.x + dx * mz), r1(sp.y + dy * mz)], to: [r1(tx), r1(ty)], hit: b.hit, kill: b.destroyed, big: k.big, water: rp.sea || (SEA_TYPES.has(tg.type) && !AIR.has(tg.type)), shooter: s.id, target: tg.id, arc: k.arc });
-      rolls.push({ t: t0, id: ++rollId, shooter: s.type, owner: s.owner, side: b.shooterSide, need: b.need, roll: b.roll, hit: b.hit });
+      rolls.push({ t: t0, id: ++rollId, round: rd.round, shooter: s.type, owner: s.owner, side: b.shooterSide, need: b.need, roll: b.roll, hit: b.hit });
       lastShot.set(s.id, Math.max(lastShot.get(s.id) ?? 0, t0));
       if (b.hit) { if (b.destroyed) tg.dieAt = Math.min(tg.dieAt ?? 1e9, t0 + dur + 0.04); else tg.hurtAt = Math.min(tg.hurtAt ?? 1e9, t0 + dur); }
       end = Math.max(end, t0 + dur + 0.8);
+      }
     });
     // a unit that falls in a round still gets to fire in that round (shooting is simultaneous)
     for (const a of actors) if (a.dieAt !== undefined && a.dieAt >= t) { const ls = lastShot.get(a.id); if (ls !== undefined && a.dieAt < ls + 0.25) a.dieAt = ls + 0.25; }
@@ -228,19 +258,38 @@ export function buildScene2D(rp: Replay): Scene2D {
   for (const sh of shots) {
     const sa = byIdA.get(sh.shooter)!, ta = byIdA.get(sh.target)!;
     const f = project(sh.from[0], sh.from[1]), o = project(sh.to[0], sh.to[1]);
-    sh.from = [f[0], r1(f[1] - (sa.air ? ISO.lift * 0.9 : sa.type === "infantry" ? 16 : 20))];
-    sh.to = [o[0], r1(o[1] - (ta.air && sh.hit ? ISO.lift * 0.9 : sh.hit ? 14 : 0))];
+    // a circling aircraft is wherever its loop has taken it when the shot leaves, or lands
+    const [fox, foy] = flyOff(sa, sh.t0), [tox, toy] = flyOff(ta, sh.t1);
+    sh.from = [r1(f[0] + fox), r1(f[1] + foy - (sa.air ? ISO.lift * 0.9 : sa.type === "infantry" ? 16 : 20))];
+    sh.to = [r1(o[0] + tox), r1(o[1] + toy - (ta.air && sh.hit ? ISO.lift * 0.9 : sh.hit ? 14 : 0))];
   }
-  return { w: W, h: H, dur, sea: rp.sea, name: rp.name, terrain: rp.terrain, biome, bearing: rp.bearing, atkEast: rp.atkEast, bg, overlay: buildOverlay(), actors, shots, rolls, banners, unitScale: 1 };
+  rolls.sort((a, b) => a.t - b.t || a.id - b.id);
+  return { diceLead: 0.45, w: W, h: H, dur, sea: rp.sea, name: rp.name, terrain: rp.terrain, biome, bearing: rp.bearing, atkEast: rp.atkEast, bg, overlay: buildOverlay(), actors, shots, rolls, banners, unitScale: 1 };
 }
 
 // ---------- evaluation helpers shared by every web renderer and the tests ----------
 export const ease = (x: number) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
-export function posAt(a: Actor, t: number): { x: number; y: number } {
+/** Where an aircraft is on its loop (picture pixels from its station); it keeps flying until it is shot down. */
+export function flyOff(a: Actor, t: number): [number, number] {
+  const f = a.fly; if (!f) return [0, 0];
+  const th = f.w * (a.dieAt === undefined ? t : Math.min(t, a.dieAt)) + f.ph;
+  return [f.rx * Math.cos(th), f.ry * Math.sin(th)];
+}
+/** +1 faces right: an aircraft banks round the loop, so its nose follows its motion; everything else keeps its facing. */
+export function faceAt(a: Actor, t: number): 1 | -1 {
+  const f = a.fly; if (!f) return a.face;
+  const th = f.w * (a.dieAt === undefined ? t : Math.min(t, a.dieAt)) + f.ph;
+  return Math.sin(th) <= 0 ? 1 : -1;
+}
+function stationAt(a: Actor, t: number): { x: number; y: number } {
   const p = a.path;
   if (t <= p[0]!.t) return p[0]!;
   for (let i = 1; i < p.length; i++) if (t < p[i]!.t) { const q = p[i - 1]!, n = p[i]!, f = ease((t - q.t) / Math.max(n.t - q.t, 1e-6)); return { x: q.x + (n.x - q.x) * f, y: q.y + (n.y - q.y) * f }; }
   return p[p.length - 1]!;
+}
+export function posAt(a: Actor, t: number): { x: number; y: number } {
+  const p = stationAt(a, t); if (!a.fly) return p;
+  const [ox, oy] = flyOff(a, t); return { x: p.x + ox, y: p.y + oy };
 }
 export const aliveAt = (a: Actor, t: number) => a.dieAt === undefined || t < a.dieAt;
 export function tallies(s: Scene2D, t: number) {

@@ -1,11 +1,16 @@
 // Canvas painter for a Scene2D at time t. Stateless: the picture is a pure function of (scene, t), so it can be
 // stepped, screenshotted and compared. The iOS client implements the same drawing rules in SwiftUI (see Battle2DView.swift).
-import { ISO, aliveAt, posAt, type Actor, type Op, type Scene2D, type Shot } from "./scene2d";
+import { ISO, aliveAt, faceAt, posAt, type Actor, type Op, type Scene2D, type Shot } from "./scene2d";
 
 /** A baked unit sprite (drawn at half its pixel size: the art is baked at 2x). */
 export interface Sprite { img: CanvasImageSource; w: number; h: number; ax: number; ay: number }
 export type Sprites = Map<string, Sprite>;
 export const spriteKey = (a: { owner: string; type: string; face: number }) => `${a.owner}_${a.type}_${a.face > 0 ? "r" : "l"}`;
+
+/** The sprite an actor shows at time t (an aircraft turns as it loops). */
+export const spriteKeyAt = (a: Actor, t: number) => spriteKey({ owner: a.owner, type: a.type, face: faceAt(a, t) });
+/** Every sprite file a scene may show: aircraft use both facings. */
+export const spriteKeys = (s: Scene2D) => [...new Set(s.actors.flatMap((a) => (a.air ? [spriteKey({ ...a, face: 1 }), spriteKey({ ...a, face: -1 })] : [spriteKey(a)])))];
 
 const rgba = (hex: string, a = 1) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
 
@@ -38,7 +43,7 @@ function drawActor(ctx: CanvasRenderingContext2D, s: Scene2D, a: Actor, t: numbe
   const p = posAt(a, t), u = Math.max(0.62, Math.min(1.1, a.sc)) * (a.sea ? 0.8 : 1);
   const idle = dead ? 0 : Math.sin(t * 1.7 + hash(a.id) * 6.28) * (a.air ? 2.5 : a.sea ? 1.6 : 0);
   const lift = a.air ? ISO.lift * u : 0;
-  const x = p.x - a.face * recoil * 3, y = p.y + idle;
+  const x = p.x - faceAt(a, t) * recoil * 3, y = p.y + idle;
   const w = sp ? sp.w * 0.5 * u : 60 * u, h = sp ? sp.h * 0.5 * u : 40 * u;
   if (dead && a.air && since > 0.7) return;
   if (dead && a.sea && since > 1.8) return;
@@ -124,7 +129,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, s: Scene2D, t: number, 
   const recoil = new Map<string, number>();
   for (const sh of s.shots) { const q = (t - sh.t0) / 0.18; if (q >= 0 && q < 1) recoil.set(sh.shooter, Math.max(recoil.get(sh.shooter) ?? 0, Math.sin(q * Math.PI))); }
   const order = [...s.actors].sort((a, b) => (a.air ? 1 : 0) - (b.air ? 1 : 0) || posAt(a, t).y - posAt(b, t).y);
-  for (const a of order) drawActor(ctx, s, a, t, sprites.get(spriteKey(a)), recoil.get(a.id) ?? 0);
+  for (const a of order) drawActor(ctx, s, a, t, sprites.get(spriteKeyAt(a, t)), recoil.get(a.id) ?? 0);
   for (const sh of s.shots) if (t >= sh.t0 - 0.01 && t < sh.t1 + 1.5) drawShot(ctx, sh, t);
   drawOps(ctx, s.overlay);
   void aliveAt;
