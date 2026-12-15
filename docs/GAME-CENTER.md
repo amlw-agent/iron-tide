@@ -56,3 +56,8 @@ Friend invitation through the matchmaker, the matchmaker creating a match we can
 - Your own uploads come back to you as events; the phone ignores them while it holds the turn.
 - Create, Find a game and the friends buttons wait for Game Center sign-in and then carry on, instead of failing.
 - Home screen: every launch opens `HomeView`. The app signs in to Game Center at every launch (`startOnLaunch`) so games waiting for the player show first without opening anything. Beta: this also asks for notification permission at first launch.
+
+## Leaving and unreadable matches (2026-12-15)
+
+- Every match card on home (and a swipe in All online games) has Leave: it quits the match (or ends it when nobody else joined) and removes it from the list (`OnlineService.leave`).
+- A match with no data that this player created now starts with the default rules instead of failing. A match whose data is not Iron Tide's format (old spike or test games) says so and can be left.
