@@ -93,7 +93,11 @@ struct PanelVM: Decodable, Sendable {
     struct Plan: Decodable, Sendable { let name, army: String; let legal, keepLand: Bool; let order: [OrderItem]; let odds: Odds?; let raid: RaidPlan?; let soloHint: Bool? }
     struct Report: Decodable, Sendable { let name: String; let lines: [String] }
 
+    struct ResearchDie: Decodable, Sendable { let roll: Int; let hit: Bool; let name, text: String? }
+    struct ResearchResult: Decodable, Sendable { let power, name: String; let cost: Int; let attempts: [ResearchDie] }
+
     let help: String
+    let researchResult: ResearchResult?
     let research: [Research]?
     let shop: Shop?
     let battles: [Battle]?

@@ -243,6 +243,21 @@ describe("chat and research results", () => {
   });
 });
 
+describe("research odds", () => {
+  it("each attempt hits on a 2 or less (about 20%) and unlocks a breakthrough for the owner", () => {
+    let tries = 0, hits = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      let s = newGame(seed); s.credits.J = 50; s.phase = "research"; s.active = "J";
+      s = apply(s, { type: "research", attempts: 3 });
+      const got = s.lastResearch!.attempts.filter((a) => a.hit);
+      expect(s.tech.J).toHaveLength(got.length);
+      tries += 3; hits += got.length;
+    }
+    expect(hits / tries).toBeGreaterThan(0.15);
+    expect(hits / tries).toBeLessThan(0.26);
+  });
+});
+
 describe("alliances and shared carriers", () => {
   const put = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, moves = 3) => {
     const id = `t${s.nextId++}`;
