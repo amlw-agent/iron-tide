@@ -67,7 +67,7 @@ After any merge to main: republish the preview artifact, pull main in ~/AA1942, 
 ## Before general availability (multiplayer)
 
 Everything here is accepted for the friends-only beta (John, 2026-12-15) and **must be fixed or explicitly re-accepted before the app is generally available**. Search the code for `KNOWN-ISSUE(GA)`. Details in [GAME-CENTER.md](GAME-CENTER.md).
-- [ ] **Chat is not private and only moves when a turn ends.** It travels inside the match data, so the other side can read it by inspecting the data, and only the player whose turn it is can write. The lobby, chat screen and beta notes tell players it is an end-of-turn messaging system that will be developed further. Likely fix: Game Center exchanges (sent only to teammates, usable off turn) or a server.
+- [ ] **Chat is not private and only moves when a turn ends.** It travels inside the match data, so the other side can read it by inspecting the data, and only the player whose turn it is can write. The chat screen (not the lobby) tells players it is an end-of-turn messaging system that will be developed further. Likely fix: Game Center exchanges (sent only to teammates, usable off turn) or a server.
 - [ ] **Hidden research and the dice seed are readable** on every device, and the next dice are predictable. Needs a server that holds the game, or a redesign.
 - [ ] **Deadlines are soft.** Game Center stores no turn timeout and only the current player can end a turn, so a late player stalls the match. A hard limit, the 12 hour grace and a bot playing a skipped turn need a server timer plus push.
 - [ ] **Reminders (12, 6, 1 hour) are local notifications** and exist only after the phone has seen the turn. Reliable ones need a server push.

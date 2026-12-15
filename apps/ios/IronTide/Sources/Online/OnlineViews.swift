@@ -1,18 +1,11 @@
 // Screens for online play: the lobby (ruleset + friends), the list of matches, the banner shown over a match, and
 // Apple's matchmaker. See OnlineService.swift and docs/GAME-CENTER.md.
-// KNOWN-ISSUE(GA): the notices on these screens (soft deadlines, chat that only moves when a turn ends, game data that is
-// not private) are part of the beta and must be revisited before general availability.
+// KNOWN-ISSUE(GA): soft deadlines, chat that only moves when a turn ends (the notice is on the chat screen, see ChatView) and
+// game data that is not private are beta limits and must be revisited before general availability (docs/RELEASE.md).
 import GameKit
 import SwiftUI
 
 enum OnlineSheet: String, Identifiable { case new, list; var id: String { rawValue } }
-
-/// Shown wherever players might expect chat to be live. Mirrors CHAT_NOTE in bridge.ts, which also sets it on ChatVM.
-let onlineBetaNotes: [String] = [
-    "Beta: friends only. Everyone's phone receives the whole game, so don't treat chat or research as private.",
-    "Chat is an end-of-turn messaging system during the beta: your messages are sent when you end your turn. It will be developed further in future releases.",
-    "Time limits are soft. You get reminders 12, 6 and 1 hour before the limit, but nobody is skipped if they run late.",
-]
 
 struct OnlineLobbyView: View {
     let store: GameStore
@@ -29,9 +22,6 @@ struct OnlineLobbyView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    ForEach(onlineBetaNotes, id: \.self) { Text($0).font(.footnote).foregroundStyle(Theme.dim) }
-                }
                 Section("Players") {
                     Stepper("\(players) players", value: $players, in: 2...5)
                     Picker("You play", selection: $side) {
