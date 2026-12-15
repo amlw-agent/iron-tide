@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botAction, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter } from "./index";
+import { botAction, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -848,6 +848,14 @@ describe("bombing raids", () => {
     g.units.push(b);
     return { g, loc, b };
   };
+  it("flags a mixed stack that could raid if the bombers went alone", () => {
+    const { g, loc, b } = setup();
+    const tank = { id: "tx", type: "tank", owner: "A", loc: b.loc, dmg: 0, moves: 2, m0: 2, from: b.loc } as Unit;
+    g.units.push(tank);
+    expect(raidNeedsSoloBombers(g, [b, tank], loc)).toBe(true);
+    expect(raidNeedsSoloBombers(g, [b], loc)).toBe(false);
+    expect(raidNeedsSoloBombers(g, [tank], loc)).toBe(false);
+  });
   it("a declared raid is resolved when combat begins and logs the damage", () => {
     const { g, loc } = setup();
     expect(canRaid(g, [g.units.find((u) => u.id === "bx")!], loc)).toBe(true);
