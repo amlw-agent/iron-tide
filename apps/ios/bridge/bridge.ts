@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, teamOfPower, CHAT_MAX,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, diaryView, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import { runScenario } from "../../../packages/scenarios/src/run";
@@ -19,6 +19,8 @@ interface UI {
   selected: string | null; picked: string[]; mode: "move" | "uk"; deployUnit: UnitType | null; deployHub: string | null;
   build: boolean; raidMode: boolean; plan: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean; battleView: "2d" | "3d";
   chatAs: PowerId | null; chatSeen: number;
+  /** War diary filters: power (null = all), round (-1 = current, 0 = whole war), troop moves shown. */
+  dPower: PowerId | null; dRound: number; dMoves: boolean;
 }
 
 const SAVE_REV = 3;
@@ -47,7 +49,7 @@ const tally = (us: { type: string }[]) => {
 let session: Session | null = null;
 // Beta: the 3D cinematic battle is switched off (paid art licence), so battles are always the 2D board. Flip to re-enable.
 const ENABLE_3D_BATTLES = false;
-const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d", chatAs: null, chatSeen: 0 });
+const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d", chatAs: null, chatSeen: 0, dPower: null, dRound: -1, dMoves: false });
 let ui = freshUI();
 let toast: string | null = null;
 let replays: { replay: Replay; outcome: string }[] = [];
@@ -331,6 +333,9 @@ function handle(e: any) {
     case "keepLand": act({ type: "policy", policy: { attLandLast: e.on } }); break;
     case "botStep": botStep(); break;
     case "chatAs": if (speakers().includes(e.power)) ui.chatAs = e.power; break;
+    case "diaryPower": ui.dPower = POWERS.includes(e.power) ? e.power : null; dirty = true; break;
+    case "diaryRound": ui.dRound = Math.max(0, e.round | 0); dirty = true; break;
+    case "diaryMoves": ui.dMoves = !!e.on; dirty = true; break;
     case "chatSeen": ui.chatSeen = Math.max(ui.chatSeen, e.id | 0); break;
     case "chatSend": {
       const as = chatPower(), text = String(e.text ?? "").trim().slice(0, CHAT_MAX);
@@ -579,9 +584,19 @@ function view() {
       battle: b,
       report: warReport(game, me ? p : null),
       chat: chatView(game),
-      diary: (game.diary ?? []).filter((e) => !e.only || (me && e.only === p)).slice(-60).reverse().map((e, i) => ({ id: i, round: e.round, power: e.power, text: e.text, loc: e.loc ?? null })),
+      diary: diaryVM(game, me ? p : null),
     },
     replay: replays[0] ? { ...replays[0], scene2d: ui.battleView === "2d" ? sceneFor(replays[0].replay) : null } : null,
+  };
+}
+
+/** The war diary for the picked power and round: the engine does the filtering (private research notes stay with their owner). */
+function diaryVM(game: GameState, viewer: PowerId | null) {
+  const round = ui.dRound < 0 ? game.round : ui.dRound;
+  const v = diaryView(game, viewer, { power: ui.dPower, round: round || null, moves: ui.dMoves });
+  return {
+    powers: [...POWERS], rounds: diaryView(game, viewer).rounds, power: ui.dPower, round, moves: ui.dMoves,
+    turns: v.turns.map((t, i) => ({ id: i, power: t.power, round: t.round, items: t.items.map((e, j) => ({ id: j, kind: e.kind, text: e.text, loc: e.loc ?? null, result: e.result ?? null })) })),
   };
 }
 

@@ -131,7 +131,7 @@ final class IronTideTests: XCTestCase {
         draw(GameView(store: store, game: game))
         draw(PanelView(store: store, game: game))
         draw(WarReportView(store: store, report: game.report) {})
-        draw(DiaryView(store: store, entries: game.diary) {})
+        draw(DiaryView(store: store, diary: game.diary) {})
         draw(SettingsView(store: store, game: game) {})
     }
 

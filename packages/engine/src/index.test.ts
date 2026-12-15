@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botAction, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter } from "./index";
+import { botAction, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter, diaryView } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -1006,5 +1006,27 @@ describe("Arsenal of Democracy and Lend-Lease", () => {
     expect(s.credits.B - before.B).toBe(ll.ukAid);
     expect(s.credits.R - before.R).toBe(ll.ruAid);
     expect(s.credits.A - before.A).toBe(inc + ll.bonus - ll.aid);
+  });
+});
+
+describe("war diary view", () => {
+  it("filters by power and round and hides private notes from others", () => {
+    const g = newGame(5);
+    g.diary = [
+      { round: 1, power: "G", kind: "battle", text: "a" },
+      { round: 1, power: "G", kind: "research", text: "secret", only: "G" },
+      { round: 1, power: "R", kind: "capture", text: "b" },
+      { round: 2, power: "G", kind: "move", text: "m" },
+      { round: 2, power: "G", kind: "capture", text: "c" },
+    ];
+    const as = (v: PowerId | null, f = {}) => diaryView(g, v, f);
+    expect(as("R").turns.flatMap((t) => t.items).map((e) => e.text)).not.toContain("secret");
+    expect(as(null).turns.flatMap((t) => t.items).map((e) => e.text)).not.toContain("secret");
+    expect(as("G").turns.flatMap((t) => t.items).map((e) => e.text)).toContain("secret");
+    expect(as("G", { round: 2 }).turns.map((t) => t.round)).toEqual([2]);
+    expect(as("G", { power: "R" }).turns.every((t) => t.power === "R")).toBe(true);
+    expect(as("G").rounds).toEqual([1, 2]);
+    expect(as("G", { round: 2 }).turns[0].items.map((e) => e.text)).toEqual(["c"]);
+    expect(as("G", { round: 2, moves: true }).turns[0].items.length).toBe(2);
   });
 });

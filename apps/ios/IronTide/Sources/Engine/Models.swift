@@ -26,7 +26,7 @@ struct GameVM: Decodable, Sendable {
     let map: MapVM
     let panel: PanelVM
     let battle: BattleVM?
-    let diary: [DiaryVM]
+    let diary: DiaryVM
     let chat: ChatVM
     let report: WarReportVM
 }
@@ -160,7 +160,11 @@ struct ChatVM: Decodable, Sendable {
     let messages: [Message]
 }
 
-struct DiaryVM: Decodable, Sendable, Identifiable { let id, round: Int; let power, text: String; let loc: String? }
+struct DiaryVM: Decodable, Sendable {
+    struct Item: Decodable, Sendable, Identifiable { let id: Int; let kind, text: String; let loc, result: String? }
+    struct Turn: Decodable, Sendable, Identifiable { let id, round: Int; let power: String; let items: [Item] }
+    let powers: [String]; let rounds: [Int]; let power: String?; let round: Int; let moves: Bool; let turns: [Turn]
+}
 
 struct ReplayItem: Decodable, Sendable {
     struct Unit: Decodable, Sendable { let id, type, owner, side: String; let dmg: Int; let atk, def: Int? }
