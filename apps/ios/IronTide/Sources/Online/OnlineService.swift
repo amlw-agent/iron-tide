@@ -48,6 +48,8 @@ final class OnlineService: NSObject {
     /// The turn is ready but Game Center did not take it yet: show a Retry button.
     private(set) var sendFailed = false
     private(set) var sending = false
+    /// The launch wait is over: signed in and the first list loaded, sign-in failed or needs the player, or a few seconds passed.
+    private(set) var launchChecked = false
 
     @ObservationIgnored weak var store: GameStore?
     @ObservationIgnored private var matches: [String: GKTurnBasedMatch] = [:]
@@ -77,7 +79,10 @@ final class OnlineService: NSObject {
     /// Every launch signs in, so games waiting for the player are on the home screen without opening anything.
     /// Beta: this also asks for notification permission at first launch (turn reminders). When online play is released
     /// widely, reconsider asking only after the first online screen.
-    func startOnLaunch() { start() }
+    func startOnLaunch() {
+        start()
+        Task { @MainActor in try? await Task.sleep(for: .seconds(5)); self.launchChecked = true } // never leave anyone on the wait screen
+    }
 
     func start() {
         UserDefaults.standard.set(true, forKey: Self.usedKey)
@@ -96,6 +101,7 @@ final class OnlineService: NSObject {
                     next?()
                 } else {
                     self.signedIn = false
+                    self.launchChecked = true
                     if let error { self.signInNote = error.localizedDescription }
                     else if vc == nil { self.signInNote = "Sign in to Game Center in Settings to play online." }
                     if vc == nil, self.afterSignIn != nil {
@@ -132,6 +138,7 @@ final class OnlineService: NSObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.loading = false
+                self.launchChecked = true
                 let list = found ?? []
                 for m in list { self.matches[m.matchID] = m }
                 // games waiting for this player first, then the others, finished last; newest first within each

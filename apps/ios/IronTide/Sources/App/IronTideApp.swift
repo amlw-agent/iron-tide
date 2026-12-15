@@ -28,7 +28,7 @@ struct RootView: View {
                     BattleBoard(store: store, battle: battle)
                 }
             } else if store.ready {
-                HomeView(store: store)
+                if store.online.launchChecked { HomeView(store: store).transition(.opacity) } else { LaunchWait() }
             } else {
                 ProgressView()
             }
@@ -40,6 +40,7 @@ struct RootView: View {
             if let toast = store.toast { toastView(toast) }
         }
         .animation(.snappy, value: store.toast)
+        .animation(.easeOut(duration: 0.25), value: store.online.launchChecked)
         .sheet(isPresented: Binding(get: { store.online.matchmaker != nil }, set: { if !$0 && store.online.matchmaker != nil { store.online.matchmakerClosed(cancelled: false) } })) {
             MatchmakerSheet(service: store.online)
         }
@@ -74,6 +75,19 @@ struct RootView: View {
         }
         .allowsHitTesting(false)
         .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
+/// A moment at launch for Game Center to sign in and list the games, so the home screen opens with the right games first.
+private struct LaunchWait: View {
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("IRON TIDE").font(.system(size: 32, weight: .bold, design: .serif)).kerning(5)
+            Rectangle().fill(Theme.brass).frame(width: 56, height: 2)
+            ProgressView().tint(Theme.brass)
+            Text("Checking for games waiting for you…").font(.caption).foregroundStyle(Theme.dim)
+        }
+        .foregroundStyle(Theme.text)
     }
 }
 
