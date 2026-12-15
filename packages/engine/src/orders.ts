@@ -163,6 +163,21 @@ const label = (t: string) => LABEL[t] ?? t[0]!.toUpperCase() + t.slice(1).replac
 const place = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const tally = (us: { type: string }[]) => { const c = new Map<string, number>(); for (const u of us) c.set(u.type, (c.get(u.type) ?? 0) + 1); return [...c].map(([t, n]) => `${n} ${label(t)}`).join(", "); };
 
+/**
+ * Stack key for the territory panels. Units with the same key share one row with a +/- counter. A transport or carrier
+ * that has troops or planes aboard gets a row of its own (keyed by id), so each loaded ship can be picked and sent
+ * separately; empty identical ships still group.
+ */
+export function stackKey(game: GameState, u: Unit): string {
+  const base = `${u.owner}|${u.type}|${u.loadedOn ? "L" : ""}|${u.moves}|${u.dmg}`;
+  return (u.type === "transport" || u.type === "carrier") && cargoOf(game, u.id).length ? `${base}|${u.id}` : base;
+}
+
+/** What a transport or carrier carries, e.g. "1 Infantry, 1 Artillery"; "" when empty or not a carrier. */
+export function cargoText(game: GameState, u: Unit): string {
+  return u.type === "transport" || u.type === "carrier" ? tally(cargoOf(game, u.id)) : "";
+}
+
 /** One line of text and a sub-line for a planned order, shared by the web panel and the iOS bridge. */
 export function describeOrder(o: PlannedOrder): { text: string; sub: string } {
   const a = o.act;

@@ -5,7 +5,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RULES, SEA_NAMES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
-  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadAction, moveLegs, unitById,
+  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadAction, stackKey, cargoText, moveLegs, unitById,
   OPTION_INFO, POWER_ABILITIES, type OptionKey,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
@@ -528,7 +528,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
   const canMove = human && (game.phase === "combat_move" || game.phase === "noncombat" || (game.phase === "combat"));
   const groups = new Map<string, Unit[]>();
   for (const u of here) {
-    const key = `${u.owner}|${u.type}|${u.loadedOn ? "L" : ""}|${u.moves}|${u.dmg}`;
+    const key = stackKey(game, u);
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(u);
   }
   const sorted = [...groups.values()].sort((a, b) => (a[0]!.owner === game.active ? -1 : 1) - (b[0]!.owner === game.active ? -1 : 1) || UNIT_ORDER.indexOf(a[0]!.type) - UNIT_ORDER.indexOf(b[0]!.type));
@@ -560,7 +560,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
       const m = movable(g);
       return <div key={i} className={`urow ${mine(u) ? "mine" : "other"}`}>
         <Piece owner={u.owner as PowerId} type={u.type} size={22} />
-        <span className="un">{g.length}× {label(u.type)}{u.dmg ? " (damaged)" : ""}
+        <span className="un">{(u.type === "transport" || u.type === "carrier") && cargoText(game, u) ? `${label(u.type)}: ${cargoText(game, u)}` : `${g.length}× ${label(u.type)}`}{u.dmg ? " (damaged)" : ""}
           {!mine(u) && <em className="own"> · {u.owner === "N" ? "Neutral" : RULES.factions[u.owner as PowerId].name}</em>}
           {(() => { const c = u.loadedOn ? game.units.find((x) => x.id === u.loadedOn) : null; return c ? <em className="own"> · aboard {c.owner === u.owner ? "own" : RULES.factions[c.owner as PowerId].name} {label(c.type).toLowerCase()}{mine(u) ? (game.phase === "combat" || game.phase === "noncombat" || game.phase === "combat_move" ? " · can disembark now" : "") : ` · stays aboard until ${RULES.factions[u.owner as PowerId]?.name ?? "its owner"}'s turn`}</em> : null; })()}
           {(() => { const cg = (u.type === "transport" || u.type === "carrier") ? here.filter((x) => x.loadedOn === u.id && x.owner !== u.owner) : []; return cg.length ? <em className="own"> · carrying {cg.length} allied {cg.length > 1 ? "units" : "unit"} ({[...new Set(cg.map((x) => RULES.factions[x.owner as PowerId].name))].join(", ")})</em> : null; })()}

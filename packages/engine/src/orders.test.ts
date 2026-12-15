@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SEA_NAMES, apply, autoLoadAction, autoLoadOptions, moveLegs, cancelOrder, newGame, plannedOrders, plannedOrderOdds, reachable, isSea, RULES, type Action, type GameState } from "./index";
+import { SEA_NAMES, apply, autoLoadAction, autoLoadOptions, stackKey, cargoText, moveLegs, cancelOrder, newGame, plannedOrders, plannedOrderOdds, reachable, isSea, RULES, type Action, type GameState } from "./index";
 
 const put = (s: GameState, type: any, owner: any, loc: string, moves: number) => {
   const id = `t${s.nextId++}`;
@@ -173,5 +173,28 @@ describe("battle odds at sea", () => {
     const { game, history, acts } = play(s, [{ type: "move", unitIds: [d, d2], to: foe }]);
     const o = plannedOrderOdds(plannedOrders(history, acts, "combat_move", game), history, game, 60).get(0)!;
     expect(o.win).toBeGreaterThan(0.5);
+  });
+});
+
+describe("loaded transports in one sea zone", () => {
+  it("get their own rows and move independently", () => {
+    const s = base("noncombat");
+    const sea = Object.keys(SEA_NAMES).find((z) => isSea(z))!;
+    const t1 = put(s, "transport", "A", sea, 2), t2 = put(s, "transport", "A", sea, 2), t3 = put(s, "transport", "A", sea, 2);
+    const i1 = put(s, "infantry", "A", sea, 0), i2 = put(s, "infantry", "A", sea, 0), art = put(s, "artillery", "A", sea, 0);
+    const on = (id: string, t: string) => { s.units.find((u) => u.id === id)!.loadedOn = t; };
+    on(i1, t1); on(i2, t2); on(art, t2);
+    const u = (id: string) => s.units.find((x) => x.id === id)!;
+    expect(stackKey(s, u(t1))).not.toBe(stackKey(s, u(t2)));
+    expect(stackKey(s, u(t3))).toBe(stackKey(s, u(t3)));
+    expect(cargoText(s, u(t1))).toBe("1 Infantry");
+    expect(cargoText(s, u(t2))).toBe("1 Infantry, 1 Artillery");
+    expect(cargoText(s, u(t3))).toBe("");
+    const dests = [...reachable(s, u(t1)).keys()].filter((k) => k !== sea && isSea(k));
+    expect(dests.length).toBeGreaterThan(0);
+    const g = apply(s, { type: "move", unitIds: [t1], to: dests[0]! });
+    expect(g.units.find((x) => x.id === i1)!.loc).toBe(dests[0]);
+    expect(g.units.find((x) => x.id === t2)!.loc).toBe(sea);
+    expect(g.units.find((x) => x.id === art)!.loc).toBe(sea);
   });
 });

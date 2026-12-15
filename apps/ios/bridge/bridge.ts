@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadAction, moveLegs,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadAction, stackKey, cargoText, moveLegs,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import { runScenario } from "../../../packages/scenarios/src/run";
@@ -310,7 +310,7 @@ function locationRows(game: GameState, loc: string): Row[] {
   const canMove = human() && (game.phase === "combat_move" || game.phase === "noncombat" || game.phase === "combat");
   const groups = new Map<string, Unit[]>();
   for (const u of here) {
-    const key = `${u.owner}|${u.type}|${u.loadedOn ? "L" : ""}|${u.moves}|${u.dmg}`;
+    const key = stackKey(game, u);
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(u);
   }
   return [...groups].sort(([, a], [, b]) => (a[0]!.owner === game.active ? -1 : 1) - (b[0]!.owner === game.active ? -1 : 1) || UNIT_ORDER.indexOf(a[0]!.type) - UNIT_ORDER.indexOf(b[0]!.type))
@@ -322,7 +322,7 @@ function locationRows(game: GameState, loc: string): Row[] {
       const carrier = u.loadedOn ? unitById(game, u.loadedOn) : null;
       if (carrier) notes.push(`aboard ${label(carrier.type).toLowerCase()}`);
       return {
-        key, ids: g.map((x) => x.id), owner: u.owner, type: u.type, label: `${g.length}× ${label(u.type)}`, detail: notes.join(" · "),
+        key, ids: g.map((x) => x.id), owner: u.owner, type: u.type, label: cargoText(game, u) ? `${label(u.type)}: ${cargoText(game, u)}` : `${g.length}× ${label(u.type)}`, detail: notes.join(" · "),
         stats: `${d.atk}/${d.def_} · ${mine ? `move ${u.moves}/${maxMoves(game, u)}` : `range ${d.move}`}`,
         selected: g.filter((x) => ui.picked.includes(x.id)).length, max: g.length, mine,
         movable: mine && canMove && (u.moves > 0 || (!!u.loadedOn && d.dom === "land")),
