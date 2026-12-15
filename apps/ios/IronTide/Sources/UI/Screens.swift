@@ -111,6 +111,7 @@ struct SettingsView: View {
     let game: GameVM
     let done: () -> Void
     @State private var confirming = false
+    @AppStorage("animatedDice") private var animatedDice = false
     @State private var showRules = false
 
     var body: some View {
@@ -133,6 +134,7 @@ struct SettingsView: View {
                         Text("Top-down board (2D)").tag("2d")
                         Text("Cinematic (3D)").tag("3d")
                     }
+                    Toggle("Animated dice (2D board)", isOn: $animatedDice)
                 }
                 Section {
                     Button("New game…", role: .destructive) { confirming = true }

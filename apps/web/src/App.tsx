@@ -13,7 +13,7 @@ import { MapView, powerColor, unitAbbr } from "./MapView";
 import { powerInk } from "@game/design";
 import { BattleModal } from "./BattleModal";
 import { Combat3DHost, watch3dKey, watching3d } from "./combat3d/Combat3DHost";
-import { getBattleView, setBattleView, type BattleView } from "./battle2d/view";
+import { getAnimatedDice, getBattleView, setAnimatedDice, setBattleView, type BattleView } from "./battle2d/view";
 import { BattleCalc, useSim } from "./BattleCalc";
 import { seaName } from "./geo";
 import { PIECE_W, PIECE_H } from "./pieces";
@@ -638,6 +638,7 @@ function Setup({ cfg, setCfg, onStart }: { cfg: NewGameConfig; setCfg: (c: NewGa
 function Watch3dToggle() {
   const [on, setOn] = useState(watching3d);
   const [view, setView] = useState<BattleView>(getBattleView);
+  const [dice, setDice] = useState(getAnimatedDice);
   return <div className="note" style={{ display: "flex", gap: 12, alignItems: "center", margin: "8px 0", flexWrap: "wrap" }}>
     <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
       <input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); try { localStorage.setItem(watch3dKey, e.target.checked ? "1" : "0"); } catch { /* ignore */ } }} /> Play battle scenes
@@ -646,6 +647,9 @@ function Watch3dToggle() {
       <select value={view} onChange={(e) => { const v = e.target.value as BattleView; setView(v); setBattleView(v); }}>
         <option value="2d">Top-down board (2D)</option><option value="3d">Cinematic (3D)</option>
       </select>
+    </label>
+    <label style={{ display: "flex", gap: 8, alignItems: "center" }} title="Dice tumble on the board, weakest attacker and defender first, and land as each shot is fired">
+      <input type="checkbox" checked={dice} onChange={(e) => { setDice(e.target.checked); setAnimatedDice(e.target.checked); }} /> Animated dice (2D board)
     </label>
   </div>;
 }
