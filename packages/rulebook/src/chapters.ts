@@ -26,6 +26,22 @@ const UNIT_NOTES: Record<UnitType, string> = {
   battleship: "Two hit points, healed at the start of its owner's turn. Shells two defenders when troops land.",
   transport: "Carries 2 land units. Cannot attack and defends poorly: protect it.",
 };
+/** The fuller rules for each unit, shown under the table. Numbers come from the table above. */
+const UNIT_DETAIL: Record<UnitType, string[]> = {
+  infantry: ["Moves one territory a turn and can board a transport. Gets +2 attack when paired with an artillery piece (one artillery supports one infantry).", "Defends well and can dig in at a facility with the Fortified hubs breakthrough."],
+  artillery: ["Moves one territory a turn and can board a transport. Weak on defence.", "Its own attack is boosted when a pair is made, but the +2 goes to an infantry in the same attack, not to the artillery."],
+  tank: ["Moves two territories. May blitz: it can pass through an empty enemy-held territory and capture it on the way, but cannot blitz through a territory holding enemy units.", "Has two hit points: the first hit only damages it, and damaged units are lost first. Heavy tanks (breakthrough) add +1 to attack.", "Counts as heavy equipment on a transport."],
+  aa_gun: ["Defence only. It can never move into an enemy or neutral territory, so it cannot join an attack.", "Fires one die at every attacking aircraft before round one, hitting on 4 or less (5 with Radar). One gun fires per side per territory: extra guns add no shots. A fixed gun fires in preference to a mobile one.", "Also fires at each bomber raiding its territory. It does not attack in the regular rounds and defends weakly, so keep infantry with it.", "Counts as heavy equipment on a transport."],
+  mobile_aa_gun: ["Moves one territory and can go with an assault. It does not attack in the regular rounds.", "Fires one die at every enemy aircraft in the battle before round one, hitting on 3 or less (4 with Radar), whether it is attacking or defending, and at raiding bombers. Weaker than the fixed gun, which is stronger but can only defend.", "Counts as heavy equipment on a transport."],
+  fighter: ["Flies four spaces over land and sea. It must end every turn in a friendly territory with no enemy units, or on a carrier with a free slot, and cannot land in a territory captured this turn.", "Strong on both offence and defence. Fighters on a carrier defend it and are lost if it sinks.", "At sea it can hit submarines only if its side has a destroyer in the battle."],
+  bomber: ["Flies six spaces and must land in a friendly territory at the end of its turn. Weak on defence.", "Instead of fighting, it may bomb an enemy industrial facility: choose Bombing raid when moving in. Anti-air fires first; a surviving bomber rolls a six-sided die for facility damage.", "Anti-air hits against it on a raid use the same numbers as against any aircraft."],
+  submarine: ["Moves two sea zones. Fires first, before the other side rolls, unless an enemy destroyer is present. Units it sinks never get to fire back.", "Cannot be hit by aircraft unless their side has a destroyer. Cannot attack aircraft or land targets."],
+  destroyer: ["Moves three sea zones. Cancels enemy submarine first strike and lets its side's aircraft hit submarines.", "A solid, cheap fleet unit, and the Sonar breakthrough adds +1 against submarines."],
+  cruiser: ["Moves three sea zones. When troops land from the sea it shells one defender before round one; shelled units never fire back.", "A ship that fights at sea cannot also shell the shore the same turn."],
+  carrier: ["Moves two sea zones and carries two aircraft (three for Japan with national abilities on). It cannot attack and defends only modestly: its aircraft defend with it.", "If it sinks, the aircraft aboard are lost."],
+  battleship: ["Moves two sea zones. The strongest unit afloat, with two hit points that heal at the start of its owner's turn.", "When troops land from the sea it shells two defenders before round one."],
+  transport: ["Moves two sea zones and carries land units: see the transport chapter for loading limits and costs. It cannot attack, and defends poorly, so escort it.", "Cargo on a sunk transport is lost."],
+};
 const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
 
 const powers = (): Chapter => ({
@@ -59,11 +75,22 @@ const turn = (): Chapter => ({
 });
 
 const units = (): Chapter => ({
-  id: "units", title: "Units", summary: "Costs, strength and the special rules of all twelve units.",
+  id: "units", title: "Units", summary: "Costs, strength and the full rules of every unit.",
   blocks: [
     p("Attack and defence are the highest number that still hits on a d10. Two-hit units survive their first hit and heal at the start of their owner's turn."),
     { k: "table", head: ["Unit", "Cost", "Atk", "Def", "Move", "Hits", "Special"],
       rows: UNIT_ORDER.map((t) => { const u = RULES.units[t]; return [unitName(t), String(u.cost), String(u.atk), String(u.def_), String(u.move), String(u.hp), UNIT_NOTES[t]]; }) },
+    ...UNIT_ORDER.flatMap((t): Block[] => {
+      const u = RULES.units[t];
+      const hit = (n: number) => n > 0 ? `hits on ${n} or less` : "cannot attack";
+      return [
+        p(`**${unitName(t)}** (${u.dom === "land" ? "land" : u.dom === "air" ? "air" : "sea"} unit)`),
+        list(
+          `Cost ${u.cost}. Attack: ${hit(u.atk)}. Defence: ${hit(u.def_)}. Movement ${u.move}. ${u.hp > 1 ? `${u.hp} hit points.` : "1 hit point."}`,
+          ...UNIT_DETAIL[t],
+        ),
+      ];
+    }),
   ],
 });
 
