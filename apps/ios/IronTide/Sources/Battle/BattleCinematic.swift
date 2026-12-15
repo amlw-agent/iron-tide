@@ -350,18 +350,32 @@ private struct DiceTray: View {
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(color.opacity(0.7), lineWidth: 1))
     }
 
+    private func faceText(_ r: BattleHUD.Chip, _ i: Int) -> String {
+        if !r.spin { return "\(r.roll)" }
+        let n: Int = 1 + (tick * 7 + r.id * 5 + i * 3) % 10
+        return "\(n)"
+    }
+
+    private func fill(_ r: BattleHUD.Chip) -> Color {
+        if r.spin { return Color(hex: "#5a5a62") }
+        return r.hit ? Theme.hit : Theme.miss
+    }
+
     @ViewBuilder private func cell(_ i: Int) -> some View {
         if i < tally.shown.count {
             let r = tally.shown[i]
+            let tilt: Double = r.spin ? (tick % 2 == 0 ? -5 : 5) : 0
+            let label: String = r.spin ? "Rolling" : "Rolled \(r.roll), needed \(r.need), \(r.hit ? "hit" : "miss")"
             HStack(spacing: 2) {
-                Text(r.spin ? "\(1 + (tick * 7 + r.id * 5 + i * 3) % 10)" : "\(r.roll)").font(.system(size: cellH * 0.55, weight: .heavy).monospacedDigit())
+                Text(faceText(r, i)).font(.system(size: cellH * 0.55, weight: .heavy).monospacedDigit())
                 if !r.spin { Text("≤\(r.need)").font(.system(size: cellH * 0.28)).opacity(0.85) }
             }
-            .frame(maxWidth: .infinity).frame(height: cellH)
-            .background((r.spin ? Color(hex: "#5a5a62") : r.hit ? Theme.hit : Theme.miss).opacity(0.92), in: .rect(cornerRadius: 6))
-            .rotationEffect(.degrees(r.spin ? (tick % 2 == 0 ? -5 : 5) : 0))
+            .frame(maxWidth: .infinity)
+            .frame(height: cellH)
+            .background(fill(r).opacity(0.92), in: .rect(cornerRadius: 6))
+            .rotationEffect(.degrees(tilt))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(r.spin ? "Rolling" : "Rolled \(r.roll), needed \(r.need), \(r.hit ? "hit" : "miss")")
+            .accessibilityLabel(label)
         } else {
             RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.06)).frame(maxWidth: .infinity).frame(height: cellH)
         }
