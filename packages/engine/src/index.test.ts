@@ -1090,7 +1090,7 @@ describe("anti-air guns: fixed and mobile", () => {
   it("a fixed Anti Air Gun never enters enemy ground, a Mobile one can", () => {
     const { g, foe } = setup();
     expect(reachable(g, g.units.find((u) => u.id === "fixed")!).has(foe)).toBe(false);
-    expect(whyCantMove(g, g.units.find((u) => u.id === "fixed")!, foe)).toMatch(/only defends/);
+    expect(whyCantMove(g, g.units.find((u) => u.id === "fixed")!, foe)).toMatch(/never moves/);
     expect(reachable(g, g.units.find((u) => u.id === "mobi")!).has(foe)).toBe(true);
   });
   it("a Mobile gun can join an assault on a territory holding enemy aircraft", () => {
