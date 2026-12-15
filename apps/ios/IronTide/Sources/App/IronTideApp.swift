@@ -54,7 +54,7 @@ struct RootView: View {
         .task { store.online.startOnLaunch() }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active && !store.recovering { store.launchSettled() }
-            if phase == .active, store.online.signedIn { store.online.refresh() }
+            if phase == .active { if store.online.signedIn { store.online.refresh() } else { store.online.start() } } // picks up a Game Center sign-in made in Settings
         }
     }
 

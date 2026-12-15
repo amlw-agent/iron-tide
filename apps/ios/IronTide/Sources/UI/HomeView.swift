@@ -62,6 +62,9 @@ struct HomeView: View {
                 Card {
                     Text("Nothing is waiting for you.").font(.system(.headline, design: .serif))
                     Text(emptyNote(service)).font(.caption).foregroundStyle(Theme.dim)
+                    if !service.signedIn {
+                        Button { service.start() } label: { Text("Try again") }.buttonStyle(.brass)
+                    }
                 }
             } else {
                 ForEach(mine) { yourMove($0, service: service) }
