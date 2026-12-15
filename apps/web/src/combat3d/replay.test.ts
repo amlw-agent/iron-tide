@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { apply, botAction, newGame, type GameState, type PowerId } from "@game/engine";
-import { freshBattleScene, replayFromReport } from "./replay";
+import { freshBattleScene, markPlayed, replayFromReport } from "./replay";
 
 describe("replayFromReport", () => {
   it("depicts every roll of every real battle the AI fights", () => {
@@ -39,6 +39,24 @@ describe("freshBattleScene (shared by web and iOS)", () => {
     }
     expect(shown).toBeGreaterThan(2);
     expect(staleOffered).toBe(0);
+  });
+  it("does not replay a battle from an earlier round when the same power comes round again without fighting", () => {
+    let g: GameState = newGame(12345, { research: true, power_abilities: true, loot: true, neutral_penalty: true, panama_canal: true, suez_canal: true });
+    let checked = 0;
+    for (let i = 0; i < 6000 && !g.winner && checked < 3; i++) {
+      try { g = apply(g, botAction(g)); } catch { try { g = apply(g, { type: "endPhase" }); } catch { break; } }
+      const r = g.lastReport;
+      if (!r?.history?.length || r.attacker !== g.active) continue;
+      checked++;
+      expect(r.round).toBe(g.round);
+      // a full rotation later nobody has fought: the same report is still attached, the same power is active, the round moved on
+      const later: GameState = { ...g, round: g.round + 1 };
+      expect(freshBattleScene(later, humans, new Map(), true)).toBeNull();
+      // and a session seeded earlier (the report belonged to another power then) must not replay it either
+      const played = new Map<string, number>(); markPlayed({ ...g, active: g.active === "G" ? "R" : "G" }, played);
+      expect(freshBattleScene(later, humans, played, true)).toBeNull();
+    }
+    expect(checked).toBeGreaterThan(0);
   });
   it("stays quiet when watching is off or nobody human is involved", () => {
     let g: GameState = newGame(12345, {});

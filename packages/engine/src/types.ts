@@ -63,7 +63,7 @@ export interface BattleInfo {
   start?: { att: UnitSnap[]; def: UnitSnap[] }; history?: RoundDetail[];
 }
 export interface BattleReport {
-  loc: string; attacker: PowerId; rounds: number; outcome: "attacker_won" | "defender_won" | "retreated" | "stalemate" | "ongoing" | "draw";
+  loc: string; attacker: PowerId; /** Game round the battle was fought in (absent in old saves). */ round?: number; rounds: number; outcome: "attacker_won" | "defender_won" | "retreated" | "stalemate" | "ongoing" | "draw";
   lines: string[];
   start?: { att: UnitSnap[]; def: UnitSnap[] }; history?: RoundDetail[]; amphib?: boolean;
 }
