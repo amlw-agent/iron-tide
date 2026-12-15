@@ -35,7 +35,7 @@ Chat travels inside the match data during the beta and works as an end-of-turn m
 
 Online multiplayer on Game Center turn-based matches, iOS only (web keeps single-player; accepted exception in PARITY.md). No server.
 
-- **Rules (shared engine):** `packages/engine/src/match.ts`. Two to five players, each playing a group of powers (2: Allies vs Axis; 3: UK+US, Russia, Axis; 4: Axis split; 5: one each). The host's side is picked in the lobby. The match data is the engine's JSON (setup, game state, when the turn started, a counter), zlib-compressed by the Swift side (a whole game is far under the 512 KB cap).
+- **Rules (shared engine):** `packages/engine/src/match.ts`. Two to five players, each playing a group of powers (2: Allies vs Axis; 3: UK, US+Russia, Germany+Japan; 4: UK, US+Russia, Germany, Japan; 5: one each). The host's side is picked in the lobby. The match data is the engine's JSON (setup, game state, when the turn started, a counter), zlib-compressed by the Swift side (a whole game is far under the 512 KB cap).
 - **Who plays what:** group `i` is Game Center participant `i`; the creator is participant 0. A seat nobody has joined is played by a bot, but only on the phone that holds the turn. When a power owned by another joined player is next, the bridge stages a hand-off and Swift calls `endTurn`. If every turn ends and nobody else has joined, the creator simply keeps playing.
 - **Bridge:** `apps/ios/bridge/bridge.ts` (`onlineNew`, `onlineLoad`, `onlineSent`). Other players' powers are "remote": this phone only watches. Online matches never write the solo save file. Tested in `apps/web/src/online-bridge.test.ts`.
 - **iOS:** `Sources/Online/OnlineService.swift` (GameKit, hand-offs, reminders) and `OnlineViews.swift` (lobby, list, banner, matchmaker). Entry points are on the setup screen ("Play online with friends (beta)").
@@ -45,3 +45,7 @@ Online multiplayer on Game Center turn-based matches, iOS only (web keeps single
 
 ### To verify on devices (TestFlight)
 Friend invitation through the matchmaker, the matchmaker creating a match we can open (the match arrives as a turn event), automatch behaviour, the turn notification on a locked phone, reminders, finishing a match (outcomes), and the Retry button after a failed send.
+
+### Find a game and friends (John, 2026-12-15)
+- **Find a game** uses Game Center automatch (`GKTurnBasedMatch.find`), pooled by number of players. Apple only pairs a match after its creator has ended a turn, so these games set `auto`: an open seat is *not* played by a bot, the creator's first turn is passed to the open seat, and the creator waits for an opponent. The joiner gets the creator's rules. Friend-invite games keep the bot-until-joined behaviour.
+- **Friends:** Game Center owns the friend list. The app can show Apple's friends list (`GKGameCenterViewController`, friends state) and Apple's add-friend sheet. **Apple gives apps no way to read, add silently, or remove friends**, so removing one is done in Apple's friends list or Settings > Game Center (to verify on a phone which of these offers it).
