@@ -75,7 +75,7 @@ export class Stage {
         const t = u.type;
         if (AIR.has(t)) rows[3]!.push(u);
         else if (sea) rows[t === "carrier" || t === "transport" ? 2 : t === "battleship" || t === "cruiser" ? 1 : 0]!.push(u);
-        else rows[t === "infantry" || t === "tank" ? 0 : t === "artillery" || t === "aa_gun" ? 1 : 2]!.push(u);
+        else rows[t === "infantry" || t === "tank" ? 0 : t === "artillery" || t === "aa_gun" || t === "mobile_aa_gun" ? 1 : 2]!.push(u);
       }
       const spacing = sea ? 40 : 10.5, rowGap = sea ? 34 : 11;
       let rowX = gap / 2;
@@ -423,7 +423,7 @@ export class Stage {
   }
   private volleyKind(sh: Unit, tg: Unit, b: Beat): "shell" | "tracerBurst" | "aaBurst" | "strafe" | "bomb" | "torpedo" {
     const t = sh.ru.type, ta = AIR.has(tg.ru.type);
-    if (t === "aa_gun" || b.kind === "aa") return "aaBurst";
+    if (t === "aa_gun" || t === "mobile_aa_gun" || b.kind === "aa") return "aaBurst";
     if (t === "submarine") return ta ? "aaBurst" : "torpedo";
     if (t === "fighter") return "strafe";
     if (t === "bomber") return "bomb";
@@ -529,5 +529,5 @@ export class Stage {
     this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry?.dispose(); } });
   }
 }
-function sizeOf(t: UnitType) { switch (t) { case "infantry": return 0.8; case "tank": case "artillery": case "aa_gun": return 1.1; case "fighter": return 1.0; case "bomber": return 1.2; case "submarine": case "destroyer": return 1.3; default: return 1.7; } }
+function sizeOf(t: UnitType) { switch (t) { case "infantry": return 0.8; case "tank": case "artillery": case "aa_gun": case "mobile_aa_gun": return 1.1; case "fighter": return 1.0; case "bomber": return 1.2; case "submarine": case "destroyer": return 1.3; default: return 1.7; } }
 void RULES;

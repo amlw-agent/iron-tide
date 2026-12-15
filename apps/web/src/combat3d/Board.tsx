@@ -12,8 +12,8 @@ export const boardReduce = {
   round: (s: BoardState, n: number): BoardState => ({ ...s, rolls: {}, flash: null, hits: { atk: 0, def: 0 }, shots: { atk: 0, def: 0 }, round: n }),
 };
 
-const ORDER = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "battleship", "carrier", "transport"];
-const LABEL: Record<string, string> = { infantry: "Infantry", artillery: "Artillery", tank: "Tanks", aa_gun: "AA guns", fighter: "Fighters", bomber: "Bombers", submarine: "Submarines", destroyer: "Destroyers", cruiser: "Cruisers", battleship: "Battleships", carrier: "Carriers", transport: "Transports" };
+const ORDER = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "battleship", "carrier", "transport"];
+const LABEL: Record<string, string> = { infantry: "Infantry", artillery: "Artillery", tank: "Tanks", aa_gun: "Anti Air Guns", mobile_aa_gun: "Mobile Anti Air Guns", fighter: "Fighters", bomber: "Bombers", submarine: "Submarines", destroyer: "Destroyers", cruiser: "Cruisers", battleship: "Battleships", carrier: "Carriers", transport: "Transports" };
 const BASE = import.meta.env.BASE_URL;
 
 function Column({ side, replay, st, name, color }: { side: Side; replay: Replay; st: BoardState; name: string; color: string }) {
@@ -29,7 +29,7 @@ function Column({ side, replay, st, name, color }: { side: Side; replay: Replay;
         const us = units.filter((u) => u.type === t); const n = us.filter((u) => !st.dead[u.id]).length; const nd = need.get(t);
         return (
           <div className="c3d-bd-row" key={t}>
-            <img src={`${BASE}pieces/${us[0]!.owner}_${t}.png`} alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }} />
+            <img src={`${BASE}pieces/${us[0]!.owner}_${t === "mobile_aa_gun" ? "aa_gun" : t}.png`} alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }} />
             <div className="c3d-bd-meta"><span className="nm">{LABEL[t] ?? t}<b> ×{n}</b></span><span className="on">{nd ? `hits on ≤${nd}` : "no attack"}</span></div>
             <div className="c3d-bd-dice">{us.map((u: RUnit) => <Chip key={u.id} u={u} st={st} canRoll={!!nd} />)}</div>
           </div>

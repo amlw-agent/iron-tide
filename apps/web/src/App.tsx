@@ -37,9 +37,9 @@ const PHASE_HELP: Record<Phase, string> = {
   noncombat: "Reposition. Aircraft must finish on friendly land or a carrier or they are lost.",
   deploy: "Place purchased units at industrial facilities you've held since the turn began. Ships go to a sea zone beside the facility.",
 };
-const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "transport", "submarine", "destroyer", "cruiser", "carrier", "battleship"];
+const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "transport", "submarine", "destroyer", "cruiser", "carrier", "battleship"];
 const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-const label = (t: UnitType) => (t === "aa_gun" ? "AA gun" : t[0]!.toUpperCase() + t.slice(1).replace("_", " "));
+const label = (t: UnitType) => (t === "aa_gun" ? "Anti Air Gun" : t === "mobile_aa_gun" ? "Mobile Anti Air Gun" : t[0]!.toUpperCase() + t.slice(1).replace("_", " "));
 
 export function App() {
   const api = useGame();
@@ -496,7 +496,7 @@ function PlanCard({ game, picked, to, act, done, cancel }: { game: GameState; pi
   const [mission, setMission] = useState<"raid" | "attack">(raidOk ? "raid" : "attack");
   useEffect(() => { setMission(raidOk ? "raid" : "attack"); }, [raidOk, to]);
   if (raidOk && mission === "raid") {
-    const guns = hostileAt(game, to, powerTeam(game.active)).filter((x) => x.type === "aa_gun").length;
+    const guns = hostileAt(game, to, powerTeam(game.active)).filter((x) => x.type === "aa_gun" || x.type === "mobile_aa_gun").length;
     const dmg = facilityDamage(game, to), max = facilityMax(game, to);
     return <section className="plan raid">
       <h3>Bombers over {nm(to)}</h3>

@@ -10,6 +10,7 @@ export const GLYPH: Record<UnitType, React.JSX.Element> = {
   infantry: <><circle cx="9.8" cy="3.1" r="1.6" /><path d="M8.1 2.8a1.9 1.9 0 0 1 3.8 0z" /><path d="M8.3 5.1h3.4l.9 5.3-1.2.2.2 4.4H9.9L9.3 11.8 8.2 15H6.8l.6-4.5z" /><rect x="0.8" y="6.2" width="10.4" height="1.25" rx=".4" /><path d="M9.4 5.7h2.4l.4 2.9H9.7z" /><path d="M4.6 7.4 8.6 6.3l.5 1.5-4.2 1.3z" /><rect x="0.8" y="5.6" width="1.1" height="0.9" /></>,
   artillery: <><circle cx="5" cy="11.2" r="2.7" /><path d="M5 9.6 12.6 4l1.2 1.9L7 11.4z" /><rect x="8.5" y="11.5" width="5.5" height="1.6" rx=".6" /></>,
   tank: <><path d="M1.6 10h12.8l-1.6 3.4H3.2z" /><rect x="4.6" y="6.6" width="5.6" height="3.2" rx=".8" /><rect x="10" y="7.5" width="5" height="1.3" /></>,
+  mobile_aa_gun: <><circle cx="4.6" cy="14.1" r="1.4" /><circle cx="11.4" cy="14.1" r="1.4" /><rect x="2.4" y="11.6" width="11.2" height="1.6" rx=".7" /><circle cx="8" cy="10" r="1.9" /><path d="M6.4 9 4.6 3.2l1.5-.4 2.2 6zM9.6 9l1.8-6.2 1.5.4-2 6z" /></>,
   aa_gun: <><rect x="2.4" y="12.8" width="11.2" height="1.8" rx=".7" /><circle cx="8" cy="11.2" r="2.3" /><path d="M6.1 10 3.9 2.9l1.7-.5 2.7 7zM9.9 10l2.2-7.1 1.7.5-2.4 7z" /></>,
   fighter: <path d="M8 1l1.2 5 5.8 3.6v1.5l-5.8-1.6-.4 3.6 2 1.4v1L8 14.2l-2.8.3v-1l2-1.4-.4-3.6L1 11.1V9.6L6.8 6z" />,
   bomber: <><path d="M8 1l1.3 4 6.2 3.2v2l-6.2-1-.5 3 2.4 1.5v1.2L8 14.4l-3.2.5v-1.2l2.4-1.5-.5-3-6.2 1v-2L6.7 5z" /><circle cx="4.2" cy="8.6" r="1.1" /><circle cx="11.8" cy="8.6" r="1.1" /></>,
@@ -20,9 +21,9 @@ export const GLYPH: Record<UnitType, React.JSX.Element> = {
   battleship: <><path d="M.6 10h14.8l-1.8 3.6H2.4z" /><rect x="2.6" y="7.4" width="3" height="2.6" rx=".5" /><rect x="10.4" y="7.4" width="3" height="2.6" rx=".5" /><rect x="6.4" y="3.6" width="3.2" height="6.4" rx=".6" /></>,
   transport: <><path d="M1.2 10.4h13.6l-2 3H3.2z" /><rect x="3.4" y="6.4" width="3.2" height="3.4" /><rect x="7.4" y="6.4" width="3.2" height="3.4" /><rect x="11.2" y="4.6" width="1.8" height="5.2" /></>,
 };
-export const ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
+export const ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
 const NAME: Record<UnitType, string> = {
-  infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "AA gun", fighter: "Fighter", bomber: "Bomber",
+  infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "Anti Air Gun", mobile_aa_gun: "Mobile Anti Air Gun", fighter: "Fighter", bomber: "Bomber",
   submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport",
 };
 
@@ -35,7 +36,7 @@ const GAP = 3;
 /** Reference map-pane width (CSS px) the chip sizes were tuned on; smaller panes (tablets, phones) shrink chips to match. */
 const REF_PANE = 1080;
 const CHIP_W = 40, CHIP_H = 25;
-const glyphUrl = (t: UnitType) => `${import.meta.env.BASE_URL}glyphs/${t}.png`;
+const glyphUrl = (t: UnitType) => `${import.meta.env.BASE_URL}glyphs/${t === "mobile_aa_gun" ? "aa_gun" : t}.png`;
 const darkGlyph = (c: string) => c.toLowerCase() === "#d4a017";
 
 function UnitLayerBase({ game, k, ppu, color, detail }: Props) {

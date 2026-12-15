@@ -170,7 +170,7 @@ struct BattleCinematic: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func unitLabel(_ t: String) -> String { t == "aa_gun" ? "AA gun" : t.prefix(1).uppercased() + t.dropFirst() }
+    private func unitLabel(_ t: String) -> String { t == "aa_gun" ? "Anti Air Gun" : t == "mobile_aa_gun" ? "Mobile Anti Air Gun" : t.prefix(1).uppercased() + t.dropFirst() }
 
     private func diceRow(_ rolls: [BattleHUD.Roll], owner: String, role: String) -> some View {
         HStack(spacing: 8) {

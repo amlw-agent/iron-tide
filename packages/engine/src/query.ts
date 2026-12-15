@@ -97,7 +97,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
       if (ferry?.landedAt && ferry.landedAt !== r) continue; // one landing territory per turn
       const hostile = hostileAt(s, r, team).length > 0;
       const friendly = regionTeam(s, r) === team && !hostile;
-      if (friendly || cm || cb) out.set(r, { cost: 1, prev: u.loc });
+      if (friendly || ((cm || cb) && u.type !== "aa_gun")) out.set(r, { cost: 1, prev: u.loc });
     }
     return out;
   }
@@ -123,7 +123,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
           if (!seen.has(n) || seen.get(n)! > c + 1) {
             seen.set(n, c + 1); offer(n, c + 1, loc); queue.push([n, c + 1]);
           }
-        } else if (cm) {
+        } else if (cm && u.type !== "aa_gun") { // a fixed Anti Air Gun never enters enemy or neutral ground
           if (blitz && ownerTeam !== "N" && !hostile) {
             if (!seen.has(n)) { seen.set(n, c + 1); offer(n, c + 1, loc); queue.push([n, c + 1]); }
           } else offer(n, c + 1, loc);
@@ -397,6 +397,7 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
   if (u.owner !== s.active) return "That unit isn't yours to move this turn.";
   if (u.offloaded) return "This transport has already unloaded troops this turn, so it can't move again.";
   if (moveTargets(s, u).has(to)) return null;
+  if (u.type === "aa_gun" && !isSea(to) && regionTeam(s, to) !== team) return "An Anti Air Gun only defends: it can never enter enemy or neutral ground. A Mobile Anti Air Gun can go with an assault.";
   if (d.dom === "air" && s.phase === "noncombat" && s.takenThisTurn?.includes(to)) return `${nm(to)} was captured this turn, so aircraft can't land there until next turn.`;
   const r = reachable(s, u);
   if (r.has(to)) return attackMoveBlock(s, u, to);
