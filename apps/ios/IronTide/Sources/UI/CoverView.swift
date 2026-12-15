@@ -59,6 +59,7 @@ struct CoverView: View {
             Menu {
                 Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }
                 Button("War diary", systemImage: "book.closed") { sheet = .diary }
+                Button(game.chat.unread > 0 ? "Chat (\(game.chat.unread) new)" : "Chat", systemImage: "bubble.left.and.bubble.right") { sheet = .chat }
                 Button("Settings", systemImage: "gearshape") { sheet = .settings }
             } label: {
                 HStack(spacing: 8) {
@@ -73,7 +74,7 @@ struct CoverView: View {
                 .padding(.horizontal, 10).frame(height: 44)
                 .background(Theme.ink.opacity(0.92), in: .capsule)
             }
-            .accessibilityLabel("\(h.name), \(h.phaseLabel). War report, war diary and settings")
+            .accessibilityLabel("\(h.name), \(h.phaseLabel). War report, war diary, chat and settings")
             Spacer(minLength: 0)
             if h.canUndo, !cardOpen {
                 Button("Undo", systemImage: "arrow.uturn.backward") { store.send(["kind": "undo"]) }.labelStyle(.iconOnly).buttonStyle(.brass)

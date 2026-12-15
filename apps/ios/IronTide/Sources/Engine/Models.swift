@@ -27,6 +27,7 @@ struct GameVM: Decodable, Sendable {
     let panel: PanelVM
     let battle: BattleVM?
     let diary: [DiaryVM]
+    let chat: ChatVM
     let report: WarReportVM
 }
 
@@ -146,6 +147,17 @@ struct BattleVM: Decodable, Sendable {
     let odds: Odds?
     let last: Round?
     let result, next: String?
+}
+
+struct ChatVM: Decodable, Sendable {
+    struct Speaker: Decodable, Sendable, Identifiable { let id, name: String }
+    struct Message: Decodable, Sendable, Identifiable { let id, round: Int; let power, channel, text: String; let own: Bool }
+    let speakers: [Speaker]
+    /// The power whose voice is used; nil when nobody here is human.
+    let `as`: String?
+    let team: String?
+    let max, unread, last: Int
+    let messages: [Message]
 }
 
 struct DiaryVM: Decodable, Sendable, Identifiable { let id, round: Int; let power, text: String; let loc: String? }

@@ -90,6 +90,7 @@
 		4C2F167974F8E0351B369B94 /* b2d_N_cruiser_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = A8CB2D49EF6CEA83B8C707EE /* b2d_N_cruiser_l.webp */; };
 		4D897ADD7BDCFD79F2311B11 /* b2d_G_bomber_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 87DC04FEFD34909D917FBBB4 /* b2d_G_bomber_r.webp */; };
 		4E31A8CC151B3D796F10F9F0 /* Coin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80AF19A59E9574A131064D83 /* Coin.swift */; };
+		A1C4A7E10000000000C4A701 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C4A7E20000000000C4A702 /* ChatView.swift */; };
 		4E6F606C6D03E9E604FD539F /* b2d_J_tank_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 01F49CE00BCEDAFA21E00B3B /* b2d_J_tank_r.webp */; };
 		4E944A2FBB19B930941961FF /* b2d_N_battleship_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6891DFF3592AF339AABD7D5E /* b2d_N_battleship_r.webp */; };
 		50E4DC854987D5894338A2A2 /* b2d_B_tank_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 3A22CF40E0804D6894BE4CE6 /* b2d_B_tank_r.webp */; };
@@ -472,6 +473,7 @@
 		7D23069F805EEFCAA054D838 /* b2d_R_carrier_l.webp */ = {isa = PBXFileReference; path = b2d_R_carrier_l.webp; sourceTree = "<group>"; };
 		7FABFEB2909D57E297286D5E /* b2d_B_bomber_l.webp */ = {isa = PBXFileReference; path = b2d_B_bomber_l.webp; sourceTree = "<group>"; };
 		80AF19A59E9574A131064D83 /* Coin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Coin.swift; sourceTree = "<group>"; };
+		A1C4A7E20000000000C4A702 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
 		81B1D329E391BC1AFBCBECC7 /* piece_R_destroyer.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_destroyer.png; sourceTree = "<group>"; };
 		823983B94D2EA1CCB61DBD87 /* piece_B_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_bomber.png; sourceTree = "<group>"; };
 		8334BA1D86A85BA98D83A496 /* b2d_N_transport_l.webp */ = {isa = PBXFileReference; path = b2d_N_transport_l.webp; sourceTree = "<group>"; };
@@ -840,6 +842,7 @@
 			isa = PBXGroup;
 			children = (
 				80AF19A59E9574A131064D83 /* Coin.swift */,
+				A1C4A7E20000000000C4A702 /* ChatView.swift */,
 				FB2597A7D06844383E9C5CFB /* CoverView.swift */,
 				4BF35A1A37C6813BE1E70DAA /* Fold.swift */,
 				280E95237364569AA0C98278 /* GameView.swift */,
@@ -1428,6 +1431,7 @@
 				70821CBFD115711D5D9F3A33 /* BattleCinematic.swift in Sources */,
 				72EF31A078020E3E97307DDC /* BattleDirector.swift in Sources */,
 				4E31A8CC151B3D796F10F9F0 /* Coin.swift in Sources */,
+				A1C4A7E10000000000C4A701 /* ChatView.swift in Sources */,
 				1035C46F1C0594CD370E22F7 /* CoverView.swift in Sources */,
 				2B6DE1B9EEBE8AB2238B0BF8 /* EngineHost.swift in Sources */,
 				EBF2B07BC255CF381EE2190C /* Fold.swift in Sources */,

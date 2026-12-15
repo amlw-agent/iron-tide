@@ -49,7 +49,6 @@ one-sided change; remove it in the change that closes the gap.
 | Item | On | Missing on | Notes / owner |
 | --- | --- | --- | --- |
 | Online play: accounts, server games, turn notifications | web | iOS | stage 2 (login from either must reach the same games) |
-| Chat | web | iOS | needs online play first |
 | 3D battle scenery: scanned rocks (`rocks.glb`) | web | iOS | iOS battle scene to load the same GLB (PR 23) |
 | Battle environment: per-mood procedural sky, fog, animated water | web | iOS | iOS has one daytime sky dome + haze ring, a static water normal map and no fog; tree cards, ground, rock and water texture are shared art in `public/env` |
 | Region biomes (`packages/design/biomes.json`, cosmetic) | web + iOS | - | both read the same table; iOS Swift unbuilt as of PR 37 |

@@ -4,6 +4,7 @@ export * from "./query";
 export { newGame, apply, simulateBattle, type SimResult } from "./engine";
 export { bombardShips, bombardOptions, bombardChoices, isAmphibious, battleSides, previewBattle, retreatOptions, retreatFor, seaRetreatAir, attackersHarmless } from "./combat";
 export * from "./stats";
+export * from "./chat";
 export * from "./losses";
 export { battleLuck, powerLuck, type Luck, type BattleLuck } from "./luck";
 export { armiesAt, effectiveLossOrder, defaultLossOrder } from "./combat";

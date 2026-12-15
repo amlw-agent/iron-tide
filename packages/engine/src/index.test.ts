@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botAction, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast } from "./index";
+import { botAction, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -939,5 +939,19 @@ describe("bot and submarines", () => {
   });
   it("hunts it when a destroyer can go along", () => {
     expect(hunters(setup(["destroyer"]))).not.toEqual([]);
+  });
+});
+
+describe("shared chat helpers", () => {
+  it("hides the other alliance's team channel but shows the world channel", () => {
+    let s = newGame(1, {});
+    s = apply(s, { type: "chat", from: "G", channel: "team", text: "secret" });
+    s = apply(s, { type: "chat", from: "G", channel: "all", text: "hello" });
+    expect(visibleChat(s, "Axis").map((m) => m.text)).toEqual(["secret", "hello"]);
+    expect(visibleChat(s, "Allies").map((m) => m.text)).toEqual(["hello"]);
+    expect(teamOfPower("G")).toBe("Axis");
+  });
+  it("bot chatter is silent when nothing happened", () => {
+    expect(botChatter(newGame(1, {}), { p: "G", round: 1 })).toBeNull();
   });
 });
