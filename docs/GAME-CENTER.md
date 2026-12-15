@@ -55,4 +55,4 @@ Friend invitation through the matchmaker, the matchmaker creating a match we can
 - After every committed action in your turn the bridge hands the app the state so far (`online.live`, without new chat), and `OnlineService.uploadLive` saves it with `saveCurrentTurn` (one upload in flight, only the newest waits). Waiting players get `receivedTurnEvent` within 1-2 s and the open match refreshes read-only. Chat still moves only when a turn ends. KNOWN-ISSUE(GA): the state in the match data still includes research and the seed on every device.
 - Your own uploads come back to you as events; the phone ignores them while it holds the turn.
 - Create, Find a game and the friends buttons wait for Game Center sign-in and then carry on, instead of failing.
-- Home screen: every launch opens `HomeView`. If the player has opened online screens before, the app signs in at launch so games waiting for them show first.
+- Home screen: every launch opens `HomeView`. The app signs in to Game Center at every launch (`startOnLaunch`) so games waiting for the player show first without opening anything. Beta: this also asks for notification permission at first launch.

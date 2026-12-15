@@ -72,9 +72,12 @@ final class OnlineService: NSObject {
 
     /// Called when the player first opens an online screen, so people who only play solo never see Game Center.
     private static let usedKey = "onlineUsed"
-    /// The player has opened an online screen before, so the home screen signs in at launch to show games waiting for them.
+    /// The player has opened an online screen before (shows the right hint on the home screen when nothing is waiting).
     var hasUsed: Bool { UserDefaults.standard.bool(forKey: Self.usedKey) }
-    func startIfUsed() { if hasUsed { start() } }
+    /// Every launch signs in, so games waiting for the player are on the home screen without opening anything.
+    /// Beta: this also asks for notification permission at first launch (turn reminders). When online play is released
+    /// widely, reconsider asking only after the first online screen.
+    func startOnLaunch() { start() }
 
     func start() {
         UserDefaults.standard.set(true, forKey: Self.usedKey)

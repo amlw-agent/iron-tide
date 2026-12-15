@@ -49,8 +49,8 @@ struct RootView: View {
             try? await Task.sleep(for: .seconds(5))
             if !Task.isCancelled { store.launchSettled() }
         }
-        // people who have played online before get their waiting games on the home screen right away
-        .task { store.online.startIfUsed() }
+        // sign in to Game Center at launch so games waiting for the player are on the home screen right away
+        .task { store.online.startOnLaunch() }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active && !store.recovering { store.launchSettled() }
             if phase == .active, store.online.signedIn { store.online.refresh() }
