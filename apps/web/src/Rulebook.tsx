@@ -11,6 +11,7 @@ function Text({ s }: { s: string }) {
 function BlockView({ b }: { b: Block }) {
   switch (b.k) {
     case "p": return <p><Text s={b.text} /></p>;
+    case "h": return <h3 className="rb-unit"><Text s={b.text} /></h3>;
     case "list": return <ul>{b.items.map((t, i) => <li key={i}><Text s={t} /></li>)}</ul>;
     case "note": return <p className={`rb-note ${b.tone}`}><Text s={b.text} /></p>;
     case "table": return (

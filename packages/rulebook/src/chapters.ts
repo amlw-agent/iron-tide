@@ -67,6 +67,117 @@ const units = (): Chapter => ({
   ],
 });
 
+/** Hand-written nuances per unit. Numbers (cost, odds, movement, hit points, capacity) are generated from the engine. */
+const GUIDE: Record<UnitType, { role: string; notes: string[] }> = {
+  infantry: { role: "The backbone of every army: cheap, and the best defender for its price.", notes: [
+    "Moves 1 territory a turn and can only cross land borders that are open to it.",
+    "Artillery in the same attack lifts it to a higher attack, one artillery per infantry.",
+    "Two infantry fill a transport, or one infantry rides with one heavy unit (tank, artillery or anti-air gun).",
+    "With the Fortified facilities breakthrough, infantry defend at +1 in territories that hold an industrial facility.",
+  ] },
+  artillery: { role: "Weak alone, deadly beside infantry.", notes: [
+    "Each artillery gives **one** infantry fighting in the same attack +2 attack. Extra artillery without an infantry partner roll at their own number.",
+    "It only helps when attacking. On defence it is a poor fighter, so keep it behind your infantry.",
+    "Counts as a heavy unit for transports: it can share a boat with one infantry, never with another heavy unit.",
+  ] },
+  tank: { role: "Fast, tough strikers that win open ground.", notes: [
+    "Two hit points: the first hit only damages it and it heals at the start of its owner's turn. Take care that damaged tanks are the last you lose.",
+    "Moves 2. **Blitz:** a tank can drive through an empty enemy territory, capturing it on the way, and carry on. Only tanks do this, and only if the territory holds no defenders.",
+    "With the Heavy tanks breakthrough it attacks at +1. Rivals only learn of this the first time it is used.",
+    "Counts as a heavy unit for transports: one infantry plus one tank, never two tanks.",
+  ] },
+  aa_gun: { role: "Fixed defence against bombers and fighters. Stays at home.", notes: [
+    "**Defence only.** It cannot attack and can never enter enemy or neutral territory, so it cannot join an assault. Its value is the shots it fires before round one.",
+    "Fires **one die at each attacking aircraft** before combat, with no cap on the number of aircraft, hitting on 4 or less (5 or less with Radar). Aircraft that are hit are removed before they roll.",
+    "Only **one gun fires per side** in a battle, so a second static gun in the same territory adds nothing to the volley. It is insurance, not firepower.",
+    "It also fires at bombers sent to raid an industrial facility, before the bomber rolls for damage.",
+    "Moves 1 inside your own territory. Counts as a heavy unit for transports.",
+  ] },
+  mobile_aa_gun: { role: "A lighter, costlier gun that goes to war with the army.", notes: [
+    "**Joins assaults.** Unlike the static gun it may enter enemy territory with an attacking army, but it does not roll to attack.",
+    "Fires one die at each enemy aircraft in the battle, **whether its side is attacking or defending**, hitting on 3 or less (4 or less with Radar). It is a weaker shot than the static gun, but it works on offence too.",
+    "Moves 1, so it keeps pace with infantry but not with tanks. Counts as a heavy unit for transports.",
+    "Costs 1 more than the static gun. Buy the static gun for home defence and the mobile gun for escorting an advance.",
+  ] },
+  fighter: { role: "Long-range air power that is strong on both offence and defence.", notes: [
+    "Moves 4 (5 with Long-range aircraft). It must end every turn in a friendly territory or on a carrier with a free slot, otherwise it is lost.",
+    "An aircraft may only attack if it keeps enough movement to land afterwards. The move preview refuses an attack with no way home. Kamikaze sorties lifts that limit.",
+    "Fighters can hit submarines only when their side has a destroyer in the battle.",
+    "Fighters defend a carrier they are on, and a carrier moved in during support can catch them (see Aircraft carrier).",
+    "Anti-air guns fire at it before combat in any territory that has one.",
+  ] },
+  bomber: { role: "The longest reach in the game, and the only way to cut an enemy's production.", notes: [
+    "Moves 6 (7 with Long-range aircraft). Like a fighter it must land safely in friendly territory or on a carrier.",
+    "**Two ways to use it.** Join an attack and roll to hit like any unit. Or **raid**: choose Bombing raid when moving into an enemy industrial facility. A raiding bomber stays out of the ground battle.",
+    "A raid first meets anti-air fire. If the bomber survives it rolls a six-sided die for facility damage, lowering that facility's capacity.",
+    "A stack of bombers plus other units heading for an enemy facility can only attack. Send the bombers alone to raid.",
+    "Defends poorly, so keep fighters or ground troops with it.",
+  ] },
+  submarine: { role: "Cheap raider that strikes first and hides from the air.", notes: [
+    "**First strike:** fires before the other side rolls each round, and the ships it hits do not get to fire back.",
+    "A destroyer on the other side cancels the first strike. With Improved sonar, destroyers also hit submarines at +1.",
+    "Cannot hit aircraft. Aircraft cannot hit it unless their own side has a destroyer present.",
+    "If only aircraft attack only submarines and there is no destroyer, the battle ends at once and the aircraft fall back.",
+    "Cannot bombard a coast or carry anything.",
+  ] },
+  destroyer: { role: "Cheap escort and submarine hunter.", notes: [
+    "Cancels enemy submarine first strike, and lets its side's aircraft hit submarines.",
+    "Moves 3. Defends as well as it attacks, so it is the best value ship for screening transports and carriers.",
+    "Cannot bombard a coast, unlike cruisers and battleships.",
+  ] },
+  cruiser: { role: "Mid-weight warship that supports landings.", notes: [
+    "Moves 3.",
+    "**Shore bombardment:** in an adjacent sea zone with no enemy units, it shells **one** defender before round one of an amphibious landing. Defenders never fire back at the bombardment.",
+    "It must not have fought a sea battle this turn to bombard.",
+    "Only one hit point, so it falls quickly to a battleship.",
+  ] },
+  carrier: { role: "A floating airfield. It cannot fight, so escort it.", notes: [
+    "Cannot attack. It defends at its listed number, and its fighters defend with it.",
+    "**Carries 2 aircraft** (Japan's carrier holds 3 when national abilities are on). Any fighter or bomber can use a slot.",
+    "Aircraft ending a move at sea must have a free slot. If the carrier is sunk, aircraft on it are lost, so a carrier is the key target in a naval battle.",
+    "A carrier moved in during support movement can catch fighters that fly out in the attack: if the fighter has the movement to reach it, the slot counts as a place to land.",
+    "Carriers and their aircraft can be selected and moved together.",
+  ] },
+  battleship: { role: "The strongest ship afloat. Two hit points, heavy guns.", notes: [
+    "Moves 2. The first hit only damages it, and it heals at the start of its owner's turn.",
+    "**Shore bombardment:** shells **two** defenders before round one of an amphibious landing, under the same conditions as a cruiser.",
+    "The most expensive unit, so it is worth screening with a destroyer against submarines.",
+  ] },
+  transport: { role: "Moves troops across the sea. It does not fight.", notes: [
+    "Cannot attack and defends at 1: protect it with warships. If the escort is sunk, its cargo is lost with it.",
+    "**Capacity: 2 land units**, as two infantry, or one infantry plus one heavy unit (tank, artillery or anti-air gun). Never two heavy units.",
+    "**Loading:** a transport loads free from **one** territory beside its starting sea zone. Each extra territory loaded from in that same zone costs 1 movement. Loading in later zones along its path is free.",
+    "**Unloading:** onto one territory a turn; it cannot move again after unloading. Troops landing in a fight are an amphibious assault and cannot retreat.",
+    "It may sail empty and ferry troops to your own coast in one phase. A loaded transport can be selected on its own, listed by its cargo.",
+  ] },
+};
+
+const odds = (n: number) => n <= 0 ? "never hits" : `hits on ${n} or less on a d10 (${n * 10}%)`;
+const unitGuide = (): Chapter => ({
+  id: "unitguide", title: "Unit guide", summary: "Every unit in detail: cost, odds, movement and its special rules.",
+  blocks: [
+    p("Each entry lists the unit's cost, how it rolls, how far it moves and what makes it different. Numbers come straight from the game rules, so they are always current."),
+    ...UNIT_ORDER.flatMap((t): Block[] => {
+      const u = RULES.units[t]; const g = GUIDE[t];
+      const dom = u.dom === "land" ? "Land unit" : u.dom === "air" ? "Aircraft" : "Ship";
+      const cap = u.tags.find((x) => x.startsWith("carries_")); const [, n] = cap ? cap.split(":") : [];
+      return [
+        { k: "h", text: unitName(t) },
+        p(`**${dom}.** ${g.role}`),
+        { k: "table", head: ["Stat", "Value"], rows: [
+          ["Cost", `${u.cost} credits`],
+          ["Attack", u.atk ? odds(u.atk) : "Cannot attack"],
+          ["Defence", odds(u.def_)],
+          ["Movement", `${u.move} per turn`],
+          ["Hit points", u.hp > 1 ? `${u.hp} (the first hit damages it; it heals at the start of its owner's turn)` : "1"],
+          ...(n ? [["Capacity", `${n} ${cap!.startsWith("carries_air") ? "aircraft" : "land units"}`]] : []),
+        ] },
+        list(...g.notes),
+      ];
+    }),
+  ],
+});
+
 const combat = (): Chapter => ({
   id: "combat", title: "Combat and casualties", summary: "How a battle plays out, who picks the losses, and retreating.",
   blocks: [
@@ -167,5 +278,5 @@ const options = (): Chapter => ({
 const seaName = (id: string) => SEA_NAMES[id] ?? id;
 
 export function buildRulebook(): Rulebook {
-  return { chapters: [powers(), turn(), units(), combat(), transports(), navy(), land(), facilities(), research(), abilities(), victory(), options()] };
+  return { chapters: [powers(), turn(), units(), unitGuide(), combat(), transports(), navy(), land(), facilities(), research(), abilities(), victory(), options()] };
 }

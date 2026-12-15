@@ -24,3 +24,13 @@ describe("rulebook", () => {
     expect(flat().replace(/\*\*/g, "")).not.toMatch(/[*_`#]/);
   });
 });
+
+describe("unit guide", () => {
+  it("has an entry with engine stats for every unit", () => {
+    const rb = buildRulebook(); const g = rb.chapters.find((c) => c.id === "unitguide")!;
+    const heads = g.blocks.filter((b) => b.k === "h");
+    expect(heads.length).toBe(Object.keys(RULES.units).length);
+    const t = JSON.stringify(g);
+    for (const u of Object.values(RULES.units)) expect(t).toContain(`${u.cost} credits`);
+  });
+});

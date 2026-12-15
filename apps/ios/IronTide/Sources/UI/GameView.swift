@@ -45,7 +45,7 @@ struct GameView: View {
         .onDisappear { store.paused = false }
         .sheet(item: $sheet) { s in
             switch s {
-            case .diary: DiaryView(store: store, entries: game.diary) { sheet = nil }
+            case .diary: DiaryView(store: store, diary: game.diary) { sheet = nil }
             case .report: WarReportView(store: store, report: game.report) { sheet = nil }
             case .chat: ChatView(store: store, game: game) { sheet = nil }
             case .settings: SettingsView(store: store, game: game) { sheet = nil }

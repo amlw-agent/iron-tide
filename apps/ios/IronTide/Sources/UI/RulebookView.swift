@@ -82,6 +82,7 @@ private struct BlockView: View {
     var body: some View {
         switch block.k {
         case "p": md(block.text ?? "").font(.body)
+        case "h": md(block.text ?? "").font(.title3.weight(.bold)).padding(.top, 14)
         case "list":
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array((block.items ?? []).enumerated()), id: \.offset) { _, t in
