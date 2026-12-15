@@ -6,8 +6,8 @@ Status key: [x] done, [ ] to do. **Who** is C (Claude), J (John).
 Plan: **TestFlight external beta first** (lighter Beta App Review, up to 10,000 testers via a public link, builds last 90 days). Unlisted App Store distribution is a later step: it needs full App Review plus a request form that the account owner submits to Apple, and has been slow in 2026.
 
 ## 0. Blockers to decide first
-- [ ] **J: Licensed soldier model.** `iron-tide-assets` says the soldier's licence (Osamu Watanabe, o-sam 3D licence, clause G) prohibits violent expression except private use, and says not to ship him in a released build without the author's written permission. A TestFlight build goes to other people, so either (a) get written permission from the author, or (b) build the beta without `pnpm assets:fetch` so the free procedural soldiers are used. Default: (b).
-- [ ] **J: Confirm DEVELOPMENT_TEAM** `K2D5T4JT6T` in `apps/ios/project.yml` is the paid team (App Store Connect > Membership details > Team ID). If not, send me the right ID.
+- [x] **Licensed soldier model:** decided (J): the beta has no 3D battle scene at all (`ENABLE_3D_BATTLES = false` in bridge.ts and web view.ts), and the build is made without `pnpm assets:fetch`. Re-enable only after the licence is sorted.
+- [x] DEVELOPMENT_TEAM K2D5T4JT6T confirmed as the paid team (J).
 
 ## 1. Apple accounts (J)
 - [ ] Accept all agreements: App Store Connect > Business > Agreements (Free Apps agreement is enough for a free beta; tax/banking only needed for paid apps or IAP).
@@ -32,6 +32,7 @@ Plan: **TestFlight external beta first** (lighter Beta App Review, up to 10,000 
 ## 4. TestFlight test information (needed for external testing)
 - [ ] Beta app description, feedback email, privacy policy URL, review contact (name, phone, email), review notes (no login needed; landscape only; how to start a game)
 - [ ] Beta license agreement: Apple default is fine
+- [ ] EU DSA trader status: answer "not a trader" for the free beta (J, decided 2026-12-15; revisit before commercialising, then declare as trader)
 - [ ] Export compliance: answered by the Info.plist key; answer "No" if asked
 
 Draft beta description: "Iron Tide is an original WWII grand-strategy board game. Plan, deploy and fight over a world map against bot opponents. This is an early beta: please report confusing rules, crashes and balance problems."

@@ -45,6 +45,8 @@ const tally = (us: { type: string }[]) => {
 };
 
 let session: Session | null = null;
+// Beta: the 3D cinematic battle is switched off (paid art licence), so battles are always the 2D board. Flip to re-enable.
+const ENABLE_3D_BATTLES = false;
 const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d", chatAs: null, chatSeen: 0 });
 let ui = freshUI();
 let toast: string | null = null;
@@ -233,7 +235,7 @@ function handle(e: any) {
       const s = JSON.parse(e.data);
       if (s.rev !== SAVE_REV || s.game?.version !== 1) { say("Your saved game is from an older version. Start a new one."); return; }
       session = { game: s.game, history: [], acts: [], controllers: s.controllers };
-      ui = freshUI(); ui.watch3d = s.watch3d ?? true; ui.battleView = s.battleView === "3d" ? "3d" : "2d"; replays = []; played = new Map();
+      ui = freshUI(); ui.watch3d = s.watch3d ?? true; ui.battleView = ENABLE_3D_BATTLES && s.battleView === "3d" ? "3d" : "2d"; replays = []; played = new Map();
       markPlayed(session.game, played);
     } catch { say("Couldn't read the saved game."); }
     return;
@@ -338,7 +340,7 @@ function handle(e: any) {
     case "replayDone": replays.shift(); break;
     case "setController": session.controllers[e.power as PowerId] = e.controller; dirty = true; break;
     case "setWatch3d": ui.watch3d = e.on; if (!e.on) replays = []; dirty = true; break;
-    case "setBattleView": ui.battleView = e.view === "3d" ? "3d" : "2d"; dirty = true; break;
+    case "setBattleView": ui.battleView = ENABLE_3D_BATTLES && e.view === "3d" ? "3d" : "2d"; dirty = true; break;
     case "quit": session = null; ui = freshUI(); replays = []; dirty = true; break;
   }
 }
