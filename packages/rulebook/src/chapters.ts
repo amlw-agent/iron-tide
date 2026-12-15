@@ -7,7 +7,7 @@ const list = (...items: string[]): Block => ({ k: "list", items });
 const tip = (text: string): Block => ({ k: "note", tone: "tip", text });
 const warn = (text: string): Block => ({ k: "note", tone: "warn", text });
 const nm = (id: string) => RULES.regions[id]?.name ?? id;
-const unitName = (t: string) => t === "aa_gun" ? "Anti-air gun" : t === "carrier" ? "Aircraft carrier" : t[0]!.toUpperCase() + t.slice(1);
+const unitName = (t: string) => t === "aa_gun" ? "Anti Air Gun" : t === "mobile_aa_gun" ? "Mobile Anti Air Gun" : t === "carrier" ? "Aircraft carrier" : t[0]!.toUpperCase() + t.slice(1);
 const T = RULES.toggles;
 
 /** What each unit does beyond its numbers. Stats and costs in the table come from the engine. */
@@ -15,7 +15,8 @@ const UNIT_NOTES: Record<UnitType, string> = {
   infantry: "Cheap and sturdy on defence. Pairs with artillery.",
   artillery: "Gives one infantry in the same attack +2 attack (one artillery supports one infantry).",
   tank: "Two hit points. May blitz: pass through an empty enemy territory and capture it on the way.",
-  aa_gun: "Fires one shot before combat at each attacking aircraft (hits on 4 or less). Cannot attack.",
+  aa_gun: "Defence only. Before combat it fires one shot at each attacking aircraft (hits on 4 or less), and it shoots at bombers raiding its territory. It can never move into enemy or neutral ground.",
+  mobile_aa_gun: "A lighter gun that can go with an assault. Before combat it fires one shot at each enemy aircraft in the battle (hits on 3 or less), and it defends a territory the same way. Does not attack.",
   fighter: "Must end every turn in a friendly territory or on a carrier with a free slot.",
   bomber: "Can bomb an industrial facility instead of fighting. Must land at the end of the turn.",
   submarine: "Fires first, before the other side rolls, unless a destroyer is present. Cannot hit aircraft.",
@@ -25,7 +26,7 @@ const UNIT_NOTES: Record<UnitType, string> = {
   battleship: "Two hit points, healed at the start of its owner's turn. Shells two defenders when troops land.",
   transport: "Carries 2 infantry, or 1 infantry and 1 heavy unit (tank, artillery, anti-air gun). Cannot attack and defends poorly: protect it.",
 };
-const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
+const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
 
 const powers = (): Chapter => ({
   id: "basics", title: "The war at a glance", summary: "Powers, teams, income and how the game is won.",
@@ -58,7 +59,7 @@ const turn = (): Chapter => ({
 });
 
 const units = (): Chapter => ({
-  id: "units", title: "Units", summary: "Costs, strength and the special rules of all twelve units.",
+  id: "units", title: "Units", summary: "Costs, strength and the special rules of all thirteen units.",
   blocks: [
     p("Attack and defence are the highest number that still hits on a d10. Two-hit units survive their first hit and heal at the start of their owner's turn."),
     { k: "table", head: ["Unit", "Cost", "Atk", "Def", "Move", "Hits", "Special"],
@@ -70,7 +71,7 @@ const combat = (): Chapter => ({
   id: "combat", title: "Combat and casualties", summary: "How a battle plays out, who picks the losses, and retreating.",
   blocks: [
     list(
-      "**Before round one.** Anti-air guns shoot at attacking aircraft, warships shell a landing, and submarines strike first.",
+      "**Before round one.** Anti-air guns shoot at attacking aircraft (a mobile gun with the attackers shoots at defending aircraft), warships shell a landing, and submarines strike first.",
       "**Each round.** Both sides roll every unit at once. Each hit removes one hit point. Units destroyed in the round are removed after both sides have rolled, except units killed by a submarine first strike or by shelling, which never get to roll.",
       "**You choose your own casualties.** Defenders lose units in the order their owner set. Attackers can set a loss order per army: units that entered from the same origin die in the order you give. Two-hit units are damaged before they are killed.",
       "**The battle ends** when one side has no units left, or the attacker retreats. A land attacker captures the territory if at least one land unit survives. The attacker is told which dice are good luck and bad luck in the report.",
@@ -100,7 +101,7 @@ const navy = (): Chapter => ({
   blocks: [
     p("**Submarines.** A submarine fires before anyone else in the round, and the kills it makes never shoot back. A destroyer on the other side cancels that first strike. Submarines cannot hit aircraft."),
     p("**Destroyers.** The key counter to submarines. An aircraft cannot hit a submarine at sea unless its own side has a destroyer in the battle. Without one, aircraft hits go to other ships, or are wasted if only submarines remain. If aircraft alone attack submarines alone, the battle ends at once and the aircraft fall back."),
-    p("**Carriers.** A carrier holds 2 aircraft (Japan's holds 3 with national abilities on). An aircraft ending its move at sea needs a free carrier slot; fighters defend their carrier. If the carrier sinks, aircraft on it are lost. Aircraft that cannot fly home after combat are lost unless you have researched kamikaze sorties."),
+    p("**Carriers.** A carrier holds 2 aircraft (Japan's holds 3 with national abilities on). An aircraft ending its move at sea needs a free carrier slot; fighters defend their carrier. If the carrier sinks, aircraft on it are lost. Aircraft may attack only if they could land afterwards: on friendly territory, on a carrier already there, or in a sea zone that one of your carriers with free deck space can reach in the support move (a carrier that has not yet sailed counts). If the aircraft survives, you must sail that carrier there before ending the support move, or the aircraft is lost, as in a one-way sortie. Aircraft that cannot fly home at all are lost unless you have researched kamikaze sorties."),
     p("**Aircraft range.** An aircraft may only attack if it keeps enough movement to land afterwards in friendly territory or on a carrier. The move preview refuses an attack with no way home."),
     p("**Shore bombardment.** Battleships (2 shots) and cruisers (1 shot) in an adjacent sea zone with no enemy units shell the defenders before round one of an amphibious landing. They must not have fought a sea battle this turn. Defenders never fire back."),
     ...RULES.canals.map((c) => p(`**${c.name}** (optional rule). Ships may pass between ${seaName(c.link[0])} and ${seaName(c.link[1])}, but only for the team that owns ${nm(c.requires_owner_of)}. The other team sails around.`)),

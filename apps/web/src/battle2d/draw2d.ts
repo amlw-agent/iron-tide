@@ -5,7 +5,7 @@ import { ISO, aliveAt, faceAt, posAt, type Actor, type Op, type Scene2D, type Sh
 /** A baked unit sprite (drawn at half its pixel size: the art is baked at 2x). */
 export interface Sprite { img: CanvasImageSource; w: number; h: number; ax: number; ay: number }
 export type Sprites = Map<string, Sprite>;
-export const spriteKey = (a: { owner: string; type: string; face: number }) => `${a.owner}_${a.type}_${a.face > 0 ? "r" : "l"}`;
+export const spriteKey = (a: { owner: string; type: string; face: number }) => `${a.owner}_${a.type === "mobile_aa_gun" ? "aa_gun" : a.type}_${a.face > 0 ? "r" : "l"}`;
 
 /** The sprite an actor shows at time t (an aircraft turns as it loops). */
 export const spriteKeyAt = (a: Actor, t: number) => spriteKey({ owner: a.owner, type: a.type, face: faceAt(a, t) });

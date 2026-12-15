@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botAction, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter } from "./index";
+import { botAction, hasReturn, carrierCanCatch, hostileAt, seaNeighbors, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -240,6 +240,21 @@ describe("chat and research results", () => {
     expect(s.lastResearch?.attempts).toHaveLength(3);
     expect(s.lastResearch?.cost).toBe(15);
     expect(s.lastResearch!.attempts.every((x) => (x.roll <= 2) === x.hit)).toBe(true);
+  });
+});
+
+describe("research odds", () => {
+  it("each attempt hits on a 2 or less (about 20%) and unlocks a breakthrough for the owner", () => {
+    let tries = 0, hits = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      let s = newGame(seed); s.credits.J = 50; s.phase = "research"; s.active = "J";
+      s = apply(s, { type: "research", attempts: 3 });
+      const got = s.lastResearch!.attempts.filter((a) => a.hit);
+      expect(s.tech.J).toHaveLength(got.length);
+      tries += 3; hits += got.length;
+    }
+    expect(hits / tries).toBeGreaterThan(0.15);
+    expect(hits / tries).toBeLessThan(0.26);
   });
 });
 
@@ -700,6 +715,36 @@ describe("ship deploy and transport loading (regressions)", () => {
     expect(whyCantMove(s, f, far)).toBeNull();
   });
 
+  it("a fighter may attack if a carrier can sail to its landing zone in the support move", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "combat_move");
+    const cv = s.units.find((u) => u.owner === "J" && u.type === "carrier")!;
+    const zone = seaNeighbors(cv.loc).find((z) => !hostileAt(s, z, "Axis").length)!;
+    const f = { id: "tc1", type: "fighter", owner: "J", loc: cv.loc, dmg: 0, moves: 4, from: cv.loc, m0: 4 } as any;
+    s.units.push(f);
+    expect(hasReturn(s, { ...f, loc: zone, moves: 4 } as any, zone)).toBe(true);
+    // with the carrier gone from reach and deck full, no safe return exists far from home
+    expect(carrierCanCatch(s, zone, "Axis", f)).toBe(true);
+  });
+
+  it("a carrier and a loose fighter can sail together in one move", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "noncombat");
+    const cv = s.units.find((u) => u.owner === "J" && u.type === "carrier")!;
+    s.units = s.units.filter((u) => !(u.loadedOn === cv.id));
+    const zone = [...reachable(s, cv).keys()].find((z) => isSea(z) && !hostileAt(s, z, "Axis").length && !unitsAt(s, z).some((x) => x.type === "carrier"))!;
+    const f = { id: "tc2", type: "fighter", owner: "J", loc: cv.loc, dmg: 0, moves: 4, from: cv.loc, m0: 4 } as any;
+    s.units.push(f);
+    expect(reachable(s, f).has(zone)).toBe(true);
+    expect(() => apply(s, { type: "move", unitIds: [f.id], to: zone } as any)).toThrow(/carrier/i);
+    const n = apply(s, { type: "move", unitIds: [cv.id, f.id], to: zone } as any);
+    const f2 = n.units.find((u) => u.id === "tc2")!;
+    expect(f2.loc).toBe(zone);
+    expect(f2.loadedOn).toBe(cv.id);
+  });
+
   it("aircraft can't land in a territory captured this turn", () => {
     let s = newGame(3, { research: false }); let g = 0;
     while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
@@ -1006,5 +1051,30 @@ describe("Arsenal of Democracy and Lend-Lease", () => {
     expect(s.credits.B - before.B).toBe(ll.ukAid);
     expect(s.credits.R - before.R).toBe(ll.ruAid);
     expect(s.credits.A - before.A).toBe(inc + ll.bonus - ll.aid);
+  });
+});
+
+describe("anti-air guns: fixed and mobile", () => {
+  const setup = () => {
+    const g = newGame(3, { research: false });
+    g.active = "G"; g.phase = "combat_move";
+    const from = Object.keys(g.owners).find((r) => !isSea(r) && g.owners[r] === "G" && landNeighbors(r).some((n) => g.owners[n] !== "G" && g.owners[n] !== "N"))!;
+    const foe = landNeighbors(from).find((n) => g.owners[n] !== "G" && g.owners[n] !== "N")!;
+    const mk = (id: string, type: any) => ({ id, type, owner: "G", loc: from, dmg: 0, moves: 1, m0: 1, from } as Unit);
+    g.units = g.units.filter((u) => u.loc !== foe && u.loc !== from);
+    g.units.push(mk("fixed", "aa_gun"), mk("mobi", "mobile_aa_gun"));
+    return { g, from, foe };
+  };
+  it("a fixed Anti Air Gun never enters enemy ground, a Mobile one can", () => {
+    const { g, foe } = setup();
+    expect(reachable(g, g.units.find((u) => u.id === "fixed")!).has(foe)).toBe(false);
+    expect(whyCantMove(g, g.units.find((u) => u.id === "fixed")!, foe)).toMatch(/only defends/);
+    expect(reachable(g, g.units.find((u) => u.id === "mobi")!).has(foe)).toBe(true);
+  });
+  it("a Mobile gun can join an assault on a territory holding enemy aircraft", () => {
+    const { g, foe } = setup();
+    g.units.push({ id: "def-f", type: "fighter", owner: "B", loc: foe, dmg: 0, moves: 0, from: foe } as Unit);
+    const g2 = apply(g, { type: "move", unitIds: ["mobi"], to: foe } as Action);
+    expect(g2.units.some((u) => u.id === "mobi" && u.loc === foe)).toBe(true);
   });
 });

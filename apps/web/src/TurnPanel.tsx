@@ -3,7 +3,7 @@ import { canLand, def, plannedOrders, describeOrder, groupPlannedOrders, planned
 import type { Session } from "./store";
 import { OddsTriple } from "./BattleCalc";
 
-const NAME: Record<string, string> = { infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "AA gun", fighter: "Fighter", bomber: "Bomber", submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport" };
+const NAME: Record<string, string> = { infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "Anti Air Gun", mobile_aa_gun: "Mobile Anti Air Gun", fighter: "Fighter", bomber: "Bomber", submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport" };
 const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const sum = (us: { type: string }[]) => { const c = new Map<string, number>(); for (const u of us) c.set(u.type, (c.get(u.type) ?? 0) + 1); return [...c].map(([t, n]) => `${n} ${NAME[t] ?? t}`).join(", "); };
 
@@ -72,6 +72,6 @@ export function FinishMoves({ game, endPhase, label }: { game: GameState; endPha
   const n = game.phase === "noncombat" ? unlandedAir(game).length : 0;
   if (!n) return <button className="primary" onClick={endPhase}>{label}</button>;
   return ask
-    ? <div className="row"><button className="danger" onClick={() => { setAsk(false); endPhase(); }}>Yes, lose {n} aircraft</button><button onClick={() => setAsk(false)}>Go back</button></div>
+    ? <div className="row"><div className="muted">Move a carrier with free deck space to the aircraft, or it is lost.</div><button className="danger" onClick={() => { setAsk(false); endPhase(); }}>Yes, lose {n} aircraft</button><button onClick={() => setAsk(false)}>Go back</button></div>
     : <button className="primary warnbtn" onClick={() => setAsk(true)}>{label} · {n} aircraft not landed</button>;
 }

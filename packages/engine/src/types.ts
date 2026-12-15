@@ -3,7 +3,7 @@ export type Team = "Axis" | "Allies";
 export type Owner = PowerId | "N";
 export type Phase = "research" | "purchase" | "combat_move" | "combat" | "noncombat" | "deploy";
 export type UnitType =
-  | "infantry" | "artillery" | "tank" | "aa_gun" | "fighter" | "bomber"
+  | "infantry" | "artillery" | "tank" | "aa_gun" | "mobile_aa_gun" | "fighter" | "bomber"
   | "submarine" | "destroyer" | "cruiser" | "carrier" | "battleship" | "transport";
 export type Breakthrough = "long_range" | "heavy_tanks" | "radar" | "logistics" | "sonar" | "fortified_hubs" | "kamikaze";
 
@@ -76,6 +76,8 @@ export interface DiaryEntry {
 }
 /** Snapshot taken at the end of each power's turn (for trends). */
 /** Dice a power has rolled: hits scored against the hits its target numbers predicted (in tenths of a hit, so it stays integer). */
+/** A power's running war profit: net value won in battle (enemy value destroyed minus own value lost), plus credits looted. */
+export interface ProfitTally { battles: number; net: number; loot: number }
 export interface LuckTally { dice: number; hits: number; expTenths: number }
 export interface RoundStat { round: number; power: PowerId; income: number; regions: number; vp: number; units: number; value: number; credits: number; luck?: number }
 export interface ResearchAttempt { roll: number; hit: boolean; tech?: Breakthrough }
@@ -119,6 +121,8 @@ export interface GameState {
   history?: RoundStat[];
   /** Dice luck per power over the whole game (see luck.ts). Missing in old saves = nothing rolled yet. */
   luck?: Partial<Record<PowerId, LuckTally>>;
+  /** War profit per power over the whole game (see profit.ts). Missing in old saves = nothing yet. */
+  profit?: Partial<Record<PowerId, ProfitTally>>;
   /** In-game chat. Team messages are only shown to the sender's alliance. */
   chat?: ChatMessage[];
   /** Outcome of the most recent research phase, for the UI. Attempts are independent: a miss keeps nothing, but spent credits are the only loss. */

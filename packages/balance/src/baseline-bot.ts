@@ -110,7 +110,7 @@ export function botAction(s: GameState): Action {
       for (const [loc, us] of targets) {
         const defenders = hostileAt(s, loc, t);
         const neutral = s.owners[loc] === "N";
-        const pool = us.filter((u) => !(u.type === "aa_gun"));
+        const pool = us.filter((u) => !(u.type === "aa_gun" || u.type === "mobile_aa_gun"));
         // keep a home guard on hubs
         const usable = pool.filter((u) => {
           if (def(u.type).dom !== "land" || s.owners[u.loc] === "N") return true;
@@ -163,7 +163,7 @@ export function botAction(s: GameState): Action {
         if (opts[0]) return { type: "move", unitIds: [u.id], to: opts[0][0] };
       }
       for (const u of s.units) {
-        if (u.owner !== p || def(u.type).dom !== "land" || u.loadedOn || u.moves <= 0 || u.type === "aa_gun") continue;
+        if (u.owner !== p || def(u.type).dom !== "land" || u.loadedOn || u.moves <= 0 || u.type === "aa_gun" || u.type === "mobile_aa_gun") continue;
         const here = dist.get(u.loc) ?? 99;
         if (here <= 1) continue;
         const opts = [...reachable(s, u)].filter(([l]) => !isSea(l) && (dist.get(l) ?? 99) < here).sort((a, b) => (dist.get(a[0])! - dist.get(b[0])!));

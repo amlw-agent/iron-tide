@@ -8,7 +8,7 @@ import {
   hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, walkNeighbors,
   canLand, incomeOf, deployOptions, canRaid,
 } from "./query";
-import { retreaters, retreatFor } from "./combat";
+import { retreaters, retreatFor, isAAType } from "./combat";
 import type { Action, GameState, PowerId, Team, Unit, UnitType } from "./types";
 
 /** How a bot likes to play. The balance harness varies these so results don't hang on one temperament. */
@@ -115,7 +115,7 @@ function threatTo(s: GameState, loc: string, t: Team): Unit[] {
   for (const u of s.units) {
     if (u.owner === "N" || unitTeam(u) === t || u.loadedOn) continue;
     const dom = def(u.type).dom;
-    const hits = dom === "land" ? u.type !== "aa_gun" && (ring1.has(u.loc) || (u.type === "tank" && ring2.has(u.loc))) : dom === "air" && air.has(u.loc);
+    const hits = dom === "land" ? !isAAType(u.type) && (ring1.has(u.loc) || (u.type === "tank" && ring2.has(u.loc))) : dom === "air" && air.has(u.loc);
     if (hits) (by.get(u.owner) ?? by.set(u.owner, []).get(u.owner)!).push(u);
   }
   let worst: Unit[] = [];
@@ -204,7 +204,7 @@ function attackStep(s: GameState, style: BotStyle): Action | null {
     const defenders = hostileAt(s, loc, t);
     const committed = s.units.filter((u) => u.owner === p && u.loc === loc && !u.loadedOn);
     if (sea ? !defenders.length : !defenders.length && regionTeam(s, loc) === t) continue;
-    let joiners = canReach(s, movable, loc).filter((u) => u.type !== "aa_gun" && u.type !== "transport" && def(u.type).atk > 0);
+    let joiners = canReach(s, movable, loc).filter((u) => !isAAType(u.type) && u.type !== "transport" && def(u.type).atk > 0);
     // cargo going ashore is handled by the invasion step; a lone bomber raid is handled by raidStep
     joiners = joiners.filter((u) => !u.loadedOn || isAir(u));
     joiners = joiners.filter((u) => !isAir(u) || flightHome(s, u, loc));
@@ -380,7 +380,7 @@ function raidStep(s: GameState): Action | null {
       if (isSea(loc) || !hasFacility(s, loc) || s.owners[loc] === "N" || regionTeam(s, loc) === t) continue;
       const room = hubCapacity(s, loc);
       if (room <= 1 || !canRaid(s, [b], loc) || !flightHome(s, b, loc)) continue;
-      const guns = hostileAt(s, loc, t).some((u) => u.type === "aa_gun") ? 0.5 : 1;
+      const guns = hostileAt(s, loc, t).some((u) => isAAType(u.type)) ? 0.5 : 1;
       const v = room * guns;
       if (!best || v > best.v) best = { loc, v };
     }

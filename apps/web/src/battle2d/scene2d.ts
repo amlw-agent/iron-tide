@@ -111,11 +111,11 @@ function band(x: number, air: boolean, ymin = 90, ymax = H - 90): [number, numbe
 }
 
 // ---------- layout ----------
-const LAND_LANE: Partial<Record<UnitType, number>> = { tank: 0, infantry: 1, artillery: 2, aa_gun: 2, fighter: 3, bomber: 3 };
+const LAND_LANE: Partial<Record<UnitType, number>> = { tank: 0, infantry: 1, artillery: 2, aa_gun: 2, mobile_aa_gun: 2, fighter: 3, bomber: 3 };
 const SEA_LANE: Partial<Record<UnitType, number>> = { destroyer: 0, submarine: 0, cruiser: 1, battleship: 1, fighter: 1, carrier: 2, transport: 2, bomber: 2 };
 const SEA_TYPES = new Set<UnitType>(["submarine", "destroyer", "cruiser", "battleship", "carrier", "transport"]);
 const AIR = new Set<UnitType>(["fighter", "bomber"]);
-const BASE_W: Record<UnitType, number> = { infantry: 70, artillery: 118, tank: 130, aa_gun: 96, fighter: 118, bomber: 150, submarine: 128, destroyer: 150, cruiser: 168, carrier: 190, battleship: 190, transport: 160 };
+const BASE_W: Record<UnitType, number> = { infantry: 70, artillery: 118, tank: 130, aa_gun: 96, mobile_aa_gun: 96, fighter: 118, bomber: 150, submarine: 128, destroyer: 150, cruiser: 168, carrier: 190, battleship: 190, transport: 160 };
 
 export function actorSize(a: { type: UnitType; sc: number }) { return BASE_W[a.type] * a.sc; }
 
@@ -173,7 +173,7 @@ const SHOT_KIND = (t: UnitType, beat: Beat, targetAir: boolean, sea: boolean): {
   if (t === "battleship" || t === "cruiser") return { kind: "shell", dur: 0.55, arc: sea ? 60 : 90, big: true };
   if (t === "destroyer") return { kind: "shell", dur: 0.4, arc: 36, big: false };
   if (t === "bomber") return { kind: "bomb", dur: 0.55, arc: 40, big: true };
-  if (t === "aa_gun") return targetAir ? { kind: "flak", dur: 0.3, arc: 0, big: false } : { kind: "tracer", dur: 0.2, arc: 0, big: false };
+  if (t === "aa_gun" || t === "mobile_aa_gun") return targetAir ? { kind: "flak", dur: 0.3, arc: 0, big: false } : { kind: "tracer", dur: 0.2, arc: 0, big: false };
   if (t === "tank") return { kind: "tracer", dur: 0.2, arc: 0, big: true };
   return { kind: "tracer", dur: 0.18, arc: 0, big: false };
 };

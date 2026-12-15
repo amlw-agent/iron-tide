@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { battleLoss, boardRows, roundLoss, sideHits } from "./losses";
+import { battleLoss, battleProfit, boardRows, roundLoss, sideHits } from "./losses";
 import type { RoundDetail } from "./types";
 
 const snap = (id: string, type: any, owner: any = "A") => ({ id, type, owner, dmg: 0 });
@@ -34,5 +34,15 @@ describe("battle losses", () => {
     expect(rows.find((r) => r.id === "t1")?.fate).toBe("damaged");
     expect(rows.find((r) => r.id === "f1")?.fate).toBe("destroyed");
     expect(sideHits([round], "def")).toEqual({ round: 3, total: 3, wasted: 1, wastedTotal: 1 });
+  });
+});
+
+describe("battle profit", () => {
+  it("is enemy value destroyed minus own value lost, mirrored on the other side", () => {
+    const cas = (type: any, owner: any) => ({ unitId: type + owner, type, owner, fate: "destroyed" as const });
+    const d: any = { n: 1, pre: [], attRolls: [], defRolls: [], attCas: [cas("tank", "G")], defCas: [cas("infantry", "R"), cas("tank", "R")], attLeft: [], defLeft: [] };
+    const p = battleProfit([d]);
+    expect(p.att).toBe(-p.def);
+    expect(p.att).toBe(battleLoss([d]).def.cost - battleLoss([d]).att.cost);
   });
 });

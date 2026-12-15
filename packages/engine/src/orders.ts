@@ -158,7 +158,7 @@ export function cancelOrder(game: GameState, history: GameState[], acts: Action[
   return { game: { ...g, chat: game.chat }, history: hist, acts: kept, dropped, returnTo: mine?.role === "load" ? mine.transportId : undefined };
 }
 
-const LABEL: Record<string, string> = { aa_gun: "AA gun" };
+const LABEL: Record<string, string> = { aa_gun: "Anti Air Gun", mobile_aa_gun: "Mobile Anti Air Gun" };
 const label = (t: string) => LABEL[t] ?? t[0]!.toUpperCase() + t.slice(1).replace("_", " ");
 const place = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const tally = (us: { type: string }[]) => { const c = new Map<string, number>(); for (const u of us) c.set(u.type, (c.get(u.type) ?? 0) + 1); return [...c].map(([t, n]) => `${n} ${label(t)}`).join(", "); };

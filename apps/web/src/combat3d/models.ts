@@ -16,7 +16,7 @@ export function buildModel(type: UnitType | "landing_craft", accent: number, all
     case "infantry": return infantry(ctx);
     case "tank": return tank(ctx);
     case "artillery": return artillery(ctx);
-    case "aa_gun": return aaGun(ctx);
+    case "aa_gun": case "mobile_aa_gun": return aaGun(ctx);
     case "fighter": return plane(ctx, "fighter");
     case "bomber": return plane(ctx, "bomber");
     case "submarine": return submarine(ctx);
