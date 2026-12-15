@@ -19,7 +19,7 @@ export const POWER_ABILITIES: Record<PowerId, { name: string; text: string }> = 
   G: { name: "Blitzkrieg", text: "In the first round of an attack, German tanks that start from German-owned land hit at 7 instead of 6." },
   J: { name: "Carrier air groups", text: "Japanese carriers hold 3 fighters instead of 2, and Japanese aircraft hit at +1 in sea battles." },
   B: { name: "Imperial shipping", text: "Transports cost 5 instead of 7. Once per turn, in the support move, one UK land unit may sail between two coastal UK territories, however far apart." },
-  A: { name: "Arsenal of democracy", text: "US income grows by 1 each round after the first, up to +6. Each US turn the US pays Lend-Lease out of that growth, up to 4 credits: 1 to the UK while the North Atlantic is clear of German submarines, and 1 to Russia for each open route (Arctic convoys, Persian corridor, Pacific route), never less than 1 from round 2. Industrial facilities in US territories can also build 2 more units each turn, and research costs 4 credits instead of 5." },
+  A: { name: "Arsenal of democracy", text: "US income grows by 1 each round after the first, up to +6. Each US turn the US pays Lend-Lease out of that growth, up to 4 credits: 1 to the UK while the North Atlantic is clear of German submarines, and 1 to Russia for each open route (Arctic convoys, Persian corridor once the Allies hold Iran, Pacific route). Industrial facilities in US territories can also build 2 more units each turn, and research costs 4 credits instead of 5." },
   R: { name: "Mass levy and scorched earth", text: "At the start of each Russian turn, every facility Russia holds raises a free infantry. A Russian territory captured by an enemy pays no income to its captor." },
 };
 

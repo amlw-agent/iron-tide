@@ -399,7 +399,7 @@ function endTurn(s: GameState) {
     if (ll.bonus > 0) {
       inc += ll.bonus - ll.aid;
       const open = ll.routes.filter((r) => r.open).length;
-      note(s, "income", `Mobilisation: +${ll.bonus} credits.${ll.aid ? ` Lend-Lease sent ${ll.aid}: United Kingdom +${ll.ukAid}, Russia +${ll.ruAid}${ll.guaranteed ? " (all routes cut; minimum aid)" : ""}.` : ""}`);
+      note(s, "income", `Mobilisation: +${ll.bonus} credits.${ll.aid ? ` Lend-Lease sent ${ll.aid}: United Kingdom +${ll.ukAid}, Russia +${ll.ruAid}.` : ""}`);
       if (ll.aid) {
         s.credits.B += ll.ukAid; s.credits.R += ll.ruAid;
         s.log.push(`Lend-Lease: United Kingdom +${ll.ukAid}, Russia +${ll.ruAid} (${open} of ${ll.routes.length} routes open).`);

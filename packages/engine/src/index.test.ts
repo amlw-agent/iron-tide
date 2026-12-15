@@ -955,7 +955,7 @@ describe("Arsenal of Democracy and Lend-Lease", () => {
     expect([1, 2, 3, 7, 12].map(at)).toEqual([0, 1, 2, 6, 6]);
     expect(usMobilisation({ ...s, toggles: { ...s.toggles, power_abilities: false }, round: 5 })).toBe(0);
   });
-  it("routes close for ice, enemy ships and lost territory, and Russia keeps a minimum of 1", () => {
+  it("routes close for ice, enemy ships and lost territory, and the Persian corridor needs Allied Iran", () => {
     const s = newGame(3);
     s.round = 2; // summer: Arctic open
     expect(lendLeaseStatus(s).routes.filter((r) => r.open).length).toBeGreaterThan(0);
@@ -966,9 +966,11 @@ describe("Arsenal of Democracy and Lend-Lease", () => {
     s.units.push({ id: "t1", type: "submarine", owner: "G", loc: "ne_atl", dmg: 0, moves: 2, from: "ne_atl" } as never);
     const cut = lendLeaseStatus(s);
     expect(cut.routes.every((r) => !r.open)).toBe(true);
-    expect(cut.guaranteed).toBe(true);
-    expect(cut.aid).toBe(Math.min(1, cut.bonus));
-    expect(cut.ruAid).toBe(cut.aid);
+    expect(cut.aid).toBe(0);
+    const s2 = newGame(3); s2.round = 2;
+    expect(lendLeaseStatus(s2).routes.find((r) => r.id === "persian")!.open).toBe(false); // Iran starts neutral
+    s2.owners["iranian_plateau"] = "R";
+    expect(lendLeaseStatus(s2).routes.find((r) => r.id === "persian")!.open).toBe(true);
   });
   it("pays aid out of US income to the UK and Russia at the end of a US turn", () => {
     let s = playTo(newGame(5), 3, "A");
