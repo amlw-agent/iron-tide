@@ -92,3 +92,20 @@ struct ConfirmDialog: View {
         }
     }
 }
+
+/// "Move on without doing anything in this phase?" (and "end turn with units in reserve?"). Wording comes from the shared engine helper `idleAdvance`; web counterpart: ConfirmAdvance.tsx.
+struct AdvanceDialog: View {
+    let ask: PanelVM.AdvanceAsk
+    let confirm: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        GameDialog(badge: "Next phase", title: ask.title, onClose: cancel) {
+            Text(ask.body).font(.subheadline).foregroundStyle(Theme.dim)
+            HStack(spacing: 10) {
+                Button(action: confirm) { Text(ask.confirm).frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
+                Button(action: cancel) { Text("Go back").frame(maxWidth: .infinity) }.buttonStyle(.brass)
+            }
+        }
+    }
+}

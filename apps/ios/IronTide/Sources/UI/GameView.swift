@@ -40,6 +40,7 @@ struct GameView: View {
         }
         .overlay {
             if let r = game.panel.researchResult { ResearchDialog(r: r) { store.send(["kind": "closeResearch"]) } }
+            if let a = game.panel.advanceAsk { AdvanceDialog(ask: a, confirm: { store.send(["kind": "advanceConfirm"]) }, cancel: { store.send(["kind": "advanceCancel"]) }) }
         }
         .onChange(of: sheet) { _, s in store.paused = s != nil }
         .onDisappear { store.paused = false }
@@ -156,8 +157,17 @@ struct TopBar: View {
                     Text("\(h.credits)\(Coin.glyph)  +\(h.income)").font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1)
                     Text(compact ? "★ Axis \(h.axis) Allies \(h.allies)/\(h.vpTarget)" : "★ Axis \(h.axis) · Allies \(h.allies) of \(h.vpTarget)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
                 }
-                Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }.labelStyle(.iconOnly).buttonStyle(.brass)
-                Button("War diary", systemImage: "book.closed") { sheet = .diary }.labelStyle(.iconOnly).buttonStyle(.brass)
+                if compact {
+                    // phones: one button for both records, so the Main menu button fits without squeezing the title and score
+                    Menu {
+                        Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }
+                        Button("War diary", systemImage: "book.closed") { sheet = .diary }
+                    } label: { Label("War records", systemImage: "book.closed") }
+                        .labelStyle(.iconOnly).buttonStyle(.brass)
+                } else {
+                    Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }.labelStyle(.iconOnly).buttonStyle(.brass)
+                    Button("War diary", systemImage: "book.closed") { sheet = .diary }.labelStyle(.iconOnly).buttonStyle(.brass)
+                }
                 Button("Chat", systemImage: "bubble.left.and.bubble.right") { sheet = .chat }.labelStyle(.iconOnly).buttonStyle(.brass)
                     .overlay(alignment: .topTrailing) { ChatBadge(unread: game.chat.unread).offset(x: 6, y: -6) }
                 Button("Main menu", systemImage: "house") { store.goHome() }.labelStyle(.iconOnly).buttonStyle(.brass)

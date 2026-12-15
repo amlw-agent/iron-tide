@@ -617,12 +617,15 @@ describe("ship deploy and transport loading (regressions)", () => {
     expect(s.reserve.B.length).toBe(0);
   });
 
-  it("undeployed units stay in reserve after the turn ends", () => {
+  it("undeployed units are lost, not refunded, when the turn ends (John, 2026-12-15)", () => {
     let s = ukTurn();
     s = apply(s, { type: "buy", unit: "destroyer", n: 1 } as any);
     s = toPhase(s, "deploy");
+    const credits = s.credits.B;
     s = apply(s, { type: "endPhase" } as any);
-    expect(s.reserve.B).toContain("destroyer");
+    expect(s.reserve.B).toEqual([]);
+    expect(s.credits.B).toBeGreaterThanOrEqual(credits); // income only; the purchase is not refunded
+    expect((s.diary ?? []).some((d) => /never deployed/.test(d.text))).toBe(true);
   });
 
   it("Egyptian infantry can board the transport in the Eastern Mediterranean even with an enemy sub there", () => {

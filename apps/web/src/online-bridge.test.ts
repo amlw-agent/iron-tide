@@ -19,6 +19,9 @@ describe("online match through the bridge", () => {
     expect(v.game.controllers.B).toBe("bot");
   });
 
+  /** Presses "next phase", and answers the confirmation an idle phase asks for. */
+  const next = () => { let r = send({ kind: "endPhase" }); if (r.game.panel.advanceAsk) r = send({ kind: "advanceConfirm" }); return r; };
+
   it("passes the turn to the other player, then only watches, then the other device continues", () => {
     const env = envFor();
     // Guest's device (participant 1) holds the turn; Japan, an Axis power, moves first.
@@ -26,7 +29,7 @@ describe("online match through the bridge", () => {
     expect(v.game.header.active).toBe("J");
     expect(v.game.header.human).toBe(true);
     let guard = 0;
-    while (!v.game.online.handoff && guard++ < 40) v = send({ kind: "endPhase" });
+    while (!v.game.online.handoff && guard++ < 40) v = next();
     const h = v.game.online.handoff;
     expect(h).toBeTruthy();
     expect(h.over).toBe(false);
@@ -50,7 +53,7 @@ describe("online match through the bridge", () => {
     expect(v.game.header.human).toBe(true);
     expect(v.game.online.deadline).toBeGreaterThan(Date.now());
     const phase = v.game.header.phase;
-    v = send({ kind: "endPhase" });
+    v = next();
     expect(v.game.header.phase).not.toBe(phase);
   });
 

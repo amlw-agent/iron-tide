@@ -40,7 +40,6 @@ struct HomeView: View {
                 .frame(maxWidth: wide ? 1000 : 560)
                 .frame(maxWidth: .infinity)
             }
-            .refreshable { service.refresh() }
         }
         .background(Theme.ink)
         .sheet(item: $sheet) { s in
@@ -114,13 +113,23 @@ struct HomeView: View {
         .accessibilityElement(children: .contain)
     }
 
+    /// The whole card is the button, so a tap anywhere on it resumes.
     private var soloCard: some View {
         let h = store.game.flatMap { $0.online == nil ? $0.header : nil }
-        return Card {
-            Text("Solo game in progress").font(.subheadline.weight(.semibold))
-            if let h { Text("Round \(h.round) · \(h.name)").font(.caption).foregroundStyle(Theme.dim) }
-            Button { store.resumeSolo() } label: { Text("Resume solo game").frame(maxWidth: .infinity) }.buttonStyle(.brass)
-        }
+        return Button { store.resumeSolo() } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Solo game in progress").font(.subheadline.weight(.semibold))
+                if let h { Text("Round \(h.round) · \(h.name)").font(.caption).foregroundStyle(Theme.dim) }
+                Text("Resume solo game").frame(maxWidth: .infinity).font(.subheadline.weight(.semibold)).padding(.vertical, 10)
+                    .background(Theme.ink2, in: .rect(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.brass))
+                    .foregroundStyle(Theme.brass)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.ink3, in: .rect(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line.opacity(0.6)))
+            .contentShape(.rect(cornerRadius: 12))
+        }.buttonStyle(.plain)
     }
 
     // MARK: - Start something (after)

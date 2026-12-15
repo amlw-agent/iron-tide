@@ -1,10 +1,11 @@
 import { AircraftList, FinishMoves, MoveList, unlandedAir } from "./TurnPanel";
 import { Coin } from "./Coin";
+import { ConfirmAdvance, type AdvanceAsk } from "./ConfirmAdvance";
 import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, SEA_NAMES, POWERS, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
+  RULES, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, unitById,
   OPTION_INFO, POWER_ABILITIES, type OptionKey, botChatter, visibleChat, teamOfPower,
 } from "@game/engine";
@@ -214,19 +215,21 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
     }
     setSelected(id); clearPick();
   };
-  const endWarnAt = useRef(0);
+  const [advanceAsk, setAdvanceAsk] = useState<AdvanceAsk | null>(null);
   const nmr = (id?: string) => (id && RULES.regions[id]?.name) || "that territory";
+  const doEndPhase = () => { setAdvanceAsk(null); clearPick(); setDeployUnit(null); setDeployHub(null); act({ type: "endPhase" }); };
+  /** Asks first when the phase had no action (idleAdvance) or units would stay in reserve; bots never come through here. */
   const endPhase = () => {
     if (game.phase === "deploy" && human && game.reserve[game.active].length) {
       const left = game.reserve[game.active].length;
       const room = game.heldHubs.some((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h));
-      if (Date.now() - endWarnAt.current > 8000) {
-        endWarnAt.current = Date.now();
-        say(`${left} purchased unit${left > 1 ? "s are" : " is"} still undeployed${room ? "" : " (your facilities are full)"}. They wait in reserve for your next turn. Press End turn again to confirm.`);
-        return;
-      }
+      setAdvanceAsk({ title: "End turn without deploying everything?", body: `${left} purchased unit${left > 1 ? "s are" : " is"} still undeployed${room ? "" : " (your facilities are full)"}. Undeployed units are not placed on the map and the credits you spent on them are lost.`, confirm: "End turn and lose them" });
+      return;
     }
-    clearPick(); setDeployUnit(null); setDeployHub(null); act({ type: "endPhase" }); };
+    const idle = human ? idleAdvance(game, session.history, session.acts ?? []) : null;
+    if (idle) { setAdvanceAsk(idle); return; }
+    doEndPhase();
+  };
 
   const f = RULES.factions[game.active];
   const axis = vpOf(game, "Axis"), allies = vpOf(game, "Allies");
@@ -339,6 +342,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
         <BattleModal key={battleLoc} game={game} loc={battleLoc} act={act}
           onClose={() => setBattleLoc(null)} onNext={() => { const p = pendingBattles(game).filter((l) => l !== battleLoc); setBattleLoc(p[0] ?? null); }} />
       )}
+      {advanceAsk && <ConfirmAdvance ask={advanceAsk} onConfirm={doEndPhase} onCancel={() => setAdvanceAsk(null)} />}
       <Combat3DHost game={game} controllers={session.controllers} />
       {researchShow && <ResearchModal r={researchShow} onClose={() => setResearchShow(null)} />}
       {toast && <div className="toast">{toast}</div>}

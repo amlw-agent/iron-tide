@@ -118,7 +118,9 @@ struct PanelVM: Decodable, Sendable {
     struct ResearchDie: Decodable, Sendable { let roll: Int; let hit: Bool; let name, text: String? }
     struct ResearchResult: Decodable, Sendable { let power, name: String; let cost: Int; let attempts: [ResearchDie] }
 
+    struct AdvanceAsk: Decodable, Sendable { let title, body, confirm: String }
     let help: String
+    let advanceAsk: AdvanceAsk?
     let researchResult: ResearchResult?
     let research: [Research]?
     let shop: Shop?
