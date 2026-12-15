@@ -6,6 +6,7 @@ import SwiftUI
 struct HomeView: View {
     let store: GameStore
     @State private var sheet: HomeSheet?
+    @State private var leaving: OnlineService.Row?
 
     private enum HomeSheet: String, Identifiable {
         case solo, new, list
@@ -42,6 +43,12 @@ struct HomeView: View {
             }
         }
         .background(Theme.ink)
+        .overlay {
+            if let row = leaving {
+                ConfirmDialog(title: "Leave this game?", message: "You drop out of the match and it comes off your list. Other players are told you have left.", confirm: "Leave game",
+                              onConfirm: { leaving = nil; store.online.leave(row.id) }, onCancel: { leaving = nil })
+            }
+        }
         .sheet(item: $sheet) { s in
             switch s {
             case .solo: SetupView(store: store) { sheet = nil }
@@ -87,6 +94,7 @@ struct HomeView: View {
                         .background(Theme.ink3, in: .rect(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line.opacity(0.6)))
                     }.buttonStyle(.plain)
+                    .contextMenu { Button("Leave game", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { leaving = row } }
                 }
             }
         }
@@ -107,6 +115,7 @@ struct HomeView: View {
             Text(opponents(row)).font(.system(size: 22, weight: .bold, design: .serif))
             Text("Turn passed to you \(row.updated, style: .relative) ago").font(.caption).foregroundStyle(Theme.dim)
             Button { service.open(row.id) } label: { Text("Play your turn").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
+            Button("Leave game", role: .destructive) { leaving = row }.font(.caption).foregroundStyle(Theme.dim)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

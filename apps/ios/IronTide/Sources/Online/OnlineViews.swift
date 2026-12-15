@@ -140,6 +140,7 @@ extension OnlineListView {
             .padding(.vertical, row.yourTurn ? 6 : 0)
         }
         .listRowBackground(row.yourTurn ? Theme.brass.opacity(0.18) : nil)
+        .swipeActions { Button("Leave", role: .destructive) { service.leave(row.id) } }
         .accessibilityLabel(row.yourTurn ? "Your move. \(row.title)" : "\(row.title). \(row.status)")
     }
 }

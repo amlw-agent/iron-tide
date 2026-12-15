@@ -240,6 +240,41 @@ final class OnlineService: NSObject {
         open(m)
     }
 
+    /// Leaves a match and takes it off the list: quits it (or ends it when nobody else has joined) and removes it.
+    func leave(_ id: String) {
+        guard let m = matches[id] else { return }
+        let done: @Sendable (Error?) -> Void = { [weak self] error in Task { @MainActor in self?.left(m, error) } }
+        let data = m.matchData ?? Data()
+        if m.status == .ended {
+            left(m, nil)
+        } else if Self.holdsTurn(m) {
+            let rest = m.participants.filter { $0.player != nil && $0.player?.gamePlayerID != Self.meID && $0.status == .active }
+            if rest.isEmpty {
+                for p in m.participants { p.matchOutcome = .tied }
+                m.endMatchInTurn(withMatch: data, completionHandler: done)
+            } else {
+                m.participantQuitInTurn(with: .quit, nextParticipants: rest, turnTimeout: GKTurnTimeoutNone, match: data, completionHandler: done)
+            }
+        } else {
+            m.participantQuitOutOfTurn(with: .quit, withCompletionHandler: done)
+        }
+    }
+
+    private func left(_ m: GKTurnBasedMatch, _ error: Error?) {
+        if let error { store?.show("Couldn't leave the game: \(error.localizedDescription)"); return }
+        let id = m.matchID
+        m.remove { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.matches[id] = nil
+                if self.current?.matchID == id { self.current = nil }
+                self.cancelReminders(matchID: id)
+                self.store?.show("You left the game.")
+                self.refresh()
+            }
+        }
+    }
+
     /// `reveal`: leave the home screen for the match. A refresh of a match that is already open must not pull the player out of home.
     private func open(_ m: GKTurnBasedMatch, reveal: Bool = true) {
         current = m; matches[m.matchID] = m
@@ -257,14 +292,17 @@ final class OnlineService: NSObject {
         if let data, !data.isEmpty { pending = nil } // joined someone else's match: nothing of ours to start
         guard let data, !data.isEmpty else {
             // a match nobody has played in yet: only its creator can start it, from the lobby choices
-            guard me == 0, let setup = pending else { store?.show("This match hasn't been started. Ask the host to open it first."); return }
+            guard me == 0 else { store?.show("This match hasn't been started. Ask the host to open it first, or leave it from the home screen."); return }
+            // no lobby choices remembered (an older match, or the app was closed): start it with the default rules
+            let setup = pending ?? PendingMatch(seed: .random(in: 1..<1_000_000_000), toggles: HomeView.defaultToggles,
+                                                players: min(5, max(2, m.participants.count)), hostGroup: 0, turnHours: 24)
             pending = nil
             if reveal { store?.atHome = false }
             store?.send(["kind": "onlineNew", "matchId": m.matchID, "seed": setup.seed, "toggles": setup.toggles, "players": setup.players,
                          "hostGroup": setup.hostGroup, "turnHours": setup.turnHours, "auto": setup.auto, "joined": joined, "names": names])
             return
         }
-        guard let json = Self.inflate(data) else { store?.show("This match's data could not be read."); return }
+        guard let json = Self.inflate(data) else { store?.show("This match's saved data can't be read (an old test game?). Leave it from the home screen."); return }
         if reveal { store?.atHome = false }
         store?.send(["kind": "onlineLoad", "matchId": m.matchID, "data": json, "me": me, "joined": joined, "holdsTurn": holds, "names": names])
         if holds { scheduleReminders(matchID: m.matchID, json: json) } else { cancelReminders(matchID: m.matchID) }
