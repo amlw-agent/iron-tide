@@ -48,7 +48,8 @@ one-sided change; remove it in the change that closes the gap.
 
 | Item | On | Missing on | Notes / owner |
 | --- | --- | --- | --- |
-| Online play: accounts, server games, turn notifications | web | iOS | stage 2 (login from either must reach the same games) |
+| Online multiplayer (Game Center turn-based matches, `OnlineService.swift`, `OnlineViews.swift`) | iOS | web | **Accepted exception (John, 2026-12-15): multiplayer is iOS only.** Game Center has no web access. Web keeps single-player and hotseat. The rules are shared: `packages/engine/src/match.ts` (tested in the web suite) and the bridge online session (`apps/web/src/online-bridge.test.ts`). See docs/GAME-CENTER.md |
+| KNOWN-ISSUE(GA) online beta limits: chat only moves when a turn ends, hidden research and dice seed readable by inspection, soft deadlines, reminders only after the app has seen the turn | iOS | - | Fine for the friends beta (John, 2026-12-15). Must be resolved or re-accepted before general availability: docs/RELEASE.md, "Before general availability" |
 | 3D battle scenery: scanned rocks (`rocks.glb`) | web | iOS | iOS battle scene to load the same GLB (PR 23) |
 | Battle environment: per-mood procedural sky, fog, animated water | web | iOS | iOS has one daytime sky dome + haze ring, a static water normal map and no fog; tree cards, ground, rock and water texture are shared art in `public/env` |
 | Region biomes (`packages/design/biomes.json`, cosmetic) | web + iOS | - | both read the same table; iOS Swift unbuilt as of PR 37 |
@@ -93,7 +94,7 @@ Battle odds on planned orders: each attack order in the "Planned orders" list sh
 
 Transport cargo mix: a transport carries 2 infantry, or 1 infantry plus 1 heavy unit (tank, artillery, anti-air gun of either kind), never two heavy units (engine `cargoFits`/`freeSlot(…, type)`, `HEAVY_CARGO`). Auto-load, the bot and the load action all enforce it, so web and iOS (which call the engine) match with no UI rule of their own. Rulebook text updated. No gap.
 
-Balance note for the transport cargo rule: the rule alone moved bot games from 53.4% to 59.0% Axis, so the US now starts with a second transport on the Pacific Coast (see PR 98 for the final numbers). Setup data is shared by web and iOS. No gap.
+Balance note for the transport cargo rule: the rule alone moved bot games from 53.4% to 59.0% Axis, so the US now starts with a second transport in the Western Atlantic (500 games: 52.7% Axis, 95% interval 48.3 to 57.1; the Pacific Coast placement tested 59.7% at 250 games). Setup data is shared by web and iOS. No gap.
 War diary browsing: pick a power and a round (with previous/next) on both platforms. Filtering lives in the engine (`diaryView` in `packages/engine/src/diary.ts`); private research notes stay with their owner. Web `Diary.tsx`, iOS `DiaryView` fed by the bridge `diary` view model. No gap. iOS Swift unbuilt in the cloud; the Mac thread builds it.
 
 Note: iOS no longer uses stock system alerts. Research results use `ResearchDialog`, the abandon-game confirm uses `ConfirmDialog` (both in `Dialog.swift`) and the transport cargo popover is themed; they match web `.rbox` and `.cargopop`. Avoid `.alert` and `.confirmationDialog` in new iOS UI.

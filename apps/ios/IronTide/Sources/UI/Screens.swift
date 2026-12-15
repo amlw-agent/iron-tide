@@ -9,6 +9,7 @@ struct SetupView: View {
                                   "panama_canal": true, "suez_canal": true, "impassable_borders": true, "arctic_winter": true]
 
     @State private var infoOpen: String?
+    @State private var onlineSheet: OnlineSheet?
 
     var body: some View {
         GeometryReader { geo in
@@ -49,6 +50,14 @@ struct SetupView: View {
                         Text("Solo as Germany").frame(maxWidth: .infinity)
                     }.buttonStyle(.brass)
                 }
+                Card {
+                    Text("Play online with friends (beta)").font(.subheadline.weight(.semibold))
+                    Text("Uses Game Center. Turns are passed between phones, and everyone plays when they can.").font(.caption).foregroundStyle(Theme.dim)
+                    HStack {
+                        Button { onlineSheet = .new } label: { Text("New online game").frame(maxWidth: .infinity) }.buttonStyle(.brass)
+                        Button { onlineSheet = .list } label: { Text("My online games").frame(maxWidth: .infinity) }.buttonStyle(.brass)
+                    }
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230))], alignment: .leading) {
                     ForEach(store.rules.options) { o in
                         VStack(alignment: .leading, spacing: 4) {
@@ -71,6 +80,12 @@ struct SetupView: View {
             }
         }
         .background(Theme.ink)
+        .sheet(item: $onlineSheet) { sheet in
+            switch sheet {
+            case .new: OnlineLobbyView(store: store) { onlineSheet = nil }
+            case .list: OnlineListView(store: store) { onlineSheet = nil }
+            }
+        }
     }
 
     private func start(_ c: [String: String]) {
@@ -164,20 +179,25 @@ struct SettingsView: View {
                 Section {
                     Button("Rulebook", systemImage: "book") { showRules = true }
                 }
-                Section("Players") {
+                if game.online == nil { Section("Players") {
                     ForEach(store.rules.powers) { p in
                         Picker(p.name, selection: Binding(get: { game.controllers[p.id] ?? "human" }, set: { store.send(["kind": "setController", "power": p.id, "controller": $0]) })) {
                             Text("Human").tag("human")
                             Text("Bot").tag("bot")
                         }
                     }
-                }
+                } }
                 Section {
                     Toggle("Play battle scenes", isOn: Binding(get: { game.header.watch3d }, set: { store.send(["kind": "setWatch3d", "on": $0]) }))
                     Toggle("Animated dice (2D board)", isOn: $animatedDice)
                 }
                 Section {
-                    Button("New game…", role: .destructive) { confirming = true }
+                    if game.online != nil {
+                        Button("Leave match") { done(); store.online.closed(); store.send(["kind": "quit"]) }
+                        Text("The match stays in Game Center. Open it again from My online games.").font(.caption).foregroundStyle(Theme.dim)
+                    } else {
+                        Button("New game…", role: .destructive) { confirming = true }
+                    }
                 }
             }
             .navigationTitle("Settings")

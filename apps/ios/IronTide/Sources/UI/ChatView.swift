@@ -18,12 +18,17 @@ struct ChatView: View {
     private var chat: ChatVM { game.chat }
     private var teamLabel: String { chat.team == "Allies" ? "Allies" : "Axis" }
     private var shown: [ChatVM.Message] { chat.messages.filter { $0.channel == channel } }
-    private var canSend: Bool { chat.as != nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSend: Bool { chat.canSend && chat.as != nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 if !short { channelPicker.padding(.horizontal, 12).padding(.vertical, 8) }
+                // Online beta: KNOWN-ISSUE(GA), chat only moves when a turn ends
+                if let note = chat.note {
+                    Text(note).font(.caption).foregroundStyle(Theme.brass).padding(.horizontal, 14).padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading).background(Theme.ink3)
+                }
 
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -91,6 +96,7 @@ struct ChatView: View {
             HStack(spacing: 8) {
                 TextField(channel == "all" ? "Message the world…" : "Message the \(teamLabel)…", text: $text)
                     .focused($typing)
+                    .disabled(!chat.canSend)
                     .submitLabel(.send)
                     .onSubmit(send)
                     .onChange(of: text) { _, t in if t.count > chat.max { text = String(t.prefix(chat.max)) } }
