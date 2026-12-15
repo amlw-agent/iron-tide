@@ -216,4 +216,10 @@ final class IronTideTests: XCTestCase {
             }
         }
     }
+
+    func testRulebookLoadsFromTheSharedSource() {
+        let book = Rulebook.shared
+        XCTAssertGreaterThanOrEqual(book.chapters.count, 10)
+        XCTAssertTrue(book.chapters.allSatisfy { !$0.blocks.isEmpty })
+    }
 }

@@ -18,6 +18,7 @@ import { BattleCalc, useSim } from "./BattleCalc";
 import { seaName } from "./geo";
 import { PIECE_W, PIECE_H } from "./pieces";
 import { Diary } from "./Diary";
+import { Rulebook } from "./Rulebook";
 import { Report as WarReport } from "./Report";
 import { LossLine, LuckLine } from "./BattleBoard";
 import { Chat, visibleChat, teamOfPower } from "./Chat";
@@ -63,7 +64,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
   const [deployUnit, setDeployUnit] = useState<UnitType | null>(null);
   const [deployHub, setDeployHub] = useState<string | null>(null);
   const [sideOff, setSideOff] = useState(false);
-  const [sheet, setSheet] = useState<"panel" | "diary" | "report" | "chat" | "setup" | null>(null);
+  const [sheet, setSheet] = useState<"panel" | "diary" | "report" | "chat" | "setup" | "rules" | null>(null);
   const [plan, setPlan] = useState<string | null>(null);
   const [trail, setTrail] = useState(false);
   const [battleLoc, setBattleLoc] = useState<string | null>(null);
@@ -310,6 +311,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
         <Chat game={game} speakers={speakers} as={asPower} setAs={setChatAs} act={act} seen={(id) => setChatSeen((s) => Math.max(s, id))} />
       </Drawer>}
       {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}><WarReport game={game} viewer={remote ? remote.mine[0] ?? null : human ? game.active : null} /></Drawer>}
+      {sheet === "rules" && <div className="drawer rulebook-d"><div className="dh"><b>Rulebook</b><button onClick={() => setSheet("setup")}>✕</button></div><div className="db"><Rulebook /></div></div>}
       {sheet === "setup" && remote && <Drawer title="Game" onClose={() => setSheet(null)}>
         <div className="players">{POWERS.map((p) => (
           <div key={p} className="prow"><i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}</span><small>{remote.names[p] ?? "Bot"}{remote.mine.includes(p) ? " (you)" : ""}</small></div>
@@ -317,6 +319,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
         {remote.deadline && <p className="note">Turn passes automatically {new Date(remote.deadline).toLocaleString()}.</p>}
         {remote.inviteCode && <p className="note">Invite code: <b>{remote.inviteCode}</b></p>}
         <button onClick={remote.onExit}>Back to my games</button>
+        <button onClick={() => setSheet("rules")}>Rulebook</button>
         <Watch3dToggle />
         <TechList game={game} />
       </Drawer>}
@@ -332,6 +335,7 @@ export function Game({ api, remote }: { api: GameApi; remote?: RemoteInfo }) {
           ))}
         </div>
         <button className="danger" onClick={() => { if (confirm("Abandon this game and start a new one?")) quit(); }}>New game…</button>
+        <button onClick={() => setSheet("rules")}>Rulebook</button>
         <Watch3dToggle />
         <TechList game={game} />
       </Drawer>}

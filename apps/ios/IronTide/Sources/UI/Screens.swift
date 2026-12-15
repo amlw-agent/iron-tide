@@ -111,10 +111,14 @@ struct SettingsView: View {
     let game: GameVM
     let done: () -> Void
     @State private var confirming = false
+    @State private var showRules = false
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Button("Rulebook", systemImage: "book") { showRules = true }
+                }
                 Section("Players") {
                     ForEach(store.rules.powers) { p in
                         Picker(p.name, selection: Binding(get: { game.controllers[p.id] ?? "human" }, set: { store.send(["kind": "setController", "power": p.id, "controller": $0]) })) {
@@ -140,6 +144,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done", action: done) }
+            .sheet(isPresented: $showRules) { RulebookView { showRules = false } }
         }
     }
 }

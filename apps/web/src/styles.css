@@ -201,3 +201,23 @@ button.danger { border-color: #7a2d2d; color: #ff9b9b; }
 .cargopop b { display: block; margin-bottom: 4px; } .cargorow { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
 .autoload h4 + .hint { opacity: .7; font-size: 12px; }
 .cargohead { display: block; margin-top: 6px; opacity: .7; text-transform: uppercase; letter-spacing: .06em; font-size: 10px; }
+
+/* Rulebook */
+.drawer.rulebook-d { width: min(760px, calc(100vw - 20px)); }
+.rulebook { display: flex; gap: 12px; min-height: 0; }
+.rb-nav { display: flex; flex-direction: column; gap: 4px; flex: 0 0 160px; }
+.rb-nav button { text-align: left; font-size: 12.5px; padding: 6px 8px; background: transparent; border: 1px solid transparent; color: var(--dim); }
+.rb-nav button.on { color: var(--text, #e8e2d0); border-color: var(--line); background: #ffffff10; }
+.rb-page { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.5; }
+.rb-page h2 { margin: 0 0 2px; font-size: 18px; }
+.rb-sum { color: var(--dim); margin: 0 0 10px; font-style: italic; }
+.rb-page ul { padding-left: 18px; } .rb-page li { margin-bottom: 6px; }
+.rb-scroll { overflow-x: auto; } .rb-page table { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+.rb-page th, .rb-page td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; vertical-align: top; }
+.rb-note { padding: 8px 10px; border-left: 3px solid #d4a64a; background: #d4a64a14; border-radius: 4px; }
+.rb-note.warn { border-color: #c0553a; background: #c0553a14; }
+@media (max-width: 700px) {
+  .rulebook { flex-direction: column; }
+  .rb-nav { flex-direction: row; flex: none; overflow-x: auto; padding-bottom: 4px; }
+  .rb-nav button { white-space: nowrap; }
+}
