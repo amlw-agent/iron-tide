@@ -155,9 +155,9 @@ struct TopBar: View {
                 if short { phases(h, labelled: false); Spacer(minLength: 4) }
                 VStack(alignment: .trailing, spacing: 0) {
                     Text("\(h.credits)\(Coin.glyph)  +\(h.income)").font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1)
-                    Text(compact ? "★ Axis \(h.axis) Allies \(h.allies)/\(h.vpTarget)" : "★ Axis \(h.axis) · Allies \(h.allies) of \(h.vpTarget)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
+                    Text(compact || short ? "★ Axis \(h.axis) Allies \(h.allies)/\(h.vpTarget)" : "★ Axis \(h.axis) · Allies \(h.allies) of \(h.vpTarget)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1)
                 }
-                if compact {
+                if compact || short {
                     // phones: one button for both records, so the Main menu button fits without squeezing the title and score
                     Menu {
                         Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }
