@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, groupPlannedOrders, autoLoadOptions, autoLoadAction, moveLegs,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadAction, moveLegs,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import { runScenario } from "../../../packages/scenarios/src/run";
@@ -156,6 +156,8 @@ function defaultOrder(game: GameState): UnitType[] {
 /** A slimmed copy of the state for Monte-Carlo odds, so hundreds of trials don't clone the whole war diary. */
 const slim = (g: GameState): GameState => ({ ...g, diary: [], history: [], log: [], chat: [] });
 const simCache = new Map<string, unknown>();
+let orderOddsKey = "";
+let orderOdds = new Map<number, { win: number; draw: number; lose: number }>();
 function sim(g: GameState, loc: string, trials: number) {
   const here = g.units.filter((u) => u.loc === loc || u.type === "battleship" || u.type === "cruiser").map((u) => `${u.id}${u.loc}${u.dmg}`).join();
   const key = `${loc}|${g.rng}|${g.policy.attLandLast}|${g.policy.attOrder}|${JSON.stringify(g.lossOrders?.[loc] ?? null)}|${here}`;
@@ -372,7 +374,10 @@ function panel(game: GameState) {
   if (me) {
     const planned = plannedOrders(session!.history, session!.acts, ph, game);
     // A transport's load, sail and unload orders come out together; `trip` names the group and `step` numbers the order in it.
-    out.moves = groupPlannedOrders(planned).flatMap((g) => g.orders.map((o, k) => ({ index: o.index, ...describeOrder(o), trip: g.transportId ? g.title : null, step: g.transportId ? k + 1 : 0 })));
+    // `odds` is set only on orders that start a battle; orders into one territory share the combined attack's odds.
+    const key = `${ph}|${game.rng}|${JSON.stringify(session!.acts)}`;
+    if (orderOddsKey !== key) { orderOddsKey = key; orderOdds = plannedOrderOdds(planned, session!.history, game); }
+    out.moves = groupPlannedOrders(planned).flatMap((g) => g.orders.map((o, k) => ({ index: o.index, ...describeOrder(o), odds: orderOdds.get(o.index) ?? null, trip: g.transportId ? g.title : null, step: g.transportId ? k + 1 : 0 })));
   }
   if (me && ph === "noncombat") out.unlanded = unlandedAir(game).map((u) => ({ loc: u.loc, text: `${label(u.type)} at ${nm(u.loc)}` }));
 
@@ -487,7 +492,7 @@ function view() {
   }
   // The support move draws only its own moves: positions are taken when that phase begins, so combat-move arrows drop away.
   if (game.phase === "noncombat" && supportStart.key !== phaseKey) supportStart = { key: phaseKey, at: new Map(game.units.map((u) => [u.id, u.loc])) };
-  const arrowList: { from: string; to: string; n: number; plan: boolean; color: string; owner: string; cargo?: Record<string, number> }[] =
+  const arrowList: { from: string; to: string; n: number; plan: boolean; color: string; owner: string; cargo?: Record<string, number>; aboard?: Record<string, number> }[] =
     !game.winner && ["combat_move", "combat", "noncombat"].includes(game.phase)
       ? moveLegs(game, game.phase === "noncombat" ? supportStart.at : undefined).map((l) => ({ ...l, plan: false, color: COLORS[p]!, owner: p }))
       : [];

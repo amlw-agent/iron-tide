@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { canLand, def, plannedOrders, describeOrder, groupPlannedOrders, isSea, RULES, unitById, type GameState, type Unit } from "@game/engine";
+import { useMemo, useState } from "react";
+import { canLand, def, plannedOrders, describeOrder, groupPlannedOrders, plannedOrderOdds, isSea, RULES, SEA_NAMES, unitById, type GameState, type Unit } from "@game/engine";
 import type { Session } from "./store";
+import { OddsTriple } from "./BattleCalc";
 
 const NAME: Record<string, string> = { infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "AA gun", fighter: "Fighter", bomber: "Bomber", submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport" };
-const nm = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const sum = (us: { type: string }[]) => { const c = new Map<string, number>(); for (const u of us) c.set(u.type, (c.get(u.type) ?? 0) + 1); return [...c].map(([t, n]) => `${n} ${NAME[t] ?? t}`).join(", "); };
 
 /** Aircraft of the active power that are not yet somewhere they can safely end the turn. */
@@ -38,14 +39,17 @@ export function AircraftList({ game, onFocus }: { game: GameState; onFocus: (loc
 /** This phase's planned orders (moves, deployments, facilities, bombardments), each cancellable. A transport's load, sail and unload orders sit together as one trip. */
 export function MoveList({ session, game, cancelAt, undo }: { session: Session; game: GameState; cancelAt?: (i: number) => boolean; undo: () => void }) {
   const items = plannedOrders(session.history, session.acts ?? [], game.phase, game);
+  // Odds of the combined attack on each territory; simulating is costly, so only when the orders change.
+  const odds = useMemo(() => plannedOrderOdds(items, session.history, game), [session.history, session.acts, game.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!items.length) return null;
   const row = (o: (typeof items)[number], step?: number) => {
-    const d = describeOrder(o);
+    const d = describeOrder(o), od = odds.get(o.index);
     return (
       <div key={o.index} className={`mrow${o.chain ? ` trip ${o.chain.role}` : ""}`}>
         {step ? <b className="stepno" aria-hidden>{step}</b> : null}
         <span className="tx">{d.text}<em>{d.sub}</em></span>
         {cancelAt && <button aria-label={`Cancel: ${d.text}, ${d.sub}`} title={o.chain?.role === "load" ? "Cancel this load (later steps of this trip are cancelled too)" : "Cancel this order"} onClick={() => cancelAt(o.index)}>×</button>}
+        {od && <div className="orderodds"><OddsTriple win={od.win} draw={od.draw} lose={od.lose} /></div>}
       </div>
     );
   };

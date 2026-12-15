@@ -43,7 +43,7 @@ struct Header: Decodable, Sendable, Equatable {
 }
 
 struct MapVM: Decodable, Sendable, Equatable {
-    struct Arrow: Decodable, Sendable, Equatable { let from, to, color: String; let n: Int; let plan: Bool; let owner: String?; let cargo: [String: Int]? }
+    struct Arrow: Decodable, Sendable, Equatable { let from, to, color: String; let n: Int; let plan: Bool; let owner: String?; let cargo: [String: Int]?; let aboard: [String: Int]? }
     struct Stack: Decodable, Sendable, Equatable { let loc, owner, type: String; let n, dmg, cargo: Int }
     struct Facility: Decodable, Sendable, Equatable { let id: String; let capacity, max, damage: Int }
     struct Canal: Decodable, Sendable, Equatable { let id, owner: String; let open: Bool }
@@ -58,6 +58,7 @@ struct MapVM: Decodable, Sendable, Equatable {
     let canals: [Canal]
 }
 
+struct OrderOdds: Decodable, Sendable { let win, draw, lose: Double }
 struct Odds: Decodable, Sendable { let win, draw, lose, rounds, attLoss, defLoss: Double }
 
 struct PanelVM: Decodable, Sendable {
@@ -75,7 +76,7 @@ struct PanelVM: Decodable, Sendable {
     struct DeployOption: Decodable, Sendable, Identifiable { let hub, name: String; let left, of: Int; let ok: Bool; let reason: String?; let seas: [DeploySea]; var id: String { hub } }
     struct DeploySelected: Decodable, Sendable { let unit, label: String; let count: Int; let ship: Bool }
     struct Deploy: Decodable, Sendable { let types: [DeployType]; let capacity: [Capacity]; let hint: String?; let selected: DeploySelected?; let options: [DeployOption] }
-    struct Move: Decodable, Sendable, Identifiable { let index: Int; let text, sub: String; let trip: String?; let step: Int; var id: Int { index } }
+    struct Move: Decodable, Sendable, Identifiable { let index: Int; let text, sub: String; let odds: OrderOdds?; let trip: String?; let step: Int; var id: Int { index } }
     struct AutoLoad: Decodable, Sendable, Identifiable { let transportId, from, fromName, text: String; var id: String { transportId + from } }
     struct Unlanded: Decodable, Sendable { let loc, text: String }
     struct UnitRow: Decodable, Sendable, Identifiable {
@@ -205,7 +206,8 @@ struct Scene2D: Decodable, Sendable {
     let w, h, dur: Double
     let sea: Bool
     let name: String
-    let ground, overlay: [Op]
+    let bg: String
+    let overlay: [Op]
     let actors: [Actor]
     let shots: [Shot]
     let rolls: [Roll]

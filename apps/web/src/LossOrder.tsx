@@ -1,6 +1,6 @@
 import { useRef } from "react";
-import { armiesAt, defaultLossOrder, def, RULES, type Action, type GameState, type Unit, type UnitType } from "@game/engine";
-const nmOf = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+import { armiesAt, defaultLossOrder, def, RULES, SEA_NAMES, type Action, type GameState, type Unit, type UnitType } from "@game/engine";
+const nmOf = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
 const NAME: Record<string, string> = { infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "AA gun", fighter: "Fighter", bomber: "Bomber", submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport" };
 

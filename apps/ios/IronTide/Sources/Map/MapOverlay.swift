@@ -19,7 +19,7 @@ struct OverlayResult {
     /// Tappable unit clusters, relative to their map anchor.
     var hits: [(loc: String, anchor: SIMD2<Float>, min: SIMD2<Float>, max: SIMD2<Float>)] = []
     /// Number badges on the land-to-transport and transport-to-land legs: tapping one lists the units that moved.
-    var badges: [(at: SIMD2<Float>, owner: String, from: String, to: String, cargo: [String: Int])] = []
+    var badges: [(at: SIMD2<Float>, owner: String, from: String, to: String, cargo: [String: Int], aboard: [String: Int])] = []
 }
 
 struct MapOverlay {
@@ -369,7 +369,7 @@ struct MapOverlay {
             guard let p = map.anchor(a.from), var q = map.anchor(a.to), let style = arrowStyle[a.plan ? "plan" : ownerKey(a.color)] else { continue }
             q.x = map.nearest(q.x, to: p.x)   // the short way round the world
             let d = q - p, len = max(simd_length(d), 1)
-            let off = min(60, len * 0.22) * (i % 2 == 0 ? 1 : -1)
+            let off = (len * scale < 90 ? max(42, min(140, 60 / scale)) : min(60, len * 0.22)) * (i % 2 == 0 ? 1 : -1)   // short hops (land to the transport beside it) still bow out enough to show
             let c = (p + q) / 2 + SIMD2<Float>(-d.y, d.x) / len * off
             let end = q - d * min(0.3, 12 / (len * scale))
             func at(_ t: Float) -> SIMD2<Float> { let u = 1 - t; return u * u * p + 2 * u * t * c + t * t * end }
@@ -391,7 +391,7 @@ struct MapOverlay {
             out.arrows += segs
             let mid = 0.25 * p + 0.5 * c + 0.25 * q
             out.sprites.append(sprite(badge("\(a.n)", diameter: a.cargo == nil ? 15 : 19, fill: Self.parchment, textColor: Self.ink, stroke: Self.ink), at: mid))
-            if let cargo = a.cargo { out.badges.append((at: mid, owner: a.owner ?? ownerKey(a.color), from: a.from, to: a.to, cargo: cargo)) }
+            if let cargo = a.cargo { out.badges.append((at: mid, owner: a.owner ?? ownerKey(a.color), from: a.from, to: a.to, cargo: cargo, aboard: a.aboard ?? [:])) }
         }
     }
 
