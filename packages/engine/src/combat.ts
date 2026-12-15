@@ -15,6 +15,8 @@ export function removeUnit(s: GameState, id: string) {
 }
 
 const isShipFight = (loc: string) => RULES.seaZones.includes(loc);
+/** A Mobile gun fires at most this many dice per battle (still one die per aircraft). */
+export const MOBILE_FLAK_DICE = 2;
 export const isAAType = (t: string) => t === "aa_gun" || t === "mobile_aa_gun";
 export const isArmed = (u: Unit) => def(u.type).atk > 0 || isAAType(u.type) || u.type === "carrier";
 /** The gun a side fires (one volley per region): a fixed Anti Air Gun beats a Mobile one. */
@@ -236,7 +238,7 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
       const gun = side === "defender" ? bestGun(dfn) : atk.find((u) => u.type === "mobile_aa_gun");
       if (!gun) continue;
       const thr = flakNeed(s, gun);
-      const air = (side === "defender" ? atk : dfn).filter((u) => def(u.type).dom === "air");
+      const air = (side === "defender" ? atk : dfn).filter((u) => def(u.type).dom === "air").slice(0, gun.type === "mobile_aa_gun" ? MOBILE_FLAK_DICE : Infinity);
       if (air.length && gun.owner !== "N" && has(s, gun.owner as PowerId, "radar")) revealTech(s, gun.owner as PowerId, "radar", "anti-air guns fired with radar", loc);
       const rolls: DieRoll[] = [], cas: Casualty[] = [];
       for (const a of air) {
