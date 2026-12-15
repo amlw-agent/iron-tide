@@ -502,7 +502,7 @@ final class BattleDirector {
             for u in replay.units where u.side == side {
                 if Self.airTypes.contains(u.type) { rows[3].append(u) }
                 else if sea { rows[["carrier", "transport"].contains(u.type) ? 2 : ["battleship", "cruiser"].contains(u.type) ? 1 : 0].append(u) }
-                else { rows[["infantry", "tank"].contains(u.type) ? 0 : ["artillery", "aa_gun"].contains(u.type) ? 1 : 2].append(u) }
+                else { rows[["infantry", "tank"].contains(u.type) ? 0 : ["artillery", "aa_gun", "mobile_aa_gun"].contains(u.type) ? 1 : 2].append(u) }
             }
             let spacing: Float = sea ? 32 : 10.5, rowGap: Float = sea ? 30 : 11, cols = sea ? 5 : 6
             var rowX = gap / 2
@@ -744,7 +744,7 @@ final class BattleDirector {
         case "submarine":
             node = ModelEntity(mesh: .generateBox(size: [0.8, 0.8, 4.6], cornerRadius: 0.4), materials: [torpedoSteel]); speed = 30; arc = 0; trail = 1
             shotFrom.y = 0.15; shotTo.y = 0.15
-        case "aa_gun":
+        case "aa_gun", "mobile_aa_gun":
             node = ModelEntity(mesh: .generateBox(size: [0.2, 0.2, 2.4]), materials: [tracerRed])
         case "fighter":
             node = ModelEntity(mesh: .generateBox(size: [0.14, 0.14, 2.2]), materials: [tracerPale])

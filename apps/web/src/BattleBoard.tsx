@@ -2,10 +2,10 @@
 // crossed-out row for the fallen, and running hit and loss totals for each side.
 import { Coin } from "./Coin";
 import { useEffect, useState, type ReactNode } from "react";
-import { RULES, battleLuck, battleLoss, roundLoss, boardRows, sideHits, def, type BoardRow, type DieRoll, type PowerId, type RoundDetail, type SideLoss, type UnitSnap, type UnitType } from "@game/engine";
+import { RULES, battleLuck, battleLoss, battleProfit, roundLoss, boardRows, sideHits, def, type BoardRow, type DieRoll, type PowerId, type RoundDetail, type SideLoss, type UnitSnap, type UnitType } from "@game/engine";
 import { powerColor, unitAbbr } from "./MapView";
 
-const label = (t: UnitType) => (t === "aa_gun" ? "AA gun" : t.replace("_", " "));
+const label = (t: UnitType) => (t === "aa_gun" ? "Anti Air Gun" : t === "mobile_aa_gun" ? "Mobile Anti Air Gun" : t.replace("_", " "));
 const nm = (o: PowerId | "N") => (o === "N" ? "Neutral" : RULES.factions[o].name);
 
 export interface BoardUnit extends UnitSnap { need?: number; note?: string }
@@ -140,7 +140,10 @@ export function OutcomeBanner({ outcome, place, kind, rounds }: { outcome: strin
 }
 
 /** Attacker and defender side by side, one metric per row. */
+const sgn = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
+const pcls = (n: number) => (n > 0 ? "good" : n < 0 ? "bad" : "");
 export function CostTable({ att, def: dfn, attName, defName, lAtt, lDef }: { att: SideLoss; def: SideLoss; attName: string; defName: string; lAtt: { luck: number; hits: number; expected: number; dice: number }; lDef: { luck: number; hits: number; expected: number; dice: number } }) {
+  const profit = { att: dfn.cost - att.cost, def: att.cost - dfn.cost };
   const fmt = (l: { luck: number }) => `${l.luck > 0.05 ? "+" : ""}${l.luck.toFixed(1)}`;
   const cls = (l: { luck: number }) => (l.luck > 0.05 ? "good" : l.luck < -0.05 ? "bad" : "");
   const rows: [ReactNode, string, ReactNode, ReactNode, string, string][] = [
@@ -149,6 +152,7 @@ export function CostTable({ att, def: dfn, attName, defName, lAtt, lDef }: { att
     ["⚔️", "Attack lost", `−${att.atk}`, `−${dfn.atk}`, "", ""],
     ["🛡️", "Defence lost", `−${att.def}`, `−${dfn.def}`, "", ""],
     ["🎲", "Luck factor", fmt(lAtt), fmt(lDef), cls(lAtt), cls(lDef)],
+    ["💰", "Profit", sgn(profit.att), sgn(profit.def), pcls(profit.att), pcls(profit.def)],
   ];
   return (
     <div className="costtable">

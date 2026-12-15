@@ -5,8 +5,9 @@ import {
   incomeOf, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, seasonOf, lendLeaseStatus, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
 } from "./query";
-import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless } from "./combat";
+import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless } from "./combat";
 import { luckOf } from "./luck";
+import { recordLoot } from "./profit";
 import { revealTech } from "./reveal";
 import { EngineError } from "./types";
 import type { Action, DiaryKind, DiaryEntry, ResearchResult, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
@@ -105,7 +106,7 @@ function captureRegion(s: GameState, region: string, by: PowerId) {
   if (prev !== "N" && teamOf(prev) !== powerTeam(by)) {
     if (hasFacility(s, region) && s.toggles.loot) {
       const loot = Math.floor(s.credits[prev]! / 2);
-      if (loot > 0) { s.credits[prev]! -= loot; s.credits[by] += loot; s.log.push(`Loot: ${loot} credits seized from ${RULES.factions[prev].name}.`); }
+      if (loot > 0) { s.credits[prev]! -= loot; s.credits[by] += loot; recordLoot(s, by, loot); s.log.push(`Loot: ${loot} credits seized from ${RULES.factions[prev].name}.`); }
     }
     if (abilities(s) && prev === "R" && nu !== "R") s.noIncome[region] = true;
   }
@@ -592,12 +593,12 @@ function doRaid(s: GameState, id: string) {
 function resolveRaid(s: GameState, b: Unit) {
   b.raiding = true;
   const rep: import("./types").RaidReport = { loc: b.loc, power: b.owner as PowerId, unitId: b.id, shotDown: false, damage: 0, capacity: 0, max: facilityMax(s, b.loc) };
-  const gun = hostileAt(s, b.loc, team(s)).find((x) => x.type === "aa_gun");
+  const gun = bestGun(hostileAt(s, b.loc, team(s)));
   if (gun) {
     const owner = gun.owner as PowerId;
     const radar = has(s, owner, "radar");
     if (radar) revealTech(s, owner, "radar", "anti-air guns fired with radar", b.loc);
-    rep.aaNeed = radar ? 5 : 4; rep.aaRoll = roll(s);
+    rep.aaNeed = flakNeed(s, gun); rep.aaRoll = roll(s);
     if (rep.aaRoll <= rep.aaNeed) {
       rep.shotDown = true; rep.capacity = hubCapacity(s, b.loc);
       removeUnit(s, b.id);

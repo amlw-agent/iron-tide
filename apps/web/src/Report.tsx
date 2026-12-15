@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { RULES, POWERS, powerStats, teamStats, powerLuck, knownTech, TECH_INFO, techText, type Breakthrough, type GameState, type PowerId, type RoundStat, type UnitType, POWER_ABILITIES, lendLeaseStatus } from "@game/engine";
+import { RULES, POWERS, powerStats, teamStats, powerLuck, powerProfit, knownTech, TECH_INFO, techText, type Breakthrough, type GameState, type PowerId, type RoundStat, type UnitType, POWER_ABILITIES, lendLeaseStatus } from "@game/engine";
 import { powerColor } from "./MapView";
 import { teamColors } from "@game/design";
 
 const TEAM_COLOR = { Axis: teamColors.Axis, Allies: teamColors.Allies } as const;
 const Swatch = ({ team }: { team: "Axis" | "Allies" }) => <i className="tsw" style={{ background: TEAM_COLOR[team] }} />;
-const TYPES: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
-const SHORT: Record<UnitType, string> = { infantry: "Inf", artillery: "Art", tank: "Tank", aa_gun: "AA", fighter: "Ftr", bomber: "Bmb", submarine: "Sub", destroyer: "DD", cruiser: "CA", carrier: "CV", battleship: "BB", transport: "TR" };
+const TYPES: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
+const SHORT: Record<UnitType, string> = { infantry: "Inf", artillery: "Art", tank: "Tank", aa_gun: "AA", mobile_aa_gun: "mAA", fighter: "Ftr", bomber: "Bmb", submarine: "Sub", destroyer: "DD", cruiser: "CA", carrier: "CV", battleship: "BB", transport: "TR" };
 
 function Duel({ label, a, b, fmt = (n: number) => String(n) }: { label: string; a: number; b: number; fmt?: (n: number) => string }) {
   const t = a + b || 1;
@@ -141,6 +141,19 @@ export function Report({ game, viewer = null }: { game: GameState; viewer?: Powe
           </table>
         </div>
       </section>
+      {POWERS.some((p) => powerProfit(game, p).battles > 0 || powerProfit(game, p).loot > 0) && (
+        <section>
+          <h4>Total war profit <small className="hint">Enemy value destroyed minus your own value lost in every battle, plus credits seized by capturing industrial facilities</small></h4>
+          <div className="tablewrap">
+            <table className="rtable">
+              <thead><tr><th></th><th>Battles</th><th>Battle profit</th><th>Seized</th><th>Total</th></tr></thead>
+              <tbody>{POWERS.map((p) => { const w = powerProfit(game, p); const s = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0"); const c = (n: number) => (n > 0 ? "good" : n < 0 ? "bad" : "z"); return (
+                <tr key={p}><th><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}</th>
+                  <td>{w.battles}</td><td className={c(w.net)}>{s(w.net)}</td><td className={c(w.loot)}>{s(w.loot)}</td><td className={c(w.total)}><b>{s(w.total)}</b></td></tr>); })}</tbody>
+            </table>
+          </div>
+        </section>
+      )}
       {ps.some((p) => powerLuck(game, p.power).dice > 0) && (
         <section>
           <h4>Luck of the dice <small className="hint">Hits scored against the hits the target numbers predicted. Positive means lucky.</small></h4>

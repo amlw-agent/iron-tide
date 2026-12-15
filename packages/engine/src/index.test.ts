@@ -243,6 +243,21 @@ describe("chat and research results", () => {
   });
 });
 
+describe("research odds", () => {
+  it("each attempt hits on a 2 or less (about 20%) and unlocks a breakthrough for the owner", () => {
+    let tries = 0, hits = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      let s = newGame(seed); s.credits.J = 50; s.phase = "research"; s.active = "J";
+      s = apply(s, { type: "research", attempts: 3 });
+      const got = s.lastResearch!.attempts.filter((a) => a.hit);
+      expect(s.tech.J).toHaveLength(got.length);
+      tries += 3; hits += got.length;
+    }
+    expect(hits / tries).toBeGreaterThan(0.15);
+    expect(hits / tries).toBeLessThan(0.26);
+  });
+});
+
 describe("alliances and shared carriers", () => {
   const put = (s: ReturnType<typeof newGame>, type: any, owner: any, loc: string, moves = 3) => {
     const id = `t${s.nextId++}`;
@@ -1036,5 +1051,30 @@ describe("Arsenal of Democracy and Lend-Lease", () => {
     expect(s.credits.B - before.B).toBe(ll.ukAid);
     expect(s.credits.R - before.R).toBe(ll.ruAid);
     expect(s.credits.A - before.A).toBe(inc + ll.bonus - ll.aid);
+  });
+});
+
+describe("anti-air guns: fixed and mobile", () => {
+  const setup = () => {
+    const g = newGame(3, { research: false });
+    g.active = "G"; g.phase = "combat_move";
+    const from = Object.keys(g.owners).find((r) => !isSea(r) && g.owners[r] === "G" && landNeighbors(r).some((n) => g.owners[n] !== "G" && g.owners[n] !== "N"))!;
+    const foe = landNeighbors(from).find((n) => g.owners[n] !== "G" && g.owners[n] !== "N")!;
+    const mk = (id: string, type: any) => ({ id, type, owner: "G", loc: from, dmg: 0, moves: 1, m0: 1, from } as Unit);
+    g.units = g.units.filter((u) => u.loc !== foe && u.loc !== from);
+    g.units.push(mk("fixed", "aa_gun"), mk("mobi", "mobile_aa_gun"));
+    return { g, from, foe };
+  };
+  it("a fixed Anti Air Gun never enters enemy ground, a Mobile one can", () => {
+    const { g, foe } = setup();
+    expect(reachable(g, g.units.find((u) => u.id === "fixed")!).has(foe)).toBe(false);
+    expect(whyCantMove(g, g.units.find((u) => u.id === "fixed")!, foe)).toMatch(/only defends/);
+    expect(reachable(g, g.units.find((u) => u.id === "mobi")!).has(foe)).toBe(true);
+  });
+  it("a Mobile gun can join an assault on a territory holding enemy aircraft", () => {
+    const { g, foe } = setup();
+    g.units.push({ id: "def-f", type: "fighter", owner: "B", loc: foe, dmg: 0, moves: 0, from: foe } as Unit);
+    const g2 = apply(g, { type: "move", unitIds: ["mobi"], to: foe } as Action);
+    expect(g2.units.some((u) => u.id === "mobi" && u.loc === foe)).toBe(true);
   });
 });

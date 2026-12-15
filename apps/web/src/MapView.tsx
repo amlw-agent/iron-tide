@@ -11,7 +11,7 @@ import "@fontsource/cormorant-garamond/500-italic.css";
 import "@fontsource/cormorant-garamond/600.css";
 
 export const unitAbbr: Record<string, string> = {
-  infantry: "INF", artillery: "ART", tank: "TNK", aa_gun: "AA", fighter: "FTR", bomber: "BMB",
+  infantry: "INF", artillery: "ART", tank: "TNK", aa_gun: "AA", mobile_aa_gun: "MAA", fighter: "FTR", bomber: "BMB",
   submarine: "SUB", destroyer: "DD", cruiser: "CA", carrier: "CV", battleship: "BB", transport: "TR",
 };
 export const powerColor = (p: PowerId | "N") => designPowerColor(p);

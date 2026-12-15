@@ -31,7 +31,7 @@ struct MapOverlay {
 
     private static let ink = UIColor(red: 0.18, green: 0.13, blue: 0.07, alpha: 1)
     private static let parchment = UIColor(red: 0.96, green: 0.92, blue: 0.78, alpha: 1)
-    private static let order = ["infantry", "artillery", "tank", "aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"]
+    private static let order = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"]
     private static let abbr = ["J": "JP", "B": "UK", "G": "DE", "A": "US", "R": "SU"]
     nonisolated(unsafe) private static var images: [String: UIImage] = [:]
 
@@ -136,7 +136,7 @@ struct MapOverlay {
     }
 
     private func pieceImage(_ owner: String, _ type: String) -> UIImage? {
-        let name = "piece_\(owner)_\(type)"
+        let name = "piece_\(owner)_\(type == "mobile_aa_gun" ? "aa_gun" : type)"
         if let i = Self.images[name] { return i }
         guard let url = Bundle.main.url(forResource: name, withExtension: "png"), let i = UIImage(contentsOfFile: url.path) else { return nil }
         Self.images[name] = i
