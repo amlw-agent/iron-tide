@@ -56,3 +56,7 @@ Draft beta description: "Iron Tide is an original WWII grand-strategy board game
 
 ## Deploy rule
 After any merge to main: republish the preview artifact, pull main in ~/AA1942, reinstall on John's devices.
+
+## Before general availability (multiplayer)
+
+Tracked in [GAME-CENTER.md](GAME-CENTER.md): chat privacy (KNOWN-ISSUE(GA)), research secrecy, dice fairness, spectators, and turn timers (Game Center stores no turn timeout, so hard limits and reminders need a server).

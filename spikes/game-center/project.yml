@@ -1,0 +1,22 @@
+name: GCSpike
+options:
+  bundleIdPrefix: com.johntyler
+targets:
+  GCSpike:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Sources]
+    settings:
+      base:
+        DEVELOPMENT_TEAM: K2D5T4JT6T
+        PRODUCT_BUNDLE_IDENTIFIER: com.johntyler.irontide
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Sources/GCSpike.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: GC Spike
+        INFOPLIST_KEY_NSGKFriendListUsageDescription: "Find friends to invite to a match."
+        SWIFT_VERSION: 5.0
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
