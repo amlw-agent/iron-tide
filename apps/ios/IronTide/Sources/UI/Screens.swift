@@ -111,10 +111,14 @@ struct SettingsView: View {
     let game: GameVM
     let done: () -> Void
     @State private var confirming = false
+    @State private var showRules = false
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Button("Rulebook", systemImage: "book") { showRules = true }
+                }
                 Section("Players") {
                     ForEach(store.rules.powers) { p in
                         Picker(p.name, selection: Binding(get: { game.controllers[p.id] ?? "human" }, set: { store.send(["kind": "setController", "power": p.id, "controller": $0]) })) {
@@ -140,6 +144,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done", action: done) }
+            .sheet(isPresented: $showRules) { RulebookView { showRules = false } }
         }
     }
 }
@@ -579,6 +584,14 @@ struct WarReportView: View {
                     Text(store.powerName(a.id)).font(.caption.weight(.semibold)).frame(width: 90, alignment: .leading)
                     Text("\(a.name). \(a.text)").font(.caption).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
+                }
+            }
+            if let ll = report.lendLease {
+                Text("Lend-Lease routes this round. US mobilisation +\(ll.bonus); this turn it would send \(ll.aid) (\(ll.ukAid) to the UK, \(ll.ruAid) to Russia).")
+                    .font(.caption.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                ForEach(ll.routes) { r in
+                    Text("\(r.open ? "Open" : "Cut"): \(r.name) (\(store.powerName(r.to)))\(r.open ? "" : ", \(r.why)")")
+                        .font(.caption).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
