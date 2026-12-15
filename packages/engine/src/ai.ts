@@ -433,7 +433,7 @@ function nextPurchase(s: GameState, style: BotStyle): UnitType {
   if (have("aa_gun") < guns && ordered.length === 2) return "aa_gun";
   // a field gun to escort advances once the enemy fields real air power
   const enemyAir = s.units.filter((u) => u.owner !== "N" && unitTeam(u) !== powerTeam(p) && isAir(u)).length;
-  if (enemyAir >= 5 && have("mobile_aa_gun") < Math.min(3, Math.ceil(enemyAir / 4)) && ordered.length === 4) return "mobile_aa_gun";
+  if (enemyAir >= 3 && have("mobile_aa_gun") < Math.min(3, Math.ceil(enemyAir / 4)) && ordered.length >= 2 && ordered.length <= 5 && !ordered.includes("mobile_aa_gun")) return "mobile_aa_gun";
 
   // a land power with no fleet leaves the sea to its allies; transports are wasted while enemy ships rule it
   const atSea = coastal && (overseas || owned.some(isShip));
@@ -522,6 +522,16 @@ function supportStep(s: GameState): Action {
     const help = s.units.filter((u) => u.owner === p && !u.loadedOn && u.loc !== r && u.moves > 0 && !isShip(u) && moveTargets(s, u).has(r));
     const free = [...help.filter(isAir), ...spare(s, help.filter(isLand), t)];
     if (free.length) return moveGroup(free, r);
+  }
+  // Mobile guns cover the exposed industrial hubs first (no gun there yet, close to the front), the rest escort the field armies
+  const enemyAirNow = s.units.some((x) => x.owner !== "N" && unitTeam(x) !== t && isAir(x));
+  for (const g of s.units) {
+    if (g.owner !== p || g.type !== "mobile_aa_gun" || g.loadedOn || g.moves <= 0) continue;
+    const hubs = Object.keys(facilityMap(s)).filter((h) => s.owners[h] === p && (front.get(h) ?? 99) <= 3 && !unitsAt(s, h).some((x) => x.owner === p && isAAType(x.type) && x.id !== g.id));
+    const here = hubs.includes(g.loc) || (unitsAt(s, g.loc).some((x) => x.owner === p && x.type === "aa_gun"));
+    if (!enemyAirNow || here) continue;
+    const opts = hubs.filter((h) => h !== g.loc && moveTargets(s, g).has(h)).sort((x, y) => (front.get(x) ?? 99) - (front.get(y) ?? 99) || x.localeCompare(y));
+    if (opts[0]) return move([g], opts[0]);
   }
   // troops march to the front, or to a port if the fighting is overseas
   const overseas = needsSea(s);
