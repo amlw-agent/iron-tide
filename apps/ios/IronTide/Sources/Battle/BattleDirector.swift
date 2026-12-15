@@ -16,6 +16,18 @@ final class BattleHUD {
     var defenderPower = (atk: 0, def: 0)
     var finished = false
     var speed: Float = 1
+
+    // 2D board dice tray: fixed number of cells per side, the latest dice of the round plus a tally.
+    struct Chip: Identifiable { let id: Int; let shooter, owner, side: String; let need, roll: Int; let hit, spin: Bool }
+    struct Tally { var shown: [Chip] = []; var total = 0; var hits = 0 }
+    var diceAtk = Tally()
+    var diceDef = Tally()
+    /// Dice tumble before landing (the optional animated-dice setting).
+    var animatedDice = false
+    /// Playback time of the 2D board, for the full dice list.
+    var time: Double = 0
+    /// Holds the board still while the full dice list is open.
+    var paused = false
 }
 
 @MainActor

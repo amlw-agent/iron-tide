@@ -23,7 +23,7 @@ struct Battle2DArt {
     let bg: UIImage?
     let sprites: [String: Sprite]
 
-    static func key(_ a: Scene2D.Actor) -> String { "\(a.owner)_\(a.type)_\(a.face > 0 ? "r" : "l")" }
+    static func key(_ a: Scene2D.Actor, face: Int? = nil) -> String { "\(a.owner)_\(a.type)_\((face ?? a.face) > 0 ? "r" : "l")" }
 
     static func load(for scene: Scene2D) -> Battle2DArt {
         func image(_ name: String, _ ext: String) -> UIImage? {
@@ -36,9 +36,11 @@ struct Battle2DArt {
         }
         var sprites: [String: Sprite] = [:]
         for a in scene.actors {
-            let k = key(a)
-            if sprites[k] == nil, let m = meta[k], let img = image("b2d_\(k)", "webp"), let w = m["w"], let h = m["h"], let ax = m["ax"], let ay = m["ay"] {
-                sprites[k] = Sprite(image: img, w: w, h: h, ax: ax, ay: ay)
+            // aircraft turn as they circle, so both facings are needed
+            for k in (a.air ? [key(a, face: 1), key(a, face: -1)] : [key(a)]) {
+                if sprites[k] == nil, let m = meta[k], let img = image("b2d_\(k)", "webp"), let w = m["w"], let h = m["h"], let ax = m["ax"], let ay = m["ay"] {
+                    sprites[k] = Sprite(image: img, w: w, h: h, ax: ax, ay: ay)
+                }
             }
         }
         return Battle2DArt(bg: image("b2d_bg_\(scene.bg)", "jpg"), sprites: sprites)
@@ -73,7 +75,7 @@ struct Battle2DSceneView: View {
             .aspectRatio(scene.w / scene.h, contentMode: .fit)
             .overlay {
                 TimelineView(.animation) { tl in
-                    let t = clock.time(at: tl.date, speed: Double(hud.speed), dur: scene.dur)
+                    let t = clock.time(at: tl.date, speed: hud.paused ? 0 : Double(hud.speed), dur: scene.dur)
                     Canvas { ctx, size in
                         var c = ctx
                         c.scaleBy(x: size.width / scene.w, y: size.height / scene.h)
@@ -89,10 +91,11 @@ struct Battle2DSceneView: View {
     /// Pushes what is on the board into the shared HUD a dozen times a second.
     private func syncHUD() async {
         var bannerIndex = -2
-        var rollCount = -1
+        var rollSig = ""
         var counts = (-1, -1)
         while !Task.isCancelled {
             let t = clock.t
+            hud.time = t
             var bi = -1
             for (i, b) in scene.banners.enumerated() where b.t <= t { bi = i }
             if bi != bannerIndex {
@@ -101,16 +104,21 @@ struct Battle2DSceneView: View {
                 hud.banner = text == scene.name ? scene.name : text
             }
             let bt = bi >= 0 ? scene.banners[bi].t : 0
-            let shown = scene.rolls.filter { $0.t <= t && $0.t >= bt }
-            if shown.count != rollCount {
-                rollCount = shown.count
-                var rows: [BattleHUD.Roll] = []
-                for side in ["atk", "def"] {
-                    for r in shown.filter({ $0.side == side }).suffix(8) {
-                        rows.append(.init(id: r.id, shooter: r.shooter, owner: r.owner, side: r.side, need: r.need, roll: r.roll, hit: r.hit))
-                    }
+            // the dice on screen are the current round's; animated dice start tumbling `lead` seconds before they land
+            let lead = hud.animatedDice ? scene.diceLead : 0
+            var landed = 0, spinning = 0
+            for r in scene.rolls { if r.t <= t { landed += 1 } else if r.t - lead <= t { spinning += 1 } else { break } }
+            let tick = spinning > 0 ? Int(t * 14) : 0
+            let sig = "\(landed)|\(spinning)|\(tick)|\(bi)|\(lead > 0)"
+            if sig != rollSig {
+                rollSig = sig
+                let mine = scene.rolls.filter { $0.t - lead <= t && $0.t >= bt - 1e-6 }
+                func tally(_ side: String) -> BattleHUD.Tally {
+                    let all = mine.filter { $0.side == side }, done = all.filter { $0.t <= t }
+                    let shown = all.suffix(8).map { BattleHUD.Chip(id: $0.id, shooter: $0.shooter, owner: $0.owner, side: $0.side, need: $0.need, roll: $0.roll, hit: $0.hit, spin: $0.t > t) }
+                    return BattleHUD.Tally(shown: shown, total: done.count, hits: done.filter(\.hit).count)
                 }
-                hud.rolls = rows
+                hud.diceAtk = tally("atk"); hud.diceDef = tally("def")
             }
             var atk = 0, def = 0
             var ap = (atk: 0, def: 0), dp = (atk: 0, def: 0)
@@ -123,7 +131,7 @@ struct Battle2DSceneView: View {
                 hud.attackerPower = ap; hud.defenderPower = dp
             }
             if t >= scene.dur, !hud.finished { hud.banner = ""; hud.finished = true }
-            try? await Task.sleep(for: .milliseconds(80))
+            try? await Task.sleep(for: .milliseconds(70))
         }
     }
 }
@@ -187,7 +195,25 @@ enum Battle2DPainter {
     /// Height (in picture pixels) an aircraft hovers above its shadow; matches ISO.lift in scene2d.ts.
     static let lift: Double = 96
 
+    /// Where an aircraft is on its loop (picture pixels from its station); it keeps flying until it is shot down.
+    static func flyOff(_ a: Scene2D.Actor, _ t: Double) -> CGPoint {
+        guard let f = a.fly else { return .zero }
+        let th = f.w * min(t, a.dieAt ?? t) + f.ph
+        return CGPoint(x: f.rx * cos(th), y: f.ry * sin(th))
+    }
+
+    /// +1 faces right: an aircraft banks round the loop so its nose follows its motion; everything else keeps its facing.
+    static func faceAt(_ a: Scene2D.Actor, _ t: Double) -> Int {
+        guard let f = a.fly else { return a.face }
+        return sin(f.w * min(t, a.dieAt ?? t) + f.ph) <= 0 ? 1 : -1
+    }
+
     static func position(_ a: Scene2D.Actor, _ t: Double) -> CGPoint {
+        let s = station(a, t), o = flyOff(a, t)
+        return CGPoint(x: s.x + o.x, y: s.y + o.y)
+    }
+
+    private static func station(_ a: Scene2D.Actor, _ t: Double) -> CGPoint {
         let p = a.path
         guard let first = p.first else { return .zero }
         if t <= first.t { return CGPoint(x: first.x, y: first.y) }
@@ -216,7 +242,7 @@ enum Battle2DPainter {
             if a.air != b.air { return !a.air }
             return position(a, t).y < position(b, t).y
         }
-        for a in order { actor(&ctx, a, t, sprites[Battle2DArt.key(a)], recoil[a.id] ?? 0) }
+        for a in order { actor(&ctx, a, t, sprites[Battle2DArt.key(a, face: faceAt(a, t))], recoil[a.id] ?? 0) }
         for sh in s.shots where t >= sh.t0 - 0.01 && t < sh.t1 + 1.5 { shot(&ctx, sh, t) }
         ops(&ctx, s.overlay)
     }
@@ -238,7 +264,7 @@ enum Battle2DPainter {
         let u = max(0.62, min(1.1, a.sc)) * (a.sea ? 0.8 : 1)
         let idle = dead ? 0 : sin(t * 1.7 + hash(a.id) * 6.28) * (a.air ? 2.5 : a.sea ? 1.6 : 0)
         let lift: Double = a.air ? Battle2DPainter.lift * u : 0
-        let x = p.x - Double(a.face) * recoil * 3, y = p.y + idle
+        let x = p.x - Double(faceAt(a, t)) * recoil * 3, y = p.y + idle
         let w = sp.map { $0.w * 0.5 * u } ?? 60 * u, h = sp.map { $0.h * 0.5 * u } ?? 40 * u
         if dead && a.air && since > 0.7 { return }
         if dead && a.sea && since > 1.8 { return }

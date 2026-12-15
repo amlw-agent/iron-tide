@@ -196,12 +196,15 @@ struct Scene2D: Decodable, Sendable {
         let c, vertical: Bool?
     }
     struct Key: Decodable, Sendable { let t, x, y: Double }
+    /// Aircraft circle their station: picture-pixel ellipse offset (see flyOff in scene2d.ts).
+    struct Fly: Decodable, Sendable { let rx, ry, w, ph: Double }
     struct Actor: Decodable, Sendable {
         let id, type, owner, side, color: String
         let face: Int
         let air, sea, counts: Bool
         let sc: Double
         let atk, def, dmg: Int
+        let fly: Fly?
         let path: [Key]
         let hurtAt, dieAt: Double?
     }
@@ -213,9 +216,11 @@ struct Scene2D: Decodable, Sendable {
         let shooter, target: String
         let arc: Double
     }
-    struct Roll: Decodable, Sendable { let t: Double; let id: Int; let shooter, owner, side: String; let need, roll: Int; let hit: Bool }
+    struct Roll: Decodable, Sendable { let t: Double; let id: Int; let round: Int; let shooter, owner, side: String; let need, roll: Int; let hit: Bool }
     struct Banner: Decodable, Sendable { let t: Double; let text: String }
     let w, h, dur: Double
+    /// Seconds an animated die tumbles before it lands (exactly when its shot is fired).
+    let diceLead: Double
     let sea: Bool
     let name: String
     let bg: String
