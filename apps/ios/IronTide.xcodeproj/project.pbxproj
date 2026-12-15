@@ -63,6 +63,7 @@
 		295929426A08959DECA8CB5C /* b2d_J_cruiser_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 135E21320A9FCFCD598BD04B /* b2d_J_cruiser_r.webp */; };
 		2AE733E4EA13818B741F2249 /* b2d_G_cruiser_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = CBCD8EC4E19D930FDC7129F8 /* b2d_G_cruiser_l.webp */; };
 		2B6DE1B9EEBE8AB2238B0BF8 /* EngineHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 485220E419AAD3C9EB06614B /* EngineHost.swift */; };
+		2BDC89AF61A22B19BB4C683F /* Dialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0C9E909D2E81E154BCA049 /* Dialog.swift */; };
 		2BFEC1945B1D2FFFDAB76211 /* Battle2DView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E5BC77EE900C93968DDF356 /* Battle2DView.swift */; };
 		2C4BC494BA22266D3A1DAAB1 /* tiger-1.usdz in Resources */ = {isa = PBXBuildFile; fileRef = EEED15B769796863A3A25895 /* tiger-1.usdz */; };
 		34C4FD24C28EDB4CEFE656D8 /* env_biomes.json in Resources */ = {isa = PBXBuildFile; fileRef = 6D9C9E10BB078AA19059C70D /* env_biomes.json */; };
@@ -568,6 +569,7 @@
 		C7EB9D72816EF73F81AC8D34 /* ground_dense_sand.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_dense_sand.jpg; sourceTree = "<group>"; };
 		C80BAB9E9295E33A6010A45E /* piece_J_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_bomber.png; sourceTree = "<group>"; };
 		C9F8E3009EBA419C453B1B14 /* b2d_J_transport_l.webp */ = {isa = PBXFileReference; path = b2d_J_transport_l.webp; sourceTree = "<group>"; };
+		CA0C9E909D2E81E154BCA049 /* Dialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dialog.swift; sourceTree = "<group>"; };
 		CBCD8EC4E19D930FDC7129F8 /* b2d_G_cruiser_l.webp */ = {isa = PBXFileReference; path = b2d_G_cruiser_l.webp; sourceTree = "<group>"; };
 		CE94DA2F5478D0B5DF64D5C1 /* GameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameStore.swift; sourceTree = "<group>"; };
 		CF2626BBD790D9405F1F2D0B /* b2d_R_artillery_l.webp */ = {isa = PBXFileReference; path = b2d_R_artillery_l.webp; sourceTree = "<group>"; };
@@ -866,6 +868,7 @@
 				AF68B581420E10D97A9DBC85 /* ChatView.swift */,
 				80AF19A59E9574A131064D83 /* Coin.swift */,
 				FB2597A7D06844383E9C5CFB /* CoverView.swift */,
+				CA0C9E909D2E81E154BCA049 /* Dialog.swift */,
 				4BF35A1A37C6813BE1E70DAA /* Fold.swift */,
 				280E95237364569AA0C98278 /* GameView.swift */,
 				0ECB2A54C845DD74CE120555 /* PanelView.swift */,
@@ -1457,6 +1460,7 @@
 				788E873D1FEC4B488E9F93B8 /* ChatView.swift in Sources */,
 				4E31A8CC151B3D796F10F9F0 /* Coin.swift in Sources */,
 				1035C46F1C0594CD370E22F7 /* CoverView.swift in Sources */,
+				2BDC89AF61A22B19BB4C683F /* Dialog.swift in Sources */,
 				2B6DE1B9EEBE8AB2238B0BF8 /* EngineHost.swift in Sources */,
 				EBF2B07BC255CF381EE2190C /* Fold.swift in Sources */,
 				EA62D70557078172336CFF1C /* GameStore.swift in Sources */,
