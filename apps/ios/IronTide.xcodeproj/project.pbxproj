@@ -7,74 +7,191 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0101E809E35D8B55A289F393 /* b2d_N_battleship_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 0E9D1F60AFEFA9687A7A4EF4 /* b2d_N_battleship_l.webp */; };
+		01414880967F6842B9493ACE /* b2d_G_cruiser_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1B932E59ABAE08ED72373BD2 /* b2d_G_cruiser_r.webp */; };
+		02445811A71FE5595C8B1E78 /* b2d_J_aa_gun_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 022DA21FCC9D39E1F13C42B8 /* b2d_J_aa_gun_l.webp */; };
 		0400555DC1AD66A29AA55E09 /* piece_J_transport.png in Resources */ = {isa = PBXBuildFile; fileRef = 9D0B6079DBD61D7385DCD0CE /* piece_J_transport.png */; };
 		04EE9F107E9B5D0A1579CAB6 /* piece_N_transport.png in Resources */ = {isa = PBXBuildFile; fileRef = C011FBB699BF1F4A7FDDF121 /* piece_N_transport.png */; };
+		0581CAAFF36A865858A7D138 /* b2d_J_artillery_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = D4CD9D612BE742AFD6621E2E /* b2d_J_artillery_r.webp */; };
+		05C1C16407236F675E4F9A47 /* b2d_R_infantry_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = B6DD58F4939A181A4EDD4BD6 /* b2d_R_infantry_r.webp */; };
 		0640607B23A053761600D017 /* ground_leafy_grass.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 94DC0BB78544B9F23A7F54D3 /* ground_leafy_grass.jpg */; };
+		07347BFB2EA2217543B59C3E /* b2d_N_carrier_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1720BCBE82435A5486A76855 /* b2d_N_carrier_l.webp */; };
+		0802DAEFD8EF9AFE23578D8E /* b2d_bg_mediterranean.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 484CFA6EC9A70BC64C64D68E /* b2d_bg_mediterranean.jpg */; };
 		08730FA635D1E2407652285C /* piece_G_cruiser.png in Resources */ = {isa = PBXBuildFile; fileRef = 53C5D3DD3C5F299FEB140F29 /* piece_G_cruiser.png */; };
+		0A379E176AC17289B15BE4D8 /* b2d_B_bomber_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 7FABFEB2909D57E297286D5E /* b2d_B_bomber_l.webp */; };
+		0AC0FD4F9AFFC0985BD2786A /* b2d_G_infantry_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 42C8A1051AC48E71960D8B78 /* b2d_G_infantry_r.webp */; };
+		0BED6A70CD49BE3C9E6A5E42 /* b2d_J_carrier_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = CF9A6640CA7511970DDC84A9 /* b2d_J_carrier_l.webp */; };
+		0C8E630BB9D03BB119A1B3ED /* b2d_A_artillery_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 126327FC2CDD11C766CDC4A0 /* b2d_A_artillery_l.webp */; };
 		0D1318A21D8AA6C825123A13 /* piece_R_aa_gun.png in Resources */ = {isa = PBXBuildFile; fileRef = A238F333C38255B7037DA868 /* piece_R_aa_gun.png */; };
+		0D35E2609AA6C7372684A990 /* b2d_A_submarine_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = C3025A02624D386A8813C354 /* b2d_A_submarine_l.webp */; };
+		0DDACFD3913E9CA8462DE3D6 /* b2d_G_battleship_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = D588CF59B04B64DF63431F52 /* b2d_G_battleship_l.webp */; };
+		0EECBF90A56BA1AD72DEDD87 /* b2d_A_cruiser_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = AC75A7082C54D82840B517B8 /* b2d_A_cruiser_l.webp */; };
 		1035C46F1C0594CD370E22F7 /* CoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB2597A7D06844383E9C5CFB /* CoverView.swift */; };
 		10D00BD50215ACD8AE730E6C /* piece_N_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = 3F4017697D53CC969B37ADFF /* piece_N_submarine.png */; };
+		11D4CCFCF263E06C96391556 /* b2d_bg_stony_steppe.jpg in Resources */ = {isa = PBXBuildFile; fileRef = D72E22951787CD53F779D3B3 /* b2d_bg_stony_steppe.jpg */; };
 		127907F3DCD95AF3E9CD03C5 /* piece_N_cruiser.png in Resources */ = {isa = PBXBuildFile; fileRef = DD1B5513826212F2564521A7 /* piece_N_cruiser.png */; };
+		12ADC1032BAFDC84F6452D54 /* b2d_bg_temperate_forest.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 9B3583245A46DD45CE62C5AF /* b2d_bg_temperate_forest.jpg */; };
 		133B2E01845AB9FF13B12B76 /* piece_J_battleship.png in Resources */ = {isa = PBXBuildFile; fileRef = 2043370A42A33CA57937D3E1 /* piece_J_battleship.png */; };
+		159BADC21D5370B80CC03ACA /* b2d_N_destroyer_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = F491EA7893EE09E2F7CAF3A4 /* b2d_N_destroyer_l.webp */; };
+		15FC5E440BB15872A31495DA /* b2d_G_carrier_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 52612A575B511A31F3DDF7B6 /* b2d_G_carrier_l.webp */; };
 		173C28B72BC0E128421C26F9 /* piece_J_infantry.png in Resources */ = {isa = PBXBuildFile; fileRef = 462C47F2026A3FE89055F0C7 /* piece_J_infantry.png */; };
+		17A2F575CE87946B0D0697C9 /* b2d_G_tank_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 0938EA92AC047E24D07B5DF5 /* b2d_G_tank_l.webp */; };
 		17A40C49BFC6841F1B08082C /* piece_A_carrier.png in Resources */ = {isa = PBXBuildFile; fileRef = 9F212365AD43DDF4BB9360D7 /* piece_A_carrier.png */; };
+		181F4FCA651A817CCBD63D34 /* b2d_bg_steppe_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 084870EDA3CD63CBF3490C78 /* b2d_bg_steppe_coast.jpg */; };
+		1842A5A5D12A57241591941F /* b2d_G_infantry_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1856DA6A5684852FD32BAC8A /* b2d_G_infantry_l.webp */; };
+		1A3E55FA0653988EA224D51F /* b2d_A_transport_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = A387B0FED2F392CA16F10AF8 /* b2d_A_transport_r.webp */; };
+		1BA2181DE557CEE5765969A5 /* b2d_R_infantry_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8B2AC94A11A8EF856AEE387E /* b2d_R_infantry_l.webp */; };
+		1BA3132EB1E4914CDE64DF77 /* b2d_bg_temperate_hills.jpg in Resources */ = {isa = PBXBuildFile; fileRef = F05EE0501A04CC7F4FF23606 /* b2d_bg_temperate_hills.jpg */; };
+		1BC2196E31683FA2F57D17BD /* b2d_J_bomber_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6FBD2F55303DF3E16620B66D /* b2d_J_bomber_l.webp */; };
+		1BEBA8E7675DFBF04C1E8776 /* b2d_N_fighter_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 9B9A1F7E2EDA5C5630671B3D /* b2d_N_fighter_r.webp */; };
 		1C72BD9CCA94C87473BCBD69 /* ModelLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06122E01FA04A0D18CF0D4DB /* ModelLibrary.swift */; };
+		1D9E568789FE779428FE5D4C /* b2d_bg_temperate_hills_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 77CA09934CFAE50BCFCEE5C1 /* b2d_bg_temperate_hills_coast.jpg */; };
 		1FC6EBD950BD6819486FC89F /* ground_dry_ground_rocks.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A2F878998FD2E6F44E06F3FE /* ground_dry_ground_rocks.jpg */; };
+		1FF4451C2D5D27D9609D7671 /* b2d_R_fighter_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = FFD4976A2BED7B448E300EF7 /* b2d_R_fighter_r.webp */; };
 		20D01C219E91B2FF857471FB /* env_tree_broadleaf.png in Resources */ = {isa = PBXBuildFile; fileRef = 45AA212BF73A80E88A3EADD7 /* env_tree_broadleaf.png */; };
+		2271555AF1C7F46B8AC7A598 /* b2d_N_tank_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 7481F0ABB902BCF4A934D401 /* b2d_N_tank_r.webp */; };
 		228A970B37FD1E8D76F3B1D7 /* piece_J_cruiser.png in Resources */ = {isa = PBXBuildFile; fileRef = E35F5608260E8F8237D6149C /* piece_J_cruiser.png */; };
+		2306C9048427CBE51187ABAC /* b2d_A_battleship_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 444177D3054673F3B64DD8D3 /* b2d_A_battleship_r.webp */; };
+		236933A6A9C2F0C3F031B91E /* b2d_bg_snow_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A96DDA22C69365E3D3312F7E /* b2d_bg_snow_coast.jpg */; };
+		23C2E9E810F7790D427C5725 /* b2d_B_fighter_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = A58CEC6BF6EE275C2BB17B2C /* b2d_B_fighter_r.webp */; };
+		255849D2C4DCCB0A49D53382 /* b2d_A_carrier_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 99B19B93885452A37EE70579 /* b2d_A_carrier_r.webp */; };
+		26333EDBEAB35EA9E6490BAE /* b2d_J_carrier_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = A2B42F154BB8BEABA8B33826 /* b2d_J_carrier_r.webp */; };
+		28F2E48F32407E1F88777CA1 /* b2d_bg_red_desert_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 31DE8182A8AB78E55EED2C4C /* b2d_bg_red_desert_coast.jpg */; };
 		290C0BAED93BB105E36B96A0 /* piece_J_fighter.png in Resources */ = {isa = PBXBuildFile; fileRef = D921F7D5FD2C06FA6D1B198D /* piece_J_fighter.png */; };
 		291F16B295EC92EB1A247F3F /* piece_A_destroyer.png in Resources */ = {isa = PBXBuildFile; fileRef = 0F51E588C7CFA93166262C28 /* piece_A_destroyer.png */; };
+		295929426A08959DECA8CB5C /* b2d_J_cruiser_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 135E21320A9FCFCD598BD04B /* b2d_J_cruiser_r.webp */; };
+		2AE733E4EA13818B741F2249 /* b2d_G_cruiser_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = CBCD8EC4E19D930FDC7129F8 /* b2d_G_cruiser_l.webp */; };
 		2B6DE1B9EEBE8AB2238B0BF8 /* EngineHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 485220E419AAD3C9EB06614B /* EngineHost.swift */; };
+		2BFEC1945B1D2FFFDAB76211 /* Battle2DView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E5BC77EE900C93968DDF356 /* Battle2DView.swift */; };
 		2C4BC494BA22266D3A1DAAB1 /* tiger-1.usdz in Resources */ = {isa = PBXBuildFile; fileRef = EEED15B769796863A3A25895 /* tiger-1.usdz */; };
 		34C4FD24C28EDB4CEFE656D8 /* env_biomes.json in Resources */ = {isa = PBXBuildFile; fileRef = 6D9C9E10BB078AA19059C70D /* env_biomes.json */; };
+		35274EDF0B6E33183BCEAC17 /* b2d_bg_alpine_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 0BE8F0CAACE978AE8BEED592 /* b2d_bg_alpine_coast.jpg */; };
+		36260461B896A6767179B24E /* b2d_G_transport_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = A69E36999FE47A4A8BA99D29 /* b2d_G_transport_r.webp */; };
+		36C42F47190BAFE5E2205DF8 /* b2d_N_cruiser_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = FD0FB6E974B15181019F9B9E /* b2d_N_cruiser_r.webp */; };
+		37CA74863A42E2CA12B5A108 /* b2d_R_tank_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 44A3AAB6043E340FD6CA2600 /* b2d_R_tank_l.webp */; };
 		3A0921EAFD6513A84A536C11 /* ground_dense_sand.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C7EB9D72816EF73F81AC8D34 /* ground_dense_sand.jpg */; };
+		3D36241F66EDB462496BA76E /* b2d_R_fighter_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = EDE7474E9FBE8E09616453E3 /* b2d_R_fighter_l.webp */; };
 		3E54E700D62AC0AB0FE8D89C /* piece_B_battleship.png in Resources */ = {isa = PBXBuildFile; fileRef = F0001C735319AE575DE2E79C /* piece_B_battleship.png */; };
 		3E8FB47FDF930406782FB437 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90C419141A7294987DE74F14 /* Models.swift */; };
 		4041043F8C980B6911B62671 /* piece_R_carrier.png in Resources */ = {isa = PBXBuildFile; fileRef = D493A1FF473D3A48DBDC6E5F /* piece_R_carrier.png */; };
+		4155E13218388995884CC9A3 /* b2d_B_carrier_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 4673C80CD405AAB342E1C0D3 /* b2d_B_carrier_l.webp */; };
+		422FB3C183C527AD23DD632B /* b2d_J_battleship_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 01FA59FA4BF62782EDD9E30D /* b2d_J_battleship_l.webp */; };
 		4331A50B7D4B4D67FF403316 /* piece_N_destroyer.png in Resources */ = {isa = PBXBuildFile; fileRef = AFC03D313DEC9023F078AC6F /* piece_N_destroyer.png */; };
+		4389F1E86AC846F16164BC27 /* b2d_bg_farmland_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A7297B487FF43938B51A024C /* b2d_bg_farmland_coast.jpg */; };
+		44EB8B8DBD99FDC4C0F64A6C /* b2d_A_battleship_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = D183BB38098A97B9903C9440 /* b2d_A_battleship_l.webp */; };
+		454083D7C835731E18AC0DF9 /* b2d_G_submarine_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 08FD12DA7CEFF76F5F8CAC63 /* b2d_G_submarine_l.webp */; };
+		454F741756A7E009246B7530 /* b2d_G_battleship_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 020EBC0C224E936180E83125 /* b2d_G_battleship_r.webp */; };
+		4601784ABFB262229E30D41A /* b2d_N_bomber_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = FFF6A928AFB2CEFDF2C5092D /* b2d_N_bomber_l.webp */; };
+		476700D8533BCE78D0E07EA2 /* b2d_J_transport_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = C9F8E3009EBA419C453B1B14 /* b2d_J_transport_l.webp */; };
 		48882A1CCF2A0F57734374AD /* env_tree_olive.png in Resources */ = {isa = PBXBuildFile; fileRef = 90AA52603522C2C137CC679A /* env_tree_olive.png */; };
 		488B9970E34E276EBD7E8B3E /* piece_A_aa_gun.png in Resources */ = {isa = PBXBuildFile; fileRef = F057C049FAEA9901BBCDD236 /* piece_A_aa_gun.png */; };
+		4A9F7CE87FDDA114313ED58E /* b2d_N_aa_gun_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = AA953DE24433F1FFF758E718 /* b2d_N_aa_gun_r.webp */; };
 		4B1469EA36D01A3E095033D2 /* map.json in Resources */ = {isa = PBXBuildFile; fileRef = 9E2771FAF80B444DA1D2B202 /* map.json */; };
+		4C2F167974F8E0351B369B94 /* b2d_N_cruiser_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = A8CB2D49EF6CEA83B8C707EE /* b2d_N_cruiser_l.webp */; };
+		4D897ADD7BDCFD79F2311B11 /* b2d_G_bomber_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 87DC04FEFD34909D917FBBB4 /* b2d_G_bomber_r.webp */; };
 		4E31A8CC151B3D796F10F9F0 /* Coin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80AF19A59E9574A131064D83 /* Coin.swift */; };
+		4E6F606C6D03E9E604FD539F /* b2d_J_tank_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 01F49CE00BCEDAFA21E00B3B /* b2d_J_tank_r.webp */; };
+		4E944A2FBB19B930941961FF /* b2d_N_battleship_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6891DFF3592AF339AABD7D5E /* b2d_N_battleship_r.webp */; };
+		50E4DC854987D5894338A2A2 /* b2d_B_tank_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 3A22CF40E0804D6894BE4CE6 /* b2d_B_tank_r.webp */; };
+		50F2047BA1353E9A5621BFB7 /* b2d_B_destroyer_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = D1F2980ACF4F02839C21FAFC /* b2d_B_destroyer_l.webp */; };
+		50FC6E9C78B19C5802679318 /* b2d_G_bomber_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = F7C1AE22938940D0C8888554 /* b2d_G_bomber_l.webp */; };
 		5258C34D914BCD82014DAB84 /* Shaders.msl in Resources */ = {isa = PBXBuildFile; fileRef = ABC3428E51853CE216451387 /* Shaders.msl */; };
 		526289E44DAA9ADB18616E20 /* piece_A_infantry.png in Resources */ = {isa = PBXBuildFile; fileRef = F95FC93B10FADDBB89EB3331 /* piece_A_infantry.png */; };
 		53AE0D37AF49E713F87E325D /* piece_A_tank.png in Resources */ = {isa = PBXBuildFile; fileRef = F4649AEB92198AAD5260C29F /* piece_A_tank.png */; };
+		54469923951F54DC6300F34E /* b2d_J_submarine_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1C692AF756F007AD76D71C69 /* b2d_J_submarine_l.webp */; };
+		545908663206621181FE9278 /* b2d_bg_alpine.jpg in Resources */ = {isa = PBXBuildFile; fileRef = FBE8FB5BCD73F2AA09AD20EE /* b2d_bg_alpine.jpg */; };
+		54CD4DC11A88A264A4361137 /* b2d_N_destroyer_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 87CF85BD4D1C047A07CAD198 /* b2d_N_destroyer_r.webp */; };
+		5583FA9FD57966B4326F9998 /* b2d_G_submarine_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = B6A98BFDCD6155BE809004FC /* b2d_G_submarine_r.webp */; };
 		56A14C3483CC87364D06D789 /* piece_N_battleship.png in Resources */ = {isa = PBXBuildFile; fileRef = 0E477C9BE3B0FA78DD9EA2DF /* piece_N_battleship.png */; };
+		56E378CB5CDD06D585380FF7 /* b2d_N_fighter_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 78673509ED72A9F179837A06 /* b2d_N_fighter_l.webp */; };
 		5701FFF7054593D65233FC03 /* piece_B_infantry.png in Resources */ = {isa = PBXBuildFile; fileRef = 9AF16374B3E0544890518A52 /* piece_B_infantry.png */; };
 		5789405CC54CF6DD0E7B254E /* piece_B_tank.png in Resources */ = {isa = PBXBuildFile; fileRef = 6C34480C2EE4F37C26EA74A0 /* piece_B_tank.png */; };
+		582AD871BD26E0A543F202D2 /* b2d_A_carrier_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 5C9DE75B2B44AAF39C7D8DC2 /* b2d_A_carrier_l.webp */; };
+		585E03D50DAE774DD7E76DBF /* b2d_R_artillery_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = CF2626BBD790D9405F1F2D0B /* b2d_R_artillery_l.webp */; };
+		586BF8E27D8FE0A4A2E3DAEC /* b2d_B_destroyer_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 5E5AD4846489B7CC7615B86B /* b2d_B_destroyer_r.webp */; };
+		588A0EE1CBFDFD9D761E13CA /* b2d_B_submarine_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2EFD964AA233F4FC522211AE /* b2d_B_submarine_r.webp */; };
 		595CAB62368E686A0B56EE0E /* Screens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94D1947FFB5232A5141A85C4 /* Screens.swift */; };
+		59C189EABCECCEC0AE359896 /* b2d_A_cruiser_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 5C96F1E5A49EB548BB3CEC98 /* b2d_A_cruiser_r.webp */; };
 		5ADED7369338F3FFAA355C30 /* piece_R_transport.png in Resources */ = {isa = PBXBuildFile; fileRef = A5E1BC2C2C40A73E202789AB /* piece_R_transport.png */; };
+		5DDDF44C18FD834864D120C7 /* b2d_G_artillery_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = F946E661647BE646F218D48B /* b2d_G_artillery_l.webp */; };
 		5E431F64F3B6BA288AD1129A /* piece_B_cruiser.png in Resources */ = {isa = PBXBuildFile; fileRef = 8BA829B384D34F9DD6B2FCC8 /* piece_B_cruiser.png */; };
+		5EBC76312C175AF7CCE702DE /* b2d_B_artillery_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = E812FE89936C746AE572DA44 /* b2d_B_artillery_l.webp */; };
+		5EDFAD559ADD6CCCE5FAD23C /* b2d_G_tank_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 559875714BBDAD2F9C1B9393 /* b2d_G_tank_r.webp */; };
+		60982D903A0226CBE5005E53 /* b2d_R_transport_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 98A97B35F3F763C23A568838 /* b2d_R_transport_l.webp */; };
+		60EB8D734324AF3B8B22D15E /* b2d_A_tank_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2D9FF6E70E8D1032B21FC20C /* b2d_A_tank_l.webp */; };
+		62421E4DC95F39A471119265 /* b2d_bg_tropical_island.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A6113D4CF5265D2B11C47075 /* b2d_bg_tropical_island.jpg */; };
+		63BF69BC99A57E3581750D8F /* b2d_J_infantry_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1744D393606CAF40D7B5E627 /* b2d_J_infantry_l.webp */; };
 		6754F492D59CFC60D9AF74E0 /* env_water_normal.png in Resources */ = {isa = PBXBuildFile; fileRef = 110BF253E9E3A649B85D30AF /* env_water_normal.png */; };
+		69BB1D730F93A864DEA14AA4 /* b2d_bg_jungle_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 0C5CE182427F07BA94A72FD2 /* b2d_bg_jungle_coast.jpg */; };
+		69DE453A37C92066890FA944 /* b2d_A_artillery_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6902B31AAB34DF127F0F16F0 /* b2d_A_artillery_r.webp */; };
+		6A10F2FBFA7BF689A4AE2905 /* b2d_R_submarine_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 0AD4A15771810BF194C42297 /* b2d_R_submarine_l.webp */; };
+		6A9E573E957737799205DE92 /* b2d_bg_snow.jpg in Resources */ = {isa = PBXBuildFile; fileRef = EF4E44E36EA476C8F949CD5A /* b2d_bg_snow.jpg */; };
+		6C50346CE0926121AFC1B159 /* b2d_R_carrier_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 7D23069F805EEFCAA054D838 /* b2d_R_carrier_l.webp */; };
+		6ED840278E2C998EF47CA2DD /* b2d_R_battleship_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 272F48762C99D9969C381BB7 /* b2d_R_battleship_l.webp */; };
 		701B146681707A5B81F20EEE /* piece_G_artillery.png in Resources */ = {isa = PBXBuildFile; fileRef = 344717051D911CE195DB9BE0 /* piece_G_artillery.png */; };
 		70821CBFD115711D5D9F3A33 /* BattleCinematic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83DD0E68A8684D89E6CDCBB0 /* BattleCinematic.swift */; };
+		715B50D51BCBA667C6D1E2A6 /* b2d_G_transport_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 77DCAF971BFCE9A1E610A9E8 /* b2d_G_transport_l.webp */; };
 		71982DE4E7F53AE981446C64 /* ground_coast_sand_01.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4E97B2B8DD66C27B0241323 /* ground_coast_sand_01.jpg */; };
+		722C5BBD70D3209910F63982 /* b2d_G_destroyer_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 10AB6BF8DC81489E07DEB86A /* b2d_G_destroyer_l.webp */; };
 		72EF31A078020E3E97307DDC /* BattleDirector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B85E0D64035DC10378940A3D /* BattleDirector.swift */; };
+		73A34F0C4E2AC17C2F43CC46 /* b2d_B_submarine_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = FA4744BCC456851E023980C8 /* b2d_B_submarine_l.webp */; };
 		7561DF0D969EA4FC0832BBF8 /* piece_R_bomber.png in Resources */ = {isa = PBXBuildFile; fileRef = 59E3E22FE346B0D94DA04ACE /* piece_R_bomber.png */; };
 		75F66EB8B19E51FCAF6BA49C /* MapRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 249675EEB5F53B7BFD4C1390 /* MapRenderer.swift */; };
 		76EB07938AE66AF13F2D457E /* piece_A_transport.png in Resources */ = {isa = PBXBuildFile; fileRef = B283471935AFD0D4A6E0B9DB /* piece_A_transport.png */; };
+		770D7044617977CADC52884C /* b2d_A_tank_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 68D359BD0542BC618381B649 /* b2d_A_tank_r.webp */; };
 		789E99349FBD01F68F7365A2 /* env_tree_fir_tall.png in Resources */ = {isa = PBXBuildFile; fileRef = 93B69218E37F2D10BDCBCAE1 /* env_tree_fir_tall.png */; };
+		78C4C58D4D181D428816831C /* b2d_J_infantry_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 5FA59925135BF1BB2DB26A95 /* b2d_J_infantry_r.webp */; };
 		78E4584CBC0C4E782A26155D /* piece_R_battleship.png in Resources */ = {isa = PBXBuildFile; fileRef = DAF856C8CE3D65431062D83D /* piece_R_battleship.png */; };
+		7A91CB5C041D6129C656C633 /* b2d_N_aa_gun_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 642184F8AE7FDA3366BA46A3 /* b2d_N_aa_gun_l.webp */; };
+		7BC1D9DA035221E6344E84B8 /* b2d_B_transport_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = FD86AC32EB39D9EE606B6367 /* b2d_B_transport_l.webp */; };
+		7C2E2BB446355611953162F7 /* b2d_R_carrier_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 650F2321DA5C55D608A4B08F /* b2d_R_carrier_r.webp */; };
+		7D584C25B3CAB9B3E4D7715A /* b2d_B_carrier_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = D3C2F1FEEE2937DFB6180A39 /* b2d_B_carrier_r.webp */; };
 		7D9C7AEF012C5E082CA169BD /* piece_A_bomber.png in Resources */ = {isa = PBXBuildFile; fileRef = 50563CD332C325C0C5CAD505 /* piece_A_bomber.png */; };
+		7EC43A889B8C997AEF18E5B2 /* b2d_J_submarine_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = E2F32E1ECD99BB7A570B8CD0 /* b2d_J_submarine_r.webp */; };
+		7F16152457156701FECF95EB /* b2d_B_artillery_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8DF82D8CBA5BCF902384D344 /* b2d_B_artillery_r.webp */; };
+		7F70ECE398320B81F9D89BDF /* b2d_bg_taiga_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 8BF8F7C754951B053084CC73 /* b2d_bg_taiga_coast.jpg */; };
+		81447BE15A0E5B843FE2E75F /* b2d_A_submarine_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 83CA1258CAD964C4C68F7A34 /* b2d_A_submarine_r.webp */; };
 		820A0C2ABAF365FBC2ECD684 /* piece_R_fighter.png in Resources */ = {isa = PBXBuildFile; fileRef = C56B76485C2156AFE9394341 /* piece_R_fighter.png */; };
 		82F08D8AF50CB212019D3501 /* env_tree_fir_small.png in Resources */ = {isa = PBXBuildFile; fileRef = 2252CFF6856C53EB60D4EC8C /* env_tree_fir_small.png */; };
+		839675B72F8B947F4948F97F /* b2d_B_transport_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 7B14DB4DCB7CBD8EC8555517 /* b2d_B_transport_r.webp */; };
+		843935C57E65AFD2ACE89E56 /* b2d_G_destroyer_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 0F67061B073B330987417688 /* b2d_G_destroyer_r.webp */; };
 		846C63B26482605AAC3F2EB2 /* piece_R_infantry.png in Resources */ = {isa = PBXBuildFile; fileRef = 8CCA192BAA7DD01C8A174EA9 /* piece_R_infantry.png */; };
 		84FFA7ACB5F023D5EB84178B /* piece_B_bomber.png in Resources */ = {isa = PBXBuildFile; fileRef = 823983B94D2EA1CCB61DBD87 /* piece_B_bomber.png */; };
+		876B564FE6E367026A66CA41 /* b2d_A_bomber_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = C4877F0849E30F0C0DD98EFE /* b2d_A_bomber_r.webp */; };
+		877933031A05F6AB6E7C6812 /* b2d_bg_tundra.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 6791EB6B1C9593ABA39110EB /* b2d_bg_tundra.jpg */; };
+		8779E9AED39624A2BA8CD3B0 /* b2d_J_cruiser_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = D272B5E1B107B13F6612AA7B /* b2d_J_cruiser_l.webp */; };
+		87E642D4774D37CEA3E640E5 /* b2d_A_aa_gun_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = BC7F547C5B548E82B359CA0A /* b2d_A_aa_gun_l.webp */; };
+		8859FFD1A1ADD26751B624D4 /* b2d_G_artillery_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = AFC448FA7CD7A533820137E5 /* b2d_G_artillery_r.webp */; };
 		89AA902DEF9E61027768994E /* ground_dark_rock.jpg in Resources */ = {isa = PBXBuildFile; fileRef = DF2290A3D2467E5982643C49 /* ground_dark_rock.jpg */; };
 		89B00A1AD72C2BE1817E08D3 /* piece_N_fighter.png in Resources */ = {isa = PBXBuildFile; fileRef = A87F2882AC5BBF57F49FB1CB /* piece_N_fighter.png */; };
+		8A75627428625171CE787B60 /* b2d_bg_stony_steppe_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 37177EE5687E1E3EEF80599B /* b2d_bg_stony_steppe_coast.jpg */; };
+		8CBEC0C4825304ECB8DE3ECF /* b2d_R_artillery_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 03EC2752ACBBAEEB57D08F2E /* b2d_R_artillery_r.webp */; };
+		8EA5AABEB67607B9EBDEF4AB /* b2d_B_fighter_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 5BD4482BA9C703F2CF60B970 /* b2d_B_fighter_l.webp */; };
+		90221E26CA16D8F459848D27 /* b2d_J_tank_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = B9BFF1B3D4F53D98B7995FDE /* b2d_J_tank_l.webp */; };
+		904E71FCC575172C33CBCF4B /* b2d_bg_sea.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 02CAB2397B2D4EE4180A629B /* b2d_bg_sea.jpg */; };
 		9188B013EDECA6960A53AF4F /* piece_A_artillery.png in Resources */ = {isa = PBXBuildFile; fileRef = A777BB75BE1801158781E233 /* piece_A_artillery.png */; };
+		932CF1228B116D39BF42D061 /* b2d_R_battleship_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = A9546127B744B5B3E539CC33 /* b2d_R_battleship_r.webp */; };
+		937E2DA0ED49230C339ECB47 /* b2d_N_transport_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = F5EA035444EC64CFB528688F /* b2d_N_transport_r.webp */; };
 		93EBEBE16CFF40C564D96C67 /* piece_A_fighter.png in Resources */ = {isa = PBXBuildFile; fileRef = C7E41AC963321D02D16A69E9 /* piece_A_fighter.png */; };
+		95B83B429BB87DB2563AFC42 /* b2d_bg_tropical_island_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 98A8BE9737CE3C46D705EFD3 /* b2d_bg_tropical_island_coast.jpg */; };
+		9770CB3098296614CEEAFF67 /* b2d_B_battleship_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1C0CBB96DC10CE17E8F24783 /* b2d_B_battleship_r.webp */; };
 		9771B60AA0FFBBB6C9F5B519 /* piece_G_tank.png in Resources */ = {isa = PBXBuildFile; fileRef = 78767D16958083997BEA416A /* piece_G_tank.png */; };
 		9A7D5408CE33F574480300EC /* relief.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 70F2C5B066E615F8EEDDAAF3 /* relief.jpg */; };
 		9B98060A4C6C5C985E5143B7 /* piece_J_carrier.png in Resources */ = {isa = PBXBuildFile; fileRef = BDE7C0CAE5A019E3EE66F606 /* piece_J_carrier.png */; };
+		9BE005AB1C426CFD37D9E289 /* b2d_G_fighter_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = B44D3C194FBC1DF645B8F9EF /* b2d_G_fighter_r.webp */; };
 		9C4518CDD6E4053805DDA26E /* piece_G_carrier.png in Resources */ = {isa = PBXBuildFile; fileRef = 0DBD81B6F912878AC9AEC8EF /* piece_G_carrier.png */; };
+		9CBAD1459226882E3095DEA5 /* b2d_bg_desert.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A02E38BD78A599F252FFE14D /* b2d_bg_desert.jpg */; };
 		9DC7AEF2FF4BE88755B27945 /* scenarios in Resources */ = {isa = PBXBuildFile; fileRef = 350FC23E9A1566A11C0347A1 /* scenarios */; };
+		9E99FACF197FFD4D1D5149D7 /* b2d_B_tank_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2C7987218CCE9D6E99337E22 /* b2d_B_tank_l.webp */; };
 		9E9A919A55E5B9A1EF20D7D3 /* piece_B_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = AA85046D592672B200D0C25B /* piece_B_submarine.png */; };
+		9FB49A25E1A840ECCC5CCEFB /* b2d_bg_steppe.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A29B5AA986C6F3CE801E28FF /* b2d_bg_steppe.jpg */; };
+		9FC71C060BEE592AA33206AA /* b2d_J_destroyer_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6041BADE74DE7E70833C06F0 /* b2d_J_destroyer_r.webp */; };
 		A03853B0211827468C9565C8 /* piece_N_artillery.png in Resources */ = {isa = PBXBuildFile; fileRef = DEC81053318593E1A74B6129 /* piece_N_artillery.png */; };
 		A10FCDD4C9AAAD75B4B7CD0D /* GameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 280E95237364569AA0C98278 /* GameView.swift */; };
 		A11A3590FAE3E06156FF1EE6 /* piece_B_carrier.png in Resources */ = {isa = PBXBuildFile; fileRef = FD7B06EB828232A81F97E002 /* piece_B_carrier.png */; };
 		A18510886FFD502A5D1D4DBA /* piece_J_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = 279D915CAB969D6B7BBE08BA /* piece_J_submarine.png */; };
 		A39E1E25BCCDA65B24835666 /* piece_J_destroyer.png in Resources */ = {isa = PBXBuildFile; fileRef = 35A6D2E39EF6575D23C0FEF0 /* piece_J_destroyer.png */; };
+		A6945C5CB6DB859277BAEE33 /* b2d_G_fighter_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1FEB46BEA3E74BBB5FD3BF6F /* b2d_G_fighter_l.webp */; };
 		A7E6B09D34B902EDE9D07B2C /* Licensed in Resources */ = {isa = PBXBuildFile; fileRef = 55A5F8FECF9877355CA2C36F /* Licensed */; };
 		A9753AC4F7623C09EB10535C /* models.json in Resources */ = {isa = PBXBuildFile; fileRef = D5B3FEB8418AEB8E83EAF5E3 /* models.json */; };
 		A9A4317B28F023AB7E57D966 /* sherman.usdz in Resources */ = {isa = PBXBuildFile; fileRef = BE7077DCE45C25777DC513EE /* sherman.usdz */; };
@@ -82,52 +199,112 @@
 		AA04A5DD9A6894ADB916B008 /* piece_G_infantry.png in Resources */ = {isa = PBXBuildFile; fileRef = 50A8FDA125469B9731E1BF7E /* piece_G_infantry.png */; };
 		AC063806CE2EBB4225F2BB81 /* piece_G_destroyer.png in Resources */ = {isa = PBXBuildFile; fileRef = 7189F245399BE00055E999BB /* piece_G_destroyer.png */; };
 		AC1C4350B5F3C6FFB718AC1D /* IronTideTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09820B04FB2DF7F38A463270 /* IronTideTests.swift */; };
+		AC4890F8A5B64BCFBDC3AD25 /* b2d_A_destroyer_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 55D7DDEA7CDA750A5309B828 /* b2d_A_destroyer_r.webp */; };
 		AD09299EA82D9E35901AEF4D /* piece_G_battleship.png in Resources */ = {isa = PBXBuildFile; fileRef = A036DB33F53809BD3DC818A1 /* piece_G_battleship.png */; };
+		AE487EFC9544B5A1C984DB14 /* b2d_bg_taiga.jpg in Resources */ = {isa = PBXBuildFile; fileRef = DEA61B22B7B5C4F48C2ED5F4 /* b2d_bg_taiga.jpg */; };
 		AE4B581C7A7B62631885F540 /* piece_B_aa_gun.png in Resources */ = {isa = PBXBuildFile; fileRef = 88CB74819716F6B9CA554766 /* piece_B_aa_gun.png */; };
+		AEAB60B9E43A700AA6A015D4 /* b2d_R_aa_gun_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 18E9D9DFFE580FC23E3FFB70 /* b2d_R_aa_gun_r.webp */; };
 		AF200FDD568D9AA2E439472B /* MapOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04D960B66538E77E34A06887 /* MapOverlay.swift */; };
+		AF63DCE6D3F81EC19677B18B /* b2d_G_aa_gun_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 3814D01AEC89E2612913489F /* b2d_G_aa_gun_r.webp */; };
 		AFF5B1F6E1B383F8C0C13A41 /* models.bin in Resources */ = {isa = PBXBuildFile; fileRef = 5DE0B513AC3457A7AD3D0C2B /* models.bin */; };
+		B02F8AA02955D2C56766F346 /* b2d_G_carrier_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2691830DCF042581A870B8B9 /* b2d_G_carrier_r.webp */; };
+		B05C7D4D5D430BEF76EDE1CC /* b2d_A_fighter_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 5BDB8FC4D9ED7C9F72291E70 /* b2d_A_fighter_r.webp */; };
 		B165C43BFE54D757216E0062 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5F6B06AB1BE0A82FF8D34ACB /* Assets.xcassets */; };
 		B1A62C7E8EC71DBC9B4BF73A /* engine.js in Resources */ = {isa = PBXBuildFile; fileRef = 6CCF927A5FBEF41C2D94560D /* engine.js */; };
+		B1D298E49AF0709AD6B3AABA /* b2d_J_transport_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6854E6DB23D0ECCD2954C4B1 /* b2d_J_transport_r.webp */; };
+		B2132F9B30B9986527BA6F2C /* b2d_R_cruiser_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = E78541E2FEE00904DE4736E0 /* b2d_R_cruiser_l.webp */; };
+		B30AA2B30846CA6BD14BF263 /* b2d_B_battleship_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 70263EB7EBF7F7BC99FDA11D /* b2d_B_battleship_l.webp */; };
+		B4D7E756B09B56AB221C6960 /* b2d_B_aa_gun_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 030B2C2CF0A7D8CC0215A006 /* b2d_B_aa_gun_l.webp */; };
+		B5894D6451B25D7A3173FFA8 /* b2d_N_bomber_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8B6D96CF1629B0F162E056FA /* b2d_N_bomber_r.webp */; };
+		B5BA2626403AE90251AA6E28 /* b2d_N_infantry_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = E2554B78C385100A9D00DF47 /* b2d_N_infantry_l.webp */; };
+		B62AE9A70311384ED3AFABAF /* b2d_A_destroyer_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 083A6615FF7628F50B9186B5 /* b2d_A_destroyer_l.webp */; };
 		B639B82E884AA3353B19B807 /* piece_B_artillery.png in Resources */ = {isa = PBXBuildFile; fileRef = D47AE41E4FA3157915C397D7 /* piece_B_artillery.png */; };
+		B76F9382504D817F4FAD82BB /* b2d_A_bomber_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 55ADE5D57964737F311EB4DE /* b2d_A_bomber_l.webp */; };
 		B8156EA3B28DC3DAC0CA6A7D /* piece_G_transport.png in Resources */ = {isa = PBXBuildFile; fileRef = 2274C1D0DDE862CC33836F2A /* piece_G_transport.png */; };
+		B9D44D97CC04E69A1A75E32E /* b2d_B_bomber_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = F12FA9F23377548C9D83C6F3 /* b2d_B_bomber_r.webp */; };
 		BB047A03425BEDCE32EF4FA8 /* piece_J_aa_gun.png in Resources */ = {isa = PBXBuildFile; fileRef = 3EE7CF58387C83B5B2A4F20E /* piece_J_aa_gun.png */; };
+		BBB501F1902B4355FFE54B6B /* b2d_N_transport_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8334BA1D86A85BA98D83A496 /* b2d_N_transport_l.webp */; };
+		BCDB4A14572D5CF18153AAA5 /* b2d_B_cruiser_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = C1688B09B242912E30111930 /* b2d_B_cruiser_r.webp */; };
 		BD185ADB69B00E56C8866802 /* piece_A_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = DB3F9A57914481033C0B23E0 /* piece_A_submarine.png */; };
 		BE6E7843180B7FE2AE9E5096 /* piece_B_destroyer.png in Resources */ = {isa = PBXBuildFile; fileRef = 7A7813EC0BCED971801DCC00 /* piece_B_destroyer.png */; };
+		BF313B1C963D8067F1E2E975 /* b2d_bg_red_desert.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 593EEF317B41765F2385A5BC /* b2d_bg_red_desert.jpg */; };
+		BF9C5EE80B6574795EA0D404 /* b2d_J_aa_gun_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2DEC8F6C6FE5E41A58136A05 /* b2d_J_aa_gun_r.webp */; };
 		BFB42497DA17230AB824E100 /* IronTideApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7FE418575B9435C3BEA9531 /* IronTideApp.swift */; };
+		C281E0F3D7943CA6079CC970 /* b2d_R_cruiser_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = B567D93568639AE49D1970D0 /* b2d_R_cruiser_r.webp */; };
 		C352B5D981F598C9E6A1C6F6 /* piece_B_transport.png in Resources */ = {isa = PBXBuildFile; fileRef = 6A5C1CECAAFED0A65D4C63A0 /* piece_B_transport.png */; };
+		C506BF99ECB44897FC0F9D1E /* b2d_J_destroyer_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = B2D0944623F89960583B9733 /* b2d_J_destroyer_l.webp */; };
+		C5321254E943946B3B39BAA9 /* b2d_R_bomber_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 0180FABDD0BD64E030AD06FC /* b2d_R_bomber_l.webp */; };
+		C6633302295781713848FFB3 /* b2d_N_submarine_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = E279799472DB101F8048916B /* b2d_N_submarine_r.webp */; };
+		C74AED43B815436F85DA2A6D /* b2d_bg_arid_mountain_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 18C6A406E09E799DA22C4E79 /* b2d_bg_arid_mountain_coast.jpg */; };
+		C8088531C30FC77A5C1AB8CD /* b2d_A_infantry_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 9EC34837B5F3115BEC205E62 /* b2d_A_infantry_l.webp */; };
 		C822CDCC6DB73BF5115C3BD4 /* piece_N_aa_gun.png in Resources */ = {isa = PBXBuildFile; fileRef = 3E2F4F30533AD43EFC4703AE /* piece_N_aa_gun.png */; };
+		CB2752D08589A729B4937D9B /* b2d_N_carrier_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = B19268DF323CB83139E16798 /* b2d_N_carrier_r.webp */; };
+		CBCC9C34E5421BB0E14DA247 /* b2d_B_cruiser_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = B410747F798A2221304F63EB /* b2d_B_cruiser_l.webp */; };
+		CC350EC2593B5C7847143582 /* b2d_N_artillery_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = F51C4105B7485D02A7776928 /* b2d_N_artillery_l.webp */; };
+		CC5C03DFCD665B190D70AD7F /* b2d_G_aa_gun_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = EF3156883999C1CD3FE7828D /* b2d_G_aa_gun_l.webp */; };
+		CD5363B16FBF19CBD636B416 /* b2d_bg_desert_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A277835D85281723ACF9AD2C /* b2d_bg_desert_coast.jpg */; };
 		CD73446A6B2528FE698A1C10 /* env_sky_dome.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 333419384413B61A8DFF5B99 /* env_sky_dome.jpg */; };
 		CD901A70228BFCE24DE949E8 /* ground_snow_02.jpg in Resources */ = {isa = PBXBuildFile; fileRef = F5F7EEE9B67BAA2195A0D294 /* ground_snow_02.jpg */; };
 		CEF5F13F65C654649DA82515 /* piece_N_bomber.png in Resources */ = {isa = PBXBuildFile; fileRef = A1A380BCDD2F98B4B72A60B9 /* piece_N_bomber.png */; };
 		CF60C97BFD604CC0E6E35CB4 /* piece_J_artillery.png in Resources */ = {isa = PBXBuildFile; fileRef = 7C0B09D7854F2ADE64302942 /* piece_J_artillery.png */; };
+		CFA9A8A0304FDB53AB7B8BDE /* b2d_R_destroyer_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 9B5092B594EA34C85641B43E /* b2d_R_destroyer_r.webp */; };
+		D05F310B0627D7EEFF1C0F7F /* b2d_J_battleship_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2F85D7C1E2647EF9D2759355 /* b2d_J_battleship_r.webp */; };
 		D0DCCFA2C936920E0EB03166 /* piece_A_cruiser.png in Resources */ = {isa = PBXBuildFile; fileRef = 08DE0F701A769696B68E3378 /* piece_A_cruiser.png */; };
 		D1271E85236CAA152E42D750 /* piece_R_cruiser.png in Resources */ = {isa = PBXBuildFile; fileRef = 6DB434C083BA6E94F23E0C5F /* piece_R_cruiser.png */; };
 		D22ACCC03F9AEEAFB5ADDB2F /* t-34.usdz in Resources */ = {isa = PBXBuildFile; fileRef = F292DED43ABD911F3322563E /* t-34.usdz */; };
 		D26870CA1C061BA7A441900C /* piece_N_infantry.png in Resources */ = {isa = PBXBuildFile; fileRef = F0C167C9A010710CE597EB58 /* piece_N_infantry.png */; };
 		D3BB0228193FA6A0CBDBC10C /* piece_J_tank.png in Resources */ = {isa = PBXBuildFile; fileRef = 2BD25AEAF02DE980B3838466 /* piece_J_tank.png */; };
+		D4F60821A08D3191CE730391 /* b2d_J_artillery_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 62731D2BAF3E10AFA05C8483 /* b2d_J_artillery_l.webp */; };
+		D55605CA4033E7FA85090D53 /* b2d_N_submarine_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 94166EB78D0AFB53B65C0652 /* b2d_N_submarine_l.webp */; };
+		D705B6DD84F4141AD8E05A0E /* b2d_bg_mediterranean_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 292FFB2EFB9081324CD58D2D /* b2d_bg_mediterranean_coast.jpg */; };
 		D7168E5D0E36081AC73A71FA /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27A0279673CF630054097C5 /* MapView.swift */; };
+		D73657200FB9BD4AF91574EA /* b2d_B_infantry_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 146E1B94DC5BEA224114C390 /* b2d_B_infantry_r.webp */; };
 		D7DC5C9728531905590CF00F /* piece_A_battleship.png in Resources */ = {isa = PBXBuildFile; fileRef = FA5CB73F56A24E573707AC7C /* piece_A_battleship.png */; };
+		D88442DA27CE717D0BB57A0D /* b2d_A_aa_gun_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 122F36A21DC8BB5D0E818164 /* b2d_A_aa_gun_r.webp */; };
+		D93E3C76FB4A7D8D32D8FBB3 /* b2d_R_destroyer_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 35F0D4C7A7192B8F9F9E1BCD /* b2d_R_destroyer_l.webp */; };
+		D9C009D69C61AA42FA687600 /* b2d_bg_arid_mountain.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1BBC0A4C68F0E6DD5673AD22 /* b2d_bg_arid_mountain.jpg */; };
+		DA8BDDDA1EDEACA921B2A6B9 /* b2d_bg_jungle.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1E9E9F6FC745171C88D67BE6 /* b2d_bg_jungle.jpg */; };
 		DA8CF1923478DB229AD59DB9 /* piece_G_aa_gun.png in Resources */ = {isa = PBXBuildFile; fileRef = 0B681C7F735A5EFC051EE54A /* piece_G_aa_gun.png */; };
 		DAF46956EB963C457E554C5A /* piece_R_tank.png in Resources */ = {isa = PBXBuildFile; fileRef = A6DC0B562ED46689424F9510 /* piece_R_tank.png */; };
 		DCA3438BE5BC1793AD06A974 /* Tokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3615674381C6477C8986D6A3 /* Tokens.swift */; };
+		DCFB9A9908F30FF7EFA447A8 /* b2d_R_bomber_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 25A43ED18E4FE97F5DB3D6BA /* b2d_R_bomber_r.webp */; };
+		DD02D1BCED30095B36EE2525 /* b2d_N_tank_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 164B0D00D60615A87E53DACB /* b2d_N_tank_l.webp */; };
+		DE192E581DB964E9CE567DAE /* b2d_R_submarine_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = B3718DB707967951C2307F39 /* b2d_R_submarine_r.webp */; };
 		DF14740BEEAB5F2062FF81EF /* piece_B_fighter.png in Resources */ = {isa = PBXBuildFile; fileRef = 32077571E20BE0C2EC542FD4 /* piece_B_fighter.png */; };
+		DF210618E5A26A43BC8126E6 /* b2d_N_infantry_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 5B45E036279C5687234438E8 /* b2d_N_infantry_r.webp */; };
 		E21E3054E41CD1CB4D57C011 /* piece_R_destroyer.png in Resources */ = {isa = PBXBuildFile; fileRef = 81B1D329E391BC1AFBCBECC7 /* piece_R_destroyer.png */; };
 		E3822377D161C2FBC56CB403 /* piece_G_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = 35A59BCA0DA22B3789982774 /* piece_G_submarine.png */; };
+		E49645182D1794F2F60655A9 /* b2d_R_aa_gun_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = E2FE5418F49FDA04CFEA0E39 /* b2d_R_aa_gun_l.webp */; };
 		E4D97F6BEE5ADCFDAF742F41 /* PanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ECB2A54C845DD74CE120555 /* PanelView.swift */; };
 		E598FD75EEC40AB97E9430B4 /* piece_J_bomber.png in Resources */ = {isa = PBXBuildFile; fileRef = C80BAB9E9295E33A6010A45E /* piece_J_bomber.png */; };
+		E6A2DC16B4318AC27DA8B966 /* b2d_bg_tundra_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 025A29D50A87B79D31CD71EA /* b2d_bg_tundra_coast.jpg */; };
 		E81D90A489D1DA3C27793E4C /* piece_G_bomber.png in Resources */ = {isa = PBXBuildFile; fileRef = 69C4C9601C1ADDFF7C10B48B /* piece_G_bomber.png */; };
+		E9B951CA6AF37D2BBD3E0262 /* b2d_J_fighter_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 904727431755CC9529696949 /* b2d_J_fighter_r.webp */; };
 		EA62D70557078172336CFF1C /* GameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE94DA2F5478D0B5DF64D5C1 /* GameStore.swift */; };
+		EAAC8B562609D71C81CE896A /* b2d_J_bomber_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 3F3C699F82E02A0E4BE36E18 /* b2d_J_bomber_r.webp */; };
+		EB10A7E09176442922F31482 /* b2d_bg_temperate_forest_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 5A48CF2A5B0EAD6216B81560 /* b2d_bg_temperate_forest_coast.jpg */; };
 		EBF2B07BC255CF381EE2190C /* Fold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BF35A1A37C6813BE1E70DAA /* Fold.swift */; };
 		ED5A389A090FE17FD328C799 /* piece_R_artillery.png in Resources */ = {isa = PBXBuildFile; fileRef = 580713834943FF97262F5B42 /* piece_R_artillery.png */; };
 		ED8E56410F60D37F9BDAE461 /* piece_G_fighter.png in Resources */ = {isa = PBXBuildFile; fileRef = 71C17661E05DF78C870BE5F5 /* piece_G_fighter.png */; };
+		EDF24A5500F01CD1CAA70042 /* b2d_J_fighter_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 0722A88E8BE532363A451C86 /* b2d_J_fighter_l.webp */; };
 		F0FD0173C7040996FDE33A48 /* piece_N_tank.png in Resources */ = {isa = PBXBuildFile; fileRef = 43C2748BE9A56D242E395FC0 /* piece_N_tank.png */; };
 		F385087FBA83E1572B67AA72 /* ground_brown_mud_dry.jpg in Resources */ = {isa = PBXBuildFile; fileRef = F7012C26C847F06DECE830E4 /* ground_brown_mud_dry.jpg */; };
+		F3F100F244AFF42E7E9B0804 /* b2d_bg_farmland.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A26B18E985C0B1FCF4A41976 /* b2d_bg_farmland.jpg */; };
 		F4F3CC3747C797998DFC4B26 /* SpriteAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = F65BBAAAA0CA42F9A9862D92 /* SpriteAtlas.swift */; };
 		F5305FC31BC4A7718CFA11DC /* panzer-iv.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 4532051360AE358B25CE5A64 /* panzer-iv.usdz */; };
 		F5657758BC320A8E0297E3BC /* piece_R_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = 179B52AA8879C6B4FA535285 /* piece_R_submarine.png */; };
+		F70FF64A66F47230B0ABA325 /* b2d_A_fighter_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = A6367529D11940E2956C7F67 /* b2d_A_fighter_l.webp */; };
 		F726D5CB785EB525A97D828C /* ground_forest_ground_04.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 27EB366ACBB46F570E638F83 /* ground_forest_ground_04.jpg */; };
+		F7AD075E961180CD811BB273 /* b2d_N_artillery_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 399CFE710486294AD177C78E /* b2d_N_artillery_r.webp */; };
 		F7C3B0D180DA29C5073B23CF /* piece_N_carrier.png in Resources */ = {isa = PBXBuildFile; fileRef = 1A7D8B714C9457B2AB7B9C50 /* piece_N_carrier.png */; };
+		F9E29F148EECD56877686F8D /* b2d_R_transport_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1BA3A3F8A1A277DFED497CBF /* b2d_R_transport_r.webp */; };
+		FA6363A1C96D082D9F26A621 /* b2d_sprites.json in Resources */ = {isa = PBXBuildFile; fileRef = EC2903D7CAF5DFBFE46C87BA /* b2d_sprites.json */; };
+		FAA669A5D5BD263B4490C0AD /* b2d_B_infantry_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 5C677C20527C7E44B13BF66A /* b2d_B_infantry_l.webp */; };
+		FBF519064E76F9647D01A65C /* b2d_B_aa_gun_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 4FA7A2B742DA6CB05781E507 /* b2d_B_aa_gun_r.webp */; };
+		FC3E708DFB94E821F7C9F7B0 /* b2d_A_transport_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 23B3F5A762FA9FA66B3A34A1 /* b2d_A_transport_l.webp */; };
 		FD7D527C1E4C1F69EE2FD932 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6E0242C80B5693D272C1B75 /* Theme.swift */; };
+		FE827523549F06BEC852B36E /* b2d_A_infantry_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1F4FA2309023E67FE16C0960 /* b2d_A_infantry_r.webp */; };
+		FF96BD61E649E7ACE5DAA0A0 /* b2d_R_tank_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 46E16C98AD81C1355D747482 /* b2d_R_tank_r.webp */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -141,129 +318,306 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		0180FABDD0BD64E030AD06FC /* b2d_R_bomber_l.webp */ = {isa = PBXFileReference; path = b2d_R_bomber_l.webp; sourceTree = "<group>"; };
+		01F49CE00BCEDAFA21E00B3B /* b2d_J_tank_r.webp */ = {isa = PBXFileReference; path = b2d_J_tank_r.webp; sourceTree = "<group>"; };
+		01FA59FA4BF62782EDD9E30D /* b2d_J_battleship_l.webp */ = {isa = PBXFileReference; path = b2d_J_battleship_l.webp; sourceTree = "<group>"; };
+		020EBC0C224E936180E83125 /* b2d_G_battleship_r.webp */ = {isa = PBXFileReference; path = b2d_G_battleship_r.webp; sourceTree = "<group>"; };
+		022DA21FCC9D39E1F13C42B8 /* b2d_J_aa_gun_l.webp */ = {isa = PBXFileReference; path = b2d_J_aa_gun_l.webp; sourceTree = "<group>"; };
+		025A29D50A87B79D31CD71EA /* b2d_bg_tundra_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_tundra_coast.jpg; sourceTree = "<group>"; };
+		02CAB2397B2D4EE4180A629B /* b2d_bg_sea.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_sea.jpg; sourceTree = "<group>"; };
+		030B2C2CF0A7D8CC0215A006 /* b2d_B_aa_gun_l.webp */ = {isa = PBXFileReference; path = b2d_B_aa_gun_l.webp; sourceTree = "<group>"; };
+		03EC2752ACBBAEEB57D08F2E /* b2d_R_artillery_r.webp */ = {isa = PBXFileReference; path = b2d_R_artillery_r.webp; sourceTree = "<group>"; };
 		04D960B66538E77E34A06887 /* MapOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapOverlay.swift; sourceTree = "<group>"; };
 		06122E01FA04A0D18CF0D4DB /* ModelLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelLibrary.swift; sourceTree = "<group>"; };
+		0722A88E8BE532363A451C86 /* b2d_J_fighter_l.webp */ = {isa = PBXFileReference; path = b2d_J_fighter_l.webp; sourceTree = "<group>"; };
 		07EF5C87B5F3B0F527D70BC9 /* IronTideTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = IronTideTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		083A6615FF7628F50B9186B5 /* b2d_A_destroyer_l.webp */ = {isa = PBXFileReference; path = b2d_A_destroyer_l.webp; sourceTree = "<group>"; };
+		084870EDA3CD63CBF3490C78 /* b2d_bg_steppe_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_steppe_coast.jpg; sourceTree = "<group>"; };
 		08DE0F701A769696B68E3378 /* piece_A_cruiser.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_cruiser.png; sourceTree = "<group>"; };
+		08FD12DA7CEFF76F5F8CAC63 /* b2d_G_submarine_l.webp */ = {isa = PBXFileReference; path = b2d_G_submarine_l.webp; sourceTree = "<group>"; };
+		0938EA92AC047E24D07B5DF5 /* b2d_G_tank_l.webp */ = {isa = PBXFileReference; path = b2d_G_tank_l.webp; sourceTree = "<group>"; };
 		09820B04FB2DF7F38A463270 /* IronTideTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IronTideTests.swift; sourceTree = "<group>"; };
+		0AD4A15771810BF194C42297 /* b2d_R_submarine_l.webp */ = {isa = PBXFileReference; path = b2d_R_submarine_l.webp; sourceTree = "<group>"; };
 		0B681C7F735A5EFC051EE54A /* piece_G_aa_gun.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_aa_gun.png; sourceTree = "<group>"; };
+		0BE8F0CAACE978AE8BEED592 /* b2d_bg_alpine_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_alpine_coast.jpg; sourceTree = "<group>"; };
+		0C5CE182427F07BA94A72FD2 /* b2d_bg_jungle_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_jungle_coast.jpg; sourceTree = "<group>"; };
 		0DBD81B6F912878AC9AEC8EF /* piece_G_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_carrier.png; sourceTree = "<group>"; };
 		0E477C9BE3B0FA78DD9EA2DF /* piece_N_battleship.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_battleship.png; sourceTree = "<group>"; };
+		0E9D1F60AFEFA9687A7A4EF4 /* b2d_N_battleship_l.webp */ = {isa = PBXFileReference; path = b2d_N_battleship_l.webp; sourceTree = "<group>"; };
 		0ECB2A54C845DD74CE120555 /* PanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelView.swift; sourceTree = "<group>"; };
 		0F51E588C7CFA93166262C28 /* piece_A_destroyer.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_destroyer.png; sourceTree = "<group>"; };
+		0F67061B073B330987417688 /* b2d_G_destroyer_r.webp */ = {isa = PBXFileReference; path = b2d_G_destroyer_r.webp; sourceTree = "<group>"; };
+		10AB6BF8DC81489E07DEB86A /* b2d_G_destroyer_l.webp */ = {isa = PBXFileReference; path = b2d_G_destroyer_l.webp; sourceTree = "<group>"; };
 		110BF253E9E3A649B85D30AF /* env_water_normal.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = env_water_normal.png; sourceTree = "<group>"; };
+		122F36A21DC8BB5D0E818164 /* b2d_A_aa_gun_r.webp */ = {isa = PBXFileReference; path = b2d_A_aa_gun_r.webp; sourceTree = "<group>"; };
+		126327FC2CDD11C766CDC4A0 /* b2d_A_artillery_l.webp */ = {isa = PBXFileReference; path = b2d_A_artillery_l.webp; sourceTree = "<group>"; };
+		135E21320A9FCFCD598BD04B /* b2d_J_cruiser_r.webp */ = {isa = PBXFileReference; path = b2d_J_cruiser_r.webp; sourceTree = "<group>"; };
+		146E1B94DC5BEA224114C390 /* b2d_B_infantry_r.webp */ = {isa = PBXFileReference; path = b2d_B_infantry_r.webp; sourceTree = "<group>"; };
+		164B0D00D60615A87E53DACB /* b2d_N_tank_l.webp */ = {isa = PBXFileReference; path = b2d_N_tank_l.webp; sourceTree = "<group>"; };
+		1720BCBE82435A5486A76855 /* b2d_N_carrier_l.webp */ = {isa = PBXFileReference; path = b2d_N_carrier_l.webp; sourceTree = "<group>"; };
+		1744D393606CAF40D7B5E627 /* b2d_J_infantry_l.webp */ = {isa = PBXFileReference; path = b2d_J_infantry_l.webp; sourceTree = "<group>"; };
 		179B52AA8879C6B4FA535285 /* piece_R_submarine.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_submarine.png; sourceTree = "<group>"; };
+		1856DA6A5684852FD32BAC8A /* b2d_G_infantry_l.webp */ = {isa = PBXFileReference; path = b2d_G_infantry_l.webp; sourceTree = "<group>"; };
+		18C6A406E09E799DA22C4E79 /* b2d_bg_arid_mountain_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_arid_mountain_coast.jpg; sourceTree = "<group>"; };
+		18E9D9DFFE580FC23E3FFB70 /* b2d_R_aa_gun_r.webp */ = {isa = PBXFileReference; path = b2d_R_aa_gun_r.webp; sourceTree = "<group>"; };
 		1A7D8B714C9457B2AB7B9C50 /* piece_N_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_carrier.png; sourceTree = "<group>"; };
+		1B932E59ABAE08ED72373BD2 /* b2d_G_cruiser_r.webp */ = {isa = PBXFileReference; path = b2d_G_cruiser_r.webp; sourceTree = "<group>"; };
+		1BA3A3F8A1A277DFED497CBF /* b2d_R_transport_r.webp */ = {isa = PBXFileReference; path = b2d_R_transport_r.webp; sourceTree = "<group>"; };
+		1BBC0A4C68F0E6DD5673AD22 /* b2d_bg_arid_mountain.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_arid_mountain.jpg; sourceTree = "<group>"; };
+		1C0CBB96DC10CE17E8F24783 /* b2d_B_battleship_r.webp */ = {isa = PBXFileReference; path = b2d_B_battleship_r.webp; sourceTree = "<group>"; };
+		1C692AF756F007AD76D71C69 /* b2d_J_submarine_l.webp */ = {isa = PBXFileReference; path = b2d_J_submarine_l.webp; sourceTree = "<group>"; };
+		1E5BC77EE900C93968DDF356 /* Battle2DView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Battle2DView.swift; sourceTree = "<group>"; };
+		1E9E9F6FC745171C88D67BE6 /* b2d_bg_jungle.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_jungle.jpg; sourceTree = "<group>"; };
+		1F4FA2309023E67FE16C0960 /* b2d_A_infantry_r.webp */ = {isa = PBXFileReference; path = b2d_A_infantry_r.webp; sourceTree = "<group>"; };
+		1FEB46BEA3E74BBB5FD3BF6F /* b2d_G_fighter_l.webp */ = {isa = PBXFileReference; path = b2d_G_fighter_l.webp; sourceTree = "<group>"; };
 		2043370A42A33CA57937D3E1 /* piece_J_battleship.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_battleship.png; sourceTree = "<group>"; };
 		2252CFF6856C53EB60D4EC8C /* env_tree_fir_small.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = env_tree_fir_small.png; sourceTree = "<group>"; };
 		2274C1D0DDE862CC33836F2A /* piece_G_transport.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_transport.png; sourceTree = "<group>"; };
+		23B3F5A762FA9FA66B3A34A1 /* b2d_A_transport_l.webp */ = {isa = PBXFileReference; path = b2d_A_transport_l.webp; sourceTree = "<group>"; };
 		249675EEB5F53B7BFD4C1390 /* MapRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapRenderer.swift; sourceTree = "<group>"; };
+		25A43ED18E4FE97F5DB3D6BA /* b2d_R_bomber_r.webp */ = {isa = PBXFileReference; path = b2d_R_bomber_r.webp; sourceTree = "<group>"; };
 		25E4BA4C77142B9B724B30B3 /* IronTide.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = IronTide.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2691830DCF042581A870B8B9 /* b2d_G_carrier_r.webp */ = {isa = PBXFileReference; path = b2d_G_carrier_r.webp; sourceTree = "<group>"; };
+		272F48762C99D9969C381BB7 /* b2d_R_battleship_l.webp */ = {isa = PBXFileReference; path = b2d_R_battleship_l.webp; sourceTree = "<group>"; };
 		279D915CAB969D6B7BBE08BA /* piece_J_submarine.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_submarine.png; sourceTree = "<group>"; };
 		27EB366ACBB46F570E638F83 /* ground_forest_ground_04.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_forest_ground_04.jpg; sourceTree = "<group>"; };
 		280E95237364569AA0C98278 /* GameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameView.swift; sourceTree = "<group>"; };
+		292FFB2EFB9081324CD58D2D /* b2d_bg_mediterranean_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_mediterranean_coast.jpg; sourceTree = "<group>"; };
 		2BD25AEAF02DE980B3838466 /* piece_J_tank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_tank.png; sourceTree = "<group>"; };
+		2C7987218CCE9D6E99337E22 /* b2d_B_tank_l.webp */ = {isa = PBXFileReference; path = b2d_B_tank_l.webp; sourceTree = "<group>"; };
+		2D9FF6E70E8D1032B21FC20C /* b2d_A_tank_l.webp */ = {isa = PBXFileReference; path = b2d_A_tank_l.webp; sourceTree = "<group>"; };
+		2DEC8F6C6FE5E41A58136A05 /* b2d_J_aa_gun_r.webp */ = {isa = PBXFileReference; path = b2d_J_aa_gun_r.webp; sourceTree = "<group>"; };
+		2EFD964AA233F4FC522211AE /* b2d_B_submarine_r.webp */ = {isa = PBXFileReference; path = b2d_B_submarine_r.webp; sourceTree = "<group>"; };
+		2F85D7C1E2647EF9D2759355 /* b2d_J_battleship_r.webp */ = {isa = PBXFileReference; path = b2d_J_battleship_r.webp; sourceTree = "<group>"; };
+		31DE8182A8AB78E55EED2C4C /* b2d_bg_red_desert_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_red_desert_coast.jpg; sourceTree = "<group>"; };
 		32077571E20BE0C2EC542FD4 /* piece_B_fighter.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_fighter.png; sourceTree = "<group>"; };
 		333419384413B61A8DFF5B99 /* env_sky_dome.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = env_sky_dome.jpg; sourceTree = "<group>"; };
 		344717051D911CE195DB9BE0 /* piece_G_artillery.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_artillery.png; sourceTree = "<group>"; };
 		350FC23E9A1566A11C0347A1 /* scenarios */ = {isa = PBXFileReference; lastKnownFileType = folder; name = scenarios; path = ../../packages/scenarios/scenarios; sourceTree = SOURCE_ROOT; };
 		35A59BCA0DA22B3789982774 /* piece_G_submarine.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_submarine.png; sourceTree = "<group>"; };
 		35A6D2E39EF6575D23C0FEF0 /* piece_J_destroyer.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_destroyer.png; sourceTree = "<group>"; };
+		35F0D4C7A7192B8F9F9E1BCD /* b2d_R_destroyer_l.webp */ = {isa = PBXFileReference; path = b2d_R_destroyer_l.webp; sourceTree = "<group>"; };
 		3615674381C6477C8986D6A3 /* Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tokens.swift; sourceTree = "<group>"; };
+		37177EE5687E1E3EEF80599B /* b2d_bg_stony_steppe_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_stony_steppe_coast.jpg; sourceTree = "<group>"; };
+		3814D01AEC89E2612913489F /* b2d_G_aa_gun_r.webp */ = {isa = PBXFileReference; path = b2d_G_aa_gun_r.webp; sourceTree = "<group>"; };
+		399CFE710486294AD177C78E /* b2d_N_artillery_r.webp */ = {isa = PBXFileReference; path = b2d_N_artillery_r.webp; sourceTree = "<group>"; };
+		3A22CF40E0804D6894BE4CE6 /* b2d_B_tank_r.webp */ = {isa = PBXFileReference; path = b2d_B_tank_r.webp; sourceTree = "<group>"; };
 		3E2F4F30533AD43EFC4703AE /* piece_N_aa_gun.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_aa_gun.png; sourceTree = "<group>"; };
 		3EE7CF58387C83B5B2A4F20E /* piece_J_aa_gun.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_aa_gun.png; sourceTree = "<group>"; };
+		3F3C699F82E02A0E4BE36E18 /* b2d_J_bomber_r.webp */ = {isa = PBXFileReference; path = b2d_J_bomber_r.webp; sourceTree = "<group>"; };
 		3F4017697D53CC969B37ADFF /* piece_N_submarine.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_submarine.png; sourceTree = "<group>"; };
+		42C8A1051AC48E71960D8B78 /* b2d_G_infantry_r.webp */ = {isa = PBXFileReference; path = b2d_G_infantry_r.webp; sourceTree = "<group>"; };
 		43C2748BE9A56D242E395FC0 /* piece_N_tank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_tank.png; sourceTree = "<group>"; };
+		444177D3054673F3B64DD8D3 /* b2d_A_battleship_r.webp */ = {isa = PBXFileReference; path = b2d_A_battleship_r.webp; sourceTree = "<group>"; };
+		44A3AAB6043E340FD6CA2600 /* b2d_R_tank_l.webp */ = {isa = PBXFileReference; path = b2d_R_tank_l.webp; sourceTree = "<group>"; };
 		4532051360AE358B25CE5A64 /* panzer-iv.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = "panzer-iv.usdz"; sourceTree = "<group>"; };
 		45AA212BF73A80E88A3EADD7 /* env_tree_broadleaf.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = env_tree_broadleaf.png; sourceTree = "<group>"; };
 		462C47F2026A3FE89055F0C7 /* piece_J_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_infantry.png; sourceTree = "<group>"; };
+		4673C80CD405AAB342E1C0D3 /* b2d_B_carrier_l.webp */ = {isa = PBXFileReference; path = b2d_B_carrier_l.webp; sourceTree = "<group>"; };
+		46E16C98AD81C1355D747482 /* b2d_R_tank_r.webp */ = {isa = PBXFileReference; path = b2d_R_tank_r.webp; sourceTree = "<group>"; };
+		484CFA6EC9A70BC64C64D68E /* b2d_bg_mediterranean.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_mediterranean.jpg; sourceTree = "<group>"; };
 		485220E419AAD3C9EB06614B /* EngineHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineHost.swift; sourceTree = "<group>"; };
 		4BF35A1A37C6813BE1E70DAA /* Fold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fold.swift; sourceTree = "<group>"; };
+		4FA7A2B742DA6CB05781E507 /* b2d_B_aa_gun_r.webp */ = {isa = PBXFileReference; path = b2d_B_aa_gun_r.webp; sourceTree = "<group>"; };
 		50563CD332C325C0C5CAD505 /* piece_A_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_bomber.png; sourceTree = "<group>"; };
 		50A8FDA125469B9731E1BF7E /* piece_G_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_infantry.png; sourceTree = "<group>"; };
+		52612A575B511A31F3DDF7B6 /* b2d_G_carrier_l.webp */ = {isa = PBXFileReference; path = b2d_G_carrier_l.webp; sourceTree = "<group>"; };
 		53C5D3DD3C5F299FEB140F29 /* piece_G_cruiser.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_cruiser.png; sourceTree = "<group>"; };
+		559875714BBDAD2F9C1B9393 /* b2d_G_tank_r.webp */ = {isa = PBXFileReference; path = b2d_G_tank_r.webp; sourceTree = "<group>"; };
 		55A5F8FECF9877355CA2C36F /* Licensed */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Licensed; path = IronTide/Resources/Licensed; sourceTree = SOURCE_ROOT; };
+		55ADE5D57964737F311EB4DE /* b2d_A_bomber_l.webp */ = {isa = PBXFileReference; path = b2d_A_bomber_l.webp; sourceTree = "<group>"; };
+		55D7DDEA7CDA750A5309B828 /* b2d_A_destroyer_r.webp */ = {isa = PBXFileReference; path = b2d_A_destroyer_r.webp; sourceTree = "<group>"; };
 		580713834943FF97262F5B42 /* piece_R_artillery.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_artillery.png; sourceTree = "<group>"; };
+		593EEF317B41765F2385A5BC /* b2d_bg_red_desert.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_red_desert.jpg; sourceTree = "<group>"; };
 		59E3E22FE346B0D94DA04ACE /* piece_R_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_bomber.png; sourceTree = "<group>"; };
+		5A48CF2A5B0EAD6216B81560 /* b2d_bg_temperate_forest_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_temperate_forest_coast.jpg; sourceTree = "<group>"; };
+		5B45E036279C5687234438E8 /* b2d_N_infantry_r.webp */ = {isa = PBXFileReference; path = b2d_N_infantry_r.webp; sourceTree = "<group>"; };
+		5BD4482BA9C703F2CF60B970 /* b2d_B_fighter_l.webp */ = {isa = PBXFileReference; path = b2d_B_fighter_l.webp; sourceTree = "<group>"; };
+		5BDB8FC4D9ED7C9F72291E70 /* b2d_A_fighter_r.webp */ = {isa = PBXFileReference; path = b2d_A_fighter_r.webp; sourceTree = "<group>"; };
+		5C677C20527C7E44B13BF66A /* b2d_B_infantry_l.webp */ = {isa = PBXFileReference; path = b2d_B_infantry_l.webp; sourceTree = "<group>"; };
+		5C96F1E5A49EB548BB3CEC98 /* b2d_A_cruiser_r.webp */ = {isa = PBXFileReference; path = b2d_A_cruiser_r.webp; sourceTree = "<group>"; };
+		5C9DE75B2B44AAF39C7D8DC2 /* b2d_A_carrier_l.webp */ = {isa = PBXFileReference; path = b2d_A_carrier_l.webp; sourceTree = "<group>"; };
 		5DE0B513AC3457A7AD3D0C2B /* models.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = models.bin; sourceTree = "<group>"; };
+		5E5AD4846489B7CC7615B86B /* b2d_B_destroyer_r.webp */ = {isa = PBXFileReference; path = b2d_B_destroyer_r.webp; sourceTree = "<group>"; };
 		5F6B06AB1BE0A82FF8D34ACB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5FA59925135BF1BB2DB26A95 /* b2d_J_infantry_r.webp */ = {isa = PBXFileReference; path = b2d_J_infantry_r.webp; sourceTree = "<group>"; };
+		6041BADE74DE7E70833C06F0 /* b2d_J_destroyer_r.webp */ = {isa = PBXFileReference; path = b2d_J_destroyer_r.webp; sourceTree = "<group>"; };
+		62731D2BAF3E10AFA05C8483 /* b2d_J_artillery_l.webp */ = {isa = PBXFileReference; path = b2d_J_artillery_l.webp; sourceTree = "<group>"; };
+		642184F8AE7FDA3366BA46A3 /* b2d_N_aa_gun_l.webp */ = {isa = PBXFileReference; path = b2d_N_aa_gun_l.webp; sourceTree = "<group>"; };
+		650F2321DA5C55D608A4B08F /* b2d_R_carrier_r.webp */ = {isa = PBXFileReference; path = b2d_R_carrier_r.webp; sourceTree = "<group>"; };
+		6791EB6B1C9593ABA39110EB /* b2d_bg_tundra.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_tundra.jpg; sourceTree = "<group>"; };
+		6854E6DB23D0ECCD2954C4B1 /* b2d_J_transport_r.webp */ = {isa = PBXFileReference; path = b2d_J_transport_r.webp; sourceTree = "<group>"; };
+		6891DFF3592AF339AABD7D5E /* b2d_N_battleship_r.webp */ = {isa = PBXFileReference; path = b2d_N_battleship_r.webp; sourceTree = "<group>"; };
+		68D359BD0542BC618381B649 /* b2d_A_tank_r.webp */ = {isa = PBXFileReference; path = b2d_A_tank_r.webp; sourceTree = "<group>"; };
+		6902B31AAB34DF127F0F16F0 /* b2d_A_artillery_r.webp */ = {isa = PBXFileReference; path = b2d_A_artillery_r.webp; sourceTree = "<group>"; };
 		69C4C9601C1ADDFF7C10B48B /* piece_G_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_bomber.png; sourceTree = "<group>"; };
 		6A5C1CECAAFED0A65D4C63A0 /* piece_B_transport.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_transport.png; sourceTree = "<group>"; };
 		6C34480C2EE4F37C26EA74A0 /* piece_B_tank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_tank.png; sourceTree = "<group>"; };
 		6CCF927A5FBEF41C2D94560D /* engine.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = engine.js; sourceTree = "<group>"; };
 		6D9C9E10BB078AA19059C70D /* env_biomes.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = env_biomes.json; sourceTree = "<group>"; };
 		6DB434C083BA6E94F23E0C5F /* piece_R_cruiser.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_cruiser.png; sourceTree = "<group>"; };
+		6FBD2F55303DF3E16620B66D /* b2d_J_bomber_l.webp */ = {isa = PBXFileReference; path = b2d_J_bomber_l.webp; sourceTree = "<group>"; };
+		70263EB7EBF7F7BC99FDA11D /* b2d_B_battleship_l.webp */ = {isa = PBXFileReference; path = b2d_B_battleship_l.webp; sourceTree = "<group>"; };
 		70F2C5B066E615F8EEDDAAF3 /* relief.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = relief.jpg; sourceTree = "<group>"; };
 		7189F245399BE00055E999BB /* piece_G_destroyer.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_destroyer.png; sourceTree = "<group>"; };
 		71C17661E05DF78C870BE5F5 /* piece_G_fighter.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_fighter.png; sourceTree = "<group>"; };
+		7481F0ABB902BCF4A934D401 /* b2d_N_tank_r.webp */ = {isa = PBXFileReference; path = b2d_N_tank_r.webp; sourceTree = "<group>"; };
+		77CA09934CFAE50BCFCEE5C1 /* b2d_bg_temperate_hills_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_temperate_hills_coast.jpg; sourceTree = "<group>"; };
+		77DCAF971BFCE9A1E610A9E8 /* b2d_G_transport_l.webp */ = {isa = PBXFileReference; path = b2d_G_transport_l.webp; sourceTree = "<group>"; };
+		78673509ED72A9F179837A06 /* b2d_N_fighter_l.webp */ = {isa = PBXFileReference; path = b2d_N_fighter_l.webp; sourceTree = "<group>"; };
 		78767D16958083997BEA416A /* piece_G_tank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_tank.png; sourceTree = "<group>"; };
 		7A7813EC0BCED971801DCC00 /* piece_B_destroyer.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_destroyer.png; sourceTree = "<group>"; };
+		7B14DB4DCB7CBD8EC8555517 /* b2d_B_transport_r.webp */ = {isa = PBXFileReference; path = b2d_B_transport_r.webp; sourceTree = "<group>"; };
 		7C0B09D7854F2ADE64302942 /* piece_J_artillery.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_artillery.png; sourceTree = "<group>"; };
+		7D23069F805EEFCAA054D838 /* b2d_R_carrier_l.webp */ = {isa = PBXFileReference; path = b2d_R_carrier_l.webp; sourceTree = "<group>"; };
+		7FABFEB2909D57E297286D5E /* b2d_B_bomber_l.webp */ = {isa = PBXFileReference; path = b2d_B_bomber_l.webp; sourceTree = "<group>"; };
 		80AF19A59E9574A131064D83 /* Coin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Coin.swift; sourceTree = "<group>"; };
 		81B1D329E391BC1AFBCBECC7 /* piece_R_destroyer.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_destroyer.png; sourceTree = "<group>"; };
 		823983B94D2EA1CCB61DBD87 /* piece_B_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_bomber.png; sourceTree = "<group>"; };
+		8334BA1D86A85BA98D83A496 /* b2d_N_transport_l.webp */ = {isa = PBXFileReference; path = b2d_N_transport_l.webp; sourceTree = "<group>"; };
+		83CA1258CAD964C4C68F7A34 /* b2d_A_submarine_r.webp */ = {isa = PBXFileReference; path = b2d_A_submarine_r.webp; sourceTree = "<group>"; };
 		83DD0E68A8684D89E6CDCBB0 /* BattleCinematic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BattleCinematic.swift; sourceTree = "<group>"; };
+		87CF85BD4D1C047A07CAD198 /* b2d_N_destroyer_r.webp */ = {isa = PBXFileReference; path = b2d_N_destroyer_r.webp; sourceTree = "<group>"; };
+		87DC04FEFD34909D917FBBB4 /* b2d_G_bomber_r.webp */ = {isa = PBXFileReference; path = b2d_G_bomber_r.webp; sourceTree = "<group>"; };
 		88CB74819716F6B9CA554766 /* piece_B_aa_gun.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_aa_gun.png; sourceTree = "<group>"; };
+		8B2AC94A11A8EF856AEE387E /* b2d_R_infantry_l.webp */ = {isa = PBXFileReference; path = b2d_R_infantry_l.webp; sourceTree = "<group>"; };
+		8B6D96CF1629B0F162E056FA /* b2d_N_bomber_r.webp */ = {isa = PBXFileReference; path = b2d_N_bomber_r.webp; sourceTree = "<group>"; };
 		8BA829B384D34F9DD6B2FCC8 /* piece_B_cruiser.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_cruiser.png; sourceTree = "<group>"; };
+		8BF8F7C754951B053084CC73 /* b2d_bg_taiga_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_taiga_coast.jpg; sourceTree = "<group>"; };
 		8CCA192BAA7DD01C8A174EA9 /* piece_R_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_infantry.png; sourceTree = "<group>"; };
+		8DF82D8CBA5BCF902384D344 /* b2d_B_artillery_r.webp */ = {isa = PBXFileReference; path = b2d_B_artillery_r.webp; sourceTree = "<group>"; };
+		904727431755CC9529696949 /* b2d_J_fighter_r.webp */ = {isa = PBXFileReference; path = b2d_J_fighter_r.webp; sourceTree = "<group>"; };
 		90AA52603522C2C137CC679A /* env_tree_olive.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = env_tree_olive.png; sourceTree = "<group>"; };
 		90C419141A7294987DE74F14 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		93B69218E37F2D10BDCBCAE1 /* env_tree_fir_tall.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = env_tree_fir_tall.png; sourceTree = "<group>"; };
+		94166EB78D0AFB53B65C0652 /* b2d_N_submarine_l.webp */ = {isa = PBXFileReference; path = b2d_N_submarine_l.webp; sourceTree = "<group>"; };
 		94D1947FFB5232A5141A85C4 /* Screens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screens.swift; sourceTree = "<group>"; };
 		94DC0BB78544B9F23A7F54D3 /* ground_leafy_grass.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_leafy_grass.jpg; sourceTree = "<group>"; };
+		98A8BE9737CE3C46D705EFD3 /* b2d_bg_tropical_island_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_tropical_island_coast.jpg; sourceTree = "<group>"; };
+		98A97B35F3F763C23A568838 /* b2d_R_transport_l.webp */ = {isa = PBXFileReference; path = b2d_R_transport_l.webp; sourceTree = "<group>"; };
+		99B19B93885452A37EE70579 /* b2d_A_carrier_r.webp */ = {isa = PBXFileReference; path = b2d_A_carrier_r.webp; sourceTree = "<group>"; };
 		9AF16374B3E0544890518A52 /* piece_B_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_infantry.png; sourceTree = "<group>"; };
+		9B3583245A46DD45CE62C5AF /* b2d_bg_temperate_forest.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_temperate_forest.jpg; sourceTree = "<group>"; };
+		9B5092B594EA34C85641B43E /* b2d_R_destroyer_r.webp */ = {isa = PBXFileReference; path = b2d_R_destroyer_r.webp; sourceTree = "<group>"; };
+		9B9A1F7E2EDA5C5630671B3D /* b2d_N_fighter_r.webp */ = {isa = PBXFileReference; path = b2d_N_fighter_r.webp; sourceTree = "<group>"; };
 		9D0B6079DBD61D7385DCD0CE /* piece_J_transport.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_transport.png; sourceTree = "<group>"; };
 		9E2771FAF80B444DA1D2B202 /* map.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = map.json; sourceTree = "<group>"; };
+		9EC34837B5F3115BEC205E62 /* b2d_A_infantry_l.webp */ = {isa = PBXFileReference; path = b2d_A_infantry_l.webp; sourceTree = "<group>"; };
 		9F212365AD43DDF4BB9360D7 /* piece_A_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_carrier.png; sourceTree = "<group>"; };
+		A02E38BD78A599F252FFE14D /* b2d_bg_desert.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_desert.jpg; sourceTree = "<group>"; };
 		A036DB33F53809BD3DC818A1 /* piece_G_battleship.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_battleship.png; sourceTree = "<group>"; };
 		A1A380BCDD2F98B4B72A60B9 /* piece_N_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_bomber.png; sourceTree = "<group>"; };
 		A238F333C38255B7037DA868 /* piece_R_aa_gun.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_aa_gun.png; sourceTree = "<group>"; };
+		A26B18E985C0B1FCF4A41976 /* b2d_bg_farmland.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_farmland.jpg; sourceTree = "<group>"; };
+		A277835D85281723ACF9AD2C /* b2d_bg_desert_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_desert_coast.jpg; sourceTree = "<group>"; };
+		A29B5AA986C6F3CE801E28FF /* b2d_bg_steppe.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_steppe.jpg; sourceTree = "<group>"; };
+		A2B42F154BB8BEABA8B33826 /* b2d_J_carrier_r.webp */ = {isa = PBXFileReference; path = b2d_J_carrier_r.webp; sourceTree = "<group>"; };
 		A2F878998FD2E6F44E06F3FE /* ground_dry_ground_rocks.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_dry_ground_rocks.jpg; sourceTree = "<group>"; };
+		A387B0FED2F392CA16F10AF8 /* b2d_A_transport_r.webp */ = {isa = PBXFileReference; path = b2d_A_transport_r.webp; sourceTree = "<group>"; };
+		A58CEC6BF6EE275C2BB17B2C /* b2d_B_fighter_r.webp */ = {isa = PBXFileReference; path = b2d_B_fighter_r.webp; sourceTree = "<group>"; };
 		A5E1BC2C2C40A73E202789AB /* piece_R_transport.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_transport.png; sourceTree = "<group>"; };
+		A6113D4CF5265D2B11C47075 /* b2d_bg_tropical_island.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_tropical_island.jpg; sourceTree = "<group>"; };
+		A6367529D11940E2956C7F67 /* b2d_A_fighter_l.webp */ = {isa = PBXFileReference; path = b2d_A_fighter_l.webp; sourceTree = "<group>"; };
+		A69E36999FE47A4A8BA99D29 /* b2d_G_transport_r.webp */ = {isa = PBXFileReference; path = b2d_G_transport_r.webp; sourceTree = "<group>"; };
 		A6DC0B562ED46689424F9510 /* piece_R_tank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_tank.png; sourceTree = "<group>"; };
+		A7297B487FF43938B51A024C /* b2d_bg_farmland_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_farmland_coast.jpg; sourceTree = "<group>"; };
 		A777BB75BE1801158781E233 /* piece_A_artillery.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_artillery.png; sourceTree = "<group>"; };
 		A87F2882AC5BBF57F49FB1CB /* piece_N_fighter.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_fighter.png; sourceTree = "<group>"; };
+		A8CB2D49EF6CEA83B8C707EE /* b2d_N_cruiser_l.webp */ = {isa = PBXFileReference; path = b2d_N_cruiser_l.webp; sourceTree = "<group>"; };
+		A9546127B744B5B3E539CC33 /* b2d_R_battleship_r.webp */ = {isa = PBXFileReference; path = b2d_R_battleship_r.webp; sourceTree = "<group>"; };
+		A96DDA22C69365E3D3312F7E /* b2d_bg_snow_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_snow_coast.jpg; sourceTree = "<group>"; };
 		AA85046D592672B200D0C25B /* piece_B_submarine.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_submarine.png; sourceTree = "<group>"; };
+		AA953DE24433F1FFF758E718 /* b2d_N_aa_gun_r.webp */ = {isa = PBXFileReference; path = b2d_N_aa_gun_r.webp; sourceTree = "<group>"; };
 		ABC3428E51853CE216451387 /* Shaders.msl */ = {isa = PBXFileReference; path = Shaders.msl; sourceTree = "<group>"; };
+		AC75A7082C54D82840B517B8 /* b2d_A_cruiser_l.webp */ = {isa = PBXFileReference; path = b2d_A_cruiser_l.webp; sourceTree = "<group>"; };
 		AFC03D313DEC9023F078AC6F /* piece_N_destroyer.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_destroyer.png; sourceTree = "<group>"; };
+		AFC448FA7CD7A533820137E5 /* b2d_G_artillery_r.webp */ = {isa = PBXFileReference; path = b2d_G_artillery_r.webp; sourceTree = "<group>"; };
+		B19268DF323CB83139E16798 /* b2d_N_carrier_r.webp */ = {isa = PBXFileReference; path = b2d_N_carrier_r.webp; sourceTree = "<group>"; };
 		B27A0279673CF630054097C5 /* MapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapView.swift; sourceTree = "<group>"; };
 		B283471935AFD0D4A6E0B9DB /* piece_A_transport.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_transport.png; sourceTree = "<group>"; };
+		B2D0944623F89960583B9733 /* b2d_J_destroyer_l.webp */ = {isa = PBXFileReference; path = b2d_J_destroyer_l.webp; sourceTree = "<group>"; };
+		B3718DB707967951C2307F39 /* b2d_R_submarine_r.webp */ = {isa = PBXFileReference; path = b2d_R_submarine_r.webp; sourceTree = "<group>"; };
+		B410747F798A2221304F63EB /* b2d_B_cruiser_l.webp */ = {isa = PBXFileReference; path = b2d_B_cruiser_l.webp; sourceTree = "<group>"; };
+		B44D3C194FBC1DF645B8F9EF /* b2d_G_fighter_r.webp */ = {isa = PBXFileReference; path = b2d_G_fighter_r.webp; sourceTree = "<group>"; };
+		B567D93568639AE49D1970D0 /* b2d_R_cruiser_r.webp */ = {isa = PBXFileReference; path = b2d_R_cruiser_r.webp; sourceTree = "<group>"; };
+		B6A98BFDCD6155BE809004FC /* b2d_G_submarine_r.webp */ = {isa = PBXFileReference; path = b2d_G_submarine_r.webp; sourceTree = "<group>"; };
+		B6DD58F4939A181A4EDD4BD6 /* b2d_R_infantry_r.webp */ = {isa = PBXFileReference; path = b2d_R_infantry_r.webp; sourceTree = "<group>"; };
 		B85E0D64035DC10378940A3D /* BattleDirector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BattleDirector.swift; sourceTree = "<group>"; };
+		B9BFF1B3D4F53D98B7995FDE /* b2d_J_tank_l.webp */ = {isa = PBXFileReference; path = b2d_J_tank_l.webp; sourceTree = "<group>"; };
+		BC7F547C5B548E82B359CA0A /* b2d_A_aa_gun_l.webp */ = {isa = PBXFileReference; path = b2d_A_aa_gun_l.webp; sourceTree = "<group>"; };
 		BDE7C0CAE5A019E3EE66F606 /* piece_J_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_carrier.png; sourceTree = "<group>"; };
 		BE7077DCE45C25777DC513EE /* sherman.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = sherman.usdz; sourceTree = "<group>"; };
 		C011FBB699BF1F4A7FDDF121 /* piece_N_transport.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_transport.png; sourceTree = "<group>"; };
+		C1688B09B242912E30111930 /* b2d_B_cruiser_r.webp */ = {isa = PBXFileReference; path = b2d_B_cruiser_r.webp; sourceTree = "<group>"; };
+		C3025A02624D386A8813C354 /* b2d_A_submarine_l.webp */ = {isa = PBXFileReference; path = b2d_A_submarine_l.webp; sourceTree = "<group>"; };
+		C4877F0849E30F0C0DD98EFE /* b2d_A_bomber_r.webp */ = {isa = PBXFileReference; path = b2d_A_bomber_r.webp; sourceTree = "<group>"; };
 		C4E97B2B8DD66C27B0241323 /* ground_coast_sand_01.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_coast_sand_01.jpg; sourceTree = "<group>"; };
 		C56B76485C2156AFE9394341 /* piece_R_fighter.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_fighter.png; sourceTree = "<group>"; };
 		C6E0242C80B5693D272C1B75 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		C7E41AC963321D02D16A69E9 /* piece_A_fighter.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_fighter.png; sourceTree = "<group>"; };
 		C7EB9D72816EF73F81AC8D34 /* ground_dense_sand.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_dense_sand.jpg; sourceTree = "<group>"; };
 		C80BAB9E9295E33A6010A45E /* piece_J_bomber.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_bomber.png; sourceTree = "<group>"; };
+		C9F8E3009EBA419C453B1B14 /* b2d_J_transport_l.webp */ = {isa = PBXFileReference; path = b2d_J_transport_l.webp; sourceTree = "<group>"; };
+		CBCD8EC4E19D930FDC7129F8 /* b2d_G_cruiser_l.webp */ = {isa = PBXFileReference; path = b2d_G_cruiser_l.webp; sourceTree = "<group>"; };
 		CE94DA2F5478D0B5DF64D5C1 /* GameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameStore.swift; sourceTree = "<group>"; };
+		CF2626BBD790D9405F1F2D0B /* b2d_R_artillery_l.webp */ = {isa = PBXFileReference; path = b2d_R_artillery_l.webp; sourceTree = "<group>"; };
+		CF9A6640CA7511970DDC84A9 /* b2d_J_carrier_l.webp */ = {isa = PBXFileReference; path = b2d_J_carrier_l.webp; sourceTree = "<group>"; };
 		D07CE2F8C870D319363DB911 /* MapData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapData.swift; sourceTree = "<group>"; };
+		D183BB38098A97B9903C9440 /* b2d_A_battleship_l.webp */ = {isa = PBXFileReference; path = b2d_A_battleship_l.webp; sourceTree = "<group>"; };
+		D1F2980ACF4F02839C21FAFC /* b2d_B_destroyer_l.webp */ = {isa = PBXFileReference; path = b2d_B_destroyer_l.webp; sourceTree = "<group>"; };
+		D272B5E1B107B13F6612AA7B /* b2d_J_cruiser_l.webp */ = {isa = PBXFileReference; path = b2d_J_cruiser_l.webp; sourceTree = "<group>"; };
+		D3C2F1FEEE2937DFB6180A39 /* b2d_B_carrier_r.webp */ = {isa = PBXFileReference; path = b2d_B_carrier_r.webp; sourceTree = "<group>"; };
 		D47AE41E4FA3157915C397D7 /* piece_B_artillery.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_artillery.png; sourceTree = "<group>"; };
 		D493A1FF473D3A48DBDC6E5F /* piece_R_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_carrier.png; sourceTree = "<group>"; };
+		D4CD9D612BE742AFD6621E2E /* b2d_J_artillery_r.webp */ = {isa = PBXFileReference; path = b2d_J_artillery_r.webp; sourceTree = "<group>"; };
+		D588CF59B04B64DF63431F52 /* b2d_G_battleship_l.webp */ = {isa = PBXFileReference; path = b2d_G_battleship_l.webp; sourceTree = "<group>"; };
 		D5B3FEB8418AEB8E83EAF5E3 /* models.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = models.json; sourceTree = "<group>"; };
+		D72E22951787CD53F779D3B3 /* b2d_bg_stony_steppe.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_stony_steppe.jpg; sourceTree = "<group>"; };
 		D7FE418575B9435C3BEA9531 /* IronTideApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IronTideApp.swift; sourceTree = "<group>"; };
 		D921F7D5FD2C06FA6D1B198D /* piece_J_fighter.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_fighter.png; sourceTree = "<group>"; };
 		DAF856C8CE3D65431062D83D /* piece_R_battleship.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_battleship.png; sourceTree = "<group>"; };
 		DB3F9A57914481033C0B23E0 /* piece_A_submarine.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_submarine.png; sourceTree = "<group>"; };
 		DD1B5513826212F2564521A7 /* piece_N_cruiser.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_cruiser.png; sourceTree = "<group>"; };
+		DEA61B22B7B5C4F48C2ED5F4 /* b2d_bg_taiga.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_taiga.jpg; sourceTree = "<group>"; };
 		DEC81053318593E1A74B6129 /* piece_N_artillery.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_artillery.png; sourceTree = "<group>"; };
 		DF2290A3D2467E5982643C49 /* ground_dark_rock.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_dark_rock.jpg; sourceTree = "<group>"; };
+		E2554B78C385100A9D00DF47 /* b2d_N_infantry_l.webp */ = {isa = PBXFileReference; path = b2d_N_infantry_l.webp; sourceTree = "<group>"; };
+		E279799472DB101F8048916B /* b2d_N_submarine_r.webp */ = {isa = PBXFileReference; path = b2d_N_submarine_r.webp; sourceTree = "<group>"; };
+		E2F32E1ECD99BB7A570B8CD0 /* b2d_J_submarine_r.webp */ = {isa = PBXFileReference; path = b2d_J_submarine_r.webp; sourceTree = "<group>"; };
+		E2FE5418F49FDA04CFEA0E39 /* b2d_R_aa_gun_l.webp */ = {isa = PBXFileReference; path = b2d_R_aa_gun_l.webp; sourceTree = "<group>"; };
 		E35F5608260E8F8237D6149C /* piece_J_cruiser.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_cruiser.png; sourceTree = "<group>"; };
+		E78541E2FEE00904DE4736E0 /* b2d_R_cruiser_l.webp */ = {isa = PBXFileReference; path = b2d_R_cruiser_l.webp; sourceTree = "<group>"; };
+		E812FE89936C746AE572DA44 /* b2d_B_artillery_l.webp */ = {isa = PBXFileReference; path = b2d_B_artillery_l.webp; sourceTree = "<group>"; };
+		EC2903D7CAF5DFBFE46C87BA /* b2d_sprites.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = b2d_sprites.json; sourceTree = "<group>"; };
+		EDE7474E9FBE8E09616453E3 /* b2d_R_fighter_l.webp */ = {isa = PBXFileReference; path = b2d_R_fighter_l.webp; sourceTree = "<group>"; };
 		EEED15B769796863A3A25895 /* tiger-1.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = "tiger-1.usdz"; sourceTree = "<group>"; };
+		EF3156883999C1CD3FE7828D /* b2d_G_aa_gun_l.webp */ = {isa = PBXFileReference; path = b2d_G_aa_gun_l.webp; sourceTree = "<group>"; };
+		EF4E44E36EA476C8F949CD5A /* b2d_bg_snow.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_snow.jpg; sourceTree = "<group>"; };
 		F0001C735319AE575DE2E79C /* piece_B_battleship.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_battleship.png; sourceTree = "<group>"; };
 		F057C049FAEA9901BBCDD236 /* piece_A_aa_gun.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_aa_gun.png; sourceTree = "<group>"; };
+		F05EE0501A04CC7F4FF23606 /* b2d_bg_temperate_hills.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_temperate_hills.jpg; sourceTree = "<group>"; };
 		F0C167C9A010710CE597EB58 /* piece_N_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_infantry.png; sourceTree = "<group>"; };
+		F12FA9F23377548C9D83C6F3 /* b2d_B_bomber_r.webp */ = {isa = PBXFileReference; path = b2d_B_bomber_r.webp; sourceTree = "<group>"; };
 		F292DED43ABD911F3322563E /* t-34.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = "t-34.usdz"; sourceTree = "<group>"; };
 		F4649AEB92198AAD5260C29F /* piece_A_tank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_tank.png; sourceTree = "<group>"; };
+		F491EA7893EE09E2F7CAF3A4 /* b2d_N_destroyer_l.webp */ = {isa = PBXFileReference; path = b2d_N_destroyer_l.webp; sourceTree = "<group>"; };
+		F51C4105B7485D02A7776928 /* b2d_N_artillery_l.webp */ = {isa = PBXFileReference; path = b2d_N_artillery_l.webp; sourceTree = "<group>"; };
+		F5EA035444EC64CFB528688F /* b2d_N_transport_r.webp */ = {isa = PBXFileReference; path = b2d_N_transport_r.webp; sourceTree = "<group>"; };
 		F5F7EEE9B67BAA2195A0D294 /* ground_snow_02.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_snow_02.jpg; sourceTree = "<group>"; };
 		F65BBAAAA0CA42F9A9862D92 /* SpriteAtlas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpriteAtlas.swift; sourceTree = "<group>"; };
 		F7012C26C847F06DECE830E4 /* ground_brown_mud_dry.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_brown_mud_dry.jpg; sourceTree = "<group>"; };
+		F7C1AE22938940D0C8888554 /* b2d_G_bomber_l.webp */ = {isa = PBXFileReference; path = b2d_G_bomber_l.webp; sourceTree = "<group>"; };
+		F946E661647BE646F218D48B /* b2d_G_artillery_l.webp */ = {isa = PBXFileReference; path = b2d_G_artillery_l.webp; sourceTree = "<group>"; };
 		F95FC93B10FADDBB89EB3331 /* piece_A_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_infantry.png; sourceTree = "<group>"; };
+		FA4744BCC456851E023980C8 /* b2d_B_submarine_l.webp */ = {isa = PBXFileReference; path = b2d_B_submarine_l.webp; sourceTree = "<group>"; };
 		FA5CB73F56A24E573707AC7C /* piece_A_battleship.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_battleship.png; sourceTree = "<group>"; };
 		FB2597A7D06844383E9C5CFB /* CoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverView.swift; sourceTree = "<group>"; };
+		FBE8FB5BCD73F2AA09AD20EE /* b2d_bg_alpine.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_alpine.jpg; sourceTree = "<group>"; };
+		FD0FB6E974B15181019F9B9E /* b2d_N_cruiser_r.webp */ = {isa = PBXFileReference; path = b2d_N_cruiser_r.webp; sourceTree = "<group>"; };
 		FD7B06EB828232A81F97E002 /* piece_B_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_B_carrier.png; sourceTree = "<group>"; };
+		FD86AC32EB39D9EE606B6367 /* b2d_B_transport_l.webp */ = {isa = PBXFileReference; path = b2d_B_transport_l.webp; sourceTree = "<group>"; };
+		FFD4976A2BED7B448E300EF7 /* b2d_R_fighter_r.webp */ = {isa = PBXFileReference; path = b2d_R_fighter_r.webp; sourceTree = "<group>"; };
+		FFF6A928AFB2CEFDF2C5092D /* b2d_N_bomber_l.webp */ = {isa = PBXFileReference; path = b2d_N_bomber_l.webp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -275,6 +629,7 @@
 				5DE0B513AC3457A7AD3D0C2B /* models.bin */,
 				D5B3FEB8418AEB8E83EAF5E3 /* models.json */,
 				70F2C5B066E615F8EEDDAAF3 /* relief.jpg */,
+				EDAED0D9E6F77D38CF3E1355 /* battle2d */,
 				8071CAA283A627F8144DD278 /* env */,
 				E455036D936C932C765C453D /* ground */,
 				14B05FE0C0639E4F8FC58EB2 /* pieces */,
@@ -430,6 +785,7 @@
 		88A8465D0AF5EC6153B78C7B /* Battle */ = {
 			isa = PBXGroup;
 			children = (
+				1E5BC77EE900C93968DDF356 /* Battle2DView.swift */,
 				83DD0E68A8684D89E6CDCBB0 /* BattleCinematic.swift */,
 				B85E0D64035DC10378940A3D /* BattleDirector.swift */,
 				06122E01FA04A0D18CF0D4DB /* ModelLibrary.swift */,
@@ -508,6 +864,189 @@
 				F5F7EEE9B67BAA2195A0D294 /* ground_snow_02.jpg */,
 			);
 			path = ground;
+			sourceTree = "<group>";
+		};
+		EDAED0D9E6F77D38CF3E1355 /* battle2d */ = {
+			isa = PBXGroup;
+			children = (
+				BC7F547C5B548E82B359CA0A /* b2d_A_aa_gun_l.webp */,
+				122F36A21DC8BB5D0E818164 /* b2d_A_aa_gun_r.webp */,
+				126327FC2CDD11C766CDC4A0 /* b2d_A_artillery_l.webp */,
+				6902B31AAB34DF127F0F16F0 /* b2d_A_artillery_r.webp */,
+				D183BB38098A97B9903C9440 /* b2d_A_battleship_l.webp */,
+				444177D3054673F3B64DD8D3 /* b2d_A_battleship_r.webp */,
+				55ADE5D57964737F311EB4DE /* b2d_A_bomber_l.webp */,
+				C4877F0849E30F0C0DD98EFE /* b2d_A_bomber_r.webp */,
+				5C9DE75B2B44AAF39C7D8DC2 /* b2d_A_carrier_l.webp */,
+				99B19B93885452A37EE70579 /* b2d_A_carrier_r.webp */,
+				AC75A7082C54D82840B517B8 /* b2d_A_cruiser_l.webp */,
+				5C96F1E5A49EB548BB3CEC98 /* b2d_A_cruiser_r.webp */,
+				083A6615FF7628F50B9186B5 /* b2d_A_destroyer_l.webp */,
+				55D7DDEA7CDA750A5309B828 /* b2d_A_destroyer_r.webp */,
+				A6367529D11940E2956C7F67 /* b2d_A_fighter_l.webp */,
+				5BDB8FC4D9ED7C9F72291E70 /* b2d_A_fighter_r.webp */,
+				9EC34837B5F3115BEC205E62 /* b2d_A_infantry_l.webp */,
+				1F4FA2309023E67FE16C0960 /* b2d_A_infantry_r.webp */,
+				C3025A02624D386A8813C354 /* b2d_A_submarine_l.webp */,
+				83CA1258CAD964C4C68F7A34 /* b2d_A_submarine_r.webp */,
+				2D9FF6E70E8D1032B21FC20C /* b2d_A_tank_l.webp */,
+				68D359BD0542BC618381B649 /* b2d_A_tank_r.webp */,
+				23B3F5A762FA9FA66B3A34A1 /* b2d_A_transport_l.webp */,
+				A387B0FED2F392CA16F10AF8 /* b2d_A_transport_r.webp */,
+				030B2C2CF0A7D8CC0215A006 /* b2d_B_aa_gun_l.webp */,
+				4FA7A2B742DA6CB05781E507 /* b2d_B_aa_gun_r.webp */,
+				E812FE89936C746AE572DA44 /* b2d_B_artillery_l.webp */,
+				8DF82D8CBA5BCF902384D344 /* b2d_B_artillery_r.webp */,
+				70263EB7EBF7F7BC99FDA11D /* b2d_B_battleship_l.webp */,
+				1C0CBB96DC10CE17E8F24783 /* b2d_B_battleship_r.webp */,
+				7FABFEB2909D57E297286D5E /* b2d_B_bomber_l.webp */,
+				F12FA9F23377548C9D83C6F3 /* b2d_B_bomber_r.webp */,
+				4673C80CD405AAB342E1C0D3 /* b2d_B_carrier_l.webp */,
+				D3C2F1FEEE2937DFB6180A39 /* b2d_B_carrier_r.webp */,
+				B410747F798A2221304F63EB /* b2d_B_cruiser_l.webp */,
+				C1688B09B242912E30111930 /* b2d_B_cruiser_r.webp */,
+				D1F2980ACF4F02839C21FAFC /* b2d_B_destroyer_l.webp */,
+				5E5AD4846489B7CC7615B86B /* b2d_B_destroyer_r.webp */,
+				5BD4482BA9C703F2CF60B970 /* b2d_B_fighter_l.webp */,
+				A58CEC6BF6EE275C2BB17B2C /* b2d_B_fighter_r.webp */,
+				5C677C20527C7E44B13BF66A /* b2d_B_infantry_l.webp */,
+				146E1B94DC5BEA224114C390 /* b2d_B_infantry_r.webp */,
+				FA4744BCC456851E023980C8 /* b2d_B_submarine_l.webp */,
+				2EFD964AA233F4FC522211AE /* b2d_B_submarine_r.webp */,
+				2C7987218CCE9D6E99337E22 /* b2d_B_tank_l.webp */,
+				3A22CF40E0804D6894BE4CE6 /* b2d_B_tank_r.webp */,
+				FD86AC32EB39D9EE606B6367 /* b2d_B_transport_l.webp */,
+				7B14DB4DCB7CBD8EC8555517 /* b2d_B_transport_r.webp */,
+				0BE8F0CAACE978AE8BEED592 /* b2d_bg_alpine_coast.jpg */,
+				FBE8FB5BCD73F2AA09AD20EE /* b2d_bg_alpine.jpg */,
+				18C6A406E09E799DA22C4E79 /* b2d_bg_arid_mountain_coast.jpg */,
+				1BBC0A4C68F0E6DD5673AD22 /* b2d_bg_arid_mountain.jpg */,
+				A277835D85281723ACF9AD2C /* b2d_bg_desert_coast.jpg */,
+				A02E38BD78A599F252FFE14D /* b2d_bg_desert.jpg */,
+				A7297B487FF43938B51A024C /* b2d_bg_farmland_coast.jpg */,
+				A26B18E985C0B1FCF4A41976 /* b2d_bg_farmland.jpg */,
+				0C5CE182427F07BA94A72FD2 /* b2d_bg_jungle_coast.jpg */,
+				1E9E9F6FC745171C88D67BE6 /* b2d_bg_jungle.jpg */,
+				292FFB2EFB9081324CD58D2D /* b2d_bg_mediterranean_coast.jpg */,
+				484CFA6EC9A70BC64C64D68E /* b2d_bg_mediterranean.jpg */,
+				31DE8182A8AB78E55EED2C4C /* b2d_bg_red_desert_coast.jpg */,
+				593EEF317B41765F2385A5BC /* b2d_bg_red_desert.jpg */,
+				02CAB2397B2D4EE4180A629B /* b2d_bg_sea.jpg */,
+				A96DDA22C69365E3D3312F7E /* b2d_bg_snow_coast.jpg */,
+				EF4E44E36EA476C8F949CD5A /* b2d_bg_snow.jpg */,
+				084870EDA3CD63CBF3490C78 /* b2d_bg_steppe_coast.jpg */,
+				A29B5AA986C6F3CE801E28FF /* b2d_bg_steppe.jpg */,
+				37177EE5687E1E3EEF80599B /* b2d_bg_stony_steppe_coast.jpg */,
+				D72E22951787CD53F779D3B3 /* b2d_bg_stony_steppe.jpg */,
+				8BF8F7C754951B053084CC73 /* b2d_bg_taiga_coast.jpg */,
+				DEA61B22B7B5C4F48C2ED5F4 /* b2d_bg_taiga.jpg */,
+				5A48CF2A5B0EAD6216B81560 /* b2d_bg_temperate_forest_coast.jpg */,
+				9B3583245A46DD45CE62C5AF /* b2d_bg_temperate_forest.jpg */,
+				77CA09934CFAE50BCFCEE5C1 /* b2d_bg_temperate_hills_coast.jpg */,
+				F05EE0501A04CC7F4FF23606 /* b2d_bg_temperate_hills.jpg */,
+				98A8BE9737CE3C46D705EFD3 /* b2d_bg_tropical_island_coast.jpg */,
+				A6113D4CF5265D2B11C47075 /* b2d_bg_tropical_island.jpg */,
+				025A29D50A87B79D31CD71EA /* b2d_bg_tundra_coast.jpg */,
+				6791EB6B1C9593ABA39110EB /* b2d_bg_tundra.jpg */,
+				EF3156883999C1CD3FE7828D /* b2d_G_aa_gun_l.webp */,
+				3814D01AEC89E2612913489F /* b2d_G_aa_gun_r.webp */,
+				F946E661647BE646F218D48B /* b2d_G_artillery_l.webp */,
+				AFC448FA7CD7A533820137E5 /* b2d_G_artillery_r.webp */,
+				D588CF59B04B64DF63431F52 /* b2d_G_battleship_l.webp */,
+				020EBC0C224E936180E83125 /* b2d_G_battleship_r.webp */,
+				F7C1AE22938940D0C8888554 /* b2d_G_bomber_l.webp */,
+				87DC04FEFD34909D917FBBB4 /* b2d_G_bomber_r.webp */,
+				52612A575B511A31F3DDF7B6 /* b2d_G_carrier_l.webp */,
+				2691830DCF042581A870B8B9 /* b2d_G_carrier_r.webp */,
+				CBCD8EC4E19D930FDC7129F8 /* b2d_G_cruiser_l.webp */,
+				1B932E59ABAE08ED72373BD2 /* b2d_G_cruiser_r.webp */,
+				10AB6BF8DC81489E07DEB86A /* b2d_G_destroyer_l.webp */,
+				0F67061B073B330987417688 /* b2d_G_destroyer_r.webp */,
+				1FEB46BEA3E74BBB5FD3BF6F /* b2d_G_fighter_l.webp */,
+				B44D3C194FBC1DF645B8F9EF /* b2d_G_fighter_r.webp */,
+				1856DA6A5684852FD32BAC8A /* b2d_G_infantry_l.webp */,
+				42C8A1051AC48E71960D8B78 /* b2d_G_infantry_r.webp */,
+				08FD12DA7CEFF76F5F8CAC63 /* b2d_G_submarine_l.webp */,
+				B6A98BFDCD6155BE809004FC /* b2d_G_submarine_r.webp */,
+				0938EA92AC047E24D07B5DF5 /* b2d_G_tank_l.webp */,
+				559875714BBDAD2F9C1B9393 /* b2d_G_tank_r.webp */,
+				77DCAF971BFCE9A1E610A9E8 /* b2d_G_transport_l.webp */,
+				A69E36999FE47A4A8BA99D29 /* b2d_G_transport_r.webp */,
+				022DA21FCC9D39E1F13C42B8 /* b2d_J_aa_gun_l.webp */,
+				2DEC8F6C6FE5E41A58136A05 /* b2d_J_aa_gun_r.webp */,
+				62731D2BAF3E10AFA05C8483 /* b2d_J_artillery_l.webp */,
+				D4CD9D612BE742AFD6621E2E /* b2d_J_artillery_r.webp */,
+				01FA59FA4BF62782EDD9E30D /* b2d_J_battleship_l.webp */,
+				2F85D7C1E2647EF9D2759355 /* b2d_J_battleship_r.webp */,
+				6FBD2F55303DF3E16620B66D /* b2d_J_bomber_l.webp */,
+				3F3C699F82E02A0E4BE36E18 /* b2d_J_bomber_r.webp */,
+				CF9A6640CA7511970DDC84A9 /* b2d_J_carrier_l.webp */,
+				A2B42F154BB8BEABA8B33826 /* b2d_J_carrier_r.webp */,
+				D272B5E1B107B13F6612AA7B /* b2d_J_cruiser_l.webp */,
+				135E21320A9FCFCD598BD04B /* b2d_J_cruiser_r.webp */,
+				B2D0944623F89960583B9733 /* b2d_J_destroyer_l.webp */,
+				6041BADE74DE7E70833C06F0 /* b2d_J_destroyer_r.webp */,
+				0722A88E8BE532363A451C86 /* b2d_J_fighter_l.webp */,
+				904727431755CC9529696949 /* b2d_J_fighter_r.webp */,
+				1744D393606CAF40D7B5E627 /* b2d_J_infantry_l.webp */,
+				5FA59925135BF1BB2DB26A95 /* b2d_J_infantry_r.webp */,
+				1C692AF756F007AD76D71C69 /* b2d_J_submarine_l.webp */,
+				E2F32E1ECD99BB7A570B8CD0 /* b2d_J_submarine_r.webp */,
+				B9BFF1B3D4F53D98B7995FDE /* b2d_J_tank_l.webp */,
+				01F49CE00BCEDAFA21E00B3B /* b2d_J_tank_r.webp */,
+				C9F8E3009EBA419C453B1B14 /* b2d_J_transport_l.webp */,
+				6854E6DB23D0ECCD2954C4B1 /* b2d_J_transport_r.webp */,
+				642184F8AE7FDA3366BA46A3 /* b2d_N_aa_gun_l.webp */,
+				AA953DE24433F1FFF758E718 /* b2d_N_aa_gun_r.webp */,
+				F51C4105B7485D02A7776928 /* b2d_N_artillery_l.webp */,
+				399CFE710486294AD177C78E /* b2d_N_artillery_r.webp */,
+				0E9D1F60AFEFA9687A7A4EF4 /* b2d_N_battleship_l.webp */,
+				6891DFF3592AF339AABD7D5E /* b2d_N_battleship_r.webp */,
+				FFF6A928AFB2CEFDF2C5092D /* b2d_N_bomber_l.webp */,
+				8B6D96CF1629B0F162E056FA /* b2d_N_bomber_r.webp */,
+				1720BCBE82435A5486A76855 /* b2d_N_carrier_l.webp */,
+				B19268DF323CB83139E16798 /* b2d_N_carrier_r.webp */,
+				A8CB2D49EF6CEA83B8C707EE /* b2d_N_cruiser_l.webp */,
+				FD0FB6E974B15181019F9B9E /* b2d_N_cruiser_r.webp */,
+				F491EA7893EE09E2F7CAF3A4 /* b2d_N_destroyer_l.webp */,
+				87CF85BD4D1C047A07CAD198 /* b2d_N_destroyer_r.webp */,
+				78673509ED72A9F179837A06 /* b2d_N_fighter_l.webp */,
+				9B9A1F7E2EDA5C5630671B3D /* b2d_N_fighter_r.webp */,
+				E2554B78C385100A9D00DF47 /* b2d_N_infantry_l.webp */,
+				5B45E036279C5687234438E8 /* b2d_N_infantry_r.webp */,
+				94166EB78D0AFB53B65C0652 /* b2d_N_submarine_l.webp */,
+				E279799472DB101F8048916B /* b2d_N_submarine_r.webp */,
+				164B0D00D60615A87E53DACB /* b2d_N_tank_l.webp */,
+				7481F0ABB902BCF4A934D401 /* b2d_N_tank_r.webp */,
+				8334BA1D86A85BA98D83A496 /* b2d_N_transport_l.webp */,
+				F5EA035444EC64CFB528688F /* b2d_N_transport_r.webp */,
+				E2FE5418F49FDA04CFEA0E39 /* b2d_R_aa_gun_l.webp */,
+				18E9D9DFFE580FC23E3FFB70 /* b2d_R_aa_gun_r.webp */,
+				CF2626BBD790D9405F1F2D0B /* b2d_R_artillery_l.webp */,
+				03EC2752ACBBAEEB57D08F2E /* b2d_R_artillery_r.webp */,
+				272F48762C99D9969C381BB7 /* b2d_R_battleship_l.webp */,
+				A9546127B744B5B3E539CC33 /* b2d_R_battleship_r.webp */,
+				0180FABDD0BD64E030AD06FC /* b2d_R_bomber_l.webp */,
+				25A43ED18E4FE97F5DB3D6BA /* b2d_R_bomber_r.webp */,
+				7D23069F805EEFCAA054D838 /* b2d_R_carrier_l.webp */,
+				650F2321DA5C55D608A4B08F /* b2d_R_carrier_r.webp */,
+				E78541E2FEE00904DE4736E0 /* b2d_R_cruiser_l.webp */,
+				B567D93568639AE49D1970D0 /* b2d_R_cruiser_r.webp */,
+				35F0D4C7A7192B8F9F9E1BCD /* b2d_R_destroyer_l.webp */,
+				9B5092B594EA34C85641B43E /* b2d_R_destroyer_r.webp */,
+				EDE7474E9FBE8E09616453E3 /* b2d_R_fighter_l.webp */,
+				FFD4976A2BED7B448E300EF7 /* b2d_R_fighter_r.webp */,
+				8B2AC94A11A8EF856AEE387E /* b2d_R_infantry_l.webp */,
+				B6DD58F4939A181A4EDD4BD6 /* b2d_R_infantry_r.webp */,
+				0AD4A15771810BF194C42297 /* b2d_R_submarine_l.webp */,
+				B3718DB707967951C2307F39 /* b2d_R_submarine_r.webp */,
+				44A3AAB6043E340FD6CA2600 /* b2d_R_tank_l.webp */,
+				46E16C98AD81C1355D747482 /* b2d_R_tank_r.webp */,
+				98A97B35F3F763C23A568838 /* b2d_R_transport_l.webp */,
+				1BA3A3F8A1A277DFED497CBF /* b2d_R_transport_r.webp */,
+				EC2903D7CAF5DFBFE46C87BA /* b2d_sprites.json */,
+			);
+			path = battle2d;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -603,6 +1142,182 @@
 				B165C43BFE54D757216E0062 /* Assets.xcassets in Resources */,
 				A7E6B09D34B902EDE9D07B2C /* Licensed in Resources */,
 				5258C34D914BCD82014DAB84 /* Shaders.msl in Resources */,
+				87E642D4774D37CEA3E640E5 /* b2d_A_aa_gun_l.webp in Resources */,
+				D88442DA27CE717D0BB57A0D /* b2d_A_aa_gun_r.webp in Resources */,
+				0C8E630BB9D03BB119A1B3ED /* b2d_A_artillery_l.webp in Resources */,
+				69DE453A37C92066890FA944 /* b2d_A_artillery_r.webp in Resources */,
+				44EB8B8DBD99FDC4C0F64A6C /* b2d_A_battleship_l.webp in Resources */,
+				2306C9048427CBE51187ABAC /* b2d_A_battleship_r.webp in Resources */,
+				B76F9382504D817F4FAD82BB /* b2d_A_bomber_l.webp in Resources */,
+				876B564FE6E367026A66CA41 /* b2d_A_bomber_r.webp in Resources */,
+				582AD871BD26E0A543F202D2 /* b2d_A_carrier_l.webp in Resources */,
+				255849D2C4DCCB0A49D53382 /* b2d_A_carrier_r.webp in Resources */,
+				0EECBF90A56BA1AD72DEDD87 /* b2d_A_cruiser_l.webp in Resources */,
+				59C189EABCECCEC0AE359896 /* b2d_A_cruiser_r.webp in Resources */,
+				B62AE9A70311384ED3AFABAF /* b2d_A_destroyer_l.webp in Resources */,
+				AC4890F8A5B64BCFBDC3AD25 /* b2d_A_destroyer_r.webp in Resources */,
+				F70FF64A66F47230B0ABA325 /* b2d_A_fighter_l.webp in Resources */,
+				B05C7D4D5D430BEF76EDE1CC /* b2d_A_fighter_r.webp in Resources */,
+				C8088531C30FC77A5C1AB8CD /* b2d_A_infantry_l.webp in Resources */,
+				FE827523549F06BEC852B36E /* b2d_A_infantry_r.webp in Resources */,
+				0D35E2609AA6C7372684A990 /* b2d_A_submarine_l.webp in Resources */,
+				81447BE15A0E5B843FE2E75F /* b2d_A_submarine_r.webp in Resources */,
+				60EB8D734324AF3B8B22D15E /* b2d_A_tank_l.webp in Resources */,
+				770D7044617977CADC52884C /* b2d_A_tank_r.webp in Resources */,
+				FC3E708DFB94E821F7C9F7B0 /* b2d_A_transport_l.webp in Resources */,
+				1A3E55FA0653988EA224D51F /* b2d_A_transport_r.webp in Resources */,
+				B4D7E756B09B56AB221C6960 /* b2d_B_aa_gun_l.webp in Resources */,
+				FBF519064E76F9647D01A65C /* b2d_B_aa_gun_r.webp in Resources */,
+				5EBC76312C175AF7CCE702DE /* b2d_B_artillery_l.webp in Resources */,
+				7F16152457156701FECF95EB /* b2d_B_artillery_r.webp in Resources */,
+				B30AA2B30846CA6BD14BF263 /* b2d_B_battleship_l.webp in Resources */,
+				9770CB3098296614CEEAFF67 /* b2d_B_battleship_r.webp in Resources */,
+				0A379E176AC17289B15BE4D8 /* b2d_B_bomber_l.webp in Resources */,
+				B9D44D97CC04E69A1A75E32E /* b2d_B_bomber_r.webp in Resources */,
+				4155E13218388995884CC9A3 /* b2d_B_carrier_l.webp in Resources */,
+				7D584C25B3CAB9B3E4D7715A /* b2d_B_carrier_r.webp in Resources */,
+				CBCC9C34E5421BB0E14DA247 /* b2d_B_cruiser_l.webp in Resources */,
+				BCDB4A14572D5CF18153AAA5 /* b2d_B_cruiser_r.webp in Resources */,
+				50F2047BA1353E9A5621BFB7 /* b2d_B_destroyer_l.webp in Resources */,
+				586BF8E27D8FE0A4A2E3DAEC /* b2d_B_destroyer_r.webp in Resources */,
+				8EA5AABEB67607B9EBDEF4AB /* b2d_B_fighter_l.webp in Resources */,
+				23C2E9E810F7790D427C5725 /* b2d_B_fighter_r.webp in Resources */,
+				FAA669A5D5BD263B4490C0AD /* b2d_B_infantry_l.webp in Resources */,
+				D73657200FB9BD4AF91574EA /* b2d_B_infantry_r.webp in Resources */,
+				73A34F0C4E2AC17C2F43CC46 /* b2d_B_submarine_l.webp in Resources */,
+				588A0EE1CBFDFD9D761E13CA /* b2d_B_submarine_r.webp in Resources */,
+				9E99FACF197FFD4D1D5149D7 /* b2d_B_tank_l.webp in Resources */,
+				50E4DC854987D5894338A2A2 /* b2d_B_tank_r.webp in Resources */,
+				7BC1D9DA035221E6344E84B8 /* b2d_B_transport_l.webp in Resources */,
+				839675B72F8B947F4948F97F /* b2d_B_transport_r.webp in Resources */,
+				CC5C03DFCD665B190D70AD7F /* b2d_G_aa_gun_l.webp in Resources */,
+				AF63DCE6D3F81EC19677B18B /* b2d_G_aa_gun_r.webp in Resources */,
+				5DDDF44C18FD834864D120C7 /* b2d_G_artillery_l.webp in Resources */,
+				8859FFD1A1ADD26751B624D4 /* b2d_G_artillery_r.webp in Resources */,
+				0DDACFD3913E9CA8462DE3D6 /* b2d_G_battleship_l.webp in Resources */,
+				454F741756A7E009246B7530 /* b2d_G_battleship_r.webp in Resources */,
+				50FC6E9C78B19C5802679318 /* b2d_G_bomber_l.webp in Resources */,
+				4D897ADD7BDCFD79F2311B11 /* b2d_G_bomber_r.webp in Resources */,
+				15FC5E440BB15872A31495DA /* b2d_G_carrier_l.webp in Resources */,
+				B02F8AA02955D2C56766F346 /* b2d_G_carrier_r.webp in Resources */,
+				2AE733E4EA13818B741F2249 /* b2d_G_cruiser_l.webp in Resources */,
+				01414880967F6842B9493ACE /* b2d_G_cruiser_r.webp in Resources */,
+				722C5BBD70D3209910F63982 /* b2d_G_destroyer_l.webp in Resources */,
+				843935C57E65AFD2ACE89E56 /* b2d_G_destroyer_r.webp in Resources */,
+				A6945C5CB6DB859277BAEE33 /* b2d_G_fighter_l.webp in Resources */,
+				9BE005AB1C426CFD37D9E289 /* b2d_G_fighter_r.webp in Resources */,
+				1842A5A5D12A57241591941F /* b2d_G_infantry_l.webp in Resources */,
+				0AC0FD4F9AFFC0985BD2786A /* b2d_G_infantry_r.webp in Resources */,
+				454083D7C835731E18AC0DF9 /* b2d_G_submarine_l.webp in Resources */,
+				5583FA9FD57966B4326F9998 /* b2d_G_submarine_r.webp in Resources */,
+				17A2F575CE87946B0D0697C9 /* b2d_G_tank_l.webp in Resources */,
+				5EDFAD559ADD6CCCE5FAD23C /* b2d_G_tank_r.webp in Resources */,
+				715B50D51BCBA667C6D1E2A6 /* b2d_G_transport_l.webp in Resources */,
+				36260461B896A6767179B24E /* b2d_G_transport_r.webp in Resources */,
+				02445811A71FE5595C8B1E78 /* b2d_J_aa_gun_l.webp in Resources */,
+				BF9C5EE80B6574795EA0D404 /* b2d_J_aa_gun_r.webp in Resources */,
+				D4F60821A08D3191CE730391 /* b2d_J_artillery_l.webp in Resources */,
+				0581CAAFF36A865858A7D138 /* b2d_J_artillery_r.webp in Resources */,
+				422FB3C183C527AD23DD632B /* b2d_J_battleship_l.webp in Resources */,
+				D05F310B0627D7EEFF1C0F7F /* b2d_J_battleship_r.webp in Resources */,
+				1BC2196E31683FA2F57D17BD /* b2d_J_bomber_l.webp in Resources */,
+				EAAC8B562609D71C81CE896A /* b2d_J_bomber_r.webp in Resources */,
+				0BED6A70CD49BE3C9E6A5E42 /* b2d_J_carrier_l.webp in Resources */,
+				26333EDBEAB35EA9E6490BAE /* b2d_J_carrier_r.webp in Resources */,
+				8779E9AED39624A2BA8CD3B0 /* b2d_J_cruiser_l.webp in Resources */,
+				295929426A08959DECA8CB5C /* b2d_J_cruiser_r.webp in Resources */,
+				C506BF99ECB44897FC0F9D1E /* b2d_J_destroyer_l.webp in Resources */,
+				9FC71C060BEE592AA33206AA /* b2d_J_destroyer_r.webp in Resources */,
+				EDF24A5500F01CD1CAA70042 /* b2d_J_fighter_l.webp in Resources */,
+				E9B951CA6AF37D2BBD3E0262 /* b2d_J_fighter_r.webp in Resources */,
+				63BF69BC99A57E3581750D8F /* b2d_J_infantry_l.webp in Resources */,
+				78C4C58D4D181D428816831C /* b2d_J_infantry_r.webp in Resources */,
+				54469923951F54DC6300F34E /* b2d_J_submarine_l.webp in Resources */,
+				7EC43A889B8C997AEF18E5B2 /* b2d_J_submarine_r.webp in Resources */,
+				90221E26CA16D8F459848D27 /* b2d_J_tank_l.webp in Resources */,
+				4E6F606C6D03E9E604FD539F /* b2d_J_tank_r.webp in Resources */,
+				476700D8533BCE78D0E07EA2 /* b2d_J_transport_l.webp in Resources */,
+				B1D298E49AF0709AD6B3AABA /* b2d_J_transport_r.webp in Resources */,
+				7A91CB5C041D6129C656C633 /* b2d_N_aa_gun_l.webp in Resources */,
+				4A9F7CE87FDDA114313ED58E /* b2d_N_aa_gun_r.webp in Resources */,
+				CC350EC2593B5C7847143582 /* b2d_N_artillery_l.webp in Resources */,
+				F7AD075E961180CD811BB273 /* b2d_N_artillery_r.webp in Resources */,
+				0101E809E35D8B55A289F393 /* b2d_N_battleship_l.webp in Resources */,
+				4E944A2FBB19B930941961FF /* b2d_N_battleship_r.webp in Resources */,
+				4601784ABFB262229E30D41A /* b2d_N_bomber_l.webp in Resources */,
+				B5894D6451B25D7A3173FFA8 /* b2d_N_bomber_r.webp in Resources */,
+				07347BFB2EA2217543B59C3E /* b2d_N_carrier_l.webp in Resources */,
+				CB2752D08589A729B4937D9B /* b2d_N_carrier_r.webp in Resources */,
+				4C2F167974F8E0351B369B94 /* b2d_N_cruiser_l.webp in Resources */,
+				36C42F47190BAFE5E2205DF8 /* b2d_N_cruiser_r.webp in Resources */,
+				159BADC21D5370B80CC03ACA /* b2d_N_destroyer_l.webp in Resources */,
+				54CD4DC11A88A264A4361137 /* b2d_N_destroyer_r.webp in Resources */,
+				56E378CB5CDD06D585380FF7 /* b2d_N_fighter_l.webp in Resources */,
+				1BEBA8E7675DFBF04C1E8776 /* b2d_N_fighter_r.webp in Resources */,
+				B5BA2626403AE90251AA6E28 /* b2d_N_infantry_l.webp in Resources */,
+				DF210618E5A26A43BC8126E6 /* b2d_N_infantry_r.webp in Resources */,
+				D55605CA4033E7FA85090D53 /* b2d_N_submarine_l.webp in Resources */,
+				C6633302295781713848FFB3 /* b2d_N_submarine_r.webp in Resources */,
+				DD02D1BCED30095B36EE2525 /* b2d_N_tank_l.webp in Resources */,
+				2271555AF1C7F46B8AC7A598 /* b2d_N_tank_r.webp in Resources */,
+				BBB501F1902B4355FFE54B6B /* b2d_N_transport_l.webp in Resources */,
+				937E2DA0ED49230C339ECB47 /* b2d_N_transport_r.webp in Resources */,
+				E49645182D1794F2F60655A9 /* b2d_R_aa_gun_l.webp in Resources */,
+				AEAB60B9E43A700AA6A015D4 /* b2d_R_aa_gun_r.webp in Resources */,
+				585E03D50DAE774DD7E76DBF /* b2d_R_artillery_l.webp in Resources */,
+				8CBEC0C4825304ECB8DE3ECF /* b2d_R_artillery_r.webp in Resources */,
+				6ED840278E2C998EF47CA2DD /* b2d_R_battleship_l.webp in Resources */,
+				932CF1228B116D39BF42D061 /* b2d_R_battleship_r.webp in Resources */,
+				C5321254E943946B3B39BAA9 /* b2d_R_bomber_l.webp in Resources */,
+				DCFB9A9908F30FF7EFA447A8 /* b2d_R_bomber_r.webp in Resources */,
+				6C50346CE0926121AFC1B159 /* b2d_R_carrier_l.webp in Resources */,
+				7C2E2BB446355611953162F7 /* b2d_R_carrier_r.webp in Resources */,
+				B2132F9B30B9986527BA6F2C /* b2d_R_cruiser_l.webp in Resources */,
+				C281E0F3D7943CA6079CC970 /* b2d_R_cruiser_r.webp in Resources */,
+				D93E3C76FB4A7D8D32D8FBB3 /* b2d_R_destroyer_l.webp in Resources */,
+				CFA9A8A0304FDB53AB7B8BDE /* b2d_R_destroyer_r.webp in Resources */,
+				3D36241F66EDB462496BA76E /* b2d_R_fighter_l.webp in Resources */,
+				1FF4451C2D5D27D9609D7671 /* b2d_R_fighter_r.webp in Resources */,
+				1BA2181DE557CEE5765969A5 /* b2d_R_infantry_l.webp in Resources */,
+				05C1C16407236F675E4F9A47 /* b2d_R_infantry_r.webp in Resources */,
+				6A10F2FBFA7BF689A4AE2905 /* b2d_R_submarine_l.webp in Resources */,
+				DE192E581DB964E9CE567DAE /* b2d_R_submarine_r.webp in Resources */,
+				37CA74863A42E2CA12B5A108 /* b2d_R_tank_l.webp in Resources */,
+				FF96BD61E649E7ACE5DAA0A0 /* b2d_R_tank_r.webp in Resources */,
+				60982D903A0226CBE5005E53 /* b2d_R_transport_l.webp in Resources */,
+				F9E29F148EECD56877686F8D /* b2d_R_transport_r.webp in Resources */,
+				545908663206621181FE9278 /* b2d_bg_alpine.jpg in Resources */,
+				35274EDF0B6E33183BCEAC17 /* b2d_bg_alpine_coast.jpg in Resources */,
+				D9C009D69C61AA42FA687600 /* b2d_bg_arid_mountain.jpg in Resources */,
+				C74AED43B815436F85DA2A6D /* b2d_bg_arid_mountain_coast.jpg in Resources */,
+				9CBAD1459226882E3095DEA5 /* b2d_bg_desert.jpg in Resources */,
+				CD5363B16FBF19CBD636B416 /* b2d_bg_desert_coast.jpg in Resources */,
+				F3F100F244AFF42E7E9B0804 /* b2d_bg_farmland.jpg in Resources */,
+				4389F1E86AC846F16164BC27 /* b2d_bg_farmland_coast.jpg in Resources */,
+				DA8BDDDA1EDEACA921B2A6B9 /* b2d_bg_jungle.jpg in Resources */,
+				69BB1D730F93A864DEA14AA4 /* b2d_bg_jungle_coast.jpg in Resources */,
+				0802DAEFD8EF9AFE23578D8E /* b2d_bg_mediterranean.jpg in Resources */,
+				D705B6DD84F4141AD8E05A0E /* b2d_bg_mediterranean_coast.jpg in Resources */,
+				BF313B1C963D8067F1E2E975 /* b2d_bg_red_desert.jpg in Resources */,
+				28F2E48F32407E1F88777CA1 /* b2d_bg_red_desert_coast.jpg in Resources */,
+				904E71FCC575172C33CBCF4B /* b2d_bg_sea.jpg in Resources */,
+				6A9E573E957737799205DE92 /* b2d_bg_snow.jpg in Resources */,
+				236933A6A9C2F0C3F031B91E /* b2d_bg_snow_coast.jpg in Resources */,
+				9FB49A25E1A840ECCC5CCEFB /* b2d_bg_steppe.jpg in Resources */,
+				181F4FCA651A817CCBD63D34 /* b2d_bg_steppe_coast.jpg in Resources */,
+				11D4CCFCF263E06C96391556 /* b2d_bg_stony_steppe.jpg in Resources */,
+				8A75627428625171CE787B60 /* b2d_bg_stony_steppe_coast.jpg in Resources */,
+				AE487EFC9544B5A1C984DB14 /* b2d_bg_taiga.jpg in Resources */,
+				7F70ECE398320B81F9D89BDF /* b2d_bg_taiga_coast.jpg in Resources */,
+				12ADC1032BAFDC84F6452D54 /* b2d_bg_temperate_forest.jpg in Resources */,
+				EB10A7E09176442922F31482 /* b2d_bg_temperate_forest_coast.jpg in Resources */,
+				1BA3132EB1E4914CDE64DF77 /* b2d_bg_temperate_hills.jpg in Resources */,
+				1D9E568789FE779428FE5D4C /* b2d_bg_temperate_hills_coast.jpg in Resources */,
+				62421E4DC95F39A471119265 /* b2d_bg_tropical_island.jpg in Resources */,
+				95B83B429BB87DB2563AFC42 /* b2d_bg_tropical_island_coast.jpg in Resources */,
+				877933031A05F6AB6E7C6812 /* b2d_bg_tundra.jpg in Resources */,
+				E6A2DC16B4318AC27DA8B966 /* b2d_bg_tundra_coast.jpg in Resources */,
+				FA6363A1C96D082D9F26A621 /* b2d_sprites.json in Resources */,
 				B1A62C7E8EC71DBC9B4BF73A /* engine.js in Resources */,
 				34C4FD24C28EDB4CEFE656D8 /* env_biomes.json in Resources */,
 				CD73446A6B2528FE698A1C10 /* env_sky_dome.jpg in Resources */,
@@ -709,6 +1424,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2BFEC1945B1D2FFFDAB76211 /* Battle2DView.swift in Sources */,
 				70821CBFD115711D5D9F3A33 /* BattleCinematic.swift in Sources */,
 				72EF31A078020E3E97307DDC /* BattleDirector.swift in Sources */,
 				4E31A8CC151B3D796F10F9F0 /* Coin.swift in Sources */,

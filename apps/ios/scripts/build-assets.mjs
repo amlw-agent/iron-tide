@@ -15,13 +15,14 @@ const root = resolve(here, "../../..");
 const web = join(root, "apps/web");
 const out = join(here, "../IronTide/Resources/Generated");
 mkdirSync(join(out, "pieces"), { recursive: true });
+mkdirSync(join(out, "battle2d"), { recursive: true });
 mkdirSync(join(out, "ground"), { recursive: true });
 mkdirSync(join(out, "env"), { recursive: true });
 
 // Tooling comes from the web app's own dependencies, so the iOS app adds none.
 const webRequire = createRequire(join(web, "package.json"));
 const esbuild = createRequire(webRequire.resolve("vite"))("esbuild");
-const alias = { "@game/engine": join(root, "packages/engine/src/index.ts") };
+const alias = { "@game/engine": join(root, "packages/engine/src/index.ts"), "@game/design/biomes.json": join(root, "packages/design/biomes.json") };
 
 // 1. Rules engine ------------------------------------------------------------
 await esbuild.build({
@@ -205,6 +206,13 @@ rmSync(tmp, { recursive: true, force: true });
 
 // 4. Art ---------------------------------------------------------------------
 for (const f of readdirSync(join(web, "public/pieces"))) if (f.endsWith(".png")) copyFileSync(join(web, "public/pieces", f), join(out, "pieces", `piece_${f}`));
+// 2D battle board art (baked by apps/web/scripts/bake-battle2d.mjs): flattened to b2d_* because Xcode resources are flat
+{
+  const b2d = join(web, "public/battle2d");
+  for (const f of readdirSync(join(b2d, "bg"))) copyFileSync(join(b2d, "bg", f), join(out, "battle2d", `b2d_bg_${f}`));
+  for (const f of readdirSync(join(b2d, "sprites"))) copyFileSync(join(b2d, "sprites", f), join(out, "battle2d", `b2d_${f}`));
+  copyFileSync(join(b2d, "sprites.json"), join(out, "battle2d", "b2d_sprites.json"));
+}
 copyFileSync(join(web, "src/data/relief.jpg"), join(out, "relief.jpg"));
 for (const id of ["leafy_grass", "forest_ground_04", "dense_sand", "coast_sand_01", "snow_02", "dark_rock", "dry_ground_rocks", "brown_mud_dry"]) copyFileSync(join(web, "public/tex", id, "diff.jpg"), join(out, "ground", `ground_${id}.jpg`));
 // Environment art shared with the web battle scene (public/env): sky dome, water normal map, photographic tree cards

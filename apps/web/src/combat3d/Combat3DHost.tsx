@@ -2,6 +2,9 @@ import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, ty
 import type { GameState, PowerId } from "@game/engine";
 import { freshBattleScene, markPlayed, type BattleScene } from "./replay";
 import { setCinematicBusy } from "./busy";
+import { getBattleView } from "../battle2d/view";
+
+const Battle2DLazy = lazy(() => import("../battle2d/Battle2D").then((m) => ({ default: m.Battle2D })));
 
 // three.js is only downloaded the first time a battle is shown.
 const Cinematic = lazy(() => import("./CombatCinematic").then((m) => ({ default: m.CombatCinematic })));
@@ -38,7 +41,8 @@ export function Combat3DHost({ game, controllers }: { game: GameState; controlle
   const close = useCallback(() => setQueue((q) => q.slice(1)), []);
   const fail = useCallback(() => setQueue([]), []);
   if (!cur) return null;
+  const two = getBattleView() === "2d";
   return <Guard key={cur.replay.key} onFail={fail}><Suspense fallback={<Loading onFail={fail} />}>
-    <Cinematic key={cur.replay.key} replay={cur.replay} outcome={cur.outcome} onClose={close} />
+    {two ? <Battle2DLazy key={cur.replay.key} replay={cur.replay} outcome={cur.outcome} onClose={close} /> : <Cinematic key={cur.replay.key} replay={cur.replay} outcome={cur.outcome} onClose={close} />}
   </Suspense></Guard>;
 }

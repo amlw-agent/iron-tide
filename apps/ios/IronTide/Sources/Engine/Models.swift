@@ -35,6 +35,8 @@ struct Header: Decodable, Sendable, Equatable {
     let active, name, team, season, phase, phaseLabel: String
     let round, turnLimit, credits, income, axis, allies, vpTarget: Int
     let winter, human, bot, canUndo, watch3d: Bool
+    /// "2d" (top-down board, default) or "3d" (cinematic); the choice lives in the bridge so saves and both clients agree.
+    let battleView: String?
     let phases: [Phase]
     let winner, winReason: String?
     let vpPending: [String]?
@@ -168,6 +170,48 @@ struct ReplayItem: Decodable, Sendable {
     }
     let replay: Replay
     let outcome: String
+    /// The top-down 2D board for this battle (built by the shared TypeScript scene builder); nil when the 3D view is chosen.
+    let scene2d: Scene2D?
+}
+
+/// Plain-data 2D battle scene from apps/web/src/battle2d/scene2d.ts: terrain primitives, units with keyframed paths, and timed shots.
+struct Scene2D: Decodable, Sendable {
+    struct Op: Decodable, Sendable {
+        let k: String
+        let x, y, w, h, r, rx, ry, rot, a, sw, a0, a1: Double?
+        let f, s, c0, c1: String?
+        let p: [Double]?
+        let c, vertical: Bool?
+    }
+    struct Key: Decodable, Sendable { let t, x, y: Double }
+    struct Actor: Decodable, Sendable {
+        let id, type, owner, side, color: String
+        let face: Int
+        let air, sea, counts: Bool
+        let sc: Double
+        let atk, def, dmg: Int
+        let path: [Key]
+        let hurtAt, dieAt: Double?
+    }
+    struct Shot: Decodable, Sendable {
+        let kind: String
+        let t0, t1: Double
+        let from, to: [Double]
+        let hit, kill, big, water: Bool
+        let shooter, target: String
+        let arc: Double
+    }
+    struct Roll: Decodable, Sendable { let t: Double; let id: Int; let shooter, owner, side: String; let need, roll: Int; let hit: Bool }
+    struct Banner: Decodable, Sendable { let t: Double; let text: String }
+    let w, h, dur: Double
+    let sea: Bool
+    let name: String
+    let bg: String
+    let overlay: [Op]
+    let actors: [Actor]
+    let shots: [Shot]
+    let rolls: [Roll]
+    let banners: [Banner]
 }
 
 /// The war report dashboard (the web's Report.tsx): balance of power, per-power table, breakthroughs, trends.

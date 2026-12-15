@@ -1,6 +1,7 @@
 // Turns the engine's per-round battle detail (RoundDetail) into a "replay" the 3D scene can depict.
 // The engine stays the source of truth: nothing here decides an outcome, it only pairs
 // each die with the unit the engine says it struck (or went wide of).
+import seaNames from "../data/seaanchors.json";
 import { battleBearing } from "./bearing";
 import { RULES, def as unitDef, type BattleReport, type GameState, type PowerId, type Casualty, type DieRoll, type Owner, type RoundDetail, type UnitSnap, type UnitType } from "@game/engine";
 
@@ -66,8 +67,8 @@ export function replayFromReport(report: BattleReport, from = 0, owners?: { atk?
   for (const rd of rounds) for (const b of rd.beats) { const t = type.get(b.targetId); if (t) { b.targetType = t.type; b.targetSide = t.side; } if (!b.targetId) { const foe = units.find((u) => u.side !== b.shooterSide); if (foe) { b.targetId = foe.id; b.targetType = foe.type; b.targetSide = foe.side; } } }
   const reg = RULES.regions[report.loc];
   return {
-    key: `${report.loc}:${from}:${hist.length}:${report.rounds}`, loc: report.loc, name: reg?.name ?? report.loc.replace(/_/g, " "), sea: RULES.seaZones.includes(report.loc),
-    terrain: reg?.terrain ?? "sea", amphib: !!report.amphib, ...((b) => ({ bearing: b.deg, atkEast: b.atkEast }))(battleBearing(report.loc, report.attacker, !!report.amphib)), units, rounds, seed: hash(`${report.loc}:${from}:${report.rounds}`),
+    key: `${report.loc}:${from}:${hist.length}:${report.rounds}`, loc: report.loc, name: reg?.name ?? (seaNames as unknown as Record<string, [number, number, string]>)[report.loc]?.[2] ?? report.loc.replace(/_/g, " "), sea: RULES.seaZones.includes(report.loc),
+    terrain: reg?.terrain ?? "sea", amphib: !!report.amphib, ...((b) => ({ bearing: b.deg, atkEast: b.atkEast }))(battleBearing(report.loc, report.attacker, !!report.amphib)), units, rounds, seed: hash(`${report.loc}:${from}`),
     attackerOwner: owners?.atk ?? att[0]?.owner ?? report.attacker, defenderOwner: owners?.def ?? dfn[0]?.owner ?? "N",
   };
 }
