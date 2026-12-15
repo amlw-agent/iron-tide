@@ -1,6 +1,6 @@
 import { apply, simulateBattle } from "./engine";
 import { EngineError } from "./types";
-import { RULES, isSea, coastRegions, regionCoast } from "./data";
+import { RULES, SEA_NAMES, isSea, coastRegions, regionCoast } from "./data";
 import { cargoOf, carrierCap, def, hostileAt, powerTeam, reachable, regionTeam, unitById, unitTeam } from "./query";
 import type { Action, GameState, Phase, PowerId, Team, Unit } from "./types";
 
@@ -160,7 +160,7 @@ export function cancelOrder(game: GameState, history: GameState[], acts: Action[
 
 const LABEL: Record<string, string> = { aa_gun: "AA gun" };
 const label = (t: string) => LABEL[t] ?? t[0]!.toUpperCase() + t.slice(1).replace("_", " ");
-const place = (id: string) => RULES.regions[id]?.name ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const place = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const tally = (us: { type: string }[]) => { const c = new Map<string, number>(); for (const u of us) c.set(u.type, (c.get(u.type) ?? 0) + 1); return [...c].map(([t, n]) => `${n} ${label(t)}`).join(", "); };
 
 /** One line of text and a sub-line for a planned order, shared by the web panel and the iOS bridge. */
@@ -261,6 +261,8 @@ export interface MoveLeg {
   from: string; to: string; n: number;
   /** How many of each unit type moved along this leg (shown when the number badge is tapped). */
   cargo: Record<string, number>;
+  /** On a transport or carrier's own leg: the units riding aboard, by type. */
+  aboard?: Record<string, number>;
 }
 
 /**
@@ -290,6 +292,10 @@ export function moveLegs(game: GameState, startAt?: Map<string, string>): MoveLe
       continue;
     }
     add(origin, u.loc, u.type);
+    if (u.type === "transport" || u.type === "carrier") {
+      const leg = m.get(`${origin}>${u.loc}`)!;
+      for (const c of game.units) if (c.loadedOn === u.id) { leg.aboard ??= {}; leg.aboard[c.type] = (leg.aboard[c.type] ?? 0) + 1; }
+    }
   }
   return [...m.values()];
 }

@@ -128,6 +128,10 @@ describe("transport trips", () => {
     const g1 = apply(s, { type: "move", unitIds: [inf], to: zone, onto: tr });
     const legs = moveLegs(g1);
     expect(legs.find((l) => l.from === x && l.to === zone)?.cargo).toEqual({ infantry: 1 });
+    // the transport's own sail leg lists who rides aboard
+    const sea2 = [...reachable(g1, g1.units.find((u) => u.id === tr)!).keys()].find((k) => isSea(k) && k !== zone)!;
+    const g2 = apply(g1, { type: "move", unitIds: [tr], to: sea2 });
+    expect(moveLegs(g2).find((l) => l.from === zone && l.to === sea2)?.aboard).toEqual({ infantry: 1 });
   });
 });
 
