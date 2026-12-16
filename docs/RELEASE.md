@@ -64,6 +64,11 @@ After any merge to main: republish the preview artifact, pull main in ~/AA1942, 
 - [ ] (Mac thread) On TestFlight builds, check: friend invitation through the matchmaker, the matchmaker creating a match we can open, the turn notification on a locked phone, reminders appearing after the turn is seen, finishing a match, Find a game pairing two phones, the friends list and add-friend sheet.
 - [ ] Update the App Store Connect privacy answers and `docs/PRIVACY.md` (Game Center, local notifications). The app still sends nothing to us.
 
+## Chat safety (App Store guideline 1.2)
+Built (2026-12-16): word filter (`packages/engine/src/data/wordfilter.json`, ROT13-encoded, shared by web and iOS), Report (an email draft to jt@johntyler.nyc that the player sends themselves, so the privacy label stays "Data Not Collected"), Block (local list; hides chat, declines invitations, flags matches). Game Center has no API to stop a blocked player being matched by automatch, so say so honestly in review notes and tell reviewers where Report and Block are (Chat > Safety menu, or long-press a message).
+- [ ] (J) App Store Connect > App Information / TestFlight: feedback email jt@johntyler.nyc, contact name John Tyler. Beta App Review contact info also asks for a phone number (seen only by Apple reviewers, never shown to testers).
+- [ ] In the review notes, state the report address and that reports are handled by email within 24 hours. Someone must actually read that inbox and act on reports (remove or ban is limited to what Game Center allows: report the player to Apple).
+
 ## Before general availability (multiplayer)
 
 Everything here is accepted for the friends-only beta (John, 2026-12-15) and **must be fixed or explicitly re-accepted before the app is generally available**. Search the code for `KNOWN-ISSUE(GA)`. Details in [GAME-CENTER.md](GAME-CENTER.md).

@@ -30,4 +30,27 @@ final class OnlineTests: XCTestCase {
             XCTAssertEqual(Set(sides.flatMap { $0 }).count, rules.powers.count)
         }
     }
+
+    @MainActor func testBlocksPersistOnThePhone() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "blocks-test"))
+        defaults.removePersistentDomain(forName: "blocks-test")
+        let list = BlockList(defaults: defaults)
+        list.block(id: "G:1", alias: "Rival")
+        XCTAssertTrue(list.isBlocked("G:1"))
+        XCTAssertFalse(list.isBlocked("G:2"))
+        XCTAssertFalse(list.isBlocked(nil))
+        XCTAssertTrue(BlockList(defaults: defaults).isBlocked("G:1"))
+        list.unblock(id: "G:1")
+        XCTAssertFalse(BlockList(defaults: defaults).isBlocked("G:1"))
+    }
+
+    func testReportIsAnEmailDraftWithAliasAndMessage() throws {
+        let url = try XCTUnwrap(ReportMail.url(to: "jt@johntyler.nyc", alias: "Rival & Co", message: "bad words", round: 3, channel: "all"))
+        XCTAssertEqual(url.scheme, "mailto")
+        let c = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(c.path, "jt@johntyler.nyc")
+        let body = ReportMail.body(of: url)
+        XCTAssertTrue(body.contains("Rival & Co"))
+        XCTAssertTrue(body.contains("bad words"))
+    }
 }

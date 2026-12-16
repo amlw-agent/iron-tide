@@ -10,6 +10,7 @@ import { luckOf } from "./luck";
 import { recordLoot } from "./profit";
 import { revealTech } from "./reveal";
 import { EngineError } from "./types";
+import { isClean, FILTER_MESSAGE } from "./moderation";
 import type { Action, DiaryKind, DiaryEntry, ResearchResult, Breakthrough, GameState, Phase, PowerId, Team, Unit, UnitType } from "./types";
 
 const BREAKTHROUGHS: Breakthrough[] = ["long_range", "heavy_tanks", "radar", "logistics", "sonar", "fortified_hubs", "kamikaze"];
@@ -510,6 +511,7 @@ function applyChat(prev: GameState, a: Extract<Action, { type: "chat" }>): GameS
   const text = String(a.text ?? "").replace(/\s+/g, " ").trim().slice(0, CHAT_MAX);
   if (!text) throw new EngineError("Write a message first");
   if (!RULES.factions[a.from]) throw new EngineError("Unknown sender");
+  if (!isClean(text)) throw new EngineError(FILTER_MESSAGE);
   if (a.channel !== "all" && a.channel !== "team") throw new EngineError("Unknown channel");
   const chat = [...(prev.chat ?? [])];
   const id = (chat[chat.length - 1]?.id ?? 0) + 1;

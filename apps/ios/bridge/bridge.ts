@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, idleAdvance, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, powerProfit, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, diaryView, teamOfPower, CHAT_MAX,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, filterText, isClean, FILTER_MESSAGE, REPORT_EMAIL, diaryView, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import {
@@ -238,7 +238,16 @@ function chatView(game: GameState) {
     speakers: sp.map((id) => ({ id, name: RULES.factions[id].name })), as, team, max: CHAT_MAX,
     unread: msgs.filter((m) => m.id > ui.chatSeen && !sp.includes(m.from)).length,
     last: msgs[msgs.length - 1]?.id ?? 0,
-    messages: msgs.slice(-200).map((m) => ({ id: m.id, round: m.round, power: m.from, channel: m.channel, text: m.text, own: sp.includes(m.from) })),
+    // Incoming text goes through the same word filter as outgoing, so a modified client cannot get past it.
+    // `seat` and `author` say which Game Center player sent it (online only), for Report and Block on the phone.
+    messages: msgs.slice(-200).map((m) => {
+      const o = session!.online, seat = o ? ownerIndex(o.env.setup, m.from) : -1;
+      return { id: m.id, round: m.round, power: m.from, channel: m.channel, text: filterText(m.text).masked, own: sp.includes(m.from),
+        seat: seat >= 0 ? seat : null, author: o && seat >= 0 ? o.names[seat] || null : null };
+    }),
+    // Everyone else in the online match, so a player can be reported or blocked even before they have said anything.
+    players: session!.online ? session!.online.names.map((name, seat) => ({ seat, alias: name })).filter((p) => p.seat !== session!.online!.me && p.alias) : [],
+    reportEmail: REPORT_EMAIL,
   };
 }
 /** Who held the turn when we last looked, so a bot can speak as its turn passes (local games only). */
@@ -454,6 +463,7 @@ function handle(e: any) {
     case "chatSend": {
       const as = chatPower(), text = String(e.text ?? "").trim().slice(0, CHAT_MAX);
       if (session.online && !session.online.holdsTurn) { say("You can write when it's your turn. Messages are sent when you end your turn."); break; }
+      if (as && text && !isClean(text)) { say(FILTER_MESSAGE); break; }
       if (as && text) act({ type: "chat", from: as, channel: e.channel === "team" ? "team" : "all", text }, true);
       break;
     }
