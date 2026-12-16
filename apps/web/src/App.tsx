@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RULES, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, unitById,
-  OPTION_INFO, POWER_ABILITIES, CAPITAL_RULE, type OptionKey, botChatter, visibleChat, teamOfPower,
+  OPTION_INFO, POWER_ABILITIES, type OptionKey, botChatter, visibleChat, teamOfPower,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
 import { MapView, powerColor, unitAbbr } from "./MapView";
@@ -31,14 +31,6 @@ import { loadProfile } from "./profileStore";
 const PHASES: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
 const PHASE_LABEL: Record<Phase, string> = {
   research: "Research", purchase: "Purchase", combat_move: "Attack moves", combat: "Combat", noncombat: "Support moves", deploy: "Deploy",
-};
-const PHASE_HELP: Record<Phase, string> = {
-  research: "Spend credits hunting for a breakthrough (hit on 1–2). Optional.",
-  purchase: "Buy units, repair bombed facilities (1 credit per point) or build a new facility. Units wait in reserve until the deploy phase.",
-  combat_move: "Only units that fight may move now: pick units and tap an enemy or neutral destination (or load transports and place battleships and cruisers beside the coast they will shell). Everything else moves in the support move.",
-  combat: "Open each battle, check the odds, then begin it and watch it play out.",
-  noncombat: "Reposition. Aircraft must finish on friendly land or a carrier or they are lost.",
-  deploy: "Place purchased units at industrial facilities you've held since the turn began. Ships go to a sea zone beside the facility.",
 };
 const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "transport", "submarine", "destroyer", "cruiser", "carrier", "battleship"];
 const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -295,8 +287,8 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
                 <section className="phase pending" role="status"><h2>Victory pending end of round</h2><p>{(game.vpPending ?? []).join(" and ")} hold{(game.vpPending ?? []).length === 1 ? "s" : ""} {game.toggles.victory_vp} victory points. The round finishes first; they win only if they still hold the threshold when it ends.</p></section>
               )}
               <section className="phase">
-                <h2>{PHASE_LABEL[game.phase]}{!remote && isBot ? <span className="botbadge"> · bot thinking…</span> : null}{remote && !human ? <span className="botbadge"> · waiting for {remote.names[game.active] ?? "bot"}</span> : null}</h2>
-                <p>{hint ?? PHASE_HELP[game.phase]}</p>
+                {((!remote && isBot) || (remote && !human)) && <h2><span className="botbadge">{!remote ? "Bot thinking…" : `Waiting for ${remote.names[game.active] ?? "bot"}`}</span></h2>}
+                {hint && <p>{hint}</p>}
                 {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} build={build} setBuild={setBuild} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
                   selected={selected} setSelected={setSelected} say={say} openBattle={setBattleLoc} />}
                 {human && <MoveList session={session} game={game} undo={undo} cancelAt={cancelAt ? (i) => cancelAt(i, (tid, g) => { clearPick(); const t = unitById(g, tid); if (t) setSelected(t.loc); }) : undefined} />}
@@ -324,7 +316,6 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
       {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}>{game.winner && <button className="primary backmap" onClick={() => setSheet(null)}>← Back to the map</button>}<WarReport game={game} viewer={remote ? remote.mine[0] ?? null : human ? game.active : null} /></Drawer>}
       {sheet === "rules" && <div className="drawer rulebook-d"><div className="dh"><b>Rulebook</b><button onClick={() => setSheet("setup")}>✕</button></div><div className="db"><Rulebook /></div></div>}
       {sheet === "setup" && remote && <Drawer title="Game" onClose={() => setSheet(null)}>
-        <p className="note"><b>{CAPITAL_RULE.title}.</b> {CAPITAL_RULE.text}</p>
     <div className="players">{POWERS.map((p) => (
           <div key={p} className="prow"><i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}</span><small>{remote.names[p] ?? "Bot"}{remote.mine.includes(p) ? " (you)" : ""}</small></div>
         ))}</div>
@@ -412,7 +403,7 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
     const cap = deployCapacity(game, p), room = purchaseRoom(game, p);
     const counts = (t: UnitType) => game.reserve[p].filter((x) => x === t).length;
     return <>
-      <div className="note">Bought {game.reserve[p].length} of {cap} · {room} more can be deployed this turn (facility capacity)</div>
+      <div className="note">Bought {game.reserve[p].length} of {cap} · {room} more can be deployed</div>
       <div className="shop">{UNIT_ORDER.map((t) => {
         const d = def(t), cost = unitCost(game, p, t);
         return <div key={t} className="shoprow">
@@ -472,7 +463,6 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
           <b>{label(t)}</b><span className="dn">×{n}</span>
         </button>;
       })}</div>
-      {types.length > 0 && !chosen && <div className="note">Pick a unit above, then choose where it goes, here or on the map.</div>}
       {chosen && <div className="dsel"><Piece owner={p} type={chosen} size={26} /><div><b>Deploying {label(chosen)}</b><small>{game.reserve[p].filter((x) => x === chosen).length} left in reserve</small></div></div>}
       {chosen && <div className="dlist" role="list">{opts.map((o) => <div key={o.hub} role="listitem" className={"dopt" + (o.ok ? "" : " off")}>
         {def(chosen).dom === "sea"
@@ -530,8 +520,8 @@ function PlanCard({ game, picked, to, act, done, cancel }: { game: GameState; pi
     return <section className="plan raid">
       <h3>Bombers over {nm(to)}</h3>
       {fightOk && <div className="row mission"><button className="on">Bombing raid on the facility</button><button onClick={() => setMission("attack")}>Attack the defenders</button></div>}
-      <p className="note">Strategic bombing raid on the industrial facility at {nm(to)} (capacity {hubCapacity(game, to)}/{max}{dmg ? `, ${dmg} damage already` : ""}). Each bomber rolls a d6 for damage, which cuts the enemy's deploy capacity and costs 1 credit per point to repair. The bombers don't fight the ground battle.</p>
-      <p className="note">{guns ? `⚠ ${guns} anti-air gun${guns > 1 ? "s" : ""} defend it: each raider is shot down on a 1–4 before it can bomb.` : "No anti-air guns there: the raid is safe from flak."} The result appears at the start of combat.</p>
+      <p className="note">Strategic bombing raid on the industrial facility at {nm(to)} (capacity {hubCapacity(game, to)}/{max}{dmg ? `, ${dmg} damage already` : ""}).</p>
+      <p className="note">{guns ? `⚠ ${guns} anti-air gun${guns > 1 ? "s" : ""} defend it: each raider is shot down on a 1–4 before it can bomb.` : "No anti-air guns there: the raid is safe from flak."}</p>
       <div className="row"><button className="primary" onClick={() => { if (act({ type: "move", unitIds: picked, to, raid: true })) done(); }}>Launch bombing raid</button><button onClick={cancel}>Cancel</button></div>
     </section>;
   }
@@ -541,7 +531,6 @@ function PlanCard({ game, picked, to, act, done, cancel }: { game: GameState; pi
     {raidNeedsSoloBombers(game, units, to) && <p className="note">✈ Want to bomb the facility instead? Bombers raid only when sent on their own: send the bombers separately to choose a bombing raid.</p>}
     <LossOrderEditor units={units} order={order} onChange={setOrder} title={`Army from ${nm(from)}`} />
     {hypo ? <BattleCalc game={hypo} loc={to} act={act} sim={sim} /> : <div className="note">That attack isn't legal.</div>}
-    <p className="note small">Hits are shared between armies in proportion to their size; each army loses units in its own order. A kept land unit dies last of all.</p>
     <div className="row"><button className="primary" disabled={!hypo} onClick={() => { if (act({ type: "move", unitIds: picked, to, lossOrder: order })) done(); }}>Confirm attack</button><button onClick={cancel}>Cancel</button></div>
   </section>;
 }
@@ -607,7 +596,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
             Load {o.text}<em>{o.parts.length > 1 ? `calls at ${o.parts.length} shores` : `from ${o.fromName}`}{o.cost > 0 ? ` · costs ${o.cost} movement` : ""}</em>
           </button>
         ))}
-        <div className="note">A transport loads free from one shore per sea zone; each extra shore costs 1 movement. It unloads into one territory.</div>
+
       </div>
     )}
     {canMove && allMovable.length > 0 && (
@@ -619,7 +608,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
         )}
       </div>
     )}
-    {picked.length > 0 && <div className="note">{picked.length} selected — tap a highlighted place on the map.</div>}
+    {picked.length > 0 && <div className="note">{picked.length} selected</div>}
     {unitsAt(game, loc).length === 0 && hostileAt(game, loc, powerTeam(game.active)).length === 0 && null}
   </section>;
 }
