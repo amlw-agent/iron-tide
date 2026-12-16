@@ -13,7 +13,7 @@ export const allAt = (s: GameState, loc: string) => s.units.filter((u) => u.loc 
 export const unitById = (s: GameState, id: string) => s.units.find((u) => u.id === id);
 /** Units of other sides present at `loc`. Aircraft parked on carriers count: they defend their fleet. */
 export const hostileAt = (s: GameState, loc: string, team: Team) =>
-  s.units.filter((u) => u.loc === loc && (!u.loadedOn || def(u.type).dom === "air") && unitTeam(u) !== team);
+  s.units.filter((u) => u.loc === loc && (!u.loadedOn || def(u.type).dom === "air") && !u.submerged && unitTeam(u) !== team);
 export const regionTeam = (s: GameState, loc: string) => teamOf(s.owners[loc]!);
 
 export function carrierCap(s: GameState, c: Unit): number {
@@ -232,6 +232,11 @@ export const ATTACK_MOVE_MSG = "Attack moves must end in an enemy or neutral ter
  * land units loading onto a transport; transports carrying cargo; battleships/cruisers moving
  * next to an enemy or neutral coast to shell a landing. Returns null when allowed, otherwise the reason.
  */
+/** A ship that began its turn sharing a sea zone with enemy units may sail away to a quiet zone during the attack-move phase (the only non-attacking move allowed there). */
+export function escapesFight(s: GameState, u: Unit): boolean {
+  if (def(u.type).dom !== "sea" || !isSea(u.from)) return false;
+  return hostileAt(s, u.from, unitTeam(u) as Team).length > 0;
+}
 export function attackMoveBlock(s: GameState, u: Unit, to: string): string | null {
   if (s.phase !== "combat_move") return null;
   const team = unitTeam(u) as Team;
@@ -243,6 +248,7 @@ export function attackMoveBlock(s: GameState, u: Unit, to: string): string | nul
     if (d.dom === "land") return null; // boarding a transport
     // transports are non-combatants: they may ferry (load, sail, load more, sail, unload) during the attack-move phase
     if (u.type === "transport") return null;
+    if (d.dom === "sea" && escapesFight(s, u)) return null; // slipping away from a shared sea zone
     if (d.dom === "sea" && (u.type === "cruiser" || u.type === "battleship") && coastRegions(to).some((r) => regionTeam(s, r) !== team)) return null;
     return ATTACK_MOVE_MSG;
   }

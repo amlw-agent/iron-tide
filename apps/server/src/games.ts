@@ -6,7 +6,7 @@ import { pool } from "./db";
 import { createSession, hashPassword, userFromRequest, verifyPassword, type User } from "./auth";
 import { mailer } from "./mailer";
 
-const NO_UNDO = new Set(["fight", "retreat", "raid", "research", "policy"]);
+const NO_UNDO = new Set(["fight", "retreat", "submerge", "raid", "research", "policy"]);
 const APP_URL = () => process.env.APP_URL ?? "http://localhost:5173";
 type Db = pg.PoolClient;
 

@@ -1,7 +1,7 @@
 export * from "./types";
 export * from "./data";
 export * from "./query";
-export { newGame, apply, simulateBattle, type SimResult } from "./engine";
+export { newGame, apply, simulateBattle, botDefenderDive, type SimResult } from "./engine";
 export { bombardShips, bombardOptions, bombardChoices, isAmphibious, battleSides, previewBattle, retreatOptions, retreatFor, seaRetreatAir, attackersHarmless } from "./combat";
 export * from "./stats";
 export * from "./chat";
@@ -9,7 +9,7 @@ export * from "./diary";
 export * from "./losses";
 export { powerProfit, type PowerProfit } from "./profit";
 export { battleLuck, powerLuck, type Luck, type BattleLuck } from "./luck";
-export { armiesAt, effectiveLossOrder, defaultLossOrder } from "./combat";
+export { armiesAt, effectiveLossOrder, defaultLossOrder, submergeable, defenderShouldDive } from "./combat";
 export { revealTech, knownTech, TECH_NAME, TECH_INFO, techText } from "./reveal";
 export { OPTION_INFO, POWER_ABILITIES, optionInfo, type OptionKey } from "./info";
 export { note as _note, CHAT_MAX } from "./engine";

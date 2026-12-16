@@ -129,9 +129,24 @@ function applyHits(s: GameState, side: Unit[], hits: number, noAir: boolean, log
 
 const enemyDestroyer = (side: Unit[]) => side.some((u) => u.type === "destroyer");
 
+/** Subs of one side that could dive now (after at least one round at sea, and only if the other side has no destroyer). */
+export function submergeable(s: GameState, loc: string, side: "attacker" | "defender"): Unit[] {
+  if (!isSea(loc) || !(s.battles[loc]?.round)) return [];
+  const { atk, dfn } = battleSides(s, loc);
+  const mine = side === "attacker" ? atk : dfn, theirs = side === "attacker" ? dfn : atk;
+  if (theirs.some((u) => u.type === "destroyer")) return [];
+  return mine.filter((u) => u.type === "submarine");
+}
+/** Simple bot rule for the defender: dive when the defending fleet is worth less than the attackers. */
+export function defenderShouldDive(s: GameState, loc: string): boolean {
+  if (!submergeable(s, loc, "defender").length) return false;
+  const { atk, dfn } = battleSides(s, loc);
+  const worth = (us: Unit[]) => us.reduce((n, u) => n + def(u.type).cost, 0);
+  return worth(dfn) < worth(atk);
+}
 export function battleSides(s: GameState, loc: string) {
   const team = powerTeam(s.active);
-  const atk = s.units.filter((u) => u.loc === loc && !u.loadedOn && !u.raiding && unitTeam(u) === team);
+  const atk = s.units.filter((u) => u.loc === loc && !u.loadedOn && !u.raiding && !u.submerged && unitTeam(u) === team);
   const dfn = hostileAt(s, loc, team);
   return { atk, dfn };
 }
