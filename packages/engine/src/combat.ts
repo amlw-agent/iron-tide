@@ -5,7 +5,7 @@ import { RULES, landNeighbors, seaNeighbors, isSea, teamOf } from "./data";
 import { regionCoast } from "./data";
 import { roll } from "./rng";
 import { revealTech } from "./reveal";
-import { pendingBattles, seasonOf, def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors, reachable } from "./query";
+import { isIcedIn, isIceTrapped, ICE_ZONES, ICE_AIR_BONUS, arcticFrozen, pendingBattles, seasonOf, def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors, reachable } from "./query";
 const AIR_TYPES = new Set<string>(["fighter", "bomber"]);
 import type { UnitType, CasualtyPolicy, Casualty, DieRoll, GameState, PowerId, PreEvent, RoundDetail, Team, Unit, UnitSnap } from "./types";
 
@@ -26,17 +26,19 @@ export const bestGun = (us: Unit[]) => us.find((u) => u.type === "aa_gun") ?? us
 export const flakNeed = (s: GameState, gun: Unit) => (gun.type === "aa_gun" ? 4 : 3) + (gun.owner !== "N" && has(s, gun.owner as PowerId, "radar") ? 1 : 0);
 
 /** Russian Winter: Russian defenders in a Russian-held territory hit this much higher during winter rounds (national abilities on). */
-export const RUSSIAN_WINTER_BONUS = 3;
+export const RUSSIAN_WINTER_BONUS = 1;
 
 function statFor(s: GameState, u: Unit, attacking: boolean, ctx: { loc: string; round: number; enemies: Unit[]; pairBoost: boolean }): number {
   const d = def(u.type);
   const owner = u.owner as PowerId;
+  if (attacking && isIcedIn(s, u) && !isIceTrapped(s, u)) return 0; // iced-in ships cannot attack unless trapped (they still defend)
   let v = attacking ? d.atk : d.def_;
   if (attacking) {
     if (u.type === "tank" && has(s, owner, "heavy_tanks")) { v += 1; revealTech(s, owner, "heavy_tanks", "tanks attacked with heavier armour", ctx.loc); }
     if (u.type === "tank" && abilities(s) && owner === "G" && ctx.round === 0 && s.owners[u.from] === "G") v = Math.max(v, 7);
     if (d.dom === "air" && abilities(s) && owner === "J" && isShipFight(ctx.loc)) v += 1;
     if (ctx.pairBoost) v += 2;
+    if (d.dom === "air" && ICE_ZONES.has(ctx.loc) && arcticFrozen(s)) v += ICE_AIR_BONUS; // sitting ducks in the ice
   } else if (u.type === "infantry" && has(s, owner, "fortified_hubs") && hasFacility(s, ctx.loc)) { v += 1; revealTech(s, owner, "fortified_hubs", "defenders dug in at a facility", ctx.loc); }
   if (!attacking && d.def_ > 0 && owner === "R" && abilities(s) && !isShipFight(ctx.loc) && s.owners[ctx.loc] === "R" && seasonOf(s.round).winter) v += RUSSIAN_WINTER_BONUS;
   if (u.type === "destroyer" && has(s, owner, "sonar") && ctx.enemies.some((e) => e.type === "submarine")) { v += 1; revealTech(s, owner, "sonar", "destroyers hunted submarines", ctx.loc); }
@@ -363,7 +365,7 @@ export function bombardShips(s: GameState, loc: string): Unit[] {
   const team = powerTeam(s.active);
   return regionCoast(loc).flatMap((z) => {
     if (hostileAt(s, z, team).length) return [];
-    return s.units.filter((u) => u.loc === z && !u.loadedOn && u.owner === s.active && (u.type === "cruiser" || u.type === "battleship") && !u.bombarded && !u.navalFought)
+    return s.units.filter((u) => u.loc === z && !u.loadedOn && u.owner === s.active && !isIcedIn(s, u) && (u.type === "cruiser" || u.type === "battleship") && !u.bombarded && !u.navalFought)
       .filter((u) => { const o = bombardOptions(s, u); const pick = s.bombardPick?.[u.id]; return o.length < 2 || !pick || !o.includes(pick) || pick === loc; });
   });
 }

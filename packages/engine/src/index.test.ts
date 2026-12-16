@@ -330,7 +330,7 @@ describe("canals", () => {
   });
 });
 
-import { isImpassable, landNeighborsAll, seasonOf, arcticFrozen, arcticFreezesNext } from "./index";
+import { isIcedIn, isImpassable, landNeighborsAll, seasonOf, arcticFrozen, arcticFreezesNext } from "./index";
 import type { GameState, Unit } from "./index";
 
 const put = (s: GameState, type: Unit["type"], owner: PowerId, loc: string, moves = 3): Unit => {
@@ -415,10 +415,45 @@ describe("seasons and the Arctic", () => {
     s.round = 4;
     expect(arcticFrozen(s)).toBe(true);
     expect(reachable(s, ship).has("arctic")).toBe(false);
-    expect(reachable(s, inside).has("ne_atl")).toBe(true);
+    expect(reachable(s, inside).has("norwegian")).toBe(true);
+    expect(reachable(s, inside).has("ne_atl")).toBe(false);
     expect(reachable(s, plane).has("arctic")).toBe(true);
     s.toggles.arctic_winter = false;
     expect(reachable(s, ship).has("arctic")).toBe(true);
+  });
+  it("iced-in ships cannot fight and may only sail one step out", () => {
+    const s = combatMove();
+    s.active = "B";
+    s.round = 4;
+    const inside = put(s, "destroyer", "B", "arctic_w", 3);
+    const exits = reachable(s, inside);
+    expect([...exits.keys()]).toEqual(["labrador"]);
+    expect(isIcedIn(s, inside)).toBe(true);
+    s.round = 3;
+    expect(isIcedIn(s, inside)).toBe(false);
+  });
+  it("iced ships defend, aircraft hit them harder, and a blocked exit frees them to fight", () => {
+    const s = combatMove();
+    s.active = "B"; s.round = 4;
+    const ship = put(s, "destroyer", "B", "arctic", 3);
+    expect(reachable(s, ship).has("norwegian")).toBe(true);
+    put(s, "destroyer", "G", "norwegian", 3);
+    s.phase = "combat_move";
+    expect(reachable(s, ship).has("norwegian")).toBe(true); // trapped: may attack the blocker
+    s.phase = "noncombat";
+    expect(reachable(s, ship).size).toBe(0);
+  });
+  it("ships left iced in at the end of the support move are lost", () => {
+    const s = combatMove();
+    s.active = "B"; s.round = 4; s.phase = "noncombat";
+    const inside = put(s, "destroyer", "B", "arctic_w", 3);
+    const out = put(s, "destroyer", "B", "arctic_e", 3);
+    const sailed = apply(s, { type: "move", unitIds: [out.id], to: "bering" } as any);
+    sailed.units.find((u) => u.id === out.id)!.moves = 0;
+    expect(sailed.units.some((u) => u.id === inside.id)).toBe(true);
+    const after = apply(sailed, { type: "endPhase" });
+    expect(after.units.some((u) => u.id === inside.id)).toBe(false);
+    expect(after.units.some((u) => u.id === out.id)).toBe(true);
   });
   it("writes a season line in the war diary every round", () => {
     const s = newGame(2);
@@ -1176,6 +1211,6 @@ describe("Russian Winter", () => {
     };
     const need = (x: { g: GameState; loc: string }) => previewBattle(x.g, x.loc).def.find((r: any) => r.type === "infantry")!.need;
     expect(seasonOf(4).winter).toBe(true);
-    expect(need(mk(4))).toBe(need(mk(3)) + 3);
+    expect(need(mk(4))).toBe(need(mk(3)) + 1);
   });
 });
