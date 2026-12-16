@@ -279,7 +279,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
         <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
-          {game.winner ? <Winner game={game} onNew={quit} /> : (
+          {game.winner ? <Winner game={game} warId={session.id} onNew={quit} /> : (
             <>
               {(game.vpPending ?? []).length > 0 && (
                 <section className="phase pending" role="status"><h2>Victory pending end of round</h2><p>{(game.vpPending ?? []).join(" and ")} hold{(game.vpPending ?? []).length === 1 ? "s" : ""} {game.toggles.victory_vp} victory points. The round finishes first; they win only if they still hold the threshold when it ends.</p></section>
@@ -361,9 +361,9 @@ function TechList({ game }: { game: GameState }) {
     {POWERS.map((p) => <div key={p}><i style={{ background: powerColor(p) }} /> {RULES.factions[p].name}: {game.tech[p].length ? game.tech[p].join(", ").replace(/_/g, " ") : "—"}</div>)}</div>;
 }
 
-function Winner({ game, onNew }: { game: GameState; onNew: () => void }) {
+function Winner({ game, warId, onNew }: { game: GameState; warId?: string; onNew: () => void }) {
   const [view, setView] = useState(false);
-  const w = loadProfile().wars[0]; // the war that just ended is recorded the moment it ends
+  const w = warId ? loadProfile().wars.find((x) => x.id === warId) : undefined; // this war's own report only (hotseat wars have none)
   return <section className="phase win"><h2>{game.winner === "draw" ? "A draw" : `${game.winner} win!`}</h2><p>{game.winReason}</p>
     {w?.html && <button onClick={() => setView(true)}>Final war report</button>}
     <button className="primary" onClick={onNew}>New game</button>
