@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, idleAdvance, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, powerProfit, recapView, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, botDefenderDive, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, CAPITALS, CAPITAL_NAMES, CAPITAL_RULE, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, filterText, isClean, FILTER_MESSAGE, REPORT_EMAIL, diaryView, teamOfPower, CHAT_MAX,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, cancelOrders, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, botDefenderDive, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, CAPITALS, CAPITAL_NAMES, CAPITAL_RULE, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, filterText, isClean, FILTER_MESSAGE, REPORT_EMAIL, diaryView, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import {
@@ -423,7 +423,7 @@ function handle(e: any) {
     case "cancelOrder": {
       if (!human()) break;
       try {
-        const r = cancelOrder(session.game, session.history, session.acts, e.index);
+        const r = e.indices ? cancelOrders(session.game, session.history, session.acts, e.indices) : cancelOrder(session.game, session.history, session.acts, e.index);
         const before = session.game;
         session.game = r.game; session.history = r.history; session.acts = r.acts; clearPick(); dirty = true; if (session.online) session.online.liveDirty = true;
         const back = r.returnTo ? unitById(r.game, r.returnTo) : null;
@@ -552,7 +552,7 @@ function panel(game: GameState) {
     // `odds` is set only on orders that start a battle; orders into one territory share the combined attack's odds.
     const key = `${ph}|${game.rng}|${JSON.stringify(session!.acts)}`;
     if (orderOddsKey !== key) { orderOddsKey = key; orderOdds = plannedOrderOdds(planned, session!.history, game); }
-    out.moves = groupPlannedOrders(planned).flatMap((g) => g.orders.map((o, k) => ({ index: o.index, ...describeOrder(o), odds: orderOdds.get(o.index) ?? null, trip: g.transportId ? g.title : null, step: g.transportId ? k + 1 : 0 })));
+    out.moves = groupPlannedOrders(planned).flatMap((g) => g.orders.map((o, k) => ({ index: o.index, ...describeOrder(o), odds: orderOdds.get(o.index) ?? null, trip: g.transportId ? g.title : null, assault: g.attackOn ? g.title : null, step: g.transportId ? k + 1 : 0 })));
   }
   if (me && ph === "noncombat") out.unlanded = unlandedAir(game).map((u) => ({ loc: u.loc, text: `${label(u.type)} at ${nm(u.loc)}` }));
 

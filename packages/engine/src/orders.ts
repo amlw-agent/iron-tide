@@ -21,6 +21,8 @@ export interface PlannedOrder {
   assault?: boolean;
   /** Troops aboard when a transport sails. */
   aboard?: number;
+  /** A plain move into a hostile territory or sea zone: the zone it attacks (orders sharing it can be cancelled together). */
+  attack?: string;
 }
 
 /** An action log is replayable only when it lines up one-to-one with the undo stack. */
@@ -37,6 +39,7 @@ export function plannedOrders(history: GameState[], acts: Action[], phase: Phase
     const units = ids.map((id) => before.units.find((u) => u.id === id)).filter(Boolean) as Unit[];
     const o: PlannedOrder = { index, act, units };
     if (act.type === "move") Object.assign(o, chainOf(before, history[index + 1] ?? current, act, units));
+    if (act.type === "move" && !act.raid && !o.chain && units[0] && hostileAt(before, act.to, unitTeam(units[0]) as Team).length) o.attack = act.to;
     out.push(o);
   });
   return out;
@@ -89,6 +92,8 @@ export interface OrderGroup {
   transportId?: string;
   title: string;
   orders: PlannedOrder[];
+  /** Set when two or more plain orders attack the same zone: they sit together and can be cancelled as one assault. */
+  attackOn?: string;
 }
 
 /**
@@ -96,9 +101,16 @@ export interface OrderGroup {
  * they were given, placed where the trip's first order stood. Other orders stay as single rows.
  */
 export function groupPlannedOrders(orders: PlannedOrder[]): OrderGroup[] {
-  const out: OrderGroup[] = [], trips = new Map<string, OrderGroup>();
+  const out: OrderGroup[] = [], trips = new Map<string, OrderGroup>(), hits = new Map<string, OrderGroup>();
+  const nAttack = new Map<string, number>();
+  for (const o of orders) if (o.attack) nAttack.set(o.attack, (nAttack.get(o.attack) ?? 0) + 1);
   for (const o of orders) {
     const id = o.chain?.transportId;
+    if (!id && o.attack && (nAttack.get(o.attack) ?? 0) > 1) {
+      let g = hits.get(o.attack);
+      if (!g) { g = { title: `Attack on ${place(o.attack)}`, orders: [], attackOn: o.attack }; hits.set(o.attack, g); out.push(g); }
+      g.orders.push(o); continue;
+    }
     if (!id) { out.push({ title: "", orders: [o] }); continue; }
     let g = trips.get(id);
     if (!g) { g = { transportId: id, title: "", orders: [] }; trips.set(id, g); out.push(g); }
@@ -156,6 +168,19 @@ export function cancelOrder(game: GameState, history: GameState[], acts: Action[
   }
   // chat is not part of the replay; keep the live conversation.
   return { game: { ...g, chat: game.chat }, history: hist, acts: kept, dropped, returnTo: mine?.role === "load" ? mine.transportId : undefined };
+}
+
+/**
+ * Cancel several planned orders at once (e.g. a whole assault on one zone). Orders that depended on them go too.
+ * Goes from the latest down so the other indices stay valid.
+ */
+export function cancelOrders(game: GameState, history: GameState[], acts: Action[], indices: number[]): CancelResult {
+  let cur: CancelResult = { game, history, acts, dropped: [] };
+  for (const i of [...new Set(indices)].sort((a, b) => b - a)) {
+    const r = cancelOrder(cur.game, cur.history, cur.acts, i);
+    cur = { ...r, dropped: [...cur.dropped, ...r.dropped], returnTo: r.returnTo ?? cur.returnTo };
+  }
+  return cur;
 }
 
 const LABEL: Record<string, string> = { aa_gun: "Anti Air Gun", mobile_aa_gun: "Mobile Anti Air Gun" };

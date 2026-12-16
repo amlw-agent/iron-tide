@@ -12,6 +12,8 @@ struct GameView: View {
     @State private var folded = false
     @State private var endReportShown = false
     @State private var drawer = Drawer.peek
+    /// How the panel stood before an attack plan opened it for its confirm card.
+    @State private var beforePlan: (drawer: Drawer, hidden: Bool)?
     @GestureState private var drag: CGFloat = 0
     @Environment(\.preferredPencilDoubleTapAction) private var doubleTapAction
     @Environment(\.preferredPencilSqueezeAction) private var squeezeAction
@@ -30,14 +32,23 @@ struct GameView: View {
         .onPencilDoubleTap { _ in if doubleTapAction != .ignore { undo() } }
         .onPencilSqueeze { phase in if case .ended = phase, squeezeAction != .ignore { undo() } }
         .onChange(of: game.panel.location?.id) { _, id in
-            if id != nil, drawer == .peek { withAnimation(.snappy) { drawer = .half } }
+            if id != nil, drawer == .peek, game.moveTray == nil { withAnimation(.snappy) { drawer = .half } }
         }
         .onChange(of: game.map.targets.isEmpty) { _, none in
             // make room to tap a destination once units are picked
             if !none, drawer != .peek, (game.panel.location?.picked ?? 0) > 0 || game.header.phase == "deploy" { withAnimation(.snappy) { drawer = .peek } }
         }
         .onChange(of: game.panel.plan != nil) { _, planning in
-            if planning { withAnimation(.snappy) { drawer = .half } }
+            withAnimation(.snappy) {
+                if planning {
+                    beforePlan = (drawer, panelHidden)
+                    drawer = .half; panelHidden = false
+                } else if let before = beforePlan {
+                    // tuck the panel away again if it was closed, as on the web
+                    (drawer, panelHidden) = before
+                    beforePlan = nil
+                }
+            }
         }
         .overlay {
             if let r = game.panel.researchResult { ResearchDialog(r: r) { store.send(["kind": "closeResearch"]) } }
@@ -71,9 +82,12 @@ struct GameView: View {
             let panelWidth = book.map { geo.size.width - $0.maxX } ?? min(360, max(geo.size.width >= 800 ? 330 : 290, geo.size.width * 0.32))
             let lower = table.map { geo.size.height - $0.maxY }
             let height = lower ?? drawerHeight(geo.size.height)
+            // Panel closed (hidden sidebar, or the phone's drawer at its peek): moving is done on the map with the tray.
+            let tray = game.moveTray.flatMap { (wide ? panelHidden : drawer == .peek && lower == nil) ? $0 : nil }
+            let closedMoving = game.header.human && ["combat_move", "noncombat"].contains(game.header.phase) && game.panel.plan == nil && (wide ? panelHidden : drawer == .peek && lower == nil)
             let covered = UIEdgeInsets(
                 top: safe.top + barHeight, left: safe.leading,
-                bottom: safe.bottom + (wide ? 0 : lower ?? drawerHeight(geo.size.height, .peek)),
+                bottom: safe.bottom + (wide ? 0 : lower ?? drawerHeight(geo.size.height, .peek)) + (tray != nil ? 130 : 0),
                 right: safe.trailing + (wide && !panelHidden ? book.map { geo.size.width - $0.minX } ?? panelWidth : 0))
 
             ZStack(alignment: .top) {
@@ -82,6 +96,26 @@ struct GameView: View {
 
                 TopBar(store: store, game: game, compact: geo.size.width < 700, short: geo.size.height < 500, sheet: $sheet, panelHidden: wide ? $panelHidden : nil)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+
+                if let tray {
+                    MoveTray(store: store, loc: tray, onOrders: { withAnimation(.snappy) { if wide { panelHidden = false } else { drawer = .half } } })
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .padding(.leading, max(safe.leading, 8) + 8)
+                        .padding(.trailing, 186)
+                        .padding(.bottom, (wide ? max(safe.bottom, 0) : (lower ?? drawerHeight(geo.size.height, .peek))) + 8)
+                        .allowsHitTesting(true)
+                }
+
+                // The panel is where "Go to combat" lives, so with it closed the button rides the map's corner.
+                if closedMoving {
+                    let unlanded = game.panel.unlanded ?? []
+                    EndTurnButton(title: game.header.phase == "combat_move" ? "Go to combat" : "Finish moves",
+                                  warning: unlanded.isEmpty ? nil : "Lose \(unlanded.count) aircraft") { store.send(["kind": "endPhase"]) }
+                        .frame(width: 170)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .padding(.trailing, max(safe.trailing, 8) + 8)
+                        .padding(.bottom, (wide ? max(safe.bottom, 0) : (lower ?? drawerHeight(geo.size.height, .peek))) + 8)
+                }
 
                 if wide {
                     if !panelHidden {

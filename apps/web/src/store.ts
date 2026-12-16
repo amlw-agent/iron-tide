@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCinematicBusy } from "./combat3d/busy";
 import { recordFinishedWar, humansOf } from "./profileStore";
-import { apply, botDefenderDive, botAction, cancelOrder, droppedSummary, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
+import { apply, botDefenderDive, botAction, cancelOrder, cancelOrders, droppedSummary, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 
 export type Controller = "human" | "bot";
 export interface Session { /** Identifies this war in the profile. Old saves get one when they finish. */ id?: string; game: GameState; history: GameState[]; /** acts[i] is the action applied on history[i]; lets a single planned move be cancelled */ acts?: Action[]; controllers: Record<PowerId, Controller> }
@@ -81,11 +81,11 @@ export function useGame() {
   }, []);
 
   /** Cancel one planned order; later orders that depend on it are cancelled too and the player is told which. */
-  const cancelAt = useCallback((i: number, onLoadCancelled?: (transportId: string, game: GameState) => void): boolean => {
+  const cancelAt = useCallback((i: number | number[], onLoadCancelled?: (transportId: string, game: GameState) => void): boolean => {
     const cur = ref.current;
     if (!cur) return false;
     try {
-      const r = cancelOrder(cur.game, cur.history, cur.acts ?? [], i);
+      const r = Array.isArray(i) ? cancelOrders(cur.game, cur.history, cur.acts ?? [], i) : cancelOrder(cur.game, cur.history, cur.acts ?? [], i);
       const next = { ...cur, game: r.game, history: r.history, acts: r.acts };
       ref.current = next; setSession(next);
       if (r.dropped.length) say(droppedSummary(cur.game, r.dropped));
@@ -128,6 +128,6 @@ export function useGame() {
 
 export interface RemoteInfo { mine: PowerId[]; names: Record<PowerId, string | null>; deadline: string | null; inviteCode?: string; onExit: () => void }
 export interface GameApi {
-  session: Session | null; act: (a: Action, quiet?: boolean) => boolean; undo: () => void; cancelAt?: (i: number, onLoadCancelled?: (transportId: string, game: GameState) => void) => boolean; quit: () => void;
+  session: Session | null; act: (a: Action, quiet?: boolean) => boolean; undo: () => void; cancelAt?: (i: number | number[], onLoadCancelled?: (transportId: string, game: GameState) => void) => boolean; quit: () => void;
   toast: string | null; say: (m: string) => void; setController: (p: PowerId, c: Controller) => void; isBot: boolean;
 }
