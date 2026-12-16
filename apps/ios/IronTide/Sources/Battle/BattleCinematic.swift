@@ -31,7 +31,9 @@ struct BattleCinematic: View {
             VStack(spacing: 10) {
                 header
                 Spacer()
-                if hud.finished { result } else { if item.scene2d != nil { diceTrays } else { dice }; controls }
+                if hud.finished { result }
+                else if item.scene2d != nil { diceTrays.overlay(alignment: .bottom) { controls2D } } // like the web board: the controls sit between the two trays, so nothing stacks above them
+                else { dice; controls }
             }
             .padding(12)
             .foregroundStyle(.white)
@@ -95,7 +97,7 @@ struct BattleCinematic: View {
     /// 2D board: each side's dice tray sits in its own bottom corner and never changes size. A round with more dice than cells shows the latest ones and a tally;
     /// the expand button opens every die.
     private var diceTrays: some View {
-        let cellH: CGFloat = compact ? 26 : 42
+        let cellH: CGFloat = compact ? 22 : 42
         return GeometryReader { g in
             HStack(alignment: .bottom, spacing: 8) {
                 DiceTray(tally: hud.diceAtk, name: store.powerName(item.replay.attackerOwner), color: store.color(item.replay.attackerOwner), cellH: cellH, tick: Int(hud.time * 14), open: openAll)
@@ -188,6 +190,17 @@ struct BattleCinematic: View {
         }
         .padding(.horizontal, 8).padding(.vertical, compact ? 2 : 3)
         .background(.black.opacity(compact ? 0.3 : 0.4), in: .rect(cornerRadius: 10))
+    }
+
+    /// 2D board controls: one speed button that cycles (as on the web board), the dice toggle and Skip, small enough for the gap between the trays on an iPhone.
+    private var controls2D: some View {
+        HStack(spacing: 6) {
+            Button("\(Int(hud.speed))×") { hud.speed = hud.speed == 1 ? 2 : hud.speed == 2 ? 4 : 1 }.buttonStyle(.brass)
+                .accessibilityLabel("Playback speed \(Int(hud.speed))")
+            Button { animatedDice.toggle() } label: { Label(animatedDice ? "On" : "Off", systemImage: "dice") }
+                .buttonStyle(.brass(on: animatedDice)).accessibilityLabel(animatedDice ? "Animated dice on" : "Animated dice off")
+            Button("Skip", systemImage: "forward.end.fill") { store.send(["kind": "replayDone"]) }.buttonStyle(.brass)
+        }
     }
 
     private var controls: some View {

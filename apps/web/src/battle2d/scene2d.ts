@@ -103,7 +103,7 @@ export function unproject(px: number, py: number): [number, number] {
 const ROWK = PPU * SE * ISO.k * CA;
 const sumAt = (py: number) => (py - H / 2) / ROWK + W / 2 + H / 2;
 /** Keeps the fighting clear of the title (top) and the dice (bottom): the flat y range a column at `x` may use so that its picture rows stay on the open part of the board. */
-export const SAFE_TOP = 250, SAFE_TOP_AIR = 400, SAFE_BOTTOM = 715;
+export const SAFE_TOP = 250, SAFE_TOP_AIR = 400, SAFE_BOTTOM = 660;
 function band(x: number, air: boolean, ymin = 90, ymax = H - 90): [number, number] {
   const hi = Math.min(ymax, sumAt(SAFE_BOTTOM) - x);
   const lo = Math.min(Math.max(ymin, sumAt(air ? SAFE_TOP_AIR : SAFE_TOP) - x), hi - 40);
