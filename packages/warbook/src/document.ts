@@ -67,7 +67,7 @@ export function buildWarReportHtml(g: GameState, opt: ReportOptions): string {
   const foes = POWERS.filter((p) => RULES.factions[p].team !== team);
   const ps = powerStats(g), ts = teamStats(g), row = (p: PowerId) => ps.find((x) => x.power === p)!;
   const last = seasonOf(g.round), first = seasonOf(1);
-  const mine = warTotals(g, [v]), side = warTotals(g, allies);
+  const mine = warTotals(g, commanded), side = warTotals(g, allies);
   const when = new Date(opt.finishedAt);
   const dateText = isNaN(+when) ? "" : when.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const verdictText = verdict === "win" ? "VICTORY" : verdict === "loss" ? "DEFEAT" : "STALEMATE";
@@ -152,7 +152,7 @@ tr.me{background:#fff3c4}td.z{color:#b3a581}.good{color:#2e7d4f}.bad{color:#b039
 <section class="sheet">
   <h2>The outcome</h2>
   <p><b>${verdictText}.</b> ${esc(resultLine)} You commanded ${esc(listNames)} for the ${team}.</p>
-  <div class="kpis"><div class="kpi"><b>${al.vp}–${ax.vp}</b><span>Victory points (Allies–Axis)</span></div><div class="kpi"><b>${row(v).regions}</b><span>Territories held</span></div><div class="kpi"><b>${mine.spent.total}</b><span>Credits spent</span></div><div class="kpi"><b>${mine.lostUnits}</b><span>Units lost</span></div></div>
+  <div class="kpis"><div class="kpi"><b>${al.vp}–${ax.vp}</b><span>Victory points (Allies–Axis)</span></div><div class="kpi"><b>${commanded.reduce((n, p) => n + row(p).regions, 0)}</b><span>Territories held</span></div><div class="kpi"><b>${mine.spent.total}</b><span>Credits spent</span></div><div class="kpi"><b>${mine.lostUnits}</b><span>Units lost</span></div></div>
   <h2>Final map</h2>
   ${mapSvg(g, opt.geometry)}
   <div class="legend">${legend}</div>
