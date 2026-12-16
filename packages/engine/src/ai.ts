@@ -79,6 +79,45 @@ function seaDistance(from: Iterable<string>): Map<string, number> {
   }
   return d;
 }
+/**
+ * America's second front. While Japan still has industry, the US bot keeps a share of its forces in the Pacific:
+ * it builds them on the West Coast and aims its Pacific ships and transports at Japan instead of the nearest enemy.
+ */
+const PACIFIC = {
+  power: "A" as PowerId, rival: "J" as PowerId, port: "pacific_slope",
+  /** Share of each arm (warships, transports, army and air force) built for the Pacific. */
+  share: { warship: 0.45, transport: 0.4, army: 0.3 },
+  zones: new Set([
+    "yellow_sea", "e_china", "japan_sea", "okhotsk", "jp_east", "nw_pac", "marianas", "n_pac", "bering", "aleutians", "gulf_alaska",
+    "pac_coast", "pac_n1", "pac_n2", "pac_n3", "pac_n4", "midway", "e_pac", "mex_pac", "hawaii", "c_pac", "wake", "pan_pac", "pac_eq_e",
+    "carolines", "peru", "s_pac_e", "s_pac_c", "s_pac_w", "chile", "s_pac_s", "s_china", "celebes", "arafura", "coral", "tasman", "java_sea",
+  ]),
+  home: new Set(["pacific_slope", "sunward_isles", "northern_cape"]),
+};
+const pacificWar = (s: GameState) =>
+  s.active === PACIFIC.power && s.owners[PACIFIC.port] === s.active && hasFacility(s, PACIFIC.port)
+  && Object.keys(facilityMap(s)).some((id) => s.owners[id] === PACIFIC.rival);
+const inPacific = (u: Unit) => PACIFIC.zones.has(u.loc) || PACIFIC.home.has(u.loc);
+/** Sea zones where the Pacific fleet has work: Japanese coasts and Japanese ships. */
+function rivalWaters(s: GameState): string[] {
+  const coasts = Object.keys(RULES.regions).filter((id) => s.owners[id] === PACIFIC.rival).flatMap((id) => regionCoast(id)).filter((z) => PACIFIC.zones.has(z));
+  const ships = s.units.filter((u) => u.owner === PACIFIC.rival && isShip(u) && PACIFIC.zones.has(u.loc)).map((u) => u.loc);
+  return [...coasts, ...ships];
+}
+/** Should the next unit of this kind be built on the West Coast? */
+function buildsWest(s: GameState, type: UnitType): boolean {
+  if (!pacificWar(s)) return false;
+  const arm = (ty: UnitType) => (def(ty).dom !== "sea" ? "army" : ty === "transport" ? "transport" : "warship");
+  const kind = arm(type);
+  let west = 0, all = 0;
+  for (const u of s.units) {
+    if (u.owner !== s.active || arm(u.type) !== kind) continue;
+    all += def(u.type).cost;
+    if (inPacific(u)) west += def(u.type).cost;
+  }
+  return west < (all + def(type).cost) * PACIFIC.share[kind];
+}
+
 const myHubCoasts = (s: GameState) =>
   Object.keys(facilityMap(s)).filter((id) => s.owners[id] === s.active).flatMap((id) => regionCoast(id));
 /** Sea zones beside enemy-held coast: where invasions and fleets want to go. */
@@ -324,7 +363,7 @@ function embarkStep(s: GameState): Action | null {
     const fit = (us: Unit[]) => { const out: Unit[] = []; for (const u of us) if (out.length < room && cargoFits(cargoOf(s, tr.id).map((c) => c.type), [...out.map((x) => x.type), u.type])) out.push(u); return out; };
     const worth = (us: Unit[]) => fit(us).reduce((n, u) => n + def(u.type).atk, 0);
     for (const r of coastRegions(tr.loc)) {
-      if (regionTeam(s, r) !== t || (front.get(r) ?? 99) <= 1) continue;
+      if (regionTeam(s, r) !== t || ((front.get(r) ?? 99) <= 1 && !(r === PACIFIC.port && pacificWar(s)))) continue;
       const here = unitsAt(s, r).filter((u) => u.owner === p && u.moves > 0 && CARGO.includes(u.type) && moveTargets(s, u).has(tr.loc));
       const free = spare(s, here, t).sort((a, b) => def(b.type).atk - def(a.type).atk || a.id.localeCompare(b.id));
       if (worth(free) > worth(pool)) pool = free;
@@ -361,10 +400,14 @@ function convoyStep(s: GameState): Action | null {
   }
   const home = seaDistance(myHubCoasts(s));
   const war = seaDistance([...enemyCoasts(s, t), ...[...places].flatMap((r) => regionCoast(r))]);
+  const rival = pacificWar(s) ? rivalWaters(s) : [];
+  const pacHome = seaDistance(regionCoast(PACIFIC.port));
+  const pacWar = seaDistance(rival);
   for (const tr of mine) {
     if (tr.moves <= 0) continue;
     const loaded = aboard(s, tr).length > 0;
-    const dist = loaded ? war : home;
+    const pac = rival.length > 0 && inPacific(tr);
+    const dist = loaded ? (pac ? pacWar : war) : pac ? pacHome : home;
     const here = dist.get(tr.loc) ?? 99;
     const opts = [...moveTargets(s, tr)].filter(([z]) => (dist.get(z) ?? 99) < here && !threatened(s, z, t)).sort((a, b) => dist.get(a[0])! - dist.get(b[0])!);
     if (opts[0]) return move([tr], opts[0][0]);
@@ -545,8 +588,11 @@ function supportStep(s: GameState): Action {
     for (let i = 0; i < q.length; i++) for (const n of walkNeighbors(s, q[i]!)) if (s.owners[n] === p && !portDist.has(n)) { portDist.set(n, portDist.get(q[i]!)! + 1); q.push(n); }
   }
   const goal = (r: string) => Math.min(front.get(r) ?? 99, overseas ? (portDist.get(r) ?? 99) + 1 : 99);
+  const pacific = pacificWar(s);
   for (const u of s.units) {
     if (u.owner !== p || !isLand(u) || u.loadedOn || u.moves <= 0) continue;
+    // troops raised for the Pacific wait on the West Coast for their ships
+    if (pacific && u.loc === PACIFIC.port) continue;
     const here = goal(u.loc);
     if (here <= 1) continue;
     if (!spare(s, [u], t).length) continue;
@@ -562,12 +608,18 @@ function supportStep(s: GameState): Action {
   const home = seaDistance(myHubCoasts(s));
   const enemy = seaDistance(enemyCoasts(s, t));
   // warships: shield transports and home ports, otherwise press toward enemy coasts in company
-  const mine = s.units.filter((u) => u.owner === p && isShip(u) && u.type !== "transport");
-  const escortees = s.units.filter((u) => u.owner === p && u.type === "transport").map((u) => u.loc);
-  const guard = escortees.length ? seaDistance(escortees) : home;
+  const rival = pacific ? rivalWaters(s) : [];
+  // with a war on in two oceans, each fleet answers for its own
+  const fleets = rival.length
+    ? [{ pac: true, at: (u: Unit) => inPacific(u) }, { pac: false, at: (u: Unit) => !inPacific(u) }]
+    : [{ pac: false, at: (_: Unit) => true }];
+  for (const fleet of fleets) {
+  const mine = s.units.filter((u) => u.owner === p && isShip(u) && u.type !== "transport" && fleet.at(u));
+  const escortees = s.units.filter((u) => u.owner === p && u.type === "transport" && fleet.at(u)).map((u) => u.loc);
+  const guard = escortees.length ? seaDistance(escortees) : fleet.pac ? seaDistance(regionCoast(PACIFIC.port)) : home;
   const strength = power(mine, true);
-  const enemyStrength = power(s.units.filter((u) => isShip(u) && u.owner !== "N" && unitTeam(u) !== t && u.type !== "transport"), false);
-  const goalMap = strength > enemyStrength * 0.6 && !escortees.length ? enemy : guard;
+  const enemyStrength = power(s.units.filter((u) => isShip(u) && u.owner !== "N" && unitTeam(u) !== t && u.type !== "transport" && fleet.at(u)), false);
+  const goalMap = strength > enemyStrength * 0.6 && !escortees.length ? (fleet.pac ? seaDistance(rival) : enemy) : guard;
   for (const u of mine) {
     if (u.moves <= 0) continue;
     const here = goalMap.get(u.loc) ?? 99;
@@ -575,6 +627,7 @@ function supportStep(s: GameState): Action {
     const opts = [...moveTargets(s, u)].filter(([z]) => isSea(z) && (goalMap.get(z) ?? 99) < here && !threatened(s, z, t, unitsAt(s, z).filter((x) => unitTeam(x) === t).concat(u)))
       .sort((a, b) => goalMap.get(a[0])! - goalMap.get(b[0])!);
     if (opts[0]) return move([u], opts[0][0]);
+  }
   }
   return { type: "endPhase" };
 }
@@ -609,7 +662,9 @@ export function botAction(s: GameState, style: BotStyle = DEFAULT_STYLE): Action
         const d = def(next);
         const front = frontDistance(s, t);
         const urgent = (h: string) => (d.dom === "land" && shortfall(s, h, t, unitsAt(s, h).filter((x) => unitTeam(x) === t && !isShip(x))) ? 0 : 1);
-        const spots = deployOptions(s, next).filter((o) => o.ok).sort((a, b) => urgent(a.hub) - urgent(b.hub) || (front.get(a.hub) ?? 99) - (front.get(b.hub) ?? 99));
+        const west = buildsWest(s, next);
+        const pref = (h: string) => (p !== PACIFIC.power || (h === PACIFIC.port) === west ? 0 : 1);
+        const spots = deployOptions(s, next).filter((o) => o.ok).sort((a, b) => urgent(a.hub) - urgent(b.hub) || pref(a.hub) - pref(b.hub) || (front.get(a.hub) ?? 99) - (front.get(b.hub) ?? 99));
         const o = spots[0];
         if (!o) continue;
         if (d.dom !== "sea") return { type: "deploy", unit: next, at: o.hub };
