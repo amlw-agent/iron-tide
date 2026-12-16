@@ -123,8 +123,8 @@ private struct FlowLayout: Layout {
         var documents: [CGPDFDocument] = []   // a CGPDFPage is only valid while its document is alive
         for r in sheets {
             let config = WKPDFConfiguration()
-            config.rect = CGRect(x: r[0], y: r[1], width: r[2], height: r[3])
-            let pdf = try await web.pdf(configuration: config)
+            config.__rect = CGRect(x: r[0], y: r[1], width: r[2], height: r[3])
+            let pdf = try await capture(web, config)
             guard let provider = CGDataProvider(data: pdf as CFData), let doc = CGPDFDocument(provider), let p = doc.page(at: 1) else { throw Timeout() }
             documents.append(doc); captures.append(p)
         }
@@ -147,6 +147,16 @@ private struct FlowLayout: Layout {
                     c.drawPDFPage(p)
                     c.restoreGState()
                 }
+            }
+        }
+    }
+
+    /// The Objective-C call (and `__rect` above), on purpose: WebKit's Swift versions live in libswiftWebKit.dylib, which
+    /// older iOS 18 runtimes don't have, so using them stops the app from launching there.
+    private static func capture(_ web: WKWebView, _ config: WKPDFConfiguration) async throws -> Data {
+        try await withCheckedThrowingContinuation { done in
+            web.__createPDF(with: config) { data, error in
+                if let data { done.resume(returning: data) } else { done.resume(throwing: error ?? Timeout()) }
             }
         }
     }

@@ -84,6 +84,7 @@
 		454083D7C835731E18AC0DF9 /* b2d_G_submarine_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 08FD12DA7CEFF76F5F8CAC63 /* b2d_G_submarine_l.webp */; };
 		454F741756A7E009246B7530 /* b2d_G_battleship_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 020EBC0C224E936180E83125 /* b2d_G_battleship_r.webp */; };
 		4601784ABFB262229E30D41A /* b2d_N_bomber_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = FFF6A928AFB2CEFDF2C5092D /* b2d_N_bomber_l.webp */; };
+		46B7CA8511DB44058AA14356 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5C22FAD64AB23208F6AC1866 /* WebKit.framework */; };
 		476700D8533BCE78D0E07EA2 /* b2d_J_transport_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = C9F8E3009EBA419C453B1B14 /* b2d_J_transport_l.webp */; };
 		48882A1CCF2A0F57734374AD /* env_tree_olive.png in Resources */ = {isa = PBXBuildFile; fileRef = 90AA52603522C2C137CC679A /* env_tree_olive.png */; };
 		488B9970E34E276EBD7E8B3E /* piece_A_aa_gun.png in Resources */ = {isa = PBXBuildFile; fileRef = F057C049FAEA9901BBCDD236 /* piece_A_aa_gun.png */; };
@@ -448,6 +449,7 @@
 		5B45E036279C5687234438E8 /* b2d_N_infantry_r.webp */ = {isa = PBXFileReference; path = b2d_N_infantry_r.webp; sourceTree = "<group>"; };
 		5BD4482BA9C703F2CF60B970 /* b2d_B_fighter_l.webp */ = {isa = PBXFileReference; path = b2d_B_fighter_l.webp; sourceTree = "<group>"; };
 		5BDB8FC4D9ED7C9F72291E70 /* b2d_A_fighter_r.webp */ = {isa = PBXFileReference; path = b2d_A_fighter_r.webp; sourceTree = "<group>"; };
+		5C22FAD64AB23208F6AC1866 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		5C677C20527C7E44B13BF66A /* b2d_B_infantry_l.webp */ = {isa = PBXFileReference; path = b2d_B_infantry_l.webp; sourceTree = "<group>"; };
 		5C96F1E5A49EB548BB3CEC98 /* b2d_A_cruiser_r.webp */ = {isa = PBXFileReference; path = b2d_A_cruiser_r.webp; sourceTree = "<group>"; };
 		5C9DE75B2B44AAF39C7D8DC2 /* b2d_A_carrier_l.webp */ = {isa = PBXFileReference; path = b2d_A_carrier_l.webp; sourceTree = "<group>"; };
@@ -643,6 +645,17 @@
 		FFD4976A2BED7B448E300EF7 /* b2d_R_fighter_r.webp */ = {isa = PBXFileReference; path = b2d_R_fighter_r.webp; sourceTree = "<group>"; };
 		FFF6A928AFB2CEFDF2C5092D /* b2d_N_bomber_l.webp */ = {isa = PBXFileReference; path = b2d_N_bomber_l.webp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C9FA2609FA34D1D7AA387D2E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				46B7CA8511DB44058AA14356 /* WebKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		0F4025A16083F51947376EF4 /* Generated */ = {
@@ -843,6 +856,14 @@
 			path = Map;
 			sourceTree = "<group>";
 		};
+		9AAA8AE4B0CFF1642C039213 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				5C22FAD64AB23208F6AC1866 /* WebKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		AAD2652D2E09F6F8D583860C /* IronTideTests */ = {
 			isa = PBXGroup;
 			children = (
@@ -860,6 +881,7 @@
 				AAD2652D2E09F6F8D583860C /* IronTideTests */,
 				48C5DBDB59FDCBC599245055 /* Resources */,
 				1321267D27095C7CFA773C84 /* Sources */,
+				9AAA8AE4B0CFF1642C039213 /* Frameworks */,
 				41C1E77568A0C97314FCCDFE /* Products */,
 			);
 			sourceTree = "<group>";
@@ -1121,6 +1143,7 @@
 			buildPhases = (
 				6308C4911997DAA71356A0CA /* Sources */,
 				B327F9C3C04B7822DBBF23B3 /* Resources */,
+				C9FA2609FA34D1D7AA387D2E /* Frameworks */,
 			);
 			buildRules = (
 			);
