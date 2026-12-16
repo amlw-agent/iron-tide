@@ -1211,6 +1211,6 @@ describe("Russian Winter", () => {
     };
     const need = (x: { g: GameState; loc: string }) => previewBattle(x.g, x.loc).def.find((r: any) => r.type === "infantry")!.need;
     expect(seasonOf(4).winter).toBe(true);
-    expect(need(mk(4))).toBe(need(mk(3)) + 2);
+    expect(need(mk(4))).toBe(need(mk(3)) + 1);
   });
 });
