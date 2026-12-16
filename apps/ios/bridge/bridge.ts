@@ -468,7 +468,7 @@ function handle(e: any) {
 
 interface Row { key: string; ids: string[]; owner: string; type: UnitType; label: string; detail: string; stats: string; selected: number; max: number; movable: boolean; mine: boolean }
 function locationRows(game: GameState, loc: string): Row[] {
-  const here = game.units.filter((u) => u.loc === loc);
+  const here = game.units.filter((u) => u.loc === loc && !(u.submerged && powerTeam(u.owner as PowerId) !== powerTeam(game.active)));
   const canMove = human() && (game.phase === "combat_move" || game.phase === "noncombat" || game.phase === "combat");
   const groups = new Map<string, Unit[]>();
   for (const u of here) {

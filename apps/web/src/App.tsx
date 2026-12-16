@@ -528,7 +528,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
   mode: "move" | "uk"; setMode: (m: "move" | "uk") => void; act: (a: Action) => boolean;
 }) {
   const reg = RULES.regions[loc];
-  const here = game.units.filter((u) => u.loc === loc);
+  const here = game.units.filter((u) => u.loc === loc && !(u.submerged && powerTeam(u.owner as PowerId) !== powerTeam(game.active)));
   const mine = (u: Unit) => u.owner === game.active;
   const canMove = human && (game.phase === "combat_move" || game.phase === "noncombat" || (game.phase === "combat"));
   const groups = new Map<string, Unit[]>();
