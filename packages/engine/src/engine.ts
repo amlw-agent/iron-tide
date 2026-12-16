@@ -5,7 +5,7 @@ import {
   incomeOf, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, seasonOf, lendLeaseStatus, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
 } from "./query";
-import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless, submergeable } from "./combat";
+import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless, submergeable, defenderShouldDive } from "./combat";
 import { luckOf } from "./luck";
 import { recordLoot } from "./profit";
 import { revealTech } from "./reveal";
@@ -657,6 +657,12 @@ function doUkShip(s: GameState, id: string, to: string) {
   u!.loc = to; u!.moves = 0; s.ukSeaUsed = true;
 }
 
+/** After a fight action, a bot-controlled defender dives its subs when losing (shared by web and iOS). */
+export function botDefenderDive(game: GameState, a: Action, isBot: (p: PowerId) => boolean): GameState {
+  if (a.type !== "fight" || !pendingBattles(game).includes(a.loc) || !defenderShouldDive(game, a.loc)) return game;
+  const owner = submergeable(game, a.loc, "defender")[0]!.owner as PowerId;
+  return isBot(owner) ? apply(game, { type: "submerge", loc: a.loc, side: "defender" }) : game;
+}
 export { pendingBattles, reachable };
 export function currentBattleLocs(s: GameState) { return pendingBattles(s); }
 void landNeighbors; void coastRegions; void unitTeam;

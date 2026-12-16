@@ -12,7 +12,7 @@ const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replac
 const label = (t: UnitType) => (t === "aa_gun" ? "Anti Air Gun" : t === "mobile_aa_gun" ? "Mobile Anti Air Gun" : t.replace("_", " "));
 const owner = (o: PowerId | "N") => (o === "N" ? "Neutral" : RULES.factions[o].name);
 
-export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameState; loc: string; act: (a: Action) => boolean; onClose: () => void; onNext: () => void }) {
+export function BattleModal({ game, loc, act, onClose, onNext, defenderHuman }: { game: GameState; loc: string; act: (a: Action) => boolean; onClose: () => void; onNext: () => void; defenderHuman?: boolean }) {
   const [fast, setFast] = useState(() => localStorage.getItem("ironTide.fast") === "1");
   const [rolling, setRolling] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -104,6 +104,9 @@ export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameSta
               })()}
               {live.round > 0 && submergeable(game, loc, "attacker").length > 0 && (
                 <button onClick={() => { if (act({ type: "submerge", loc, side: "attacker" })) onClose(); }} disabled={rolling} title="Your submarines dive out of the fight and stay hidden until they sail again">Submerge subs ({submergeable(game, loc, "attacker").length})</button>
+              )}
+              {defenderHuman && live.round > 0 && submergeable(game, loc, "defender").length > 0 && (
+                <button onClick={() => { if (act({ type: "submerge", loc, side: "defender" })) onClose(); }} disabled={rolling} title="The defending submarines dive out of the fight and stay hidden">Defender subs dive ({submergeable(game, loc, "defender").length})</button>
               )}
               <button className="primary" onClick={() => fight("round")} disabled={rolling}>{live.round === 0 ? "Begin battle" : "Press the attack"}</button>
             </>

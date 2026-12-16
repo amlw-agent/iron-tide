@@ -513,6 +513,9 @@ struct BattleBoard: View {
                 if battle.canSubmerge > 0 {
                     Button("Submerge subs (\(battle.canSubmerge))") { store.send(["kind": "submerge", "loc": battle.loc]) }.buttonStyle(.brass)
                 }
+                if battle.canSubmergeDef > 0 {
+                    Button("Defender subs dive (\(battle.canSubmergeDef))") { store.send(["kind": "submerge", "loc": battle.loc, "side": "defender"]) }.buttonStyle(.brass)
+                }
                 Button("Fight to the end") { store.send(["kind": "fight", "loc": battle.loc, "mode": "all"]) }.buttonStyle(.brass)
             } else {
                 Button { store.send(battle.next.map { ["kind": "openBattle", "loc": $0] } ?? ["kind": "closeBattle"]) } label: {

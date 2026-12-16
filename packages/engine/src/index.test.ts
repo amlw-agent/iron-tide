@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botAction, hasReturn, carrierCanCatch, hostileAt, seaNeighbors, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter, diaryView } from "./index";
+import { botDefenderDive, botAction, hasReturn, carrierCanCatch, hostileAt, seaNeighbors, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter, diaryView } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -801,6 +801,19 @@ describe("ship deploy and transport loading (regressions)", () => {
     const s2 = apply(s, { type: "submerge", loc: "med_e", side: "defender" } as any);
     expect(s2.units.find((u) => u.id === sub.id)!.submerged).toBe(true);
     expect(hostileAt(s2, "med_e", "Allies").some((u) => u.id === sub.id)).toBe(false);
+  });
+
+  it("a bot defender dives its subs when outgunned", () => {
+    let s = ukTurn();
+    s = toPhase(s, "combat_move");
+    s.units = s.units.filter((u) => !(u.loc === "med_e" && u.type === "destroyer"));
+    s.battles["med_e"] = { round: 1, done: false } as any;
+    s.phase = "combat";
+    const cr = unitsAt(s, "med_e").find((u) => u.type === "cruiser" && u.owner === "B")!;
+    cr.from = "med_c";
+    const out = botDefenderDive(s, { type: "fight", loc: "med_e", mode: "round" } as any, (p) => p === "G");
+    expect(out.units.some((u) => u.type === "submarine" && u.loc === "med_e" && u.submerged)).toBe(true);
+    expect(botDefenderDive(s, { type: "fight", loc: "med_e", mode: "round" } as any, () => false)).toBe(s);
   });
 
   it("explains why boarding is refused", () => {

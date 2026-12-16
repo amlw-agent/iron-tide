@@ -137,6 +137,13 @@ export function submergeable(s: GameState, loc: string, side: "attacker" | "defe
   if (theirs.some((u) => u.type === "destroyer")) return [];
   return mine.filter((u) => u.type === "submarine");
 }
+/** Simple bot rule for the defender: dive when the defending fleet is worth less than the attackers. */
+export function defenderShouldDive(s: GameState, loc: string): boolean {
+  if (!submergeable(s, loc, "defender").length) return false;
+  const { atk, dfn } = battleSides(s, loc);
+  const worth = (us: Unit[]) => us.reduce((n, u) => n + def(u.type).cost, 0);
+  return worth(dfn) < worth(atk);
+}
 export function battleSides(s: GameState, loc: string) {
   const team = powerTeam(s.active);
   const atk = s.units.filter((u) => u.loc === loc && !u.loadedOn && !u.raiding && !u.submerged && unitTeam(u) === team);

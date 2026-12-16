@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, idleAdvance, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, powerProfit, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, diaryView, teamOfPower, CHAT_MAX,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, botDefenderDive, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, diaryView, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import {
@@ -100,7 +100,7 @@ function act(a: Action, quiet = false): boolean {
   const cur = session!;
   if (cur.online && !cur.online.holdsTurn) { if (!quiet) say("It isn't your turn."); return false; }
   try {
-    const game = apply(cur.game, a);
+    const game = botDefenderDive(apply(cur.game, a), a, (p) => cur.controllers[p] === "bot");
     if (a.type === "chat") { cur.game = game; dirty = true; return true; } // talk never touches undo, as on the web
     let history = NO_UNDO.has(a.type) ? [] : [...cur.history.slice(-40), cur.game];
     if (a.type === "endPhase" && game.active !== cur.game.active) history = [];
@@ -444,7 +444,7 @@ function handle(e: any) {
     case "closeBattle": ui.battle = null; break;
     case "fight": act({ type: "fight", loc: e.loc, mode: e.mode }); break;
     case "retreat": retreat(e.loc, e.to); break;
-    case "submerge": act({ type: "submerge", loc: e.loc, side: "attacker" }); break;
+    case "submerge": act({ type: "submerge", loc: e.loc, side: e.side === "defender" ? "defender" : "attacker" }); break;
     case "keepLand": act({ type: "policy", policy: { attLandLast: e.on } }); break;
     case "botStep": botStep(); break;
     case "chatAs": if (speakers().includes(e.power)) ui.chatAs = e.power; break;
@@ -625,6 +625,7 @@ function battleView(game: GameState) {
     attacker: game.active, defender: live.def[0]?.owner ?? report?.start?.def[0]?.owner ?? "N",
     attUnits: units(live.att), defUnits: units(live.def),
     odds: pending ? sim(game, loc, 120) : null,
+    canSubmergeDef: pending && session!.controllers[(hostileAt(game, loc, powerTeam(game.active))[0]?.owner ?? game.active) as PowerId] === "human" ? submergeable(game, loc, "defender").length : 0,
     canSubmerge: pending ? submergeable(game, loc, "attacker").length : 0,
     canRetreat: pending && (game.battles[loc]?.round ?? 0) > 0 && retreatOptions(game, loc).length > 0,
     retreatTo: pending ? retreatOptions(game, loc).map((id: string) => ({ id, name: nm(id) })) : [],

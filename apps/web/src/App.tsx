@@ -339,7 +339,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
         <TechList game={game} />
       </Drawer>}
       {battleLoc && game.phase === "combat" && (
-        <BattleModal key={battleLoc} game={game} loc={battleLoc} act={act}
+        <BattleModal key={battleLoc} game={game} loc={battleLoc} act={act} defenderHuman={(() => { const d = hostileAt(game, battleLoc, powerTeam(game.active))[0]; return !!d && d.owner !== "N" && session.controllers[d.owner as PowerId] === "human"; })()}
           onClose={() => setBattleLoc(null)} onNext={() => { const p = pendingBattles(game).filter((l) => l !== battleLoc); setBattleLoc(p[0] ?? null); }} />
       )}
       {advanceAsk && <ConfirmAdvance ask={advanceAsk} onConfirm={doEndPhase} onCancel={() => setAdvanceAsk(null)} />}

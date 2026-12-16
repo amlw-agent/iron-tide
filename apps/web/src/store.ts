@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCinematicBusy } from "./combat3d/busy";
-import { apply, botAction, cancelOrder, droppedSummary, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
+import { apply, botDefenderDive, botAction, cancelOrder, droppedSummary, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 
 export type Controller = "human" | "bot";
 export interface Session { game: GameState; history: GameState[]; /** acts[i] is the action applied on history[i]; lets a single planned move be cancelled */ acts?: Action[]; controllers: Record<PowerId, Controller> }
@@ -51,7 +51,8 @@ export function useGame() {
     const cur = ref.current;
     if (!cur) return false;
     try {
-      const game = apply(cur.game, a);
+      let game = apply(cur.game, a);
+      game = botDefenderDive(game, a, (p) => cur.controllers[p] === "bot");
       const history = a.type === "chat" ? cur.history : NO_UNDO.has(a.type) ? [] : [...cur.history.slice(-80), cur.game];
       const finalHist = a.type === "endPhase" && game.active !== cur.game.active ? [] : history;
       const acts = a.type === "chat" ? cur.acts ?? [] : finalHist.length ? [...(cur.acts ?? []), a].slice(-finalHist.length) : [];

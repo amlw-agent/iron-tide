@@ -171,6 +171,7 @@ struct BattleVM: Decodable, Sendable {
     let sea, amphib, pending, canRetreat, keepLand: Bool
     let retreatTo: [RetreatDest]
     let canSubmerge: Int
+    let canSubmergeDef: Int
     let round: Int
     let attUnits, defUnits: [Units]
     let odds: Odds?
