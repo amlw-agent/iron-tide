@@ -1,5 +1,5 @@
 import { memo, useMemo } from "react";
-import { RULES, canalState, type GameState, type PowerId } from "@game/engine";
+import { RULES, CAPITALS, CAPITAL_NAMES, canalState, type GameState, type PowerId } from "@game/engine";
 import { barrierGeo, project, regionGeo } from "./geo";
 
 type Color = (p: PowerId | "N") => string;
@@ -23,6 +23,28 @@ export const ControlLayer = memo(function ControlLayer({ game, color, sx, detail
             <line x1={-7} y1={-9} x2={-7} y2={9} className="flagpole" />
             <path d="M-7 -9 H8 Q5.4 -5.2 8 -1.4 H-7 Z" fill={c} className="flagcloth" />
             <text x={0.5} y={-3.6} className="flagtxt" fill={darkText(c) ? "#2a1d00" : "#fff"}>{ABBR[o] ?? o}</text>
+          </g>
+        );
+      })}
+    </g>
+  );
+});
+
+/** Capital cities: a tower ringed in the capital's own power colour, filled with whoever holds it now. */
+export const CapitalLayer = memo(function CapitalLayer({ game, color, sx }: { game: GameState; color: Color; sx: number }) {
+  return (
+    <g pointerEvents="none" className="capitallayer">
+      {(Object.keys(CAPITALS) as PowerId[]).map((p) => {
+        const r = regionGeo.find((g) => g.id === CAPITALS[p]);
+        if (!r) return null;
+        const holder = game.owners[r.id] as PowerId | "N";
+        const lost = holder !== p;
+        return (
+          <g key={p} transform={`translate(${r.x - 17 * sx} ${r.y - 15 * sx}) scale(${sx * 1.1})`}>
+            <title>{`${CAPITAL_NAMES[p]}, capital of ${RULES.factions[p].name}${lost ? `: held by ${holder === "N" ? "no one" : RULES.factions[holder].name}, so ${RULES.factions[p].name} collects half income` : ""}`}</title>
+            <circle r={8.2} fill="#f6ecd2" stroke={color(p)} strokeWidth={2.2} strokeDasharray={lost ? "3 2" : undefined} />
+            <path d="M-4.5 4.5 V-1 H-2.8 V-3.2 H-1.4 V-1 H1.4 V-3.2 H2.8 V-1 H4.5 V4.5 Z M-1.2 4.5 V1.5 H1.2 V4.5" fill={lost ? color(holder) : color(p)} stroke="#2a1f10" strokeWidth={0.6} />
+            <path d="M0 -3.4 V-7 M0 -7 H2.8 L1.8 -5.6 L2.8 -4.4 H0" fill="none" stroke="#2a1f10" strokeWidth={0.7} />
           </g>
         );
       })}

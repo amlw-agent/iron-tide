@@ -1,10 +1,12 @@
 import { RULES, POWERS } from "./data";
-import { def, incomeOf, powerTeam, vpOf, hasFacility, hubCapacity, facilityMax } from "./query";
+import { def, incomeOf, holdsCapital, powerTeam, vpOf, hasFacility, hubCapacity, facilityMax } from "./query";
 import { isSea } from "./data";
 import type { GameState, PowerId, Team, UnitType } from "./types";
 
 export interface PowerStat {
   power: PowerId; team: Team; income: number; credits: number; regions: number; hubs: number; vp: number;
+  /** False while an enemy holds this power's capital (income is halved). */
+  capital: boolean;
   units: number; value: number; byType: Partial<Record<UnitType, number>>;
   land: number; air: number; sea: number; atkPower: number; defPower: number;
 }
@@ -24,7 +26,7 @@ export function powerStats(s: GameState): PowerStat[] {
     return {
       power: p, team: powerTeam(p), income: incomeOf(s, p), credits: s.credits[p], regions: regs.length,
       hubs: regs.filter(([id]) => hasFacility(s, id)).length, vp: regs.reduce((n, [id]) => n + RULES.regions[id]!.vp, 0),
-      units: mine.length, value, byType, land, air, sea, atkPower: atk, defPower: dfn,
+      capital: holdsCapital(s, p), units: mine.length, value, byType, land, air, sea, atkPower: atk, defPower: dfn,
     };
   });
 }

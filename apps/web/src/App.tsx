@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RULES, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, unitById,
-  OPTION_INFO, POWER_ABILITIES, type OptionKey, botChatter, visibleChat, teamOfPower,
+  OPTION_INFO, POWER_ABILITIES, CAPITAL_RULE, type OptionKey, botChatter, visibleChat, teamOfPower,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
 import { MapView, powerColor, unitAbbr } from "./MapView";
@@ -324,7 +324,8 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
       {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}>{game.winner && <button className="primary backmap" onClick={() => setSheet(null)}>← Back to the map</button>}<WarReport game={game} viewer={remote ? remote.mine[0] ?? null : human ? game.active : null} /></Drawer>}
       {sheet === "rules" && <div className="drawer rulebook-d"><div className="dh"><b>Rulebook</b><button onClick={() => setSheet("setup")}>✕</button></div><div className="db"><Rulebook /></div></div>}
       {sheet === "setup" && remote && <Drawer title="Game" onClose={() => setSheet(null)}>
-        <div className="players">{POWERS.map((p) => (
+        <p className="note"><b>{CAPITAL_RULE.title}.</b> {CAPITAL_RULE.text}</p>
+    <div className="players">{POWERS.map((p) => (
           <div key={p} className="prow"><i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}</span><small>{remote.names[p] ?? "Bot"}{remote.mine.includes(p) ? " (you)" : ""}</small></div>
         ))}</div>
         {remote.deadline && <p className="note">Turn passes automatically {new Date(remote.deadline).toLocaleString()}.</p>}

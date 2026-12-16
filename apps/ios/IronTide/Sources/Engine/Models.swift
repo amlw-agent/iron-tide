@@ -8,7 +8,11 @@ struct Rules: Decodable, Sendable {
     struct Ability: Decodable, Sendable, Identifiable { let id, name, text: String }
     let powers: [Power]
     let options: [Option]
+    struct Capital: Decodable, Sendable, Identifiable { let id, region, name: String }
+    struct CapitalRule: Decodable, Sendable { let title, text: String }
     let abilities: [Ability]
+    let capitals: [Capital]
+    let capitalRule: CapitalRule
     let regions: [String: Region]
     let seaNames: [String: String]
     /// Online games: for each number of players, the powers in each side a host can pick.
@@ -287,6 +291,7 @@ struct WarReportVM: Decodable, Sendable {
     struct Power: Decodable, Sendable, Identifiable {
         let id, name, team: String; let active: Bool
         let income, credits, regions, vp, hubs, units, value: Int
+        let capital: Bool
         let byType: [String: Int]
     }
     struct Tech: Decodable, Sendable, Identifiable { let id: String; let known, secret: [Item]; let mine: Bool }

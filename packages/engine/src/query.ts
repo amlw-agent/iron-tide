@@ -1,5 +1,5 @@
 import type { CanalDef } from "./data";
-import { RULES, POWERS, SEA_NAMES, teamOf, isSea, landNeighbors, landNeighborsAll, landNeighborsOpen, isClosed, seaNeighbors, coastRegions, regionCoast } from "./data";
+import { RULES, POWERS, CAPITALS, SEA_NAMES, teamOf, isSea, landNeighbors, landNeighborsAll, landNeighborsOpen, isClosed, seaNeighbors, coastRegions, regionCoast } from "./data";
 import type { GameState, Phase, PowerId, Team, Unit, UnitDef, UnitType } from "./types";
 
 export const def = (t: UnitType): UnitDef => RULES.units[t];
@@ -338,12 +338,16 @@ export function airSeaBlock(s: GameState, units: Unit[], to: string): string | n
     : `${nm} has room for only ${room} more aircraft on its carriers, but ${air.length} are moving there.`;
 }
 
+/** True while the power still holds its own capital city. */
+export const holdsCapital = (s: GameState, p: PowerId) => s.owners[CAPITALS[p]] === p;
+/** Without its capital a power collects only half its income, rounded down. */
+export const capitalIncome = (s: GameState, p: PowerId, gross: number) => holdsCapital(s, p) ? gross : Math.floor(gross / 2);
 export const incomeOf = (s: GameState, p: PowerId) => {
   let t = 0;
   for (const [id, r] of Object.entries(RULES.regions)) {
     if (s.owners[id] === p) t += r.income;
   }
-  return t;
+  return capitalIncome(s, p, t);
 };
 export const grossTeamIncome = (s: GameState, team: Team) =>
   POWERS.filter((p) => powerTeam(p) === team).reduce((a, p) => a + incomeOf(s, p), 0);
