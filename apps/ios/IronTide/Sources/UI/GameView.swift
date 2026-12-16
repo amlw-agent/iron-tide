@@ -12,6 +12,8 @@ struct GameView: View {
     @State private var folded = false
     @State private var endReportShown = false
     @State private var drawer = Drawer.peek
+    /// How the panel stood before an attack plan opened it for its confirm card.
+    @State private var beforePlan: (drawer: Drawer, hidden: Bool)?
     @GestureState private var drag: CGFloat = 0
     @Environment(\.preferredPencilDoubleTapAction) private var doubleTapAction
     @Environment(\.preferredPencilSqueezeAction) private var squeezeAction
@@ -37,7 +39,16 @@ struct GameView: View {
             if !none, drawer != .peek, (game.panel.location?.picked ?? 0) > 0 || game.header.phase == "deploy" { withAnimation(.snappy) { drawer = .peek } }
         }
         .onChange(of: game.panel.plan != nil) { _, planning in
-            if planning { withAnimation(.snappy) { drawer = .half; panelHidden = false } }
+            withAnimation(.snappy) {
+                if planning {
+                    beforePlan = (drawer, panelHidden)
+                    drawer = .half; panelHidden = false
+                } else if let before = beforePlan {
+                    // tuck the panel away again if it was closed, as on the web
+                    (drawer, panelHidden) = before
+                    beforePlan = nil
+                }
+            }
         }
         .overlay {
             if let r = game.panel.researchResult { ResearchDialog(r: r) { store.send(["kind": "closeResearch"]) } }
