@@ -23,6 +23,10 @@ struct SetupView: View {
                 Text("IRON TIDE").font(.system(size: 32, weight: .bold, design: .serif)).kerning(5)
                 Rectangle().fill(Theme.brass).frame(width: 56, height: 2)
                 Text("Five powers. One world. Hold the victory points to win.").font(.system(.title3, design: .serif)).italic().foregroundStyle(Theme.dim)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.rules.capitalRule.title.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+                    Text(store.rules.capitalRule.text).font(.caption2).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                }
                 Card {
                     ForEach(store.rules.powers) { p in
                         HStack {
@@ -618,7 +622,7 @@ struct WarReportView: View {
             Circle().fill(store.color(p.id)).frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 0) {
                 Text(p.name).font(.caption.weight(p.active ? .bold : .regular)).lineLimit(1)
-                Text(p.team).font(.system(size: 9)).foregroundStyle(Theme.dim)
+                Text(p.capital ? p.team : "\(p.team) · capital lost").font(.system(size: 9)).foregroundStyle(p.capital ? Theme.dim : Color.red)
             }
         }.frame(width: 104, alignment: .leading)
     }

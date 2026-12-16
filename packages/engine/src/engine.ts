@@ -1,8 +1,8 @@
-import { RULES, POWERS, SEA_NAMES, teamOf, isSea, regionCoast, landNeighbors, coastRegions } from "./data";
+import { RULES, POWERS, CAPITAL_NAMES, SEA_NAMES, teamOf, isSea, regionCoast, landNeighbors, coastRegions } from "./data";
 import { roll } from "./rng";
 import {
   def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, canBoardFrom, unitById, reachable, maxMoves, canLand, freeSlot, airSeaBlock, hasReturn,
-  incomeOf, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
+  incomeOf, holdsCapital, capitalIncome, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, isIcedIn, seasonOf, lendLeaseStatus, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
 } from "./query";
 import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless, submergeable, defenderShouldDive } from "./combat";
@@ -101,10 +101,16 @@ function captureRegion(s: GameState, region: string, by: PowerId) {
   const orig = RULES.regions[region]!.owner;
   let nu: PowerId = by;
   if (orig !== "N" && orig !== by && teamOf(orig) === powerTeam(by)) nu = orig;
+  const capitalLost = nu !== by && !holdsCapital(s, nu);
   s.owners[region] = nu;
   (s.takenThisTurn ??= []).push(region);
   note(s, "capture", `${RULES.regions[region]!.name} ${nu !== by ? `liberated and returned to ${RULES.factions[nu].name}` : `captured from ${prev === "N" ? "the neutrals" : RULES.factions[prev].name}`}.`, { loc: region });
   s.log.push(`${RULES.factions[by].name} takes ${RULES.regions[region]!.name}${nu !== by ? ` (returned to ${RULES.factions[nu].name})` : ""}.`);
+  if (capitalLost) {
+    for (let i = 0; i < 2; i++) s.units.push({ id: `u${s.nextId++}`, type: "infantry", owner: nu, loc: region, dmg: 0, moves: 0, from: region });
+    note(s, "capture", `${RULES.factions[nu].name} has lost ${CAPITAL_NAMES[nu]}, but the people rise: 2 ${RULES.factions[nu].name} infantry appear in ${RULES.regions[region]!.name}.${holdsCapital(s, nu) ? "" : ` ${RULES.factions[nu].name} collects only half its income until it retakes ${CAPITAL_NAMES[nu]}.`}`, { loc: region });
+    s.log.push(`Liberation: 2 ${RULES.factions[nu].name} infantry rise in ${RULES.regions[region]!.name}.`);
+  }
   if (prev !== "N" && teamOf(prev) !== powerTeam(by)) {
     if (hasFacility(s, region) && s.toggles.loot) {
       const loot = Math.floor(s.credits[prev]! / 2);
@@ -449,6 +455,11 @@ function endTurn(s: GameState) {
     if (s.noIncome[id]) { delete s.noIncome[id]; continue; }
     inc += Math.max(0, r.income - (s.incomeDamage[id] ?? 0));
     delete s.incomeDamage[id];
+  }
+  if (!holdsCapital(s, p)) {
+    const full = inc;
+    inc = capitalIncome(s, p, inc);
+    note(s, "income", `${CAPITAL_NAMES[p]} is not held: income halved (${full} to ${inc}).`);
   }
   if (p === "A" && abilities(s)) {
     const ll = lendLeaseStatus(s);

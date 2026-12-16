@@ -37,6 +37,9 @@ export const RULES = ironTide;
 export const POWERS: PowerId[] = (Object.keys(RULES.factions) as PowerId[]).sort(
   (a, b) => RULES.factions[a].order - RULES.factions[b].order,
 );
+/** Capital city of each power. Losing it halves that power's income (see incomeOf). */
+export const CAPITALS: Record<PowerId, string> = { A: "atl_seaboard", B: "brit_isles", G: "rhineland", R: "muscovy", J: "rising_isles" };
+export const CAPITAL_NAMES: Record<PowerId, string> = { A: "Washington, D.C.", B: "London", G: "Berlin", R: "Moscow", J: "Tokyo" };
 export const teamOf = (p: PowerId | "N"): Team | "N" => (p === "N" ? "N" : RULES.factions[p].team);
 
 export const isSea = (id: string) => seaSet.has(id);

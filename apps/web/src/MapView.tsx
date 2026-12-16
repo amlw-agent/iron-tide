@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { RULES, arcticFrozen, isIceZone, type GameState, type PowerId } from "@game/engine";
 import { buildSeaCells, regionGeo, seaAnchors, seaName, world, W, H } from "./geo";
 import { UnitLayer } from "./UnitLayer";
-import { BarrierLayer, CanalLayer, ControlLayer } from "./MapMarkers";
+import { BarrierLayer, CanalLayer, CapitalLayer, ControlLayer } from "./MapMarkers";
 import reliefUrl from "./data/relief.jpg";
 import "@fontsource/cinzel/500.css";
 import "@fontsource/cinzel/700.css";
@@ -345,6 +345,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
           })}
         </g>
         <ControlLayer game={game} color={powerColor} sx={sx} detail={t.k >= 1.6} />
+        <CapitalLayer game={game} color={powerColor} sx={sx} />
         <BarrierLayer game={game} sx={sx} selected={selected} />
         <CanalLayer game={game} color={powerColor} sx={sx} showText={t.k >= 4.5} />
         <UnitLayer game={game} k={t.k} ppu={ppu} color={powerColor} detail={t.k * Math.min(1, (ppu * W) / 1080) >= 2.2} />

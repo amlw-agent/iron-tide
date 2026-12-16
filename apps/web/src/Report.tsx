@@ -82,7 +82,7 @@ export function Report({ game, viewer = null }: { game: GameState; viewer?: Powe
             <thead><tr><th></th><th>Income</th><th>Treasury</th><th>Land</th><th>VP</th><th>Hubs</th><th>Units</th><th>Value</th></tr></thead>
             <tbody>{POWERS.map((p) => { const r = row(p); return (
               <tr key={p} className={game.active === p ? "act" : ""}>
-                <th><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}<small>{r.team}</small></th>
+                <th><i style={{ background: powerColor(p) }} />{RULES.factions[p].name}<small>{r.team}{!r.capital && <b style={{ color: "#b3261e" }}> · capital lost, half income</b>}</small></th>
                 <td>{r.income}</td><td>{r.credits}</td><td>{r.regions}</td><td>{r.vp}</td><td>{r.hubs}</td><td>{r.units}</td><td>{r.value}</td>
               </tr>); })}</tbody>
           </table>
