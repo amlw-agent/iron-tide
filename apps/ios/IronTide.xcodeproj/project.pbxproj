@@ -236,6 +236,7 @@
 		BBB501F1902B4355FFE54B6B /* b2d_N_transport_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8334BA1D86A85BA98D83A496 /* b2d_N_transport_l.webp */; };
 		BCDB4A14572D5CF18153AAA5 /* b2d_B_cruiser_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = C1688B09B242912E30111930 /* b2d_B_cruiser_r.webp */; };
 		BD185ADB69B00E56C8866802 /* piece_A_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = DB3F9A57914481033C0B23E0 /* piece_A_submarine.png */; };
+		BDC5914E00E168D5F782FBBD /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 265E718A5ACA1EEB414B66B1 /* AboutView.swift */; };
 		BE6E7843180B7FE2AE9E5096 /* piece_B_destroyer.png in Resources */ = {isa = PBXBuildFile; fileRef = 7A7813EC0BCED971801DCC00 /* piece_B_destroyer.png */; };
 		BF313B1C963D8067F1E2E975 /* b2d_bg_red_desert.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 593EEF317B41765F2385A5BC /* b2d_bg_red_desert.jpg */; };
 		BF9C5EE80B6574795EA0D404 /* b2d_J_aa_gun_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2DEC8F6C6FE5E41A58136A05 /* b2d_J_aa_gun_r.webp */; };
@@ -390,6 +391,7 @@
 		249675EEB5F53B7BFD4C1390 /* MapRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapRenderer.swift; sourceTree = "<group>"; };
 		25A43ED18E4FE97F5DB3D6BA /* b2d_R_bomber_r.webp */ = {isa = PBXFileReference; path = b2d_R_bomber_r.webp; sourceTree = "<group>"; };
 		25E4BA4C77142B9B724B30B3 /* IronTide.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = IronTide.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		265E718A5ACA1EEB414B66B1 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		2691830DCF042581A870B8B9 /* b2d_G_carrier_r.webp */ = {isa = PBXFileReference; path = b2d_G_carrier_r.webp; sourceTree = "<group>"; };
 		272F48762C99D9969C381BB7 /* b2d_R_battleship_l.webp */ = {isa = PBXFileReference; path = b2d_R_battleship_l.webp; sourceTree = "<group>"; };
 		279D915CAB969D6B7BBE08BA /* piece_J_submarine.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_submarine.png; sourceTree = "<group>"; };
@@ -900,6 +902,7 @@
 		C60D3265CFCDCEEB2D4F9465 /* UI */ = {
 			isa = PBXGroup;
 			children = (
+				265E718A5ACA1EEB414B66B1 /* AboutView.swift */,
 				AF68B581420E10D97A9DBC85 /* ChatView.swift */,
 				80AF19A59E9574A131064D83 /* Coin.swift */,
 				FB2597A7D06844383E9C5CFB /* CoverView.swift */,
@@ -1493,6 +1496,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BDC5914E00E168D5F782FBBD /* AboutView.swift in Sources */,
 				2BFEC1945B1D2FFFDAB76211 /* Battle2DView.swift in Sources */,
 				70821CBFD115711D5D9F3A33 /* BattleCinematic.swift in Sources */,
 				72EF31A078020E3E97307DDC /* BattleDirector.swift in Sources */,
