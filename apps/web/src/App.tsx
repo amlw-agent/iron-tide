@@ -232,6 +232,11 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
   const showTray = moving && panelClosed && !plan;
   const toggleSide = () => (wide ? setSideOff(!sideOff) : setSheet(sheet === "panel" ? null : "panel"));
   const openPanel = () => (wide ? setSideOff(false) : setSheet("panel"));
+  // The panel is for deciding (combat, deploy, purchase...): when the phase leaves the two move phases, bring it back.
+  useEffect(() => {
+    if (!human || game.phase === "combat_move" || game.phase === "noncombat") return;
+    if (wide) setSideOff(false); else setSheet((s) => s ?? "panel");
+  }, [game.phase, game.active]); // eslint-disable-line react-hooks/exhaustive-deps
   // Phone: once units are picked, drop the sheet to its peek so the map is free to tap a destination.
   useEffect(() => { if (!wide && picked.length && sheet === "panel") setSheet(null); }, [picked.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // An attack plan needs its confirm card, which lives in the panel: open it for the decision, then tuck it away again.
