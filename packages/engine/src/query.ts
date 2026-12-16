@@ -55,9 +55,13 @@ export function seasonOf(round: number): SeasonInfo {
 export const arcticFrozen = (s: GameState) => s.toggles.arctic_winter !== false && seasonOf(s.round).winter;
 /** Will it freeze next round (a warning for planners)? */
 export const arcticFreezesNext = (s: GameState) => s.toggles.arctic_winter !== false && seasonOf(s.round + 1).winter;
-/** Arctic waters that freeze in winter (ships may leave but not enter or cross). */
+/** Arctic waters that freeze in winter (ships cannot enter; iced-in ships cannot fight and must sail out to the nearest open sea). */
 export const ICE_ZONES = new Set(["arctic", "arctic_e", "arctic_w"]);
 export const isIceZone = (z: string) => ICE_ZONES.has(z);
+/** Is this ship iced in? In winter a ship left in an Arctic zone cannot fight (no attack or defence dice) and may only sail one step, to the nearest open sea zone. */
+export const isIcedIn = (s: GameState, u: Unit) => def(u.type).dom === "sea" && !u.loadedOn && ICE_ZONES.has(u.loc) && arcticFrozen(s);
+/** The nearest non-Arctic sea zones an iced-in ship may sail out to (every Arctic zone borders open water directly). */
+export const iceExits = (loc: string) => seaNeighbors(loc).filter((n) => !ICE_ZONES.has(n));
 
 export function maxMoves(s: GameState, u: Unit): number {
   const d = def(u.type);
@@ -152,6 +156,10 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
   }
 
   if (d.dom === "sea") {
+    if (isIcedIn(s, u)) { // iced in: one step to the nearest open water, never further, and no fighting from the ice
+      if (u.moves >= 1) for (const n of iceExits(u.loc)) if (!hostileAt(s, n, team).length) out.set(n, { cost: 1, prev: u.loc });
+      return out;
+    }
     while (queue.length) {
       const [loc, c] = queue.shift()!;
       if (c >= u.moves) continue;
@@ -249,6 +257,7 @@ export function attackMoveBlock(s: GameState, u: Unit, to: string): string | nul
     // transports are non-combatants: they may ferry (load, sail, load more, sail, unload) during the attack-move phase
     if (u.type === "transport") return null;
     if (d.dom === "sea" && escapesFight(s, u)) return null; // slipping away from a shared sea zone
+    if (d.dom === "sea" && isIcedIn(s, u)) return null; // sailing out of the ice
     if (d.dom === "sea" && (u.type === "cruiser" || u.type === "battleship") && coastRegions(to).some((r) => regionTeam(s, r) !== team)) return null;
     return ATTACK_MOVE_MSG;
   }

@@ -4,7 +4,7 @@ import { RULES, landNeighbors, seaNeighbors, isSea, teamOf } from "./data";
 import { regionCoast } from "./data";
 import { roll } from "./rng";
 import { revealTech } from "./reveal";
-import { pendingBattles, seasonOf, def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors, reachable } from "./query";
+import { isIcedIn, pendingBattles, seasonOf, def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors, reachable } from "./query";
 const AIR_TYPES = new Set<string>(["fighter", "bomber"]);
 import type { UnitType, CasualtyPolicy, Casualty, DieRoll, GameState, PowerId, PreEvent, RoundDetail, Team, Unit, UnitSnap } from "./types";
 
@@ -30,6 +30,7 @@ export const RUSSIAN_WINTER_BONUS = 3;
 function statFor(s: GameState, u: Unit, attacking: boolean, ctx: { loc: string; round: number; enemies: Unit[]; pairBoost: boolean }): number {
   const d = def(u.type);
   const owner = u.owner as PowerId;
+  if (isIcedIn(s, u)) return 0; // iced-in ships cannot fight
   let v = attacking ? d.atk : d.def_;
   if (attacking) {
     if (u.type === "tank" && has(s, owner, "heavy_tanks")) { v += 1; revealTech(s, owner, "heavy_tanks", "tanks attacked with heavier armour", ctx.loc); }
@@ -361,7 +362,7 @@ export function bombardShips(s: GameState, loc: string): Unit[] {
   const team = powerTeam(s.active);
   return regionCoast(loc).flatMap((z) => {
     if (hostileAt(s, z, team).length) return [];
-    return s.units.filter((u) => u.loc === z && !u.loadedOn && u.owner === s.active && (u.type === "cruiser" || u.type === "battleship") && !u.bombarded && !u.navalFought)
+    return s.units.filter((u) => u.loc === z && !u.loadedOn && u.owner === s.active && !isIcedIn(s, u) && (u.type === "cruiser" || u.type === "battleship") && !u.bombarded && !u.navalFought)
       .filter((u) => { const o = bombardOptions(s, u); const pick = s.bombardPick?.[u.id]; return o.length < 2 || !pick || !o.includes(pick) || pick === loc; });
   });
 }
