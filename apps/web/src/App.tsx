@@ -68,6 +68,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
   const [deployUnit, setDeployUnit] = useState<UnitType | null>(null);
   const [deployHub, setDeployHub] = useState<string | null>(null);
   const [sideOff, setSideOff] = useState(false);
+  const wide = useWide();
   const [sheet, setSheet] = useState<"panel" | "diary" | "report" | "chat" | "setup" | "rules" | null>(null);
   const [plan, setPlan] = useState<string | null>(null);
   const [trail, setTrail] = useState(false);
@@ -225,6 +226,20 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
     }
     setSelected(id); clearPick();
   };
+  // Panel-closed journey: with the side panel (or the phone's bottom sheet) closed, the move tray under the map takes over.
+  const panelClosed = wide ? sideOff : sheet !== "panel";
+  const moving = human && (game.phase === "combat_move" || game.phase === "noncombat");
+  const showTray = moving && panelClosed && !!selected && !plan;
+  const toggleSide = () => (wide ? setSideOff(!sideOff) : setSheet(sheet === "panel" ? null : "panel"));
+  const openPanel = () => (wide ? setSideOff(false) : setSheet("panel"));
+  // Phone: once units are picked, drop the sheet to its peek so the map is free to tap a destination.
+  useEffect(() => { if (!wide && picked.length && sheet === "panel") setSheet(null); }, [picked.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // An attack plan needs its confirm card, which lives in the panel: open it for the decision, then tuck it away again.
+  const reclose = useRef(false);
+  useEffect(() => {
+    if (plan && panelClosed) { reclose.current = true; openPanel(); }
+    else if (!plan && reclose.current) { reclose.current = false; if (wide) setSideOff(true); else setSheet(null); }
+  }, [plan]); // eslint-disable-line react-hooks/exhaustive-deps
   const [advanceAsk, setAdvanceAsk] = useState<AdvanceAsk | null>(null);
   const nmr = (id?: string) => (id && RULES.regions[id]?.name) || "that territory";
   const doEndPhase = () => { setAdvanceAsk(null); clearPick(); setDeployUnit(null); setDeployHub(null); act({ type: "endPhase" }); };
@@ -287,6 +302,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
           {cargoPop.aboard && <><small className="cargohead">Aboard</small>{Object.entries(cargoPop.aboard).map(([t, n]) => <div key={"a" + t} className="cargorow"><Piece owner={game.active as PowerId} type={t as UnitType} size={22} /><span>{n}× {label(t as UnitType)}</span></div>)}</>}
         </div>}
         <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
+        {showTray && <MoveTray game={game} loc={selected!} picked={picked} setPicked={setPicked} onClose={() => { clearPick(); setSelected(null); }} onOrders={openPanel} onUndo={undo} canUndo={session.history.length > 0} />}
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
           {game.winner ? <Winner game={game} warId={session.id} onNew={quit} onReport={() => setSheet("report")} /> : (
@@ -544,6 +560,65 @@ function PlanCard({ game, picked, to, act, done, cancel }: { game: GameState; pi
     <p className="note small">Hits are shared between armies in proportion to their size; each army loses units in its own order. A kept land unit dies last of all.</p>
     <div className="row"><button className="primary" disabled={!hypo} onClick={() => { if (act({ type: "move", unitIds: picked, to, lossOrder: order })) done(); }}>Confirm attack</button><button onClick={cancel}>Cancel</button></div>
   </section>;
+}
+
+function useWide() {
+  const q = "(min-width: 801px)";
+  const [w, setW] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => { const m = window.matchMedia(q), f = () => setW(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  return w;
+}
+
+/** Panel-closed move controls: tap a stack to add one, the minus to take one back, then tap a destination on the map. */
+function MoveTray({ game, loc, picked, setPicked, onClose, onOrders, onUndo, canUndo }: {
+  game: GameState; loc: string; picked: string[]; setPicked: (p: string[]) => void; onClose: () => void; onOrders: () => void; onUndo: () => void; canUndo: boolean;
+}) {
+  const groups = new Map<string, Unit[]>();
+  for (const u of game.units) {
+    if (u.loc !== loc || u.owner !== game.active) continue;
+    if (!(u.moves > 0 || (u.loadedOn && def(u.type).dom === "land"))) continue;
+    if (u.loadedOn && def(u.type).dom !== "land") continue;
+    const k = stackKey(game, u);
+    (groups.get(k) ?? groups.set(k, []).get(k)!).push(u);
+  }
+  const stacks = [...groups.values()].sort((a, b) => UNIT_ORDER.indexOf(a[0]!.type) - UNIT_ORDER.indexOf(b[0]!.type));
+  const bump = (g: Unit[], d: number) => {
+    const ids = g.map((u) => u.id);
+    const cur = picked.filter((id) => ids.includes(id));
+    const base = picked.filter((id) => !ids.includes(id) && game.units.find((u) => u.id === id)?.loc === loc);
+    setPicked([...base, ...ids.slice(0, Math.max(0, Math.min(ids.length, cur.length + d)))]);
+  };
+  if (!stacks.length && !canUndo) return null;
+  return (
+    <div className="movetray" role="group" aria-label="Move units">
+      <div className="mthead">
+        <b>{picked.length ? `${picked.length} picked · tap a destination` : stacks.length ? `${nm(loc)} · tap units to pick` : `${nm(loc)} · nothing can move`}</b>
+        <span className="mtbtns">
+          {stacks.length > 0 && <button onClick={() => setPicked(stacks.flat().map((u) => u.id))}>All</button>}
+          {picked.length > 0 && <button onClick={() => setPicked([])}>Clear</button>}
+          {canUndo && <button onClick={onUndo} aria-label="Undo last order" title="Undo last order">↶</button>}
+          <button onClick={onOrders} title="Show the orders panel">Orders ▸</button>
+          <button onClick={onClose} aria-label="Close" title="Close">✕</button>
+        </span>
+      </div>
+      <div className="mtstacks">
+        {stacks.map((g) => {
+          const sel = g.filter((u) => picked.includes(u.id)).length, u = g[0]!, d = def(u.type);
+          return (
+            <div key={stackKey(game, u)} className={`mtile ${sel ? "on" : ""}`}>
+              <button className="mtmain" onClick={() => bump(g, 1)} disabled={sel >= g.length} aria-label={`Add one ${label(u.type)}`}>
+                <Piece owner={u.owner as PowerId} type={u.type} size={26} />
+                <span className="mtn">{label(u.type)}</span>
+                <small>{d.atk}/{d.def_} · move {u.moves}</small>
+                <b>{sel}/{g.length}</b>
+              </button>
+              {sel > 0 && <button className="mtminus" onClick={() => bump(g, -1)} aria-label={`Remove one ${label(u.type)}`}>−</button>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act }: {
