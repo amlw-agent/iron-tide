@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { facilityMap, regionTeam } from "./query";
-import { SEA_NAMES, idleAdvance, apply, autoLoadActions, autoLoadOptions, stackKey, cargoText, moveLegs, cancelOrder, newGame, plannedOrders, plannedOrderOdds, reachable, isSea, RULES, type Action, type GameState } from "./index";
+import { SEA_NAMES, idleAdvance, apply, autoLoadActions, autoLoadOptions, stackKey, cargoText, moveLegs, cancelOrder, cancelOrders, groupPlannedOrders, newGame, plannedOrders, plannedOrderOdds, reachable, isSea, RULES, type Action, type GameState } from "./index";
 
 const put = (s: GameState, type: any, owner: any, loc: string, moves: number) => {
   const id = `t${s.nextId++}`;
@@ -31,6 +31,20 @@ describe("cancelling one planned order", () => {
     expect(r.game.units.find((u) => u.id === a)!.loc).toBe("atl_seaboard");
     expect(r.game.units.find((u) => u.id === b)!.loc).toBe(to);
     expect(r.history.length).toBe(r.acts.length);
+  });
+
+  it("cancels several orders at once and groups attacks on one zone", () => {
+    const s = base("noncombat");
+    const a = put(s, "infantry", "A", "atl_seaboard", 1), b = put(s, "infantry", "A", "atl_seaboard", 1), c = put(s, "infantry", "A", "atl_seaboard", 1);
+    const dests = [...reachable(s, s.units[0]!).keys()].filter((k) => !isSea(k));
+    const to = dests[0]!, other = dests[1] ?? to;
+    const { game, history, acts } = play(s, [{ type: "move", unitIds: [a], to }, { type: "move", unitIds: [b], to: other }, { type: "move", unitIds: [c], to }]);
+    const r = cancelOrders(game, history, acts, [0, 2]);
+    expect(r.acts).toEqual([acts[1]]);
+    expect(r.game.units.find((u) => u.id === a)!.loc).toBe("atl_seaboard");
+    expect(r.game.units.find((u) => u.id === b)!.loc).toBe(other);
+    expect(r.history.length).toBe(r.acts.length);
+    expect(groupPlannedOrders(plannedOrders(history, acts, "noncombat")).every((g) => !g.attackOn)).toBe(true); // friendly moves are not assaults
   });
 
   it("cancels cargo loaded onto a transport together with the transport's move", () => {

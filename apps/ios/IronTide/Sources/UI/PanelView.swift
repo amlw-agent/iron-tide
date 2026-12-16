@@ -309,6 +309,18 @@ VStack(alignment: .leading, spacing: 6) {
                         .padding(6)
                         .overlay(alignment: .leading) { Rectangle().fill(Theme.brass).frame(width: 3) }
                         .background(Theme.brass.opacity(0.08), in: .rect(cornerRadius: 8))
+                    } else if let assault = block.assault {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(assault, systemImage: "scope").font(.caption.weight(.semibold)).foregroundStyle(Color(hex: "#b3402f"))
+                            Button("Cancel all \(block.moves.count) attack orders", systemImage: "xmark.circle") {
+                                store.send(["kind": "cancelOrder", "indices": block.moves.map(\.index)])
+                            }
+                            .buttonStyle(.brass).font(.caption)
+                            ForEach(block.moves) { orderRow($0) }
+                        }
+                        .padding(6)
+                        .overlay(alignment: .leading) { Rectangle().fill(Color(hex: "#b3402f")).frame(width: 3) }
+                        .background(Color(hex: "#b3402f").opacity(0.08), in: .rect(cornerRadius: 8))
                     } else {
                         ForEach(block.moves) { orderRow($0) }
                     }
@@ -317,14 +329,16 @@ VStack(alignment: .leading, spacing: 6) {
         }
     }
 
-    private struct OrderBlock: Identifiable { let id: String; let trip: String?; let moves: [PanelVM.Move] }
+    private struct OrderBlock: Identifiable { let id: String; let trip: String?; var assault: String? = nil; let moves: [PanelVM.Move] }
     /// Consecutive orders of one trip become one block; the engine already lists a trip's orders together.
     private func orderBlocks(_ moves: [PanelVM.Move]) -> [OrderBlock] {
         var out: [OrderBlock] = []
         for m in moves {
             if let t = m.trip, let last = out.last, last.trip == t {
                 out[out.count - 1] = OrderBlock(id: last.id, trip: t, moves: last.moves + [m])
-            } else { out.append(OrderBlock(id: "\(m.index)", trip: m.trip, moves: [m])) }
+            } else if let a = m.assault, let last = out.last, last.assault == a {
+                out[out.count - 1] = OrderBlock(id: last.id, trip: nil, assault: a, moves: last.moves + [m])
+            } else { out.append(OrderBlock(id: "\(m.index)", trip: m.trip, assault: m.assault, moves: [m])) }
         }
         return out
     }
