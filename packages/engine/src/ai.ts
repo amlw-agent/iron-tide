@@ -4,7 +4,7 @@
 import { RULES, landNeighbors, landNeighborsAll, regionCoast, coastRegions, seaNeighbors, isSea, POWERS } from "./data";
 import { apply } from "./engine";
 import {
-  def, powerTeam, unitTeam, hostileAt, reachable, moveTargets, unitsAt, cargoOf, freeSlot, pendingBattles, hubCapacity, cargoFits,
+  def, isIcedIn, powerTeam, unitTeam, hostileAt, reachable, moveTargets, unitsAt, cargoOf, freeSlot, pendingBattles, hubCapacity, cargoFits,
   hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, walkNeighbors,
   canLand, incomeOf, deployOptions, canRaid,
 } from "./query";
@@ -405,6 +405,7 @@ function convoyStep(s: GameState): Action | null {
   const pacWar = seaDistance(rival);
   for (const tr of mine) {
     if (tr.moves <= 0) continue;
+    if (isIcedIn(s, tr)) { const out = [...moveTargets(s, tr).keys()][0]; if (out) return move([tr], out); }
     const loaded = aboard(s, tr).length > 0;
     const pac = rival.length > 0 && inPacific(tr);
     const dist = loaded ? (pac ? pacWar : war) : pac ? pacHome : home;
@@ -622,6 +623,7 @@ function supportStep(s: GameState): Action {
   const goalMap = strength > enemyStrength * 0.6 && !escortees.length ? (fleet.pac ? seaDistance(rival) : enemy) : guard;
   for (const u of mine) {
     if (u.moves <= 0) continue;
+    if (isIcedIn(s, u)) { const out = [...moveTargets(s, u).keys()][0]; if (out) return move([u], out); }
     const here = goalMap.get(u.loc) ?? 99;
     if (here === 0) continue;
     const opts = [...moveTargets(s, u)].filter(([z]) => isSea(z) && (goalMap.get(z) ?? 99) < here && !threatened(s, z, t, unitsAt(s, z).filter((x) => unitTeam(x) === t).concat(u)))

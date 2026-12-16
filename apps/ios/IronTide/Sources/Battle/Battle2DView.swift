@@ -261,7 +261,7 @@ enum Battle2DPainter {
         let dead = a.dieAt != nil && t >= a.dieAt!
         let since = dead ? t - a.dieAt! : 0
         let p = position(a, t)
-        let u = max(0.62, min(1.1, a.sc)) * (a.sea ? 0.8 : 1)
+        let u = max(0.15, min(1.1, a.sc)) * (a.sea ? 0.8 : 1)
         let idle = dead ? 0 : sin(t * 1.7 + hash(a.id) * 6.28) * (a.air ? 2.5 : a.sea ? 1.6 : 0)
         let lift: Double = a.air ? Battle2DPainter.lift * u : 0
         let x = p.x - Double(faceAt(a, t)) * recoil * 3, y = p.y + idle
