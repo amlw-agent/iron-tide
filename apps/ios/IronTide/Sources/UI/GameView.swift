@@ -38,6 +38,11 @@ struct GameView: View {
             // make room to tap a destination once units are picked
             if !none, drawer != .peek, (game.panel.location?.picked ?? 0) > 0 || game.header.phase == "deploy" { withAnimation(.snappy) { drawer = .peek } }
         }
+        .onChange(of: game.header.phase) { _, phase in
+            // Combat, deploy and the rest are decided in the panel: bring it back when the move phases end.
+            guard game.header.human, !["combat_move", "noncombat"].contains(phase) else { return }
+            withAnimation(.snappy) { panelHidden = false; if drawer == .peek { drawer = .half } }
+        }
         .onChange(of: game.panel.plan != nil) { _, planning in
             withAnimation(.snappy) {
                 if planning {
