@@ -1,4 +1,4 @@
-import type { WarLedger } from "./war";
+import type { WarLedger, BattleRecord } from "./war";
 export type PowerId = "J" | "B" | "G" | "A" | "R";
 export type Team = "Axis" | "Allies";
 export type Owner = PowerId | "N";
@@ -127,6 +127,8 @@ export interface GameState {
   profit?: Partial<Record<PowerId, ProfitTally>>;
   /** Whole-war ledger per power: credits spent, units lost, battles against each opponent (see war.ts). Missing in old saves. */
   war?: WarLedger;
+  /** One compact record per finished battle, for the end-of-war recaps (see war.ts). Missing in old saves. */
+  warBattles?: BattleRecord[];
   /** In-game chat. Team messages are only shown to the sender's alliance. */
   chat?: ChatMessage[];
   /** Outcome of the most recent research phase, for the UI. Attempts are independent: a miss keeps nothing, but spent credits are the only loss. */

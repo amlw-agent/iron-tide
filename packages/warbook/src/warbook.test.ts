@@ -32,6 +32,14 @@ describe("war ledger and report", () => {
     expect(html).not.toMatch(/<script|https?:\/\//);
     console.log("report bytes", html.length);
   });
+  it("adds battle recaps and a combined cover for a player who commanded several powers", () => {
+    const geometry = { w: world.w, h: world.h, land: world.land, regions: world.regions };
+    const solo = buildWarReportHtml(g, { viewer: "G", geometry, finishedAt: "2026-12-16T12:00:00Z" });
+    const both = buildWarReportHtml(g, { viewer: "G", powers: ["G", "J"], geometry, finishedAt: "2026-12-16T12:00:00Z" });
+    expect(solo).toContain("Battle recaps"); expect(solo).toContain("Biggest battle"); expect(solo).toContain("Most lopsided battle");
+    expect(solo).not.toContain("Combined command");
+    expect(both).toContain("Combined command"); expect((both.match(/class="emblem small"/g) ?? []).length).toBe(2);
+  });
   it("keeps the newest reports and counts every war", () => {
     let p = emptyProfile();
     for (let i = 0; i < 8; i++) p = addWar(p, makeFinishedWar(g, i % 2 ? "G" : "A", `w${i}`, "2026-12-16T00:00:00Z", "<p/>"));

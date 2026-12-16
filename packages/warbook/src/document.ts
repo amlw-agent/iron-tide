@@ -2,7 +2,7 @@
 // in a frame and prints or shares it as PDF; iOS shows it in a web view and renders the PDF from the same HTML, so
 // both platforms produce an identical document. It never leaves the device unless the player shares it.
 import {
-  RULES, POWERS, powerStats, teamStats, powerProfit, powerLuck, warTotals, seasonOf, knownTech, TECH_NAME, POWER_ABILITIES,
+  RULES, POWERS, powerStats, teamStats, powerProfit, powerLuck, warTotals, recapView, seasonOf, knownTech, TECH_NAME, POWER_ABILITIES,
   type GameState, type PowerId, type Team, type UnitType, type Owner, type RoundStat,
 } from "@game/engine";
 import { powerColors, teamColors } from "@game/design";
@@ -10,7 +10,7 @@ import { APPARATUS } from "./emblems";
 
 /** Territory outlines for the final map: the web's `world.json` (regions by id, each with an SVG path `d`, plus `land`). */
 export interface MapGeometry { w: number; h: number; land: string; regions: Record<string, { d: string; lx: number; ly: number }> }
-export interface ReportOptions { viewer: PowerId; geometry: MapGeometry; /** ISO time the war ended; shown on the cover. */ finishedAt: string }
+export interface ReportOptions { viewer: PowerId; /** Every power the viewing player controlled (a 2-player game has several each); the cover shows them all. Defaults to just the viewer. */ powers?: PowerId[]; geometry: MapGeometry; /** ISO time the war ended; shown on the cover. */ finishedAt: string }
 
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const TYPES: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "submarine", "destroyer", "cruiser", "carrier", "battleship", "transport"];
@@ -60,11 +60,14 @@ const swatch = (p: Owner) => `<i class="sw" style="background:${powerColors[p]}"
 export function buildWarReportHtml(g: GameState, opt: ReportOptions): string {
   const v = opt.viewer, ap = APPARATUS[v], fac = RULES.factions[v], team = fac.team as Team;
   const verdict = verdictOf(g, v);
+  const commanded = POWERS.filter((p) => p === v || ((opt.powers ?? []).includes(p) && RULES.factions[p].team === fac.team));
+  const names = commanded.map((p) => RULES.factions[p].name);
+  const listNames = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]!;
   const allies = POWERS.filter((p) => RULES.factions[p].team === team);
   const foes = POWERS.filter((p) => RULES.factions[p].team !== team);
   const ps = powerStats(g), ts = teamStats(g), row = (p: PowerId) => ps.find((x) => x.power === p)!;
   const last = seasonOf(g.round), first = seasonOf(1);
-  const mine = warTotals(g, [v]), side = warTotals(g, allies);
+  const mine = warTotals(g, commanded), side = warTotals(g, allies);
   const when = new Date(opt.finishedAt);
   const dateText = isNaN(+when) ? "" : when.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const verdictText = verdict === "win" ? "VICTORY" : verdict === "loss" ? "DEFEAT" : "STALEMATE";
@@ -82,13 +85,19 @@ export function buildWarReportHtml(g: GameState, opt: ReportOptions): string {
 
   const profitRows = POWERS.map((p) => { const w = powerProfit(g, p); return `<tr class="${p === v ? "me" : ""}"><th>${swatch(p)}${esc(pName(p))}</th><td>${w.battles}</td><td class="${cls(w.net)}">${sgn(w.net)}</td><td class="${cls(w.loot)}">${sgn(w.loot)}</td><td class="${cls(w.total)}"><b>${sgn(w.total)}</b></td></tr>`; }).join("");
   const luckRows = POWERS.map((p) => { const l = powerLuck(g, p); return `<tr class="${p === v ? "me" : ""}"><th>${swatch(p)}${esc(pName(p))}</th><td>${l.dice}</td><td>${l.hits}</td><td>${l.expected.toFixed(1)}</td><td class="${cls(l.luck)}"><b>${l.dice ? (l.luck > 0 ? "+" : "") + l.luck.toFixed(1) : "·"}</b></td></tr>`; }).join("");
+  const rv = recapView(g);
+  const recapCards = rv.cards.map((c) => `<div class="rc ${c.tone}"><small>${esc(c.title)}</small><b>${esc(c.place)}</b><span>Round ${c.round} · ${esc(c.headline)}</span><em>${esc(c.detail)}</em></div>`).join("");
+  const contestedRows = rv.regions.map((c) => `<tr><th>${esc(c.place)}<small>${esc(c.attackers)}</small></th><td>${c.battles}</td><td>${c.rounds}</td><td>${c.dice}</td><td>${c.unitsValue}</td><td>${c.valueLost}</td><td>${esc(c.span)}</td></tr>`).join("");
+  const recapSection = recapCards || contestedRows ? `<h2>Battle recaps</h2><p>The standout fights of the war. Luck is hits scored minus the hits the target numbers predicted.</p><div class="rcs">${recapCards}</div>${contestedRows ? `<h3>Most contested territories</h3><table><thead><tr><th></th><th>Battles</th><th>Rounds</th><th>Dice</th><th>Value fielded</th><th>Value lost</th><th>Fought</th></tr></thead><tbody>${contestedRows}</tbody></table>` : ""}` : "";
   const forcesHead = TYPES.map((t) => `<th>${UNIT_NAME[t].split(" ")[0]}</th>`).join("");
   const forcesRows = POWERS.map((p) => `<tr class="${p === v ? "me" : ""}"><th>${swatch(p)}${esc(pName(p))}</th>${TYPES.map((t) => { const n = row(p).byType[t] ?? 0; return `<td class="${n ? "" : "z"}">${n || "·"}</td>`; }).join("")}</tr>`).join("");
   const powersRows = POWERS.map((p) => { const r = row(p); return `<tr class="${p === v ? "me" : ""}"><th>${swatch(p)}${esc(pName(p))}<small>${r.team}</small></th><td>${r.income}</td><td>${r.credits}</td><td>${r.regions}</td><td>${r.vp}</td><td>${r.hubs}</td><td>${r.units}</td><td>${r.value}</td></tr>`; }).join("");
   const tech = g.toggles.research ? POWERS.map((p) => { const k = knownTech(g, p, v); const names = [...k.known.map((t) => TECH_NAME[t]), ...k.secret.map((t) => `${TECH_NAME[t]} (kept secret)`)]; return `<tr><th>${swatch(p)}${esc(pName(p))}</th><td>${names.length ? esc(names.join(", ")) : "—"}</td></tr>`; }).join("") : "";
   const abil = g.toggles.power_abilities ? POWERS.map((p) => `<tr><th>${swatch(p)}${esc(pName(p))}</th><td><b>${esc(POWER_ABILITIES[p].name)}.</b> ${esc(POWER_ABILITIES[p].text)}</td></tr>`).join("") : "";
   const legend = POWERS.map((p) => `<span>${swatch(p)}${esc(pName(p))} ${row(p).regions}</span>`).join("") + `<span>${swatch("N")}Neutral</span><span><i class="hubdot"></i>Industrial facility</span>`;
-  const emblem = `<svg viewBox="0 0 200 200" class="emblem">${ap.emblem(ap.accent, ap.ink)}</svg>`;
+  const emblem = commanded.length > 1
+    ? `<div class="emblems">${commanded.map((p) => `<svg viewBox="0 0 200 200" class="emblem small" style="background:${APPARATUS[p].bg};border-radius:50%">${APPARATUS[p].emblem(APPARATUS[p].accent, APPARATUS[p].ink)}</svg>`).join("")}</div>`
+    : `<svg viewBox="0 0 200 200" class="emblem">${ap.emblem(ap.accent, ap.ink)}</svg>`;
 
   const css = `
 @page{size:A4;margin:0}
@@ -98,6 +107,7 @@ body{font:14px/1.45 Georgia,"Times New Roman",serif;color:#2c2110}
 .sheet:last-child{break-after:auto;page-break-after:auto}
 @media print{html,body{background:none}.sheet{margin:0;box-shadow:none}}
 @media screen and (max-width:820px){.sheet{width:auto;min-height:0;margin:8px;padding:14px}.foot{position:static;margin-top:14px}}
+.rcs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 10px}.rc{background:#fff8e2;border:1px solid #cdbb8a;border-radius:4px;padding:7px 9px;font-size:12px}.rc small{text-transform:uppercase;letter-spacing:.1em;font-size:9px}.rc b{display:block;font-size:14px}.rc em{display:block;font-style:normal;color:#6c5c3a;font-size:10.5px}.rc.good span{color:#2e7d4f}.rc.bad span{color:#b0392b}
 h1,h2,h3{font-weight:700;margin:0}
 h2{font-size:19px;letter-spacing:.14em;text-transform:uppercase;border-bottom:2px solid ${ap.bg};padding-bottom:5px;margin:0 0 12px;color:${ap.bg}}
 h3{font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin:16px 0 6px;color:#5a4a2a}
@@ -107,7 +117,7 @@ p{margin:0 0 8px}small{color:#7a6a48;display:block;font-weight:400;font-size:10p
 .cover:after{content:"";position:absolute;inset:11mm;border:1px solid ${ap.accent};opacity:.5;pointer-events:none}
 .cover .body{font-size:14px;letter-spacing:.32em;text-transform:uppercase;color:${ap.accent}}
 .cover .office{font-size:12px;letter-spacing:.14em;font-style:italic;opacity:.85;margin-top:4px}
-.emblem{width:62mm;height:62mm;margin:10mm 0}
+.emblem{width:62mm;height:62mm;margin:10mm 0}.emblems{display:flex;justify-content:center;gap:6mm;margin:10mm 0;flex-wrap:wrap}.emblem.small{width:40mm;height:40mm;margin:0}
 .cover h1{font-size:40px;letter-spacing:.12em;text-transform:uppercase;line-height:1.1}
 .cover .sub{font-size:18px;letter-spacing:.2em;text-transform:uppercase;color:${ap.accent};margin-top:8px}
 .cover .motto{font-style:italic;margin-top:14px;opacity:.9}
@@ -135,14 +145,14 @@ tr.me{background:#fff3c4}td.z{color:#b3a581}.good{color:#2e7d4f}.bad{color:#b039
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(fac.name)} — Final war report</title><style>${css}</style></head><body>
 <section class="sheet cover">
-  <div><div class="body">${esc(ap.body)}</div><div class="office">${esc(ap.office)}</div></div>
-  <div>${emblem}<h1>Final War Report</h1><div class="sub">${esc(fac.name)}</div><div class="motto">“${esc(ap.motto)}”</div></div>
+  <div><div class="body">${esc(ap.body)}</div><div class="office">${esc(commanded.length > 1 ? `Combined command of the ${team} powers: ${listNames}` : ap.office)}</div></div>
+  <div>${emblem}<h1>Final War Report</h1><div class="sub">${esc(commanded.length > 1 ? names.join(" · ") : fac.name)}</div><div class="motto">“${esc(ap.motto)}”</div></div>
   <div><div class="stamp">${verdictText}</div><div class="meta">${first.label} – ${last.label} · ${g.round} round${g.round === 1 ? "" : "s"}${dateText ? ` · filed ${esc(dateText)}` : ""}</div><div class="fine" style="margin-top:10px">A work of fiction — Iron Tide 1942</div></div>
 </section>
 <section class="sheet">
   <h2>The outcome</h2>
-  <p><b>${verdictText}.</b> ${esc(resultLine)} You commanded ${esc(fac.name)} for the ${team}.</p>
-  <div class="kpis"><div class="kpi"><b>${al.vp}–${ax.vp}</b><span>Victory points (Allies–Axis)</span></div><div class="kpi"><b>${row(v).regions}</b><span>Territories held</span></div><div class="kpi"><b>${mine.spent.total}</b><span>Credits spent</span></div><div class="kpi"><b>${mine.lostUnits}</b><span>Units lost</span></div></div>
+  <p><b>${verdictText}.</b> ${esc(resultLine)} You commanded ${esc(listNames)} for the ${team}.</p>
+  <div class="kpis"><div class="kpi"><b>${al.vp}–${ax.vp}</b><span>Victory points (Allies–Axis)</span></div><div class="kpi"><b>${commanded.reduce((n, p) => n + row(p).regions, 0)}</b><span>Territories held</span></div><div class="kpi"><b>${mine.spent.total}</b><span>Credits spent</span></div><div class="kpi"><b>${mine.lostUnits}</b><span>Units lost</span></div></div>
   <h2>Final map</h2>
   ${mapSvg(g, opt.geometry)}
   <div class="legend">${legend}</div>
@@ -160,6 +170,7 @@ tr.me{background:#fff3c4}td.z{color:#b3a581}.good{color:#2e7d4f}.bad{color:#b039
   <table>${vsHead}<tbody>${vsRows(warTotals(g, allies, [...foes, "N"]))}</tbody></table>
   ${foot(3)}
 </section>
+${recapSection ? `<section class="sheet">${recapSection}${foot(4)}</section>` : ""}
 <section class="sheet">
   <h2>The war in figures</h2>
   <h3>Powers at the end</h3>
@@ -170,7 +181,7 @@ tr.me{background:#fff3c4}td.z{color:#b3a581}.good{color:#2e7d4f}.bad{color:#b039
   <table><thead><tr><th></th><th>Battles</th><th>Battle profit</th><th>Seized</th><th>Total</th></tr></thead><tbody>${profitRows}</tbody></table>
   <h3>Luck of the dice</h3>
   <table><thead><tr><th></th><th>Dice</th><th>Hits</th><th>Expected</th><th>Luck</th></tr></thead><tbody>${luckRows}</tbody></table>
-  ${foot(4)}
+  ${foot(recapSection ? 5 : 4)}
 </section>
 <section class="sheet">
   <h2>The course of the war</h2>
@@ -178,7 +189,7 @@ tr.me{background:#fff3c4}td.z{color:#b3a581}.good{color:#2e7d4f}.bad{color:#b039
   ${trendSvg(g.history ?? [])}
   <div class="legend">${POWERS.map((p) => `<span>${swatch(p)}${esc(pName(p))}</span>`).join("")}</div>
   ${tech ? `<div class="wrap"><h3>Breakthroughs</h3><table><tbody>${tech}</tbody></table></div>` : ""}${abil ? `<div class="wrap"><h3>National abilities</h3><table><tbody>${abil}</tbody></table></div>` : ""}
-  ${foot(5)}
+  ${foot(recapSection ? 6 : 5)}
 </section>
 </body></html>`;
 }

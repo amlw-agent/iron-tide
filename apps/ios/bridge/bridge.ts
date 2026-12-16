@@ -4,7 +4,7 @@
 import {
   RULES, POWERS, SEA_NAMES, idleAdvance, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
-  incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, powerProfit, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
+  incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, powerProfit, recapView, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
   canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, botDefenderDive, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, filterText, isClean, FILTER_MESSAGE, REPORT_EMAIL, diaryView, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
@@ -758,6 +758,7 @@ function warReport(game: GameState, viewer: PowerId | null) {
     history: (game.history ?? []).map((h) => ({ round: h.round, power: h.power, income: h.income, regions: h.regions, value: h.value, vp: h.vp, luck: (h.luck ?? 0) / 10 })),
     luck: POWERS.map((q) => ({ power: q, name: RULES.factions[q].name, ...lk0(powerLuck(game, q)) })),
     profit: POWERS.map((q) => ({ power: q, name: RULES.factions[q].name, ...powerProfit(game, q) })),
+    recaps: recapView(game),
   };
 }
 
@@ -775,11 +776,12 @@ const warIdOf = (s: Session) => s.warId ?? `legacy-${s.game.round}-${String(s.ga
 
 /** The war that just ended, for the profile (kept on the device by the app, never uploaded). Null when no single player played it. */
 function finishedWar(s: Session) {
-  const viewer = pickViewer(POWERS.filter((p) => s.controllers[p] === "human"));
+  const humans = POWERS.filter((p) => s.controllers[p] === "human");
+  const viewer = pickViewer(humans);
   if (!viewer) return null;
   const g = s.game, now = new Date().toISOString();
   const id = warIdOf(s);
-  const html = buildWarReportHtml(g, { viewer, geometry: { w: world.w, h: world.h, land: world.land, regions: world.regions as never }, finishedAt: now });
+  const html = buildWarReportHtml(g, { viewer, powers: humans, geometry: { w: world.w, h: world.h, land: world.land, regions: world.regions as never }, finishedAt: now });
   return makeFinishedWar(g, viewer, id, now, html);
 }
 
