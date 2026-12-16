@@ -120,14 +120,14 @@ const BASE_W: Record<UnitType, number> = { infantry: 70, artillery: 118, tank: 1
 export function actorSize(a: { type: UnitType; sc: number }) { return BASE_W[a.type] * a.sc; }
 
 /** Smallest and largest sprite scale a renderer draws (shared by the layout below and both renderers). */
-export const SC_MIN = 0.25, SC_MAX = 1.1;
+export const SC_MIN = 0.15, SC_MAX = 1.1;
 /** Width in picture pixels of each baked sprite as drawn at scale 1 (half the 2x bake; see public/battle2d/sprites.json). */
 const SPRITE_W: Partial<Record<UnitType, number>> = { submarine: 172, destroyer: 200, cruiser: 272, battleship: 374, carrier: 447, transport: 300, fighter: 146, bomber: 251 };
 const PX_PER_FLAT = PPU * ISO.k * SA; // picture pixels a ship moves across the picture per flat unit along (or across) its hull
 /** The patches of the flat plane a piece takes up, as offsets from its position: a ship's hull is one patch (hull length along x, beam along y, plus clearance so decks and masts do not cover a neighbour). An aircraft holds the patch where it is drawn, lifted off the water, and room to circle in it. */
 export function footprints(type: UnitType, sc: number): { dx: number; dy: number; len: number; beam: number }[] {
   const u = Math.min(SC_MAX, Math.max(SC_MIN, sc)) * 0.8, hw = (SPRITE_W[type] ?? 200) * u;
-  const len = (hw * 0.92) / (PX_PER_FLAT * 1.25);
+  const len = hw / PX_PER_FLAT;
   const beam = len * 0.2 + 36 * u / PX_PER_FLAT * 2;
   if (type !== "fighter" && type !== "bomber") return [{ dx: 0, dy: 0, len, beam }];
   const lift = (ISO.lift * u) / (2 * PX_PER_FLAT * 0.5);
