@@ -52,14 +52,6 @@ interface UI {
 const SAVE_REV = 3;
 const COLORS: Record<string, string> = powerColors; // shared with the web via @game/design
 const PHASE_LABEL: Record<string, string> = { research: "Research", purchase: "Purchase", combat_move: "Attack moves", combat: "Combat", noncombat: "Support moves", deploy: "Deploy" };
-const PHASE_HELP: Record<string, string> = {
-  research: "Spend credits hunting for a breakthrough (hit on 1–2). Optional.",
-  purchase: "Buy units, repair bombed facilities or build a new one. Units wait in reserve until the deploy phase.",
-  combat_move: "Only units that fight may move now: pick units, then tap an enemy or neutral destination.",
-  combat: "Open each battle, check the odds, then fight it out.",
-  noncombat: "Reposition. Aircraft must finish on friendly land or a carrier or they are lost.",
-  deploy: "Place purchased units at facilities you've held since the turn began. Ships go to a sea zone beside one; fighters can also land on a carrier there with free deck space (2 each).",
-};
 const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "transport", "submarine", "destroyer", "cruiser", "carrier", "battleship"];
 const NO_UNDO = new Set(["fight", "retreat", "submerge", "raid", "research"]);
 
@@ -511,7 +503,7 @@ const unlandedAir = (game: GameState) => game.units.filter((u) => u.owner === ga
 
 function panel(game: GameState) {
   const p = game.active, ph = game.phase, me = human();
-  const out: any = { help: PHASE_HELP[ph] };
+  const out: any = { help: "" };
   if (ui.research) {
     const r = ui.research;
     out.researchResult = { power: r.power, name: RULES.factions[r.power].name, cost: r.cost,
