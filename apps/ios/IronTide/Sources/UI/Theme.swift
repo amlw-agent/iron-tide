@@ -40,6 +40,7 @@ struct BrassButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(prominent ? .semibold : .medium))
+            .lineLimit(1).minimumScaleFactor(0.8) // short labels such as "Close" must never wrap letter by letter
             .foregroundStyle(prominent ? ink : Theme.text)
             .padding(.horizontal, 12)
             .frame(minHeight: 40)
