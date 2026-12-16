@@ -187,6 +187,7 @@
 		9A7D5408CE33F574480300EC /* relief.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 70F2C5B066E615F8EEDDAAF3 /* relief.jpg */; };
 		9B0EDE3D4676675D7A7515C1 /* rulebook.json in Resources */ = {isa = PBXBuildFile; fileRef = DD2D433986CBCC49DF2FF89C /* rulebook.json */; };
 		9B98060A4C6C5C985E5143B7 /* piece_J_carrier.png in Resources */ = {isa = PBXBuildFile; fileRef = BDE7C0CAE5A019E3EE66F606 /* piece_J_carrier.png */; };
+		9BAD6039AD4905A967029443 /* MoveTray.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0472712C98E958480C2831 /* MoveTray.swift */; };
 		9BE005AB1C426CFD37D9E289 /* b2d_G_fighter_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = B44D3C194FBC1DF645B8F9EF /* b2d_G_fighter_r.webp */; };
 		9C4518CDD6E4053805DDA26E /* piece_G_carrier.png in Resources */ = {isa = PBXBuildFile; fileRef = 0DBD81B6F912878AC9AEC8EF /* piece_G_carrier.png */; };
 		9CBAD1459226882E3095DEA5 /* b2d_bg_desert.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A02E38BD78A599F252FFE14D /* b2d_bg_desert.jpg */; };
@@ -451,6 +452,7 @@
 		5B45E036279C5687234438E8 /* b2d_N_infantry_r.webp */ = {isa = PBXFileReference; path = b2d_N_infantry_r.webp; sourceTree = "<group>"; };
 		5BD4482BA9C703F2CF60B970 /* b2d_B_fighter_l.webp */ = {isa = PBXFileReference; path = b2d_B_fighter_l.webp; sourceTree = "<group>"; };
 		5BDB8FC4D9ED7C9F72291E70 /* b2d_A_fighter_r.webp */ = {isa = PBXFileReference; path = b2d_A_fighter_r.webp; sourceTree = "<group>"; };
+		5C0472712C98E958480C2831 /* MoveTray.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoveTray.swift; sourceTree = "<group>"; };
 		5C22FAD64AB23208F6AC1866 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		5C677C20527C7E44B13BF66A /* b2d_B_infantry_l.webp */ = {isa = PBXFileReference; path = b2d_B_infantry_l.webp; sourceTree = "<group>"; };
 		5C96F1E5A49EB548BB3CEC98 /* b2d_A_cruiser_r.webp */ = {isa = PBXFileReference; path = b2d_A_cruiser_r.webp; sourceTree = "<group>"; };
@@ -910,6 +912,7 @@
 				4BF35A1A37C6813BE1E70DAA /* Fold.swift */,
 				280E95237364569AA0C98278 /* GameView.swift */,
 				DAECF56FCA14FD6110549300 /* HomeView.swift */,
+				5C0472712C98E958480C2831 /* MoveTray.swift */,
 				0ECB2A54C845DD74CE120555 /* PanelView.swift */,
 				EF5DC4493D18EEE3B198B3BB /* ProfileView.swift */,
 				F1404D3E284DB8B5FBE0D6D1 /* RulebookView.swift */,
@@ -1516,6 +1519,7 @@
 				D7168E5D0E36081AC73A71FA /* MapView.swift in Sources */,
 				1C72BD9CCA94C87473BCBD69 /* ModelLibrary.swift in Sources */,
 				3E8FB47FDF930406782FB437 /* Models.swift in Sources */,
+				9BAD6039AD4905A967029443 /* MoveTray.swift in Sources */,
 				9745A3990820AF7925D61FFD /* OnlineService.swift in Sources */,
 				B186BC969FF00CD97006CE27 /* OnlineViews.swift in Sources */,
 				E4D97F6BEE5ADCFDAF742F41 /* PanelView.swift in Sources */,

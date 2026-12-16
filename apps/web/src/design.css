@@ -380,3 +380,4 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .recapcard.good span { color: var(--good, #2e7d4f); } .recapcard.bad span { color: var(--bad, #b0392b); }
 .rtable th small { display: block; font-weight: 400; opacity: .65; font-size: 10.5px; white-space: normal; }
 .backmap { width: 100%; margin-bottom: 10px; }
+.assaultbox{border-left-color:#b3402f;background:rgba(179,64,47,.08)}.cancelall{margin-top:4px;min-height:30px;padding:2px 10px;font-size:12px;border-color:#7a2d2d;color:#ff9b9b}
