@@ -246,8 +246,26 @@ function countBattle(s: GameState, loc: string, result: "won" | "lost" | "draw")
   recordWarBattle(s, s.active, info.start?.def[0]?.owner ?? "N", result);
   recordBattleRecord(s, loc, info, result);
 }
+/** "2 submarines from Azores and Sargasso Sea, 3 infantry from Germany (2) and Poland (1)": where each attacking unit started its turn. Movement is public, so this reveals no secret research. */
+export function originsText(units: Unit[]): string {
+  const byType = new Map<string, Map<string, number>>();
+  for (const u of units) {
+    const o = byType.get(u.type) ?? new Map<string, number>(); byType.set(u.type, o);
+    o.set(u.from ?? u.loc, (o.get(u.from ?? u.loc) ?? 0) + 1);
+  }
+  return [...byType.entries()].map(([type, o]) => {
+    const n = [...o.values()].reduce((a, b) => a + b, 0), name = `${n} ${type.replace(/_/g, " ")}${n === 1 || type === "infantry" || type === "artillery" ? "" : "s"}`;
+    const parts = [...o.entries()].map(([f, k]) => (o.size > 1 && [...o.values()].some((x) => x > 1) ? `${nm(f)} (${k})` : nm(f)));
+    return `${name} from ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]}`;
+  }).join("; ");
+}
+
 function runBattle(s: GameState, loc: string, all: boolean) {
   if (!pendingBattles(s).includes(loc)) fail("No battle to fight there");
+  if (!s.battles[loc]?.round) {
+    const { atk } = battleSides(s, loc);
+    if (atk.length) note(s, "battle", `${nm(loc)} attacked by ${originsText(atk)}.`, { loc });
+  }
   const lines: string[] = [];
   let guard = 0;
   do {
