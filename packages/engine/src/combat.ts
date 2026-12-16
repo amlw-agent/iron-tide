@@ -4,7 +4,7 @@ import { RULES, landNeighbors, seaNeighbors, isSea, teamOf } from "./data";
 import { regionCoast } from "./data";
 import { roll } from "./rng";
 import { revealTech } from "./reveal";
-import { pendingBattles, def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors, reachable } from "./query";
+import { pendingBattles, seasonOf, def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors, reachable } from "./query";
 const AIR_TYPES = new Set<string>(["fighter", "bomber"]);
 import type { UnitType, CasualtyPolicy, Casualty, DieRoll, GameState, PowerId, PreEvent, RoundDetail, Team, Unit, UnitSnap } from "./types";
 
@@ -24,6 +24,9 @@ export const bestGun = (us: Unit[]) => us.find((u) => u.type === "aa_gun") ?? us
 /** Hit-on number for a gun on a d10: 4 fixed, 3 mobile, +1 with radar. */
 export const flakNeed = (s: GameState, gun: Unit) => (gun.type === "aa_gun" ? 4 : 3) + (gun.owner !== "N" && has(s, gun.owner as PowerId, "radar") ? 1 : 0);
 
+/** Russian Winter: Russian defenders in a Russian-held territory hit this much higher during winter rounds (national abilities on). */
+export const RUSSIAN_WINTER_BONUS = 3;
+
 function statFor(s: GameState, u: Unit, attacking: boolean, ctx: { loc: string; round: number; enemies: Unit[]; pairBoost: boolean }): number {
   const d = def(u.type);
   const owner = u.owner as PowerId;
@@ -34,6 +37,7 @@ function statFor(s: GameState, u: Unit, attacking: boolean, ctx: { loc: string; 
     if (d.dom === "air" && abilities(s) && owner === "J" && isShipFight(ctx.loc)) v += 1;
     if (ctx.pairBoost) v += 2;
   } else if (u.type === "infantry" && has(s, owner, "fortified_hubs") && hasFacility(s, ctx.loc)) { v += 1; revealTech(s, owner, "fortified_hubs", "defenders dug in at a facility", ctx.loc); }
+  if (!attacking && d.def_ > 0 && owner === "R" && abilities(s) && !isShipFight(ctx.loc) && s.owners[ctx.loc] === "R" && seasonOf(s.round).winter) v += RUSSIAN_WINTER_BONUS;
   if (u.type === "destroyer" && has(s, owner, "sonar") && ctx.enemies.some((e) => e.type === "submarine")) { v += 1; revealTech(s, owner, "sonar", "destroyers hunted submarines", ctx.loc); }
   return Math.min(v, 10);
 }
