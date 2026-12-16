@@ -29,11 +29,24 @@ final class OnlineService: NSObject {
     struct Row: Identifiable, Equatable {
         let id: String
         let title: String
-        let status: String
+        var status: String
         let yourTurn: Bool
         let finished: Bool
         let updated: Date
         var rank: Int { yourTurn ? 0 : finished ? 2 : 1 }
+    }
+
+    /// Players blocked on this phone (see Safety.swift).
+    let blocks = BlockList()
+
+    /// Game Center id of whoever holds `seat` in the match that is open now.
+    func playerID(seat: Int) -> String? {
+        guard let m = current, m.participants.indices.contains(seat) else { return nil }
+        return m.participants[seat].player?.gamePlayerID
+    }
+
+    private func includesBlocked(_ m: GKTurnBasedMatch) -> Bool {
+        m.participants.contains { p in p.player.map { $0.gamePlayerID != Self.meID && blocks.isBlocked($0.gamePlayerID) } ?? false }
     }
 
     /// How many games are waiting for this player.
@@ -139,10 +152,20 @@ final class OnlineService: NSObject {
                 guard let self else { return }
                 self.loading = false
                 self.launchChecked = true
-                let list = found ?? []
+                var list = found ?? []
+                // Invitations from a blocked player are declined. (Game Center cannot keep them out of an automatch.)
+                list.removeAll { m in
+                    let invited = m.participants.contains { $0.player?.gamePlayerID == Self.meID && $0.status == .invited }
+                    if invited && self.includesBlocked(m) { m.declineInvite { _ in }; return true }
+                    return false
+                }
                 for m in list { self.matches[m.matchID] = m }
                 // games waiting for this player first, then the others, finished last; newest first within each
-                self.rows = list.map(Self.row).sorted { ($0.rank, $1.updated) < ($1.rank, $0.updated) }
+                self.rows = list.map { m -> Row in
+                    var r = Self.row(m)
+                    if self.includesBlocked(m) { r.status += " · includes a player you blocked" }
+                    return r
+                }.sorted { ($0.rank, $1.updated) < ($1.rank, $0.updated) }
             }
         }
     }
@@ -288,6 +311,7 @@ final class OnlineService: NSObject {
         let joined = m.participants.map(Self.isJoined)
         let names = m.participants.map { $0.player?.displayName ?? "" }
         let holds = Self.holdsTurn(m)
+        if includesBlocked(m) { store?.show("This game includes a player you blocked. Their chat is hidden. You can leave the game from the home screen.") }
         if let error { store?.show("Couldn't load the match: \(error.localizedDescription)"); return }
         if let data, !data.isEmpty { pending = nil } // joined someone else's match: nothing of ours to start
         guard let data, !data.isEmpty else {

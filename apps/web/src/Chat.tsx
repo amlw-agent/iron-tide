@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { RULES, CHAT_MAX, teamOfPower, visibleChat, type Action, type ChatChannel, type GameState, type PowerId } from "@game/engine";
+import { RULES, CHAT_MAX, filterText, teamOfPower, visibleChat, type Action, type ChatChannel, type GameState, type PowerId } from "@game/engine";
 import { powerColor } from "./MapView";
 
 export { teamOfPower, visibleChat };
@@ -19,7 +19,7 @@ export function Chat({ game, speakers, as, setAs, act, seen }: {
 
   const send = () => {
     const t = text.trim(); if (!t) return;
-    if (act({ type: "chat", from: as, channel: tab, text: t }, true)) setText("");
+    if (act({ type: "chat", from: as, channel: tab, text: t }, false)) setText("");
   };
   return (
     <div className="chat">
@@ -32,7 +32,7 @@ export function Chat({ game, speakers, as, setAs, act, seen }: {
         {msgs.map((m) => (
           <div key={m.id} className={`cmsg ${speakers.includes(m.from) ? "own" : ""}`}>
             <i style={{ background: powerColor(m.from) }} />
-            <div><b>{RULES.factions[m.from].name}</b><small>Round {m.round}</small><p>{m.text}</p></div>
+            <div><b>{RULES.factions[m.from].name}</b><small>Round {m.round}</small><p>{filterText(m.text).masked}</p></div>
           </div>
         ))}
       </div>

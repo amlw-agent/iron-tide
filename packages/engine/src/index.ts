@@ -5,6 +5,7 @@ export { newGame, apply, simulateBattle, botDefenderDive, type SimResult } from 
 export { bombardShips, bombardOptions, bombardChoices, isAmphibious, battleSides, previewBattle, retreatOptions, retreatFor, seaRetreatAir, attackersHarmless } from "./combat";
 export * from "./stats";
 export * from "./chat";
+export * from "./moderation";
 export * from "./diary";
 export * from "./losses";
 export { powerProfit, type PowerProfit } from "./profit";

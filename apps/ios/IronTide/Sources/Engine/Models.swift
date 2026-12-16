@@ -184,7 +184,16 @@ struct ChatVM: Decodable, Sendable {
     let note: String?
     let canSend: Bool
     struct Speaker: Decodable, Sendable, Identifiable { let id, name: String }
-    struct Message: Decodable, Sendable, Identifiable { let id, round: Int; let power, channel, text: String; let own: Bool }
+    /// `seat` and `author` (Game Center name) are set for online games, so a message can be reported or its sender blocked.
+    struct Message: Decodable, Sendable, Identifiable { let id, round: Int; let power, channel, text: String; let own: Bool; let seat: Int?; let author: String? }
+    /// Everyone else in the online match (for reporting or blocking a player who has not written anything).
+    struct Player: Decodable, Sendable, Identifiable { let seat: Int; let alias: String; var id: Int { seat } }
+    let players: [Player]
+    /// Where reports go (shared with the web through the engine).
+    let reportEmail: String
+    /// Set when the last message was refused by the word filter; `sent` counts this device's messages.
+    let error: String?
+    let sent: Int
     let speakers: [Speaker]
     /// The power whose voice is used; nil when nobody here is human.
     let `as`: String?
