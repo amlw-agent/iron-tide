@@ -118,3 +118,5 @@ Note: iOS no longer uses stock system alerts. Research results use `ResearchDial
 | Profile: wars played through the old web server (`remote`) | - | web | Not recorded; the profile only listens to local solo and hotseat wars on web. iOS records Game Center matches (by match id) |
 
 War report battle recaps and end-of-war flow: `recapView` (packages/engine/src/war.ts) words the biggest, luckiest, unluckiest and most lopsided battle plus the most contested territories once, from the compact per-battle records in `GameState.warBattles`; web `Report.tsx`, the PDF/HTML document and iOS `WarReportView.recapsCard` all print it. Luck is per side per battle (overall, either side); lopsided = biggest gap in value lost. The report opens automatically when a war ends on web and iOS (Back to the map / Done returns), and the document cover shows every power the viewing player controlled. No gap. iOS Swift unbuilt on a Mac as of this change.
+
+Rebalance (Dec 2026): Russian Winter is +2 and the US starts with one transport in the Western Atlantic. Engine constant and setup data only, shared by web and iOS. No gap.

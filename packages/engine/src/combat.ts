@@ -26,7 +26,7 @@ export const bestGun = (us: Unit[]) => us.find((u) => u.type === "aa_gun") ?? us
 export const flakNeed = (s: GameState, gun: Unit) => (gun.type === "aa_gun" ? 4 : 3) + (gun.owner !== "N" && has(s, gun.owner as PowerId, "radar") ? 1 : 0);
 
 /** Russian Winter: Russian defenders in a Russian-held territory hit this much higher during winter rounds (national abilities on). */
-export const RUSSIAN_WINTER_BONUS = 3;
+export const RUSSIAN_WINTER_BONUS = 2;
 
 function statFor(s: GameState, u: Unit, attacking: boolean, ctx: { loc: string; round: number; enemies: Unit[]; pairBoost: boolean }): number {
   const d = def(u.type);
