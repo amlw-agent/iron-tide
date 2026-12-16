@@ -568,7 +568,7 @@ function panel(game: GameState) {
   if (loc) {
     const reg = RULES.regions[loc];
     const rows = locationRows(game, loc);
-    const ice = !reg && isIceZone(loc) && game.toggles.arctic_winter !== false ? (arcticFrozen(game) ? " · frozen until spring" : arcticFreezesNext(game) ? " · freezes next round" : "") : "";
+    const ice = !reg && isIceZone(loc) && game.toggles.arctic_winter !== false ? (arcticFrozen(game) ? " · frozen until spring (ships here cannot attack, are easy prey for aircraft, and must sail out or be lost)" : arcticFreezesNext(game) ? " · freezes next round" : "") : "";
     out.location = {
       id: loc, name: nm(loc),
       subtitle: reg ? `${owner(game.owners[loc]!)} · income ${reg.income}${reg.vp ? " · victory point" : ""}${hasFacility(game, loc) ? ` · facility ${hubCapacity(game, loc)}/${facilityMax(game, loc)}` : ""} · ${reg.terrain}` : `Sea zone${ice}`,

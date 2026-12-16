@@ -3,7 +3,7 @@ import { roll } from "./rng";
 import {
   def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, canBoardFrom, unitById, reachable, maxMoves, canLand, freeSlot, airSeaBlock, hasReturn,
   incomeOf, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
-  hasFacility, seasonOf, lendLeaseStatus, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
+  hasFacility, isIcedIn, seasonOf, lendLeaseStatus, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
 } from "./query";
 import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless, submergeable, defenderShouldDive } from "./combat";
 import { luckOf } from "./luck";
@@ -54,7 +54,7 @@ export function newGame(seed = 1, toggles: Partial<GameState["toggles"]> = {}): 
 export function seasonNote(s: GameState) {
   const se = seasonOf(s.round);
   if (s.toggles.arctic_winter === false) { note(s, "round", `Round ${s.round}: ${se.label}.`); return; }
-  const ice = se.winter ? "The Arctic Ocean is frozen: ships cannot enter it until spring." : arcticFreezesNext(s) ? "Ice is forming: the Arctic Ocean closes to ships next round." : "The Arctic Ocean is open to shipping.";
+  const ice = se.winter ? "The Arctic Ocean is frozen: ships cannot enter it, and ships left there cannot attack (unless an enemy blocks their exit), are easier for aircraft to hit, and must sail out to their open sea on their turn or be lost to the ice." : arcticFreezesNext(s) ? "Ice is forming: the Arctic Ocean closes to ships next round." : "The Arctic Ocean is open to shipping.";
   note(s, "round", `Round ${s.round}: ${se.label}. ${ice}`);
 }
 export function note(s: GameState, kind: DiaryKind, text: string, extra: Partial<DiaryEntry> = {}) {
@@ -364,6 +364,15 @@ function endPhase(s: GameState) {
     case "combat_move": for (const b of pendingRaids(s)) { b.raidPending = false; resolveRaid(s, b); } break;
     case "combat": if (pendingBattles(s).length) fail("Resolve every battle first (fight or retreat)"); break;
     case "noncombat": {
+      // Winter ice: a ship left in the Arctic must sail out to the nearest open sea this turn, or it is crushed by the ice
+      // (spared only when every way out is blocked by enemy ships).
+      for (const u of [...s.units]) {
+        if (u.owner !== p || !s.units.includes(u) || !isIcedIn(s, u)) continue;
+        if (!reachable(s, u, "noncombat").size) continue; // boxed in by enemy ships: spared
+        note(s, "note", `A ${u.type} was left in the frozen ${nm(u.loc)} and was crushed by the ice.`, { loc: u.loc });
+        s.log.push(`A ${u.type} of ${RULES.factions[p].name} was lost to the ice at ${nm(u.loc)}.`);
+        removeUnit(s, u.id);
+      }
       for (const u of [...s.units]) {
         if (u.owner !== p || def(u.type).dom !== "air") continue;
         if (isSea(u.loc) && !u.loadedOn) autoLoadAir(s, u);

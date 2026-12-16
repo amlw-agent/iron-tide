@@ -11,7 +11,7 @@ export const OPTION_INFO: { key: OptionKey; label: string; text: string }[] = [
   { key: "panama_canal", label: "Panama canal", text: "Ships may pass between the Caribbean and the Pacific, but only for the team that owns Central America." },
   { key: "suez_canal", label: "Suez canal", text: "Ships may pass between the Mediterranean and the Red Sea, but only for the team that owns Egypt." },
   { key: "impassable_borders", label: "Impassable terrain", text: "Mountain ranges, deserts and jungles that armies cannot cross on foot (the Himalaya, the Sahara and others). Aircraft and ships are not blocked. Turn it off to open every land border." },
-  { key: "arctic_winter", label: "Arctic winter ice", text: "Every fourth round is winter, and the Arctic seas freeze: ships cannot sail into them (ships already there may leave). Aircraft are unaffected." },
+  { key: "arctic_winter", label: "Arctic winter ice", text: "Every fourth round is winter, and the Arctic seas freeze: ships cannot sail into them. Ships already there cannot attack, but still defend against aircraft, who hit them more easily. Each ice sea drains to one open sea (Barents and Kara to the Norwegian Sea, East Siberian to the Bering Sea, Canadian Arctic to the Labrador Sea): iced ships may only sail out there, one step, and are lost to the ice if they stay. If an enemy holds that exit they fight normally. Aircraft are unaffected." },
 ];
 
 /** What each power's national ability does (active only when the Power abilities option is on). */
