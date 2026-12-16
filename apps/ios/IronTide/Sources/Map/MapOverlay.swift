@@ -208,9 +208,16 @@ struct MapOverlay {
     private struct Cluster { var loc: String; var anchor: SIMD2<Float>; var x, y, w, h: Float; var items: [(SpriteAtlas.Entry, SIMD2<Float>)] }
 
     func build(_ vm: MapVM, scale: Float) -> OverlayResult {
-        atlas.beginPass()
-        var out = assemble(vm, scale: scale)
-        if atlas.overflowed { atlas.beginPass(); out = assemble(vm, scale: scale) }
+        // A sprite drawn before the atlas filled up points at texels that later sprites overwrite (pieces and badges
+        // came out sliced). Whenever a pass overflows, lay out again: first into the cleared atlas, then, if the scene
+        // still does not fit, at a lower backing resolution (same point sizes).
+        var out = OverlayResult()
+        for attempt in 0..<4 {
+            if attempt >= 2 { atlas.shrink() }
+            atlas.beginPass()
+            out = assemble(vm, scale: scale)
+            if !atlas.overflowed { break }
+        }
         return out
     }
 
