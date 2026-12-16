@@ -1145,3 +1145,19 @@ describe("anti-air guns: fixed and mobile", () => {
     expect(g2.units.some((u) => u.id === "mobi" && u.loc === foe)).toBe(true);
   });
 });
+
+import { previewBattle } from "./index";
+describe("Russian Winter", () => {
+  it("raises Russian defence only in winter, in Russian-held land", () => {
+    const mk = (round: number) => {
+      const g = newGame(3, { research: false });
+      g.round = round; g.active = "G";
+      const loc = Object.keys(g.owners).find((r) => !isSea(r) && g.owners[r] === "R" && g.units.some((u) => u.loc === r && u.owner === "R" && u.type === "infantry"))!;
+      g.units.push({ id: "wx", type: "infantry", owner: "G", loc, dmg: 0, moves: 0, from: loc } as Unit);
+      return { g, loc };
+    };
+    const need = (x: { g: GameState; loc: string }) => previewBattle(x.g, x.loc).def.find((r: any) => r.type === "infantry")!.need;
+    expect(seasonOf(4).winter).toBe(true);
+    expect(need(mk(4))).toBe(need(mk(3)) + 3);
+  });
+});

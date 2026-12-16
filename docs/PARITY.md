@@ -63,6 +63,7 @@ one-sided change; remove it in the change that closes the gap.
 | Option help (ⓘ) and national abilities (setup, war report) | web + iOS | - | text lives in `packages/engine/src/info.ts` (`OPTION_INFO`, `POWER_ABILITIES`); iOS reads it via the bridge `rules` call. iOS Swift unbuilt |
 | Ship escape from shared sea zones (engine `escapesFight`, no UI needed: move targets come from the engine) + submarine submerge (attacker button in the battle panel) | web + iOS | - | both written in the same change. Defender side: a human defender gets a "Defender subs dive" button in the attacker's panel (hotseat); bot defenders dive when their fleet is worth less than the attackers (`botDefenderDive`, shared). Online/remote defenders have no prompt yet. |
 | Anti-air guns: pure anti-air (defence 0): fixed (cost 5, never moves) and Mobile (cost 7, max 3 dice, joins assaults) | web + iOS | - | rules in `packages/engine`; both UIs list both via `UNIT_ORDER`. The mobile gun reuses the fixed gun's baked art with its own wheeled map icon: a dedicated baked sprite is still to do. |
+| Russian Winter (+3 Russian defence in winter, national ability) | web + iOS | - | rule in `packages/engine/src/combat.ts` (`RUSSIAN_WINTER_BONUS`); text from `POWER_ABILITIES`, so rulebook, setup screen and war report show it on both. Battle dice note reads "Russian Winter". |
 
 Fixed in the setup of this pipeline: the web replayed the previous power's 3D battle (fixed on iOS only).
 `freshBattleScene` in `apps/web/src/combat3d/replay.ts` is now the single rule, used by both.

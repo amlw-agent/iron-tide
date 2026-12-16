@@ -306,7 +306,7 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
         const r = roll(s);
         const hit = r <= need;
         const air = def(u.type).dom === "air";
-        rolls.push({ unitId: u.id, type: u.type, owner: u.owner, need, roll: r, hit, note: c.pairBoost ? "artillery support" : air && blind ? "no destroyer: cannot hit submarines" : undefined });
+        rolls.push({ unitId: u.id, type: u.type, owner: u.owner, need, roll: r, hit, note: c.pairBoost ? "artillery support" : !attacking && u.owner === "R" && abilities(s) && !sea && s.owners[loc] === "R" && seasonOf(s.round).winter ? "Russian Winter" : air && blind ? "no destroyer: cannot hit submarines" : undefined });
         if (hit) { if (u.type === "submarine") subHits++; else if (air) airHits++; else hits++; }
       } else rolls.push({ unitId: u.id, type: u.type, owner: u.owner, need: 0, roll: 0, hit: false });
     }
