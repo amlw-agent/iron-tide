@@ -59,8 +59,8 @@ struct PanelView: View {
         Card {
             Text(winner == "draw" ? "A draw" : "\(winner) win!").font(.title2.bold())
             Text(game.header.winReason ?? "").foregroundStyle(Theme.dim)
-            // the war that just ended is the newest one in the profile
-            if let w = store.profile.wars.first, w.html != nil {
+            // only this war's own report: a hotseat war has none, and must not offer an older war's
+            if let id = game.header.warId, let w = store.profile.war(id: id), w.html != nil {
                 Button("Final war report") { reportWar = w }.buttonStyle(.brass)
             }
             Button("New game") { store.send(["kind": "quit"]) }.buttonStyle(.brassProminent)

@@ -708,7 +708,7 @@ function view() {
         phases: Object.keys(PHASE_LABEL).filter((x) => game.toggles.research || x !== "research").map((x) => ({ id: x, label: PHASE_LABEL[x] })),
         credits: game.credits[p], income: incomeOf(game, p), axis: vpOf(game, "Axis"), allies: vpOf(game, "Allies"), vpTarget: game.toggles.victory_vp,
         human: me, bot: !game.winner && session.controllers[p] === "bot", canUndo: me && session.history.length > 0,
-        vpPending: game.vpPending ?? [], winner: game.winner, winReason: game.winReason ?? null, watch3d: ui.watch3d, battleView: ui.battleView,
+        vpPending: game.vpPending ?? [], winner: game.winner, winReason: game.winReason ?? null, warId: game.winner ? warIdOf(session) : null, watch3d: ui.watch3d, battleView: ui.battleView,
       },
       controllers: session.controllers,
       map: {
@@ -770,12 +770,15 @@ const rules = () => ({
   onlineSplits: matchSplits(),
 });
 
+/** Names a war in the profile; saves from before wars had ids get one from how they ended. */
+const warIdOf = (s: Session) => s.warId ?? `legacy-${s.game.round}-${String(s.game.winner)}-${s.game.log.length}`;
+
 /** The war that just ended, for the profile (kept on the device by the app, never uploaded). Null when no single player played it. */
 function finishedWar(s: Session) {
   const viewer = pickViewer(POWERS.filter((p) => s.controllers[p] === "human"));
   if (!viewer) return null;
   const g = s.game, now = new Date().toISOString();
-  const id = s.warId ?? `legacy-${g.round}-${String(g.winner)}-${g.log.length}`;
+  const id = warIdOf(s);
   const html = buildWarReportHtml(g, { viewer, geometry: { w: world.w, h: world.h, land: world.land, regions: world.regions as never }, finishedAt: now });
   return makeFinishedWar(g, viewer, id, now, html);
 }

@@ -233,4 +233,17 @@ final class IronTideTests: XCTestCase {
         var r = Record3(); r.add("win"); r.add("loss"); r.add("draw")
         XCTAssertEqual(r.text, "1–1–1")
     }
+
+    @MainActor func testReportPDFHasOneA4PagePerSheet() async throws {
+        let html = """
+            <!doctype html><style>.sheet{width:210mm;min-height:297mm}</style>
+            <section class="sheet">Cover</section><section class="sheet">Map</section><section class="sheet">Tables</section>
+            """
+        let data = try await ReportPDF.data(html: html)
+        let doc = try XCTUnwrap(CGDataProvider(data: data as CFData).flatMap(CGPDFDocument.init))
+        XCTAssertEqual(doc.numberOfPages, 3)
+        let box = try XCTUnwrap(doc.page(at: 1)).getBoxRect(.mediaBox)
+        XCTAssertEqual(box.width, 595.2, accuracy: 0.5)
+        XCTAssertEqual(box.height, 841.8, accuracy: 0.5)
+    }
 }

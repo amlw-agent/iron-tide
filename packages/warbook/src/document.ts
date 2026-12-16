@@ -92,12 +92,12 @@ export function buildWarReportHtml(g: GameState, opt: ReportOptions): string {
 
   const css = `
 @page{size:A4;margin:0}
-*{box-sizing:border-box}html,body{margin:0;background:#8d7f5f}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}html,body{margin:0;background:#8d7f5f}
 body{font:14px/1.45 Georgia,"Times New Roman",serif;color:#2c2110}
 .sheet{width:210mm;min-height:297mm;margin:12px auto;background:#f3ead0;padding:16mm 15mm;position:relative;overflow:hidden;break-after:page;page-break-after:always;box-shadow:0 2px 14px #0005}
 .sheet:last-child{break-after:auto;page-break-after:auto}
 @media print{html,body{background:none}.sheet{margin:0;box-shadow:none}}
-@media (max-width:820px){.sheet{width:auto;min-height:0;margin:8px;padding:14px}}
+@media screen and (max-width:820px){.sheet{width:auto;min-height:0;margin:8px;padding:14px}.foot{position:static;margin-top:14px}}
 h1,h2,h3{font-weight:700;margin:0}
 h2{font-size:19px;letter-spacing:.14em;text-transform:uppercase;border-bottom:2px solid ${ap.bg};padding-bottom:5px;margin:0 0 12px;color:${ap.bg}}
 h3{font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin:16px 0 6px;color:#5a4a2a}
@@ -127,7 +127,8 @@ tr.me{background:#fff3c4}td.z{color:#b3a581}.good{color:#2e7d4f}.bad{color:#b039
 .map{width:100%;height:auto;display:block;border:2px solid ${ap.bg};border-radius:3px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;margin:8px 0 0}.hubdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#fff6d8;border:1.5px solid #2c2110;margin-right:5px}
 .trend{width:100%;height:auto}.trend text{font:10px Georgia,serif;fill:#6c5c3a}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.wrap td{white-space:normal;text-align:left;font-size:11px}.wrap tbody th{width:26%;vertical-align:top}
+.forces{font-size:10px}.forces th,.forces td{padding:3px 2px}.forces thead th{font-size:7px;letter-spacing:0}
 .foot{position:absolute;left:15mm;right:15mm;bottom:8mm;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8a7a56;display:flex;justify-content:space-between}
 `;
   const foot = (n: number) => `<div class="foot"><span>${esc(ap.body)} · ${esc(fac.name)} · Final war report</span><span>Page ${n}</span></div>`;
@@ -164,16 +165,20 @@ tr.me{background:#fff3c4}td.z{color:#b3a581}.good{color:#2e7d4f}.bad{color:#b039
   <h3>Powers at the end</h3>
   <table><thead><tr><th></th><th>Income</th><th>Treasury</th><th>Land</th><th>VP</th><th>Hubs</th><th>Units</th><th>Value</th></tr></thead><tbody>${powersRows}</tbody></table>
   <h3>Forces by type</h3>
-  <table><thead><tr><th></th>${forcesHead}</tr></thead><tbody>${forcesRows}</tbody></table>
+  <table class="forces"><thead><tr><th></th>${forcesHead}</tr></thead><tbody>${forcesRows}</tbody></table>
   <h3>Total war profit</h3>
   <table><thead><tr><th></th><th>Battles</th><th>Battle profit</th><th>Seized</th><th>Total</th></tr></thead><tbody>${profitRows}</tbody></table>
   <h3>Luck of the dice</h3>
   <table><thead><tr><th></th><th>Dice</th><th>Hits</th><th>Expected</th><th>Luck</th></tr></thead><tbody>${luckRows}</tbody></table>
+  ${foot(4)}
+</section>
+<section class="sheet">
+  <h2>The course of the war</h2>
   <h3>Income by round</h3>
   ${trendSvg(g.history ?? [])}
   <div class="legend">${POWERS.map((p) => `<span>${swatch(p)}${esc(pName(p))}</span>`).join("")}</div>
-  ${tech || abil ? `<div class="two">${tech ? `<div><h3>Breakthroughs</h3><table><tbody>${tech}</tbody></table></div>` : ""}${abil ? `<div><h3>National abilities</h3><table><tbody>${abil}</tbody></table></div>` : ""}</div>` : ""}
-  ${foot(4)}
+  ${tech ? `<div class="wrap"><h3>Breakthroughs</h3><table><tbody>${tech}</tbody></table></div>` : ""}${abil ? `<div class="wrap"><h3>National abilities</h3><table><tbody>${abil}</tbody></table></div>` : ""}
+  ${foot(5)}
 </section>
 </body></html>`;
 }
