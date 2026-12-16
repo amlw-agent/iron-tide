@@ -107,7 +107,7 @@ struct PanelVM: Decodable, Sendable {
     struct DeployOption: Decodable, Sendable, Identifiable { let hub, name: String; let left, of: Int; let ok: Bool; let reason: String?; let seas: [DeploySea]; var id: String { hub } }
     struct DeploySelected: Decodable, Sendable { let unit, label: String; let count: Int; let ship: Bool }
     struct Deploy: Decodable, Sendable { let types: [DeployType]; let capacity: [Capacity]; let hint: String?; let selected: DeploySelected?; let options: [DeployOption] }
-    struct Move: Decodable, Sendable, Identifiable { let index: Int; let text, sub: String; let odds: OrderOdds?; let trip: String?; let step: Int; var id: Int { index } }
+    struct Move: Decodable, Sendable, Identifiable { let index: Int; let text, sub: String; let odds: OrderOdds?; let trip: String?; let assault: String?; let step: Int; var id: Int { index } }
     struct AutoLoad: Decodable, Sendable, Identifiable { let transportId, optionId, from, fromName, text: String; let cost, shores: Int; var id: String { transportId + optionId } }
     struct Unlanded: Decodable, Sendable { let loc, text: String }
     struct UnitRow: Decodable, Sendable, Identifiable {

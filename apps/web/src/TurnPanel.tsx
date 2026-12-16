@@ -37,7 +37,7 @@ export function AircraftList({ game, onFocus }: { game: GameState; onFocus: (loc
 }
 
 /** This phase's planned orders (moves, deployments, facilities, bombardments), each cancellable. A transport's load, sail and unload orders sit together as one trip. */
-export function MoveList({ session, game, cancelAt, undo }: { session: Session; game: GameState; cancelAt?: (i: number) => boolean; undo: () => void }) {
+export function MoveList({ session, game, cancelAt, undo }: { session: Session; game: GameState; cancelAt?: (i: number | number[]) => boolean; undo: () => void }) {
   const items = plannedOrders(session.history, session.acts ?? [], game.phase, game);
   // Odds of the combined attack on each territory; simulating is costly, so only when the orders change.
   const odds = useMemo(() => plannedOrderOdds(items, session.history, game), [session.history, session.acts, game.phase]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -56,7 +56,14 @@ export function MoveList({ session, game, cancelAt, undo }: { session: Session; 
   return (
     <div className="movelist">
       <h5>Planned orders <button className="undo1" onClick={undo}>↶ Undo last</button></h5>
-      {groupPlannedOrders(items).map((g, i) => g.transportId ? (
+      {groupPlannedOrders(items).map((g, i) => g.attackOn ? (
+        <div key={"a" + g.attackOn} className="tripbox assaultbox" role="group" aria-label={g.title}>
+          <div className="triphead">⚔ {g.title}<small>{g.orders.length} orders</small>
+            {cancelAt && <button className="cancelall" onClick={() => cancelAt(g.orders.map((o) => o.index))}>Cancel all {g.orders.length} attack orders</button>}
+          </div>
+          {g.orders.map((o) => row(o))}
+        </div>
+      ) : g.transportId ? (
         <div key={g.transportId} className="tripbox" role="group" aria-label={g.title}>
           <div className="triphead">⚓ {g.title}<small>Cancelling a step cancels the steps after it</small></div>
           {g.orders.map((o, k) => row(o, k + 1))}
