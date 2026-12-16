@@ -38,7 +38,7 @@ const CHAT_NOTE = "During the beta, chat is an end-of-turn messaging system: you
 interface UI {
   selected: string | null; picked: string[]; mode: "move" | "uk"; deployUnit: UnitType | null; deployHub: string | null;
   build: boolean; raidMode: boolean; plan: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean; battleView: "2d" | "3d";
-  chatAs: PowerId | null; chatSeen: number;
+  chatAs: PowerId | null; chatSeen: number; chatError: string | null;
   /** Set while the "move on without doing anything?" dialog is up (same wording as the web, from the engine). */
   advanceAsk: { title: string; body: string; confirm: string } | null;
   /** War diary filters: power (null = all), round (-1 = current, 0 = whole war), troop moves shown. */
@@ -73,7 +73,7 @@ const tally = (us: { type: string }[]) => {
 let session: Session | null = null;
 // Beta: the 3D cinematic battle is switched off (paid art licence), so battles are always the 2D board. Flip to re-enable.
 const ENABLE_3D_BATTLES = false;
-const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d", chatAs: null, chatSeen: 0, advanceAsk: null, research: null, dPower: null, dRound: -1, dMoves: false });
+const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d", chatAs: null, chatSeen: 0, chatError: null, advanceAsk: null, research: null, dPower: null, dRound: -1, dMoves: false });
 let ui = freshUI();
 let toast: string | null = null;
 let replays: { replay: Replay; outcome: string }[] = [];
@@ -248,6 +248,8 @@ function chatView(game: GameState) {
     // Everyone else in the online match, so a player can be reported or blocked even before they have said anything.
     players: session!.online ? session!.online.names.map((name, seat) => ({ seat, alias: name })).filter((p) => p.seat !== session!.online!.me && p.alias) : [],
     reportEmail: REPORT_EMAIL,
+    // Why the last message was refused (word filter), and how many messages this device has sent: the sheet keeps the text until the count moves.
+    error: ui.chatError, sent: (game.chat ?? []).filter((m) => sp.includes(m.from)).length,
   };
 }
 /** Who held the turn when we last looked, so a bot can speak as its turn passes (local games only). */
@@ -463,7 +465,8 @@ function handle(e: any) {
     case "chatSend": {
       const as = chatPower(), text = String(e.text ?? "").trim().slice(0, CHAT_MAX);
       if (session.online && !session.online.holdsTurn) { say("You can write when it's your turn. Messages are sent when you end your turn."); break; }
-      if (as && text && !isClean(text)) { say(FILTER_MESSAGE); break; }
+      ui.chatError = null;
+      if (as && text && !isClean(text)) { ui.chatError = FILTER_MESSAGE; dirty = true; break; }
       if (as && text) act({ type: "chat", from: as, channel: e.channel === "team" ? "team" : "all", text }, true);
       break;
     }

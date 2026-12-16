@@ -104,6 +104,7 @@ struct ChatView: View {
         .sheet(isPresented: $showBlocked) { BlockedPlayersView(blocks: blocks) }
         .onAppear(perform: markSeen)
         .onChange(of: chat.last) { markSeen() }
+        .onChange(of: chat.sent) { text = "" }
     }
 
     // MARK: Report and block
@@ -163,6 +164,7 @@ struct ChatView: View {
                     .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.line))
                 Button("Send", action: send).buttonStyle(.brassProminent).disabled(!canSend)
             }
+            if let e = chat.error { Text(e).font(.caption).foregroundStyle(.red) }
             if short && typing {
                 EmptyView()
             } else if chat.speakers.count > 1 {
@@ -178,8 +180,8 @@ struct ChatView: View {
 
     private func send() {
         guard canSend else { return }
+        // The text stays until the engine has taken the message (see onChange of chat.sent); a refusal shows below the field.
         store.send(["kind": "chatSend", "channel": channel, "text": text])
-        text = ""
     }
 
     private func markSeen() {

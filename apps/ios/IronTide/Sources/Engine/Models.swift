@@ -189,6 +189,9 @@ struct ChatVM: Decodable, Sendable {
     let players: [Player]
     /// Where reports go (shared with the web through the engine).
     let reportEmail: String
+    /// Set when the last message was refused by the word filter; `sent` counts this device's messages.
+    let error: String?
+    let sent: Int
     let speakers: [Speaker]
     /// The power whose voice is used; nil when nobody here is human.
     let `as`: String?
