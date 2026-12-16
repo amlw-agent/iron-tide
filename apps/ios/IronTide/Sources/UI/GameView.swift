@@ -84,6 +84,7 @@ struct GameView: View {
             let height = lower ?? drawerHeight(geo.size.height)
             // Panel closed (hidden sidebar, or the phone's drawer at its peek): moving is done on the map with the tray.
             let tray = game.moveTray.flatMap { (wide ? panelHidden : drawer == .peek && lower == nil) ? $0 : nil }
+            let closedMoving = game.header.human && ["combat_move", "noncombat"].contains(game.header.phase) && game.panel.plan == nil && (wide ? panelHidden : drawer == .peek && lower == nil)
             let covered = UIEdgeInsets(
                 top: safe.top + barHeight, left: safe.leading,
                 bottom: safe.bottom + (wide ? 0 : lower ?? drawerHeight(geo.size.height, .peek)) + (tray != nil ? 130 : 0),
@@ -100,8 +101,20 @@ struct GameView: View {
                     MoveTray(store: store, loc: tray, onOrders: { withAnimation(.snappy) { if wide { panelHidden = false } else { drawer = .half } } })
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                         .padding(.leading, max(safe.leading, 8) + 8)
+                        .padding(.trailing, 186)
                         .padding(.bottom, (wide ? max(safe.bottom, 0) : (lower ?? drawerHeight(geo.size.height, .peek))) + 8)
                         .allowsHitTesting(true)
+                }
+
+                // The panel is where "Go to combat" lives, so with it closed the button rides the map's corner.
+                if closedMoving {
+                    let unlanded = game.panel.unlanded ?? []
+                    EndTurnButton(title: game.header.phase == "combat_move" ? "Go to combat" : "Finish moves",
+                                  warning: unlanded.isEmpty ? nil : "Lose \(unlanded.count) aircraft") { store.send(["kind": "endPhase"]) }
+                        .frame(width: 170)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .padding(.trailing, max(safe.trailing, 8) + 8)
+                        .padding(.bottom, (wide ? max(safe.bottom, 0) : (lower ?? drawerHeight(geo.size.height, .peek))) + 8)
                 }
 
                 if wide {
