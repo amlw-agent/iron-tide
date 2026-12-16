@@ -60,6 +60,9 @@ importers:
       '@game/rulebook':
         specifier: workspace:*
         version: link:../../packages/rulebook
+      '@game/warbook':
+        specifier: workspace:*
+        version: link:../../packages/warbook
       '@react-three/drei':
         specifier: ^10.7.9
         version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.3)(@types/three@0.187.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
@@ -183,6 +186,25 @@ importers:
 
   packages/scenarios:
     dependencies:
+      '@game/engine':
+        specifier: workspace:*
+        version: link:../engine
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.0.0
+        version: 4.1.12(@types/node@22.20.8)(vite@7.3.8(@types/node@22.20.8)(tsx@4.23.15))
+
+  packages/warbook:
+    dependencies:
+      '@game/design':
+        specifier: workspace:*
+        version: link:../design
       '@game/engine':
         specifier: workspace:*
         version: link:../engine

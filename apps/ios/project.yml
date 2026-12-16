@@ -26,6 +26,9 @@ targets:
       - path: IronTide/Resources/Licensed
         type: folder
         buildPhase: resources
+    dependencies:
+      # the war report viewer; linked explicitly rather than left to autolinking
+      - sdk: WebKit.framework
     info:
       path: IronTide/Info.plist
       properties:
