@@ -20,6 +20,8 @@ struct ViewModel: Decodable, Sendable {
     let game: GameVM?
     let replay: ReplayItem?
     let save: String?
+    /// Set once, the moment a war ends: the record and report document for the profile (see Profile.swift).
+    let finished: FinishedWar?
 }
 
 struct GameVM: Decodable, Sendable {

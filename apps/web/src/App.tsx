@@ -25,6 +25,8 @@ import { LossLine, LuckLine } from "./BattleBoard";
 import { Chat } from "./Chat";
 import { ResearchModal } from "./Research";
 import { VpTally } from "./VpTally";
+import { ProfileCard, ReportViewer } from "./Profile";
+import { loadProfile } from "./profileStore";
 
 const PHASES: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
 const PHASE_LABEL: Record<Phase, string> = {
@@ -360,7 +362,13 @@ function TechList({ game }: { game: GameState }) {
 }
 
 function Winner({ game, onNew }: { game: GameState; onNew: () => void }) {
-  return <section className="phase win"><h2>{game.winner === "draw" ? "A draw" : `${game.winner} win!`}</h2><p>{game.winReason}</p><button className="primary" onClick={onNew}>New game</button></section>;
+  const [view, setView] = useState(false);
+  const w = loadProfile().wars[0]; // the war that just ended is recorded the moment it ends
+  return <section className="phase win"><h2>{game.winner === "draw" ? "A draw" : `${game.winner} win!`}</h2><p>{game.winReason}</p>
+    {w?.html && <button onClick={() => setView(true)}>Final war report</button>}
+    <button className="primary" onClick={onNew}>New game</button>
+    {view && w?.html && <ReportViewer html={w.html} title={`${RULES.factions[w.power].name} war report`} onClose={() => setView(false)} />}
+  </section>;
 }
 
 function Report({ r }: { r: NonNullable<GameState["lastReport"]> }) {
@@ -633,6 +641,7 @@ function Setup({ cfg, setCfg, onStart, onResume }: { cfg: NewGameConfig; setCfg:
       <button onClick={() => setCfg({ ...cfg, controllers: Object.fromEntries(POWERS.map((p) => [p, "human"])) as any })}>Hotseat (all human)</button>
       <button onClick={() => setCfg({ ...cfg, controllers: { ...cfg.controllers, ...Object.fromEntries(POWERS.filter((p) => p !== "G").map((p) => [p, "bot"])) } as any })}>Solo as Germany</button>
     </div>
+    <ProfileCard />
   </div>;
 }
 

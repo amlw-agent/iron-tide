@@ -7,6 +7,7 @@ struct PanelView: View {
     let game: GameVM
     /// Off where units are picked somewhere else, such as the cover screen's tray.
     var showsLocation = true
+    @State private var reportWar: FinishedWar?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -58,8 +59,13 @@ struct PanelView: View {
         Card {
             Text(winner == "draw" ? "A draw" : "\(winner) win!").font(.title2.bold())
             Text(game.header.winReason ?? "").foregroundStyle(Theme.dim)
+            // the war that just ended is the newest one in the profile
+            if let w = store.profile.wars.first, w.html != nil {
+                Button("Final war report") { reportWar = w }.buttonStyle(.brass)
+            }
             Button("New game") { store.send(["kind": "quit"]) }.buttonStyle(.brassProminent)
         }
+        .fullScreenCover(item: $reportWar) { w in ReportDocumentView(title: "\(store.powerName(w.power)) war report", html: w.html ?? "") { reportWar = nil } }
     }
 
     // MARK: - Phase

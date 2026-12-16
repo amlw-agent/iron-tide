@@ -22,7 +22,7 @@ mkdirSync(join(out, "env"), { recursive: true });
 // Tooling comes from the web app's own dependencies, so the iOS app adds none.
 const webRequire = createRequire(join(web, "package.json"));
 const esbuild = createRequire(webRequire.resolve("vite"))("esbuild");
-const alias = { "@game/engine": join(root, "packages/engine/src/index.ts"), "@game/design/biomes.json": join(root, "packages/design/biomes.json") };
+const alias = { "@game/engine": join(root, "packages/engine/src/index.ts"), "@game/design/biomes.json": join(root, "packages/design/biomes.json"), "@game/design": join(root, "packages/design/src/tokens.ts") };
 
 // 1. Rules engine ------------------------------------------------------------
 await esbuild.build({

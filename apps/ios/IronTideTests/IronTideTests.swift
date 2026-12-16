@@ -222,4 +222,15 @@ final class IronTideTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(book.chapters.count, 10)
         XCTAssertTrue(book.chapters.allSatisfy { !$0.blocks.isEmpty })
     }
+
+    /// The record the bridge hands over when a war ends decodes, and its date (JavaScript ISO time with milliseconds) parses.
+    func testFinishedWarDecodes() throws {
+        let json = #"{"toast":null,"game":null,"replay":null,"save":null,"finished":{"id":"w1","finishedAt":"2026-12-16T10:00:00.123Z","power":"G","team":"Axis","result":"loss","rounds":13,"winner":"Allies","reason":"held 10 victory points","html":"<p>report</p>"}}"#
+        let view = try JSONDecoder().decode(ViewModel.self, from: Data(json.utf8))
+        let war = try XCTUnwrap(view.finished)
+        XCTAssertEqual(war.result, "loss")
+        XCTAssertGreaterThan(war.date.timeIntervalSince1970, 1_700_000_000)
+        var r = Record3(); r.add("win"); r.add("loss"); r.add("draw")
+        XCTAssertEqual(r.text, "1–1–1")
+    }
 }

@@ -156,6 +156,8 @@ struct HomeView: View {
                 Button { sheet = .list } label: { Text("All online games and friends").frame(maxWidth: .infinity) }.buttonStyle(.brass)
                 Text("Online play uses Game Center and is in beta. Everyone plays when they can.").font(.caption2).foregroundStyle(Theme.dim)
             }
+            // after the games and the start buttons, so your move and one-tap Play stay first
+            ProfileCard(store: store)
         }
     }
 

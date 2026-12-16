@@ -1,3 +1,4 @@
+import type { WarLedger } from "./war";
 export type PowerId = "J" | "B" | "G" | "A" | "R";
 export type Team = "Axis" | "Allies";
 export type Owner = PowerId | "N";
@@ -60,7 +61,7 @@ export interface RoundDetail {
 export type LossOrders = Record<string, Record<string, UnitType[]>>; // destination -> army origin -> unit types, first to die first
 export interface CasualtyPolicy { attLandLast: boolean; attOrder: "cheap" | "costly"; defOrder: "cheap" | "costly" }
 export interface BattleInfo {
-  amphibFrom?: string; round: number; done: boolean; raidDone?: boolean;
+  amphibFrom?: string; round: number; done: boolean; raidDone?: boolean; /** The war ledger has counted this battle's result. */ counted?: boolean;
   start?: { att: UnitSnap[]; def: UnitSnap[] }; history?: RoundDetail[];
 }
 export interface BattleReport {
@@ -124,6 +125,8 @@ export interface GameState {
   luck?: Partial<Record<PowerId, LuckTally>>;
   /** War profit per power over the whole game (see profit.ts). Missing in old saves = nothing yet. */
   profit?: Partial<Record<PowerId, ProfitTally>>;
+  /** Whole-war ledger per power: credits spent, units lost, battles against each opponent (see war.ts). Missing in old saves. */
+  war?: WarLedger;
   /** In-game chat. Team messages are only shown to the sender's alliance. */
   chat?: ChatMessage[];
   /** Outcome of the most recent research phase, for the UI. Attempts are independent: a miss keeps nothing, but spent credits are the only loss. */

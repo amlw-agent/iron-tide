@@ -12,6 +12,8 @@ import {
   newMatch, decodeMatch, encodeMatch, roles as matchRoles, handoff as matchHandoff, softDeadline, reminderTimes, turnSummary, ownerIndex, MatchError, buildGroups, matchSplits,
   type MatchEnvelope, type MatchSetup,
 } from "../../../packages/engine/src/index";
+import { buildWarReportHtml, makeFinishedWar, pickViewer } from "../../../packages/warbook/src/index";
+import world from "../../web/src/data/world.json";
 import { runScenario } from "../../../packages/scenarios/src/run";
 import { powerColors } from "../../../packages/design/src/tokens";
 import { freshBattleScene, markPlayed, type Replay } from "../../web/src/combat3d/replay";
@@ -32,7 +34,7 @@ interface Online {
    *  Chat is left out (it moves only at end of turn). `live` is set for one view, `liveSeq` counts uploads. */
   liveDirty: boolean; live: string | null; liveSeq: number;
 }
-interface Session { game: GameState; history: GameState[]; acts: Action[]; controllers: Record<PowerId, Controller>; online?: Online }
+interface Session { /** Names this war in the profile (the match id online); solo wars get one at the start and keep it in the save. */ warId?: string; /** The finished war has been handed to the app for the profile. */ recorded?: boolean; game: GameState; history: GameState[]; acts: Action[]; controllers: Record<PowerId, Controller>; online?: Online }
 /** KNOWN-ISSUE(GA): chat travels inside the match data, so it only moves when a turn ends. Say so wherever chat shows. */
 const CHAT_NOTE = "During the beta, chat is an end-of-turn messaging system: your messages are sent when you end your turn. It will be developed further in future releases.";
 interface UI {
@@ -267,7 +269,7 @@ function botTalk() {
 function startOnline(matchId: string, env: MatchEnvelope, me: number, joined: boolean[], holdsTurn: boolean, names: string[], keep: boolean) {
   const same = keep && session?.online?.matchId === matchId;
   const controllers = matchRoles(env.setup, me, joined, holdsTurn);
-  session = { game: env.state, history: [], acts: [], controllers, online: { matchId, env, me, joined, holdsTurn, names, handoff: null, liveDirty: false, live: null, liveSeq: 0 } };
+  session = { warId: matchId, game: env.state, history: [], acts: [], controllers, online: { matchId, env, me, joined, holdsTurn, names, handoff: null, liveDirty: false, live: null, liveSeq: 0 } };
   if (!same) { const { watch3d, battleView } = ui; ui = freshUI(); ui.watch3d = watch3d; ui.battleView = battleView; replays = []; }
   played = new Map(); markPlayed(session.game, played);
   lastTurn = null; dirty = false;
@@ -319,7 +321,7 @@ function handle(e: any) {
   if (e.kind === "newGame" || e.kind === "load") lastTurn = null;
   if (e.kind === "newGame") {
     const controllers = e.controllers as Record<PowerId, Controller>;
-    session = { game: newGame(e.seed >>> 0, e.toggles ?? {}), history: [], acts: [], controllers };
+    session = { warId: `w${Date.now().toString(36)}${e.seed}`, game: newGame(e.seed >>> 0, e.toggles ?? {}), history: [], acts: [], controllers };
     const { watch3d, battleView } = ui; ui = freshUI(); ui.watch3d = watch3d; ui.battleView = battleView; replays = []; played = new Map(); dirty = true; return;
   }
   if (e.kind === "onlineNew") {
@@ -348,7 +350,7 @@ function handle(e: any) {
     try {
       const s = JSON.parse(e.data);
       if (s.rev !== SAVE_REV || s.game?.version !== 1) { say("Your saved game is from an older version. Start a new one."); return; }
-      session = { game: s.game, history: [], acts: [], controllers: s.controllers };
+      session = { warId: s.warId, game: s.game, history: [], acts: [], controllers: s.controllers };
       ui = freshUI(); ui.watch3d = s.watch3d ?? true; ui.battleView = ENABLE_3D_BATTLES && s.battleView === "3d" ? "3d" : "2d"; replays = []; played = new Map();
       markPlayed(session.game, played);
     } catch { say("Couldn't read the saved game."); }
@@ -768,6 +770,16 @@ const rules = () => ({
   onlineSplits: matchSplits(),
 });
 
+/** The war that just ended, for the profile (kept on the device by the app, never uploaded). Null when no single player played it. */
+function finishedWar(s: Session) {
+  const viewer = pickViewer(POWERS.filter((p) => s.controllers[p] === "human"));
+  if (!viewer) return null;
+  const g = s.game, now = new Date().toISOString();
+  const id = s.warId ?? `legacy-${g.round}-${String(g.winner)}-${g.log.length}`;
+  const html = buildWarReportHtml(g, { viewer, geometry: { w: world.w, h: world.h, land: world.land, regions: world.regions as never }, finishedAt: now });
+  return makeFinishedWar(g, viewer, id, now, html);
+}
+
 export function dispatch(json: string): string {
   const e = JSON.parse(json);
   if (e.kind === "rules") return JSON.stringify(rules());
@@ -776,10 +788,11 @@ export function dispatch(json: string): string {
   try { handle(e); botTalk(); stageHandoff(); stageLive(); } catch (err) { say(String((err as Error)?.message ?? err)); }
   const out: any = view();
   if (session?.online) session.online.live = null;
+  if (session?.game.winner && !session.recorded) { const f = finishedWar(session); session.recorded = true; if (f) out.finished = f; }
   if (dirty) {
     dirty = false;
     // an online match lives in Game Center, so it never touches the local save (that belongs to single-player)
-    if (!session?.online) out.save = session ? JSON.stringify({ rev: SAVE_REV, game: session.game, controllers: session.controllers, watch3d: ui.watch3d, battleView: ui.battleView }) : "";
+    if (!session?.online) out.save = session ? JSON.stringify({ rev: SAVE_REV, warId: session.warId, game: session.game, controllers: session.controllers, watch3d: ui.watch3d, battleView: ui.battleView }) : "";
   }
   return JSON.stringify(out);
 }
