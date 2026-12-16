@@ -554,6 +554,7 @@ struct WarReportView: View {
                     forces
                     if let pr = report.profit, pr.contains(where: { $0.battles > 0 || $0.loot > 0 }) { profitTable(pr) }
                     if report.luck.contains(where: { $0.dice > 0 }) { luckTable }
+                    if let rc = report.recaps, !rc.cards.isEmpty || !rc.regions.isEmpty { recapsCard(rc) }
                     trends
                 }
                 .padding(12)
@@ -764,6 +765,33 @@ struct WarReportView: View {
                     Text("\(l.dice) dice · \(l.hits) hits · \(String(format: "%.1f", l.expected)) expected").font(.caption2).foregroundStyle(Theme.dim)
                     Text(l.dice == 0 ? "·" : "\(l.luck > 0.05 ? "+" : "")\(String(format: "%.1f", l.luck))").font(.caption.monospacedDigit().bold()).frame(minWidth: 40, alignment: .trailing)
                         .foregroundStyle(l.luck > 0.05 ? Theme.hit : l.luck < -0.05 ? Theme.miss : Theme.dim)
+                }
+            }
+        }
+    }
+
+    /// The standout battles and the most fought-over territories, worded by the engine so web, PDF and iOS match.
+    private func recapsCard(_ rc: WarReportVM.Recaps) -> some View {
+        Card {
+            Text("BATTLE RECAPS").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+            Text("The standout fights of the war. Luck is hits scored minus the hits the target numbers predicted.").font(.caption2).foregroundStyle(Theme.dim)
+            ForEach(rc.cards) { c in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(c.title.uppercased()).font(.caption2).foregroundStyle(Theme.dim)
+                    Text(c.place).font(.subheadline.bold())
+                    Text("Round \(c.round) · \(c.headline)").font(.caption).foregroundStyle(c.tone == "good" ? Theme.hit : c.tone == "bad" ? Theme.miss : Theme.text)
+                    Text(c.detail).font(.caption2).foregroundStyle(Theme.dim)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !rc.regions.isEmpty {
+                Text("MOST CONTESTED TERRITORIES").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim).padding(.top, 6)
+                ForEach(rc.regions) { r in
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack { Text(r.place).font(.caption.bold()); Spacer(); Text("\(r.battles) battles").font(.caption.monospacedDigit().bold()) }
+                        Text("\(r.rounds) rounds · \(r.dice) dice · \(r.valueLost) value lost of \(r.unitsValue) fielded · \(r.span)").font(.caption2).foregroundStyle(Theme.dim)
+                        Text(r.attackers).font(.caption2).foregroundStyle(Theme.dim)
+                    }
                 }
             }
         }

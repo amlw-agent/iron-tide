@@ -44,7 +44,7 @@ struct CoverView: View {
                 .padding(.trailing, cardOpen ? cardWidth : 0)
 
                 if cardOpen {
-                    ScrollView { PanelView(store: store, game: game, showsLocation: !moving).padding(8) }
+                    ScrollView { PanelView(store: store, game: game, showsLocation: !moving, onReport: { sheet = .report }).padding(8) }
                         .frame(width: cardWidth)
                         .background(Theme.ink2.opacity(0.97), ignoresSafeAreaEdges: [.top, .bottom, .trailing])
                         .frame(maxWidth: .infinity, alignment: .trailing)
