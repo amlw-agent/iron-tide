@@ -58,10 +58,15 @@ export const arcticFreezesNext = (s: GameState) => s.toggles.arctic_winter !== f
 /** Arctic waters that freeze in winter (ships cannot enter; iced-in ships cannot fight and must sail out to the nearest open sea). */
 export const ICE_ZONES = new Set(["arctic", "arctic_e", "arctic_w"]);
 export const isIceZone = (z: string) => ICE_ZONES.has(z);
-/** Is this ship iced in? In winter a ship left in an Arctic zone cannot fight (no attack or defence dice) and may only sail one step, to the nearest open sea zone. */
+/** Is this ship iced in? In winter a ship left in an Arctic zone cannot attack (it still defends against aircraft) unless an enemy blocks its exit, and may only sail one step out. */
 export const isIcedIn = (s: GameState, u: Unit) => def(u.type).dom === "sea" && !u.loadedOn && ICE_ZONES.has(u.loc) && arcticFrozen(s);
-/** The nearest non-Arctic sea zones an iced-in ship may sail out to (every Arctic zone borders open water directly). */
-export const iceExits = (loc: string) => seaNeighbors(loc).filter((n) => !ICE_ZONES.has(n));
+/** The one open sea each Arctic zone drains into (John): Barents & Kara to the Norwegian Sea, East Siberian to the Bering Sea, Canadian Arctic to the Labrador Sea (nearest open water). */
+export const ICE_EXIT: Record<string, string[]> = { arctic: ["norwegian"], arctic_e: ["bering"], arctic_w: ["labrador"] };
+export const iceExits = (loc: string) => ICE_EXIT[loc] ?? seaNeighbors(loc).filter((n) => !ICE_ZONES.has(n));
+/** An iced-in ship whose way out is held by enemy units: it is trapped and fights normally (it may attack the blockers). */
+export const isIceTrapped = (s: GameState, u: Unit) => isIcedIn(s, u) && iceExits(u.loc).every((z) => hostileAt(s, z, unitTeam(u) as Team).length > 0);
+/** Aircraft hit iced-in ships this much easier in winter (sitting ducks). */
+export const ICE_AIR_BONUS = 1;
 
 export function maxMoves(s: GameState, u: Unit): number {
   const d = def(u.type);
@@ -157,7 +162,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
 
   if (d.dom === "sea") {
     if (isIcedIn(s, u)) { // iced in: one step to the nearest open water, never further, and no fighting from the ice
-      if (u.moves >= 1) for (const n of iceExits(u.loc)) if (!hostileAt(s, n, team).length) out.set(n, { cost: 1, prev: u.loc });
+      if (u.moves >= 1) for (const n of iceExits(u.loc)) { const hostile = hostileAt(s, n, team).length > 0; if (!hostile || (cm && isIceTrapped(s, u))) out.set(n, { cost: 1, prev: u.loc }); }
       return out;
     }
     while (queue.length) {

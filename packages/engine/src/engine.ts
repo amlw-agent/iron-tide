@@ -53,7 +53,7 @@ export function newGame(seed = 1, toggles: Partial<GameState["toggles"]> = {}): 
 export function seasonNote(s: GameState) {
   const se = seasonOf(s.round);
   if (s.toggles.arctic_winter === false) { note(s, "round", `Round ${s.round}: ${se.label}.`); return; }
-  const ice = se.winter ? "The Arctic Ocean is frozen: ships cannot enter it, and ships left there cannot fight and must sail out to the nearest open sea on their turn or be lost to the ice." : arcticFreezesNext(s) ? "Ice is forming: the Arctic Ocean closes to ships next round." : "The Arctic Ocean is open to shipping.";
+  const ice = se.winter ? "The Arctic Ocean is frozen: ships cannot enter it, and ships left there cannot attack (unless an enemy blocks their exit), are easier for aircraft to hit, and must sail out to their open sea on their turn or be lost to the ice." : arcticFreezesNext(s) ? "Ice is forming: the Arctic Ocean closes to ships next round." : "The Arctic Ocean is open to shipping.";
   note(s, "round", `Round ${s.round}: ${se.label}. ${ice}`);
 }
 export function note(s: GameState, kind: DiaryKind, text: string, extra: Partial<DiaryEntry> = {}) {

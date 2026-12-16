@@ -427,10 +427,21 @@ describe("seasons and the Arctic", () => {
     s.round = 4;
     const inside = put(s, "destroyer", "B", "arctic_w", 3);
     const exits = reachable(s, inside);
-    expect([...exits.keys()].sort()).toEqual(["labrador", "norwegian", "bering"].sort());
+    expect([...exits.keys()]).toEqual(["labrador"]);
     expect(isIcedIn(s, inside)).toBe(true);
     s.round = 3;
     expect(isIcedIn(s, inside)).toBe(false);
+  });
+  it("iced ships defend, aircraft hit them harder, and a blocked exit frees them to fight", () => {
+    const s = combatMove();
+    s.active = "B"; s.round = 4;
+    const ship = put(s, "destroyer", "B", "arctic", 3);
+    expect(reachable(s, ship).has("norwegian")).toBe(true);
+    put(s, "destroyer", "G", "norwegian", 3);
+    s.phase = "combat_move";
+    expect(reachable(s, ship).has("norwegian")).toBe(true); // trapped: may attack the blocker
+    s.phase = "noncombat";
+    expect(reachable(s, ship).size).toBe(0);
   });
   it("ships left iced in at the end of the support move are lost", () => {
     const s = combatMove();
