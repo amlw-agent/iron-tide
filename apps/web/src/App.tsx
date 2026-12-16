@@ -25,6 +25,8 @@ import { LossLine, LuckLine } from "./BattleBoard";
 import { Chat } from "./Chat";
 import { ResearchModal } from "./Research";
 import { VpTally } from "./VpTally";
+import { ProfileCard, ReportViewer } from "./Profile";
+import { loadProfile } from "./profileStore";
 
 const PHASES: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
 const PHASE_LABEL: Record<Phase, string> = {
@@ -85,6 +87,14 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
   const asPower = chatAs && speakers.includes(chatAs) ? chatAs : defaultAs;
   const chatVisible = asPower ? visibleChat(game, teamOfPower(asPower)) : (game.chat ?? []).filter((m) => m.channel === "all");
   const unread = chatVisible.filter((m) => m.id > chatSeen && !speakers.includes(m.from)).length;
+
+  // The war is over: open the war report first so it is not missed (the player can go back to the map from it)
+  const reportShownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!game.winner || reportShownFor.current === (session.id ?? "")) return;
+    reportShownFor.current = session.id ?? "";
+    setSheet("report");
+  }, [game.winner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Research outcome: show it to the player who rolled it
   useEffect(() => {
@@ -277,7 +287,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
         <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
-          {game.winner ? <Winner game={game} onNew={quit} /> : (
+          {game.winner ? <Winner game={game} warId={session.id} onNew={quit} onReport={() => setSheet("report")} /> : (
             <>
               {(game.vpPending ?? []).length > 0 && (
                 <section className="phase pending" role="status"><h2>Victory pending end of round</h2><p>{(game.vpPending ?? []).join(" and ")} hold{(game.vpPending ?? []).length === 1 ? "s" : ""} {game.toggles.victory_vp} victory points. The round finishes first; they win only if they still hold the threshold when it ends.</p></section>
@@ -309,7 +319,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
       {sheet === "chat" && asPower && <Drawer title="Chat" wide onClose={() => setSheet(null)}>
         <Chat game={game} speakers={speakers} as={asPower} setAs={setChatAs} act={act} seen={(id) => setChatSeen((s) => Math.max(s, id))} />
       </Drawer>}
-      {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}><WarReport game={game} viewer={remote ? remote.mine[0] ?? null : human ? game.active : null} /></Drawer>}
+      {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}>{game.winner && <button className="primary backmap" onClick={() => setSheet(null)}>← Back to the map</button>}<WarReport game={game} viewer={remote ? remote.mine[0] ?? null : human ? game.active : null} /></Drawer>}
       {sheet === "rules" && <div className="drawer rulebook-d"><div className="dh"><b>Rulebook</b><button onClick={() => setSheet("setup")}>✕</button></div><div className="db"><Rulebook /></div></div>}
       {sheet === "setup" && remote && <Drawer title="Game" onClose={() => setSheet(null)}>
         <div className="players">{POWERS.map((p) => (
@@ -359,8 +369,15 @@ function TechList({ game }: { game: GameState }) {
     {POWERS.map((p) => <div key={p}><i style={{ background: powerColor(p) }} /> {RULES.factions[p].name}: {game.tech[p].length ? game.tech[p].join(", ").replace(/_/g, " ") : "—"}</div>)}</div>;
 }
 
-function Winner({ game, onNew }: { game: GameState; onNew: () => void }) {
-  return <section className="phase win"><h2>{game.winner === "draw" ? "A draw" : `${game.winner} win!`}</h2><p>{game.winReason}</p><button className="primary" onClick={onNew}>New game</button></section>;
+function Winner({ game, warId, onNew, onReport }: { game: GameState; warId?: string; onNew: () => void; onReport?: () => void }) {
+  const [view, setView] = useState(false);
+  const w = warId ? loadProfile().wars.find((x) => x.id === warId) : undefined; // this war's own report only (hotseat wars have none)
+  return <section className="phase win"><h2>{game.winner === "draw" ? "A draw" : `${game.winner} win!`}</h2><p>{game.winReason}</p>
+    {w?.html && <button onClick={() => setView(true)}>Final war report</button>}
+    {onReport && <button onClick={onReport}>War report</button>}
+    <button className="primary" onClick={onNew}>New game</button>
+    {view && w?.html && <ReportViewer html={w.html} title={`${RULES.factions[w.power].name} war report`} onClose={() => setView(false)} />}
+  </section>;
 }
 
 function Report({ r }: { r: NonNullable<GameState["lastReport"]> }) {
@@ -601,8 +618,25 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
   </section>;
 }
 
+/** About / AI use disclosure. Keep the wording in step with AboutView.swift (iOS). */
+const ABOUT_EMAIL = "jt@johntyler.nyc";
+function AboutPanel({ onClose }: { onClose: () => void }) {
+  return <div role="dialog" aria-modal="true" aria-label="About and AI use" onClick={onClose}
+    style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 16 }}>
+    <div onClick={(e) => e.stopPropagation()} style={{ background: "#1b1a17", border: "1px solid #c9a227", borderRadius: 10, padding: 20, maxWidth: 560, maxHeight: "90vh", overflowY: "auto", lineHeight: 1.5 }}>
+      <h2 style={{ marginTop: 0 }}>About this game and AI use</h2>
+      <p>I built Iron Tide with Claude, an AI assistant made by Anthropic. I am a hobbyist war strategy gamer, and I have played video and board strategy games for more than 20 years, including Axis &amp; Allies, Stellaris, the Total War series, Age of Empires II and IV, and countless tabletop games.</p>
+      <p>I used AI because I am one person making this in my spare time. I have put real thought and care into the mechanics and the balance, and I believe long-time players of tabletop grand strategy games will find it compelling.</p>
+      <p>Feedback is welcome. Email me at <a href={`mailto:${ABOUT_EMAIL}`}>{ABOUT_EMAIL}</a>.</p>
+      <p className="note" style={{ fontSize: 12, opacity: 0.7 }}>The games named above are my influences. Iron Tide is an original game and is not affiliated with them.</p>
+      <button className="primary" onClick={onClose} autoFocus>Close</button>
+    </div>
+  </div>;
+}
+
 function Setup({ cfg, setCfg, onStart, onResume }: { cfg: NewGameConfig; setCfg: (c: NewGameConfig) => void; onStart: () => void; onResume?: () => void }) {
   const [openInfo, setOpenInfo] = useState<string | null>(null);
+  const [about, setAbout] = useState(false);
   const tg = (k: OptionKey) => {
     const o = OPTION_INFO.find((x) => x.key === k)!;
     return (
@@ -614,7 +648,8 @@ function Setup({ cfg, setCfg, onStart, onResume }: { cfg: NewGameConfig; setCfg:
     );
   };
   return <div className="setup">
-    <h1>IRON TIDE</h1>
+    {about && <AboutPanel onClose={() => setAbout(false)} />}
+    <h1>IRON TIDE <button type="button" className="info" aria-label="About and AI use" title="About and AI use" onClick={() => setAbout(true)} style={{ verticalAlign: "middle" }}>About / AI use</button></h1>
     {staleSave && <div className="note" style={{ border: "1px solid #c9a227", padding: 10, borderRadius: 6, margin: "8px 0" }}><b>Your saved game is from an older version.</b> Rules and starting fleets have changed (new carriers, map and unit updates), so it can't be resumed. Start a new game with the latest rules below.</div>}
     <p className="sub">Five powers. One world. Hold {RULES.toggles.victory_vp} of thirteen victory points to win.</p>
     <div className="players">{POWERS.map((p) => (
@@ -633,6 +668,7 @@ function Setup({ cfg, setCfg, onStart, onResume }: { cfg: NewGameConfig; setCfg:
       <button onClick={() => setCfg({ ...cfg, controllers: Object.fromEntries(POWERS.map((p) => [p, "human"])) as any })}>Hotseat (all human)</button>
       <button onClick={() => setCfg({ ...cfg, controllers: { ...cfg.controllers, ...Object.fromEntries(POWERS.filter((p) => p !== "G").map((p) => [p, "bot"])) } as any })}>Solo as Germany</button>
     </div>
+    <ProfileCard />
   </div>;
 }
 

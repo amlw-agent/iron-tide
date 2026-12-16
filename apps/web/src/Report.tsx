@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { RULES, POWERS, powerStats, teamStats, powerLuck, powerProfit, knownTech, TECH_INFO, techText, type Breakthrough, type GameState, type PowerId, type RoundStat, type UnitType, POWER_ABILITIES, lendLeaseStatus } from "@game/engine";
+import { RULES, POWERS, powerStats, teamStats, powerLuck, powerProfit, knownTech, TECH_INFO, techText, type Breakthrough, type GameState, type PowerId, type RoundStat, type UnitType, POWER_ABILITIES, lendLeaseStatus, recapView } from "@game/engine";
 import { powerColor } from "./MapView";
 import { teamColors } from "@game/design";
 
@@ -168,6 +168,21 @@ export function Report({ game, viewer = null }: { game: GameState; viewer?: Powe
           </div>
         </section>
       )}
+      {(() => { const rv = recapView(game); return rv.cards.length || rv.regions.length ? (
+        <section className="recaps">
+          <h4>Battle recaps <small className="hint">The standout fights of the war, from every side. Luck is hits scored minus hits the target numbers predicted.</small></h4>
+          <div className="recapcards">{rv.cards.map((c) => (
+            <div key={c.id} className={`recapcard ${c.tone}`}><small>{c.title}</small><b>{c.place}</b><span>Round {c.round} · {c.headline}</span><em>{c.detail}</em></div>
+          ))}</div>
+          {rv.regions.length > 0 && (<>
+            <h4>Most contested territories</h4>
+            <div className="tablewrap"><table className="rtable">
+              <thead><tr><th></th><th>Battles</th><th>Rounds</th><th>Dice</th><th>Value lost</th><th>Fought</th></tr></thead>
+              <tbody>{rv.regions.map((c) => (<tr key={c.place}><th>{c.place}<small>{c.attackers}</small></th><td>{c.battles}</td><td>{c.rounds}</td><td>{c.dice}</td><td>{c.valueLost}</td><td>{c.span}</td></tr>))}</tbody>
+            </table></div>
+          </>)}
+        </section>
+      ) : null; })()}
       <section>
         <h4>Trends</h4>
         <div className="chips">{METRICS.map((m) => <button key={m.id} className={metric === m.id ? "on" : ""} onClick={() => setMetric(m.id)}>{m.label}</button>)}</div>

@@ -11,6 +11,8 @@ final class GameStore {
     private(set) var ready = false
     /// The last launch died before it settled, or the save would not load: ask before opening it again.
     private(set) var recovering = false
+    /// Finished wars, kept on this device only. Created once; also fed by online matches.
+    let profile = ProfileStore()
     let rules: Rules
     /// The home screen shows (every launch starts there). Opening or starting a game sets it false; Home in settings sets it true.
     var atHome = true {
@@ -112,6 +114,7 @@ final class GameStore {
         inFlight -= 1
         ready = true
         game = view.game
+        if let f = view.finished { profile.add(f) }
         if view.game == nil { atHome = true }
         online.sync(view.game?.online)
         if view.replay?.replay.key != replay?.replay.key { replay = view.replay }

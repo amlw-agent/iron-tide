@@ -1,5 +1,6 @@
 import { recordLuck } from "./luck";
 import { recordProfit } from "./profit";
+import { recordWarRound } from "./war";
 import { RULES, landNeighbors, seaNeighbors, isSea, teamOf } from "./data";
 import { regionCoast } from "./data";
 import { roll } from "./rng";
@@ -345,6 +346,7 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
   detail.attLeft = snapshot(after.atk); detail.defLeft = snapshot(after.dfn);
   recordLuck(s, detail);
   recordProfit(s, s.active, info.start?.def[0]?.owner ?? "N", detail, first);
+  recordWarRound(s, s.active, info.start?.def[0]?.owner ?? "N", detail);
   (info.history ??= []).push(detail);
   return { lines, detail };
 }

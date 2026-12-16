@@ -7,6 +7,9 @@ struct PanelView: View {
     let game: GameVM
     /// Off where units are picked somewhere else, such as the cover screen's tray.
     var showsLocation = true
+    /// Opens the war report sheet once the war is over.
+    var onReport: (() -> Void)? = nil
+    @State private var reportWar: FinishedWar?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -58,8 +61,14 @@ struct PanelView: View {
         Card {
             Text(winner == "draw" ? "A draw" : "\(winner) win!").font(.title2.bold())
             Text(game.header.winReason ?? "").foregroundStyle(Theme.dim)
+            // only this war's own report: a hotseat war has none, and must not offer an older war's
+            if let id = game.header.warId, let w = store.profile.war(id: id), w.html != nil {
+                Button("Final war report") { reportWar = w }.buttonStyle(.brass)
+            }
+            if let onReport { Button("War report", action: onReport).buttonStyle(.brass) }
             Button("New game") { store.send(["kind": "quit"]) }.buttonStyle(.brassProminent)
         }
+        .fullScreenCover(item: $reportWar) { w in ReportDocumentView(title: "\(store.powerName(w.power)) war report", html: w.html ?? "") { reportWar = nil } }
     }
 
     // MARK: - Phase

@@ -8,6 +8,7 @@ import {
 import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless, submergeable, defenderShouldDive } from "./combat";
 import { luckOf } from "./luck";
 import { recordLoot } from "./profit";
+import { recordSpend, recordWarBattle, recordBattleRecord } from "./war";
 import { revealTech } from "./reveal";
 import { EngineError } from "./types";
 import { isClean, FILTER_MESSAGE } from "./moderation";
@@ -237,6 +238,14 @@ function autoLoadAir(s: GameState, u: Unit) {
   if (c) u.loadedOn = c.id; else delete u.loadedOn;
 }
 
+/** Add a finished battle to the war ledger once. `result` is from the attacker's side. */
+function countBattle(s: GameState, loc: string, result: "won" | "lost" | "draw") {
+  const info = s.battles[loc];
+  if (!info || info.counted || !info.round) return;
+  info.counted = true;
+  recordWarBattle(s, s.active, info.start?.def[0]?.owner ?? "N", result);
+  recordBattleRecord(s, loc, info, result);
+}
 function runBattle(s: GameState, loc: string, all: boolean) {
   if (!pendingBattles(s).includes(loc)) fail("No battle to fight there");
   const lines: string[] = [];
@@ -255,6 +264,7 @@ function runBattle(s: GameState, loc: string, all: boolean) {
   } while (all && guard < 80);
   const st = battleStatus(s, loc);
   const info = s.battles[loc]!;
+  if (st === "attacker_won" || st === "defender_won" || st === "draw") countBattle(s, loc, st === "attacker_won" ? "won" : st === "draw" ? "draw" : "lost");
   let outcome: "attacker_won" | "defender_won" | "ongoing" | "stalemate" | "draw" = st;
   if (st === "attacker_won") {
     info.done = true;
@@ -316,6 +326,7 @@ function doRetreat(s: GameState, loc: string, forced = false, to?: string) {
   }
   for (const u of movers) if (def(u.type).dom === "air" && airPlan.has(u.id) && isSea(u.loc)) autoLoadAir(s, u);
   if (moved) s.battles[loc] ??= { round: 0, done: false };
+  countBattle(s, loc, "lost");
   const dest = [...tally.keys()].map(nm).join(", ");
   note(s, "battle", `Attackers retreat from ${nm(loc)}${dest ? ` to ${dest}` : ""}.`, { loc, to: [...tally.keys()][0], result: "retreated" });
   s.log.push(`Attackers retreat from ${nm(loc)}.`);
@@ -325,7 +336,7 @@ function doBuildFacility(s: GameState, at: string) {
   if (s.phase !== "purchase") fail("Build facilities in the purchase phase");
   const p = s.active;
   const why = facilityBlock(s, at, p); if (why) fail(why);
-  s.credits[p] -= FACILITY_COST;
+  s.credits[p] -= FACILITY_COST; recordSpend(s, p, "facilities", FACILITY_COST);
   (s.facilities ??= facilityMap(s))[at] = { damage: 0 };
   note(s, "industry", `Built an industrial facility at ${nm(at)} (${FACILITY_COST} credits). It can deploy from next turn.`, { loc: at });
 }
@@ -337,7 +348,7 @@ function doRepair(s: GameState, at: string, points: number) {
   const n = Math.min(dmg, Math.max(1, points | 0));
   if (n <= 0) fail("Nothing to repair");
   if (n > s.credits[p]) fail("Not enough credits (repairs cost 1 per point)");
-  s.credits[p] -= n;
+  s.credits[p] -= n; recordSpend(s, p, "facilities", n);
   s.facilities![at]!.damage = dmg - n;
   note(s, "industry", `Repaired ${n} damage at ${nm(at)} for ${n} credits (capacity ${hubCapacity(s, at)}/${facilityMax(s, at)}).`, { loc: at });
 }
@@ -476,7 +487,7 @@ function doResearch(s: GameState, attempts: number) {
   attempts = Math.min(3, Math.max(0, attempts | 0));
   const p = s.active, cost = researchCost(s, p);
   if (attempts * cost > s.credits[p]) fail("Not enough credits");
-  s.credits[p] -= attempts * cost;
+  s.credits[p] -= attempts * cost; recordSpend(s, p, "research", attempts * cost);
   s.researchTried = true;
   const result: ResearchResult = { id: (s.lastResearch?.id ?? 0) + 1, round: s.round, power: p, cost: attempts * cost, attempts: [] };
   for (let i = 0; i < attempts; i++) {
@@ -542,7 +553,7 @@ export function apply(prev: GameState, a: Action): GameState {
       if (c > s.credits[p]) fail("Not enough credits");
       const room = purchaseRoom(s, p);
       if (n > room) fail(room === 0 ? `Your facilities can't deploy any more units this turn (capacity ${deployCapacity(s, p)}, ${s.reserve[p].length} already bought)` : `Your facilities can deploy only ${room} more unit${room > 1 ? "s" : ""} this turn`);
-      s.credits[p] -= c;
+      s.credits[p] -= c; recordSpend(s, p, "units", c);
       for (let i = 0; i < n; i++) s.reserve[p].push(a.unit);
       break;
     }
@@ -552,7 +563,7 @@ export function apply(prev: GameState, a: Action): GameState {
         const k = s.reserve[p].indexOf(a.unit);
         if (k < 0) fail("Nothing to refund");
         s.reserve[p].splice(k, 1);
-        s.credits[p] += unitCost(s, p, a.unit);
+        s.credits[p] += unitCost(s, p, a.unit); recordSpend(s, p, "units", -unitCost(s, p, a.unit));
       }
       break;
     }
