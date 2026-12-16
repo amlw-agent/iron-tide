@@ -303,4 +303,8 @@ struct WarReportVM: Decodable, Sendable {
     let luck: [PanelVM.PowerLuck]
     struct Profit: Decodable, Sendable, Identifiable { let power, name: String; let battles, net, loot, total: Int; var id: String { power } }
     let profit: [Profit]?
+    struct RecapCard: Decodable, Sendable, Identifiable { let id, title, place, headline, detail, tone: String; let round: Int }
+    struct RecapRegion: Decodable, Sendable, Identifiable { let place, span, attackers: String; let battles, rounds, dice, valueLost, unitsValue: Int; var id: String { place } }
+    struct Recaps: Decodable, Sendable { let cards: [RecapCard]; let regions: [RecapRegion]; let battles: Int }
+    let recaps: Recaps?
 }

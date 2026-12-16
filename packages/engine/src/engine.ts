@@ -8,7 +8,7 @@ import {
 import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless, submergeable, defenderShouldDive } from "./combat";
 import { luckOf } from "./luck";
 import { recordLoot } from "./profit";
-import { recordSpend, recordWarBattle } from "./war";
+import { recordSpend, recordWarBattle, recordBattleRecord } from "./war";
 import { revealTech } from "./reveal";
 import { EngineError } from "./types";
 import { isClean, FILTER_MESSAGE } from "./moderation";
@@ -244,6 +244,7 @@ function countBattle(s: GameState, loc: string, result: "won" | "lost" | "draw")
   if (!info || info.counted || !info.round) return;
   info.counted = true;
   recordWarBattle(s, s.active, info.start?.def[0]?.owner ?? "N", result);
+  recordBattleRecord(s, loc, info, result);
 }
 function runBattle(s: GameState, loc: string, all: boolean) {
   if (!pendingBattles(s).includes(loc)) fail("No battle to fight there");

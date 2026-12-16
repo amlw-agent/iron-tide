@@ -22,7 +22,7 @@ export function recordFinishedWar(g: GameState, humans: PowerId[], id: string): 
   const viewer = g.winner ? pickViewer(humans) : null;
   if (!viewer || cur.wars.some((w) => w.id === id)) return cur;
   const finishedAt = new Date().toISOString();
-  const html = buildWarReportHtml(g, { viewer, geometry: { w: world.w, h: world.h, land: world.land, regions: world.regions as never }, finishedAt });
+  const html = buildWarReportHtml(g, { viewer, powers: humans, geometry: { w: world.w, h: world.h, land: world.land, regions: world.regions as never }, finishedAt });
   const next = addWar(cur, makeFinishedWar(g, viewer, id, finishedAt, html));
   saveProfile(next);
   return next;

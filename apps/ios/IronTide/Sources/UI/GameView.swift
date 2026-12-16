@@ -10,6 +10,7 @@ struct GameView: View {
     @State private var sheet: Sheet?
     @State private var panelHidden = false
     @State private var folded = false
+    @State private var endReportShown = false
     @State private var drawer = Drawer.peek
     @GestureState private var drag: CGFloat = 0
     @Environment(\.preferredPencilDoubleTapAction) private var doubleTapAction
@@ -42,6 +43,11 @@ struct GameView: View {
             if let r = game.panel.researchResult { ResearchDialog(r: r) { store.send(["kind": "closeResearch"]) } }
             if let a = game.panel.advanceAsk { AdvanceDialog(ask: a, confirm: { store.send(["kind": "advanceConfirm"]) }, cancel: { store.send(["kind": "advanceCancel"]) }) }
         }
+        .onChange(of: game.header.winner) { _, w in
+            // The war is over: open the war report first so it is not missed; Done goes back to the map
+            if w != nil, sheet == nil { endReportShown = true; sheet = .report }
+        }
+        .onAppear { if game.header.winner != nil, sheet == nil, !endReportShown { endReportShown = true; sheet = .report } }
         .onChange(of: sheet) { _, s in store.paused = s != nil }
         .onDisappear { store.paused = false }
         .sheet(item: $sheet) { s in
@@ -79,7 +85,7 @@ struct GameView: View {
 
                 if wide {
                     if !panelHidden {
-                        ScrollView { PanelView(store: store, game: game).padding(12) }
+                        ScrollView { PanelView(store: store, game: game, onReport: { sheet = .report }).padding(12) }
                             .frame(width: panelWidth)
                             .background(Theme.ink2.opacity(0.97), ignoresSafeAreaEdges: [.bottom, .trailing])
                             .padding(.top, barHeight)
@@ -95,7 +101,7 @@ struct GameView: View {
                                 .onEnded { v in snap(height - v.predictedEndTranslation.height, total: geo.size.height) })
                             .accessibilityLabel("Resize command panel")
                             .accessibilityAddTraits(.isButton)
-                        ScrollView { PanelView(store: store, game: game).padding(.horizontal, 10).padding(.bottom, 12) }
+                        ScrollView { PanelView(store: store, game: game, onReport: { sheet = .report }).padding(.horizontal, 10).padding(.bottom, 12) }
                     }
                     .frame(height: max(80, min(geo.size.height - barHeight, height - drag)))
                     .background { UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18).fill(Theme.ink2.opacity(0.97)).ignoresSafeArea(.container, edges: .horizontal) }

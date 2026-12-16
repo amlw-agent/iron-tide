@@ -88,6 +88,14 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
   const chatVisible = asPower ? visibleChat(game, teamOfPower(asPower)) : (game.chat ?? []).filter((m) => m.channel === "all");
   const unread = chatVisible.filter((m) => m.id > chatSeen && !speakers.includes(m.from)).length;
 
+  // The war is over: open the war report first so it is not missed (the player can go back to the map from it)
+  const reportShownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!game.winner || reportShownFor.current === (session.id ?? "")) return;
+    reportShownFor.current = session.id ?? "";
+    setSheet("report");
+  }, [game.winner]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Research outcome: show it to the player who rolled it
   useEffect(() => {
     const lr = game.lastResearch;
@@ -279,7 +287,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
         <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
-          {game.winner ? <Winner game={game} warId={session.id} onNew={quit} /> : (
+          {game.winner ? <Winner game={game} warId={session.id} onNew={quit} onReport={() => setSheet("report")} /> : (
             <>
               {(game.vpPending ?? []).length > 0 && (
                 <section className="phase pending" role="status"><h2>Victory pending end of round</h2><p>{(game.vpPending ?? []).join(" and ")} hold{(game.vpPending ?? []).length === 1 ? "s" : ""} {game.toggles.victory_vp} victory points. The round finishes first; they win only if they still hold the threshold when it ends.</p></section>
@@ -311,7 +319,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
       {sheet === "chat" && asPower && <Drawer title="Chat" wide onClose={() => setSheet(null)}>
         <Chat game={game} speakers={speakers} as={asPower} setAs={setChatAs} act={act} seen={(id) => setChatSeen((s) => Math.max(s, id))} />
       </Drawer>}
-      {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}><WarReport game={game} viewer={remote ? remote.mine[0] ?? null : human ? game.active : null} /></Drawer>}
+      {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}>{game.winner && <button className="primary backmap" onClick={() => setSheet(null)}>← Back to the map</button>}<WarReport game={game} viewer={remote ? remote.mine[0] ?? null : human ? game.active : null} /></Drawer>}
       {sheet === "rules" && <div className="drawer rulebook-d"><div className="dh"><b>Rulebook</b><button onClick={() => setSheet("setup")}>✕</button></div><div className="db"><Rulebook /></div></div>}
       {sheet === "setup" && remote && <Drawer title="Game" onClose={() => setSheet(null)}>
         <div className="players">{POWERS.map((p) => (
@@ -361,11 +369,12 @@ function TechList({ game }: { game: GameState }) {
     {POWERS.map((p) => <div key={p}><i style={{ background: powerColor(p) }} /> {RULES.factions[p].name}: {game.tech[p].length ? game.tech[p].join(", ").replace(/_/g, " ") : "—"}</div>)}</div>;
 }
 
-function Winner({ game, warId, onNew }: { game: GameState; warId?: string; onNew: () => void }) {
+function Winner({ game, warId, onNew, onReport }: { game: GameState; warId?: string; onNew: () => void; onReport?: () => void }) {
   const [view, setView] = useState(false);
   const w = warId ? loadProfile().wars.find((x) => x.id === warId) : undefined; // this war's own report only (hotseat wars have none)
   return <section className="phase win"><h2>{game.winner === "draw" ? "A draw" : `${game.winner} win!`}</h2><p>{game.winReason}</p>
     {w?.html && <button onClick={() => setView(true)}>Final war report</button>}
+    {onReport && <button onClick={onReport}>War report</button>}
     <button className="primary" onClick={onNew}>New game</button>
     {view && w?.html && <ReportViewer html={w.html} title={`${RULES.factions[w.power].name} war report`} onClose={() => setView(false)} />}
   </section>;
