@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { apply, botAction, newGame, type GameState } from "@game/engine";
-import { replayFromReport } from "../combat3d/replay";
-import { ISO, SAFE_BOTTOM, SAFE_TOP, aliveAt, buildScene2D, faceAt, posAt, project, tallies, unproject, W, H } from "./scene2d";
+import { replayFromReport, type Replay, type RUnit } from "../combat3d/replay";
+import type { UnitType } from "@game/engine";
+import { ISO, SAFE_BOTTOM, SAFE_TOP, aliveAt, buildScene2D, footprints, faceAt, posAt, project, tallies, unproject, W, H } from "./scene2d";
 
 function battles(max: number) {
   let g: GameState = newGame(12345, { research: true, power_abilities: true, loot: true, neutral_penalty: true, panama_canal: true, suez_canal: true });
@@ -106,4 +107,36 @@ describe("buildScene2D", () => {
       expect(s.diceLead).toBeGreaterThan(0);
     }
   });
+});
+
+/** A sea battle with the given fleets, no dice: only the placement is under test. */
+function fleet(atk: Partial<Record<UnitType, number>>, def: Partial<Record<UnitType, number>>): Replay {
+  const units: RUnit[] = [];
+  for (const [side, set, owner] of [["atk", atk, "A"], ["def", def, "G"]] as const) for (const [t, n] of Object.entries(set)) for (let i = 0; i < (n ?? 0); i++) units.push({ id: `${side}${t}${i}`, type: t as UnitType, owner: owner as RUnit["owner"], side, dmg: 0 });
+  return { key: "t", loc: "azores", name: "Azores", sea: true, terrain: "sea", amphib: false, bearing: 270, atkEast: false, attackerOwner: "A", defenderOwner: "G", units, rounds: [], seed: 5 } as unknown as Replay;
+}
+
+describe("sea battle layout", () => {
+  const fleets: [string, Partial<Record<UnitType, number>>, Partial<Record<UnitType, number>>][] = [
+    ["John's Azores battle", { carrier: 1, battleship: 1, cruiser: 1 }, { submarine: 2 }],
+    ["small", { destroyer: 2, transport: 1 }, { cruiser: 1, submarine: 1 }],
+    ["big navies", { carrier: 4, battleship: 4, cruiser: 3, destroyer: 4, transport: 3, submarine: 2 }, { carrier: 3, battleship: 4, cruiser: 4, destroyer: 5, submarine: 6, transport: 2 }],
+    ["carriers with planes", { carrier: 3, fighter: 6, bomber: 2, destroyer: 2 }, { carrier: 2, fighter: 4, battleship: 2, submarine: 4 }],
+    ["huge", { carrier: 8, battleship: 8, cruiser: 8, destroyer: 8, transport: 8, submarine: 8 }, { carrier: 8, battleship: 8, cruiser: 8, destroyer: 8, transport: 8, submarine: 8 }],
+  ];
+  for (const [name, a, d] of fleets) {
+    it(`never overlaps ships: ${name}`, () => {
+      const rp = fleet(a, d), s = buildScene2D(rp);
+      expect(s.actors.length).toBe(rp.units.length);
+      const rects = s.actors.map((x) => { const p = x.path[0]!, [fx, fy] = unproject(p.x, p.y); return { id: x.id, row: [p.x, p.y] as [number, number], boxes: footprints(x.type, x.sc).map((f) => ({ x0: fx + f.dx - f.len / 2, x1: fx + f.dx + f.len / 2, y0: fy + f.dy - f.beam / 2, y1: fy + f.dy + f.beam / 2 })) }; });
+      for (let i = 0; i < rects.length; i++) {
+        const r = rects[i]!;
+        expect(r.row[1]).toBeGreaterThanOrEqual(SAFE_TOP); expect(r.row[1]).toBeLessThanOrEqual(SAFE_BOTTOM);
+        expect(r.row[0]).toBeGreaterThan(0); expect(r.row[0]).toBeLessThan(W);
+        for (let j = i + 1; j < rects.length; j++) { const q = rects[j]!; for (const a of r.boxes) for (const b of q.boxes) expect(a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0, `${r.id} overlaps ${q.id}`).toBe(false); }
+      }
+      // the two fleets stay on their own sides of the middle
+      for (const x of s.actors) expect(x.side === "atk" ? unproject(x.path[0]!.x, x.path[0]!.y)[0] < W / 2 : unproject(x.path[0]!.x, x.path[0]!.y)[0] > W / 2).toBe(true);
+    });
+  }
 });
