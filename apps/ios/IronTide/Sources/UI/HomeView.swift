@@ -9,7 +9,7 @@ struct HomeView: View {
     @State private var leaving: OnlineService.Row?
 
     private enum HomeSheet: String, Identifiable {
-        case solo, new, list
+        case solo, new, list, about
         var id: String { rawValue }
     }
 
@@ -30,6 +30,7 @@ struct HomeView: View {
                         Rectangle().fill(Theme.brass).frame(width: 40, height: 2)
                         Spacer()
                         if service.loading { ProgressView().controlSize(.small) }
+                        Button { sheet = .about } label: { Label("About / AI use", systemImage: "info.circle").font(.caption) }.foregroundStyle(Theme.dim)
                     }
                     layout {
                         gamesColumn(service).frame(maxWidth: .infinity, alignment: .leading)
@@ -54,6 +55,7 @@ struct HomeView: View {
             case .solo: SetupView(store: store) { sheet = nil }
             case .new: OnlineLobbyView(store: store) { sheet = nil }
             case .list: OnlineListView(store: store) { sheet = nil }
+            case .about: AboutView { sheet = nil }
             }
         }
     }

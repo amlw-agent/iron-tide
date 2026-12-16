@@ -601,8 +601,25 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
   </section>;
 }
 
+/** About / AI use disclosure. Keep the wording in step with AboutView.swift (iOS). */
+const ABOUT_EMAIL = "jt@johntyler.nyc";
+function AboutPanel({ onClose }: { onClose: () => void }) {
+  return <div role="dialog" aria-modal="true" aria-label="About and AI use" onClick={onClose}
+    style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 16 }}>
+    <div onClick={(e) => e.stopPropagation()} style={{ background: "#1b1a17", border: "1px solid #c9a227", borderRadius: 10, padding: 20, maxWidth: 560, maxHeight: "90vh", overflowY: "auto", lineHeight: 1.5 }}>
+      <h2 style={{ marginTop: 0 }}>About this game and AI use</h2>
+      <p>I built Iron Tide with Claude, an AI assistant made by Anthropic. I am a hobbyist war strategy gamer, and I have played video and board strategy games for more than 20 years, including Axis &amp; Allies, Stellaris, the Total War series, Age of Empires II and IV, and countless tabletop games.</p>
+      <p>I used AI because I am one person making this in my spare time. I have put real thought and care into the mechanics and the balance, and I believe long-time players of tabletop grand strategy games will find it compelling.</p>
+      <p>Feedback is welcome. Email me at <a href={`mailto:${ABOUT_EMAIL}`}>{ABOUT_EMAIL}</a>.</p>
+      <p className="note" style={{ fontSize: 12, opacity: 0.7 }}>The games named above are my influences. Iron Tide is an original game and is not affiliated with them.</p>
+      <button className="primary" onClick={onClose} autoFocus>Close</button>
+    </div>
+  </div>;
+}
+
 function Setup({ cfg, setCfg, onStart, onResume }: { cfg: NewGameConfig; setCfg: (c: NewGameConfig) => void; onStart: () => void; onResume?: () => void }) {
   const [openInfo, setOpenInfo] = useState<string | null>(null);
+  const [about, setAbout] = useState(false);
   const tg = (k: OptionKey) => {
     const o = OPTION_INFO.find((x) => x.key === k)!;
     return (
@@ -614,7 +631,8 @@ function Setup({ cfg, setCfg, onStart, onResume }: { cfg: NewGameConfig; setCfg:
     );
   };
   return <div className="setup">
-    <h1>IRON TIDE</h1>
+    {about && <AboutPanel onClose={() => setAbout(false)} />}
+    <h1>IRON TIDE <button type="button" className="info" aria-label="About and AI use" title="About and AI use" onClick={() => setAbout(true)} style={{ verticalAlign: "middle" }}>About / AI use</button></h1>
     {staleSave && <div className="note" style={{ border: "1px solid #c9a227", padding: 10, borderRadius: 6, margin: "8px 0" }}><b>Your saved game is from an older version.</b> Rules and starting fleets have changed (new carriers, map and unit updates), so it can't be resumed. Start a new game with the latest rules below.</div>}
     <p className="sub">Five powers. One world. Hold {RULES.toggles.victory_vp} of thirteen victory points to win.</p>
     <div className="players">{POWERS.map((p) => (
