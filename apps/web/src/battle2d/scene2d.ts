@@ -119,10 +119,74 @@ const BASE_W: Record<UnitType, number> = { infantry: 70, artillery: 118, tank: 1
 
 export function actorSize(a: { type: UnitType; sc: number }) { return BASE_W[a.type] * a.sc; }
 
+/** Smallest and largest sprite scale a renderer draws (shared by the layout below and both renderers). */
+export const SC_MIN = 0.15, SC_MAX = 1.1;
+/** Width in picture pixels of each baked sprite as drawn at scale 1 (half the 2x bake; see public/battle2d/sprites.json). */
+const SPRITE_W: Partial<Record<UnitType, number>> = { submarine: 172, destroyer: 200, cruiser: 272, battleship: 374, carrier: 447, transport: 300, fighter: 146, bomber: 251 };
+const PX_PER_FLAT = PPU * ISO.k * SA; // picture pixels a ship moves across the picture per flat unit along (or across) its hull
+/** The patches of the flat plane a piece takes up, as offsets from its position: a ship's hull is one patch (hull length along x, beam along y, plus clearance so decks and masts do not cover a neighbour). An aircraft holds the patch where it is drawn, lifted off the water, and room to circle in it. */
+export function footprints(type: UnitType, sc: number): { dx: number; dy: number; len: number; beam: number }[] {
+  const u = Math.min(SC_MAX, Math.max(SC_MIN, sc)) * 0.8, hw = (SPRITE_W[type] ?? 200) * u;
+  const len = hw / PX_PER_FLAT;
+  const beam = len * 0.2 + 36 * u / PX_PER_FLAT * 2;
+  if (type !== "fighter" && type !== "bomber") return [{ dx: 0, dy: 0, len, beam }];
+  const lift = (ISO.lift * u) / (2 * PX_PER_FLAT * 0.5);
+  return [{ dx: -lift, dy: -lift, len: len * 1.4, beam: beam * 1.4 }];
+}
+
+
+/** Lays a sea battle out so that no two pieces overlap, however big the fleets: every piece gets a footprint on the flat plane
+ *  (hull along x, beam along y) and is dropped on the free spot nearest its lane's preferred place; if a side cannot fit at this
+ *  scale everything shrinks a little and the pack is retried. Ships never share a spot, so a crowd only ever makes them smaller. */
+function packSea(rp: Replay, sc0: number): { x: number; y: number; sc: number; face: 1 | -1 }[] {
+  const n = rp.units.length, out = new Array<{ x: number; y: number; sc: number; face: 1 | -1 }>(n);
+  const STEP = 20, GAP = 8;
+  const order = rp.units.map((_, i) => i).sort((a, b) => {
+    const ua = rp.units[a]!, ub = rp.units[b]!;
+    return +AIR.has(ua.type) - +AIR.has(ub.type) || (SEA_LANE[ua.type] ?? 1) - (SEA_LANE[ub.type] ?? 1) || BASE_W[ub.type] - BASE_W[ua.type] || a - b;
+  });
+  const midRow = (SAFE_TOP + SAFE_BOTTOM) / 2;
+  for (let sc = clamp(sc0, SC_MIN, SC_MAX); ; sc *= 0.94) {
+    const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    let ok = true;
+    for (const i of order) {
+      const u = rp.units[i]!, air = AIR.has(u.type), onWest = u.side === "atk";
+      const fps = footprints(u.type, sc);
+      const lane = SEA_LANE[u.type] ?? 1;
+      const front = onWest ? 740 : 860;
+      const L0 = fps[0]!.len, reach = air ? 0 : L0 / 2;
+      const boxes = (cx: number, cy: number) => fps.map((f) => ({ x0: cx + f.dx - f.len / 2 - GAP, x1: cx + f.dx + f.len / 2 + GAP, y0: cy + f.dy - f.beam / 2 - GAP, y1: cy + f.dy + f.beam / 2 + GAP }));
+      let best: [number, number] | null = null, bestCost = Infinity;
+      for (let cx = onWest ? 40 + reach : 860 + reach; onWest ? cx + reach <= 740 : cx + reach <= W - 40; cx += STEP) {
+        const target = onWest ? front - L0 / 2 - lane * 90 : front + L0 / 2 + lane * 90;
+        for (let cy = 60; cy <= H - 60; cy += STEP) {
+          const [px, row] = project(cx, cy);
+          if (row < (air ? SAFE_TOP_AIR : SAFE_TOP) || row > SAFE_BOTTOM) continue;
+          if (px - 40 < 0 || px + 40 > W) continue;
+          const bs = boxes(cx, cy);
+          if (placed.some((p) => bs.some((q) => q.x0 < p.x1 && q.x1 > p.x0 && q.y0 < p.y1 && q.y1 > p.y0))) continue;
+          const cost = Math.abs(cx - target) * 0.7 + Math.abs(row - midRow) * 1.1 + cx * 1e-4;
+          if (cost < bestCost) { bestCost = cost; best = [cx, cy]; }
+        }
+      }
+      if (!best) { ok = false; break; }
+      placed.push(...boxes(best[0], best[1]));
+      out[i] = { x: r1(best[0]), y: r1(best[1]), sc, face: onWest ? 1 : -1 };
+    }
+    if (ok) return out;
+    if (sc <= SC_MIN) {
+      // no room even at the smallest size (an absurd fleet): spread what is left in a grid rather than stack it
+      rp.units.forEach((u, i) => { if (!out[i]) out[i] = { x: u.side === "atk" ? 300 : 1300, y: 450, sc: SC_MIN, face: u.side === "atk" ? 1 : -1 }; });
+      return out;
+    }
+  }
+}
+
 function layout(rp: Replay): { x: number; y: number; sc: number; face: 1 | -1 }[] {
   const out = new Array<{ x: number; y: number; sc: number; face: 1 | -1 }>(rp.units.length);
   const big = Math.max(rp.units.filter((u) => u.side === "atk").length, rp.units.filter((u) => u.side === "def").length);
   const sc = clamp(Math.sqrt(12 / Math.max(big, 6)), 0.5, 1.2) * (rp.sea ? 0.9 : 1);
+  if (rp.sea) return packSea(rp, clamp(Math.sqrt(12 / Math.max(big, 6)), 0.5, 1.2));
   // in a land battle every ship lies in the sea strip off the attackers' coast; the rest stand on land
   const isWater = (u: { type: UnitType }) => !rp.sea && SEA_TYPES.has(u.type);
   const water = rp.units.map((u, i) => (isWater(u) ? i : -1)).filter((i) => i >= 0).sort((a, b) => (rp.units[a]!.side === rp.units[b]!.side ? (SEA_LANE[rp.units[a]!.type] ?? 0) - (SEA_LANE[rp.units[b]!.type] ?? 0) : rp.units[a]!.side === "atk" ? -1 : 1));
@@ -204,10 +268,10 @@ export function buildScene2D(rp: Replay): Scene2D {
   for (const rd of rp.rounds) {
     banners.push({ t, text: rd.round === 0 ? "Opening fire" : `Round ${rd.round}` });
     // the lines close up a little each round
-    if (rd.round > 0) for (const a of actors) {
+    if (rd.round > 0 && !rp.sea) for (const a of actors) {
       if (a.dieAt !== undefined && a.dieAt < t) continue;
       const cur = at(a, t), dir = a.face, step = a.air ? 0 : a.sea ? 14 : 26;
-      const nx = clamp(cur.x + dir * step * (a.sc + 0.2), a.sea && !rp.sea ? 0 : rp.sea ? 120 : ISO.coastX + 60, W - 120);
+      const nx = clamp(cur.x + dir * step * (a.sc + 0.2), a.sea && !rp.sea ? 0 : ISO.coastX + 60, W - 120);
       if (!(a.sea && !rp.sea) && Math.abs(nx - W / 2) > 70) a.path.push({ t, x: r1(cur.x), y: cur.y }, { t: t + 0.7, x: r1(nx), y: r1(cur.y + between(r, -4, 4)) });
     }
     const beats = rd.beats;

@@ -1,6 +1,6 @@
 // Canvas painter for a Scene2D at time t. Stateless: the picture is a pure function of (scene, t), so it can be
 // stepped, screenshotted and compared. The iOS client implements the same drawing rules in SwiftUI (see Battle2DView.swift).
-import { ISO, aliveAt, faceAt, posAt, type Actor, type Op, type Scene2D, type Shot } from "./scene2d";
+import { ISO, SC_MAX, SC_MIN, aliveAt, faceAt, posAt, type Actor, type Op, type Scene2D, type Shot } from "./scene2d";
 
 /** A baked unit sprite (drawn at half its pixel size: the art is baked at 2x). */
 export interface Sprite { img: CanvasImageSource; w: number; h: number; ax: number; ay: number }
@@ -40,7 +40,7 @@ const ramp = (x: number) => Math.max(0, Math.min(1, x));
 
 function drawActor(ctx: CanvasRenderingContext2D, s: Scene2D, a: Actor, t: number, sp: Sprite | undefined, recoil: number) {
   const dead = a.dieAt !== undefined && t >= a.dieAt, since = dead ? t - a.dieAt! : 0;
-  const p = posAt(a, t), u = Math.max(0.62, Math.min(1.1, a.sc)) * (a.sea ? 0.8 : 1);
+  const p = posAt(a, t), u = Math.max(SC_MIN, Math.min(SC_MAX, a.sc)) * (a.sea ? 0.8 : 1);
   const idle = dead ? 0 : Math.sin(t * 1.7 + hash(a.id) * 6.28) * (a.air ? 2.5 : a.sea ? 1.6 : 0);
   const lift = a.air ? ISO.lift * u : 0;
   const x = p.x - faceAt(a, t) * recoil * 3, y = p.y + idle;
