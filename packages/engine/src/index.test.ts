@@ -1001,6 +1001,24 @@ describe("carrier aircraft", () => {
   });
 });
 
+describe("bot and the Pacific", () => {
+  const place = (japanHasIndustry: boolean) => {
+    const s = newGame(1, { research: false });
+    s.active = "A"; s.phase = "deploy"; s.heldHubs = ["atl_seaboard", "pacific_slope"];
+    s.units = s.units.filter((u) => u.owner !== "A");
+    s.reserve.A = ["infantry"];
+    if (!japanHasIndustry) for (const id in facilityMap(s)) if (s.owners[id] === "J") s.owners[id] = "A";
+    const a = botAction(s);
+    return a.type === "deploy" ? a.at : a.type;
+  };
+  it("builds for the West Coast while Japan has industry", () => {
+    expect(place(true)).toBe("pacific_slope");
+  });
+  it("stops reserving units for the Pacific once Japan has none", () => {
+    expect(place(false)).toBe("atl_seaboard");
+  });
+});
+
 describe("victory points are decided at the end of the round", () => {
   it("marks victory pending mid-round and resolves it after every power has played", () => {
     let s = newGame(3, { victory_vp: 6 });
