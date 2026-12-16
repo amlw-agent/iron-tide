@@ -25,6 +25,8 @@ import { LossLine, LuckLine } from "./BattleBoard";
 import { Chat } from "./Chat";
 import { ResearchModal } from "./Research";
 import { VpTally } from "./VpTally";
+import { ProfileCard, ReportViewer } from "./Profile";
+import { loadProfile } from "./profileStore";
 
 const PHASES: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
 const PHASE_LABEL: Record<Phase, string> = {
@@ -277,7 +279,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
         <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
-          {game.winner ? <Winner game={game} onNew={quit} /> : (
+          {game.winner ? <Winner game={game} warId={session.id} onNew={quit} /> : (
             <>
               {(game.vpPending ?? []).length > 0 && (
                 <section className="phase pending" role="status"><h2>Victory pending end of round</h2><p>{(game.vpPending ?? []).join(" and ")} hold{(game.vpPending ?? []).length === 1 ? "s" : ""} {game.toggles.victory_vp} victory points. The round finishes first; they win only if they still hold the threshold when it ends.</p></section>
@@ -359,8 +361,14 @@ function TechList({ game }: { game: GameState }) {
     {POWERS.map((p) => <div key={p}><i style={{ background: powerColor(p) }} /> {RULES.factions[p].name}: {game.tech[p].length ? game.tech[p].join(", ").replace(/_/g, " ") : "—"}</div>)}</div>;
 }
 
-function Winner({ game, onNew }: { game: GameState; onNew: () => void }) {
-  return <section className="phase win"><h2>{game.winner === "draw" ? "A draw" : `${game.winner} win!`}</h2><p>{game.winReason}</p><button className="primary" onClick={onNew}>New game</button></section>;
+function Winner({ game, warId, onNew }: { game: GameState; warId?: string; onNew: () => void }) {
+  const [view, setView] = useState(false);
+  const w = warId ? loadProfile().wars.find((x) => x.id === warId) : undefined; // this war's own report only (hotseat wars have none)
+  return <section className="phase win"><h2>{game.winner === "draw" ? "A draw" : `${game.winner} win!`}</h2><p>{game.winReason}</p>
+    {w?.html && <button onClick={() => setView(true)}>Final war report</button>}
+    <button className="primary" onClick={onNew}>New game</button>
+    {view && w?.html && <ReportViewer html={w.html} title={`${RULES.factions[w.power].name} war report`} onClose={() => setView(false)} />}
+  </section>;
 }
 
 function Report({ r }: { r: NonNullable<GameState["lastReport"]> }) {
@@ -651,6 +659,7 @@ function Setup({ cfg, setCfg, onStart, onResume }: { cfg: NewGameConfig; setCfg:
       <button onClick={() => setCfg({ ...cfg, controllers: Object.fromEntries(POWERS.map((p) => [p, "human"])) as any })}>Hotseat (all human)</button>
       <button onClick={() => setCfg({ ...cfg, controllers: { ...cfg.controllers, ...Object.fromEntries(POWERS.filter((p) => p !== "G").map((p) => [p, "bot"])) } as any })}>Solo as Germany</button>
     </div>
+    <ProfileCard />
   </div>;
 }
 

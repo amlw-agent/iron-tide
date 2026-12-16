@@ -41,6 +41,17 @@ Intended rules changes (new mechanic, rebalancing) will fail the scenario replay
 change, and say so in the PR. Never re-record to silence a mismatch you do not understand. If only iOS fails, that is
 real drift: fix the platform, not the scenario.
 
+## Player profile and war reports
+
+Both platforms keep a profile of finished wars on the device only (web `localStorage`, iOS `Documents/ironTide.profile.json`);
+nothing is uploaded, so the App Privacy label stays "Data Not Collected". The home screen shows wins, losses, the record as
+each alliance and each power, and the last five wars; the profile sits below the start buttons so games waiting for your
+move and one-tap Play stay first. A war's record and its report document come from shared code:
+
+- `packages/engine/src/war.ts`: the war ledger (credits spent, units lost by type, battles against each opposing nation), stored in `GameState.war`.
+- `packages/warbook`: the report as one self-contained HTML document (fictional cover per power, outcome, final map, cost of the war, battles against each nation, the usual dashboard tables) and the profile counting. Web shows it in a frame; iOS shows it in a web view. Share goes through the system share sheet only (iOS renders a PDF; web shares the file or prints to PDF).
+- The player is the power(s) played by a human; a hotseat with humans on both sides is not recorded.
+
 ## Parity list (open gaps)
 
 Each line is a mechanic or screen that exists on one platform and not the other. Add a line when you ship a
@@ -103,3 +114,4 @@ War diary browsing: pick a power and a round (with previous/next) on both platfo
 
 Note: iOS no longer uses stock system alerts. Research results use `ResearchDialog`, the abandon-game confirm uses `ConfirmDialog` (both in `Dialog.swift`) and the transport cargo popover is themed; they match web `.rbox` and `.cargopop`. Avoid `.alert` and `.confirmationDialog` in new iOS UI.
 | Idle-phase confirmation (purchase, combat move, support moves) and end-turn-with-reserve dialog | web + iOS | - | shared rule `idleAdvance` in `packages/engine/src/orders.ts`; web `ConfirmAdvance.tsx`, iOS `AdvanceDialog` (Dialog.swift) driven by `panel.advanceAsk` from the bridge. iOS Swift unbuilt until the Mac simulator check |
+| Profile: wars played through the old web server (`remote`) | - | web | Not recorded; the profile only listens to local solo and hotseat wars on web. iOS records Game Center matches (by match id) |

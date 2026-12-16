@@ -20,6 +20,8 @@ struct ViewModel: Decodable, Sendable {
     let game: GameVM?
     let replay: ReplayItem?
     let save: String?
+    /// Set once, the moment a war ends: the record and report document for the profile (see Profile.swift).
+    let finished: FinishedWar?
 }
 
 struct GameVM: Decodable, Sendable {
@@ -62,6 +64,8 @@ struct Header: Decodable, Sendable, Equatable {
     let battleView: String?
     let phases: [Phase]
     let winner, winReason: String?
+    /// Set once the war is over: the id its report is filed under in the profile (there is none for hotseat wars).
+    let warId: String?
     let vpPending: [String]?
 }
 

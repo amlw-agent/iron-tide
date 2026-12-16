@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCinematicBusy } from "./combat3d/busy";
+import { recordFinishedWar, humansOf } from "./profileStore";
 import { apply, botDefenderDive, botAction, cancelOrder, droppedSummary, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 
 export type Controller = "human" | "bot";
-export interface Session { game: GameState; history: GameState[]; /** acts[i] is the action applied on history[i]; lets a single planned move be cancelled */ acts?: Action[]; controllers: Record<PowerId, Controller> }
+export interface Session { /** Identifies this war in the profile. Old saves get one when they finish. */ id?: string; game: GameState; history: GameState[]; /** acts[i] is the action applied on history[i]; lets a single planned move be cancelled */ acts?: Action[]; controllers: Record<PowerId, Controller> }
 export interface NewGameConfig {
   seed: number; controllers: Record<PowerId, Controller>;
   toggles: { research: boolean; power_abilities: boolean; loot: boolean; neutral_penalty: boolean; panama_canal: boolean; suez_canal: boolean; impassable_borders?: boolean; arctic_winter?: boolean };
@@ -24,7 +25,7 @@ export function load(): Session | null {
   } catch { return null; }
 }
 export function create(cfg: NewGameConfig): Session {
-  return { game: newGame(cfg.seed, cfg.toggles), history: [], controllers: cfg.controllers };
+  return { id: `w${Date.now().toString(36)}${cfg.seed}`, game: newGame(cfg.seed, cfg.toggles), history: [], controllers: cfg.controllers };
 }
 export const defaultConfig = (): NewGameConfig => ({
   seed: Math.floor(Math.random() * 1e9),
@@ -44,6 +45,12 @@ export function useGame() {
     if (session) { try { localStorage.setItem(KEY, JSON.stringify({ ...session, history: [], acts: [], rev: SAVE_REV })); } catch { /* quota */ } }
     else localStorage.removeItem(KEY);
   }, [session]);
+
+  // a finished war goes into the profile (on this device only) the moment it ends
+  const warId = session?.id ?? (session?.game.winner ? `legacy-${session.game.round}-${session.game.winner}-${session.game.log.length}` : undefined);
+  useEffect(() => {
+    if (session?.game.winner && warId) { try { recordFinishedWar(session.game, humansOf(session.controllers), warId); } catch { /* the profile is a nicety; never break the game */ } }
+  }, [session?.game.winner, warId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? null : t)), 3200); }, []);
 
