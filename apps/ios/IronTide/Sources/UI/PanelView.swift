@@ -75,11 +75,11 @@ struct PanelView: View {
 
     private var phaseCard: some View {
         Card {
-            HStack {
+            if game.header.bot || game.header.canUndo { HStack {
                 if game.header.bot { ProgressView().controlSize(.small); Text("\(game.header.name) is moving…").font(.caption).foregroundStyle(Theme.dim) }
                 Spacer()
                 if game.header.canUndo { Button("Undo", systemImage: "arrow.uturn.backward") { store.send(["kind": "undo"]) }.buttonStyle(.brass) }
-            }
+            } }
             if game.header.human {
                 if !game.panel.help.isEmpty { Text(game.panel.help).font(.footnote).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true) }
                 controls
@@ -368,8 +368,8 @@ VStack(alignment: .leading, spacing: 6) {
                     }
                 }
                 if r.on {
-                    Text("Strategic bombing raid on the industrial facility (capacity \(r.capacity)/\(r.max)\(r.damage > 0 ? ", \(r.damage) damage already" : "")). Each bomber rolls a d6 for damage; repairs cost 1 credit per point. Bombers don't fight the ground battle.").font(.caption)
-                    Text(r.guns > 0 ? "Warning: \(r.guns) anti-air gun\(r.guns > 1 ? "s" : "") defend it. Each raider is shot down on a 1-4." : "No anti-air guns there: the raid is safe from flak. The result appears at the start of combat.").font(.caption2)
+                    Text("Strategic bombing raid on the industrial facility (capacity \(r.capacity)/\(r.max)\(r.damage > 0 ? ", \(r.damage) damage already" : "")).").font(.caption)
+                    Text(r.guns > 0 ? "Warning: \(r.guns) anti-air gun\(r.guns > 1 ? "s" : "") defend it. Each raider is shot down on a 1-4." : "No anti-air guns there: the raid is safe from flak.").font(.caption2)
                     Text(plan.army).font(.caption)
                     HStack {
                         Button { store.send(["kind": "planConfirm"]) } label: { Text("Launch bombing raid").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
