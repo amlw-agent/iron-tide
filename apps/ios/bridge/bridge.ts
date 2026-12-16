@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, idleAdvance, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, powerProfit, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, diaryView, teamOfPower, CHAT_MAX,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, diaryView, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import {
@@ -59,7 +59,7 @@ const PHASE_HELP: Record<string, string> = {
   deploy: "Place purchased units at facilities you've held since the turn began. Ships go to a sea zone beside one.",
 };
 const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "transport", "submarine", "destroyer", "cruiser", "carrier", "battleship"];
-const NO_UNDO = new Set(["fight", "retreat", "raid", "research"]);
+const NO_UNDO = new Set(["fight", "retreat", "submerge", "raid", "research"]);
 
 const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const label = (t: string) => (t === "aa_gun" ? "Anti Air Gun" : t === "mobile_aa_gun" ? "Mobile Anti Air Gun" : t[0]!.toUpperCase() + t.slice(1).replace("_", " "));
@@ -444,6 +444,7 @@ function handle(e: any) {
     case "closeBattle": ui.battle = null; break;
     case "fight": act({ type: "fight", loc: e.loc, mode: e.mode }); break;
     case "retreat": retreat(e.loc, e.to); break;
+    case "submerge": act({ type: "submerge", loc: e.loc, side: "attacker" }); break;
     case "keepLand": act({ type: "policy", policy: { attLandLast: e.on } }); break;
     case "botStep": botStep(); break;
     case "chatAs": if (speakers().includes(e.power)) ui.chatAs = e.power; break;
@@ -624,6 +625,7 @@ function battleView(game: GameState) {
     attacker: game.active, defender: live.def[0]?.owner ?? report?.start?.def[0]?.owner ?? "N",
     attUnits: units(live.att), defUnits: units(live.def),
     odds: pending ? sim(game, loc, 120) : null,
+    canSubmerge: pending ? submergeable(game, loc, "attacker").length : 0,
     canRetreat: pending && (game.battles[loc]?.round ?? 0) > 0 && retreatOptions(game, loc).length > 0,
     retreatTo: pending ? retreatOptions(game, loc).map((id: string) => ({ id, name: nm(id) })) : [],
     keepLand: game.policy.attLandLast,
@@ -668,6 +670,7 @@ function view() {
   const stacks = new Map<string, { loc: string; owner: string; type: UnitType; n: number; dmg: number; cargo: number }>();
   for (const u of game.units) {
     if (u.loadedOn) continue;
+    if (u.submerged && powerTeam(u.owner as PowerId) !== powerTeam(game.active)) continue; // enemy subs below the waves stay hidden
     const k = `${u.loc}|${u.owner}|${u.type}`;
     const it = stacks.get(k) ?? { loc: u.loc, owner: u.owner, type: u.type, n: 0, dmg: 0, cargo: 0 };
     it.n++; if (u.dmg) it.dmg++; stacks.set(k, it);

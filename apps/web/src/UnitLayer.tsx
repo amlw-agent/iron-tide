@@ -1,6 +1,6 @@
 import type React from "react";
 import { memo, useMemo } from "react";
-import { facilityMap, facilityDamage, facilityMax, hubCapacity, RULES, type GameState, type PowerId, type UnitType } from "@game/engine";
+import { facilityMap, facilityDamage, facilityMax, hubCapacity, powerTeam, RULES, type GameState, type PowerId, type UnitType } from "@game/engine";
 import { regionGeo, seaAnchors, W } from "./geo";
 import { PIECE_DEFS } from "./pieces";
 import { CHIP_GLYPH, CHIP_GLYPH_STYLE } from "./chipGlyphs";
@@ -51,6 +51,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
   const groups = useMemo(() => {
     const byLoc = new Map<string, Map<string, Item>>();
     for (const u of game.units) {
+      if (u.submerged && powerTeam(u.owner as PowerId) !== powerTeam(game.active)) continue; // enemy subs below the waves stay hidden
       const m = byLoc.get(u.loc) ?? new Map<string, Item>();
       byLoc.set(u.loc, m);
       if (u.loadedOn) {
@@ -71,6 +72,7 @@ function UnitLayerBase({ game, k, ppu, color, detail }: Props) {
     const byLoc = new Map<string, Map<string, Item>>();
     for (const u of game.units) {
       if (u.loadedOn) continue;
+      if (u.submerged && powerTeam(u.owner as PowerId) !== powerTeam(game.active)) continue;
       const m = byLoc.get(u.loc) ?? new Map<string, Item>();
       byLoc.set(u.loc, m);
       const it = m.get(u.owner) ?? { owner: u.owner, type: null, n: 0, cargo: 0, dmg: 0, cargoBy: [] };

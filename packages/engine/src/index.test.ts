@@ -774,6 +774,35 @@ describe("ship deploy and transport loading (regressions)", () => {
     expect(isAttackMove(s, [cr], "med_e")).toBe(true);
   });
 
+  it("a ship sharing a sea zone with enemies may sail away in the attack-move phase, nothing else may", () => {
+    let s = ukTurn();
+    s = toPhase(s, "combat_move");
+    const cr = unitsAt(s, "med_e").find((u) => u.type === "cruiser" && u.owner === "B")!;
+    expect(hostileAt(s, "med_e", "Allies").length).toBeGreaterThan(0);
+    expect(moveTargets(s, cr).has("med_c")).toBe(true);
+    expect(isAttackMove(s, [cr], "med_c")).toBe(false);
+    // a ship that started in a quiet zone still cannot just reposition
+    const dd = unitsAt(s, "ne_atl").find((u) => u.type === "destroyer" && u.owner === "B")!;
+    expect(moveTargets(s, dd).has("approaches")).toBe(false);
+  });
+
+  it("subs can dive after a round (no enemy destroyer), vanish from the fight and do not block sea lanes", () => {
+    let s = ukTurn();
+    s = toPhase(s, "combat_move");
+    const sub = unitsAt(s, "med_e").find((u) => u.type === "submarine" && u.owner === "G")!;
+    const dd = unitsAt(s, "med_e").find((u) => u.type === "destroyer" && u.owner === "B")!;
+    // simulate a fight in progress with the German sub as defender
+    s.battles["med_e"] = { round: 1, done: false } as any;
+    s.phase = "combat";
+    const cr = unitsAt(s, "med_e").find((u) => u.type === "cruiser" && u.owner === "B")!;
+    cr.from = "med_c";
+    expect(() => apply(s, { type: "submerge", loc: "med_e", side: "defender" } as any)).toThrow(/destroyer/);
+    s.units = s.units.filter((u) => u !== dd);
+    const s2 = apply(s, { type: "submerge", loc: "med_e", side: "defender" } as any);
+    expect(s2.units.find((u) => u.id === sub.id)!.submerged).toBe(true);
+    expect(hostileAt(s2, "med_e", "Allies").some((u) => u.id === sub.id)).toBe(false);
+  });
+
   it("explains why boarding is refused", () => {
     let s = ukTurn();
     s = toPhase(s, "combat_move");

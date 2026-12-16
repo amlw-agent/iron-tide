@@ -129,9 +129,17 @@ function applyHits(s: GameState, side: Unit[], hits: number, noAir: boolean, log
 
 const enemyDestroyer = (side: Unit[]) => side.some((u) => u.type === "destroyer");
 
+/** Subs of one side that could dive now (after at least one round at sea, and only if the other side has no destroyer). */
+export function submergeable(s: GameState, loc: string, side: "attacker" | "defender"): Unit[] {
+  if (!isSea(loc) || !(s.battles[loc]?.round)) return [];
+  const { atk, dfn } = battleSides(s, loc);
+  const mine = side === "attacker" ? atk : dfn, theirs = side === "attacker" ? dfn : atk;
+  if (theirs.some((u) => u.type === "destroyer")) return [];
+  return mine.filter((u) => u.type === "submarine");
+}
 export function battleSides(s: GameState, loc: string) {
   const team = powerTeam(s.active);
-  const atk = s.units.filter((u) => u.loc === loc && !u.loadedOn && !u.raiding && unitTeam(u) === team);
+  const atk = s.units.filter((u) => u.loc === loc && !u.loadedOn && !u.raiding && !u.submerged && unitTeam(u) === team);
   const dfn = hostileAt(s, loc, team);
   return { atk, dfn };
 }

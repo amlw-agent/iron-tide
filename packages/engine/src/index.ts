@@ -9,7 +9,7 @@ export * from "./diary";
 export * from "./losses";
 export { powerProfit, type PowerProfit } from "./profit";
 export { battleLuck, powerLuck, type Luck, type BattleLuck } from "./luck";
-export { armiesAt, effectiveLossOrder, defaultLossOrder } from "./combat";
+export { armiesAt, effectiveLossOrder, defaultLossOrder, submergeable } from "./combat";
 export { revealTech, knownTech, TECH_NAME, TECH_INFO, techText } from "./reveal";
 export { OPTION_INFO, POWER_ABILITIES, optionInfo, type OptionKey } from "./info";
 export { note as _note, CHAT_MAX } from "./engine";

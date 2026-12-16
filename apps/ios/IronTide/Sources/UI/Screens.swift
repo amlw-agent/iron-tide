@@ -510,6 +510,9 @@ struct BattleBoard: View {
                         }.buttonStyle(.brass)
                     }
                 }
+                if battle.canSubmerge > 0 {
+                    Button("Submerge subs (\(battle.canSubmerge))") { store.send(["kind": "submerge", "loc": battle.loc]) }.buttonStyle(.brass)
+                }
                 Button("Fight to the end") { store.send(["kind": "fight", "loc": battle.loc, "mode": "all"]) }.buttonStyle(.brass)
             } else {
                 Button { store.send(battle.next.map { ["kind": "openBattle", "loc": $0] } ?? ["kind": "closeBattle"]) } label: {

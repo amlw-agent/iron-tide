@@ -5,7 +5,7 @@ import {
   incomeOf, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, seasonOf, lendLeaseStatus, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
 } from "./query";
-import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless } from "./combat";
+import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless, submergeable } from "./combat";
 import { luckOf } from "./luck";
 import { recordLoot } from "./profit";
 import { revealTech } from "./reveal";
@@ -156,6 +156,7 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
 
   for (const { u, r } of plans) {
     if (moving.has(u.loadedOn ?? "") && def(u.type).dom !== "land") continue;
+    delete u.submerged; // a sub that sails surfaces
     const d = def(u.type);
     const wasLoaded = u.loadedOn;
     // path replay for blitz captures
@@ -558,6 +559,21 @@ export function apply(prev: GameState, a: Action): GameState {
       if (!(s.battles[a.loc]?.round)) fail("Fight at least one round first (use Undo to take back the move)");
       doRetreat(s, a.loc, false, a.to);
       { const inf = s.battles[a.loc]; s.lastReport = { loc: a.loc, attacker: s.active, round: s.round, rounds: inf?.round ?? 0, outcome: "retreated", lines: ["Attackers retreat."], start: inf?.start, history: inf?.history, amphib: !!inf?.amphibFrom }; }
+      break;
+    }
+    case "submerge": {
+      doPhaseGuard(s, "combat");
+      if (!pendingBattles(s).includes(a.loc)) fail("No battle there");
+      const subs = submergeable(s, a.loc, a.side);
+      if (!subs.length) fail(isSea(a.loc) ? "No submarine can dive: fight a round first, and enemy destroyers keep subs from escaping" : "Submarines only dive at sea");
+      for (const u of subs) u.submerged = true;
+      const line = `${subs.length} submarine${subs.length === 1 ? "" : "s"} dive${subs.length === 1 ? "s" : ""} out of the fight and vanish beneath the waves.`;
+      const st = battleStatus(s, a.loc);
+      const inf = s.battles[a.loc]!;
+      if (st !== "ongoing") inf.done = true;
+      s.log.push(`[${nm(a.loc)}] ${line}`);
+      note(s, "battle", `Naval battle at ${nm(a.loc)}: ${line}`, { loc: a.loc });
+      s.lastReport = { loc: a.loc, attacker: s.active, round: s.round, rounds: inf.round, outcome: st === "ongoing" ? "ongoing" : st, lines: [line], start: inf.start, history: inf.history, amphib: !!inf.amphibFrom };
       break;
     }
     case "buildFacility": doBuildFacility(s, a.at); break;

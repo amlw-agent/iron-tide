@@ -1,7 +1,7 @@
 import { ArmiesEditor } from "./LossOrder";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, SEA_NAMES, apply, roundLoss, battleLoss, battleLuck, previewBattle, def, retreatOptions, type Action, type Casualty, type DieRoll, type GameState, type PowerId, type RoundDetail, type UnitSnap, type UnitType,
+  RULES, SEA_NAMES, apply, roundLoss, battleLoss, battleLuck, previewBattle, def, retreatOptions, submergeable, type Action, type Casualty, type DieRoll, type GameState, type PowerId, type RoundDetail, type UnitSnap, type UnitType,
 } from "@game/engine";
 import { powerColor, unitAbbr } from "./MapView";
 import { BattleCalc, useSim } from "./BattleCalc";
@@ -102,6 +102,9 @@ export function BattleModal({ game, loc, act, onClose, onNext }: { game: GameSta
                   {choosing && <span className="retreatmenu">{opts.map((o) => <button key={o} onClick={() => go(o)}>{nm(o)}</button>)}</span>}
                 </span>;
               })()}
+              {live.round > 0 && submergeable(game, loc, "attacker").length > 0 && (
+                <button onClick={() => { if (act({ type: "submerge", loc, side: "attacker" })) onClose(); }} disabled={rolling} title="Your submarines dive out of the fight and stay hidden until they sail again">Submerge subs ({submergeable(game, loc, "attacker").length})</button>
+              )}
               <button className="primary" onClick={() => fight("round")} disabled={rolling}>{live.round === 0 ? "Begin battle" : "Press the attack"}</button>
             </>
           ) : <button className="primary" onClick={onNext}>Continue</button>}
