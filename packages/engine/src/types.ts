@@ -40,6 +40,7 @@ export interface Unit {
   loadedFrom?: string[];  // transport: the territories it took cargo from in its current sea zone (the first is free, each extra costs 1 move; cleared when it sails)
   landedAt?: string;      // transport: the one territory it put cargo ashore in this turn
   bombarded?: boolean;    // already shelled a coast this turn
+  submerged?: boolean;    // submarine hidden below the waves: out of battles, never blocks sea lanes; surfaces when its owner moves it
   navalFought?: boolean;  // fought a sea battle this turn (cannot bombard)
 }
 /** One strategic bombing raid, as shown in the combat panel and the report. */
@@ -138,6 +139,7 @@ export type Action =
   | { type: "move"; unitIds: string[]; to: string; onto?: string; lossOrder?: UnitType[]; raid?: boolean }
   | { type: "fight"; loc: string; mode: "round" | "all" }
   | { type: "retreat"; loc: string; to?: string }
+  | { type: "submerge"; loc: string; side: "attacker" | "defender" }
   | { type: "chat"; from: PowerId; channel: ChatChannel; text: string }
   | { type: "buildFacility"; at: string }
   | { type: "repair"; at: string; points: number }
