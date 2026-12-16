@@ -14,6 +14,12 @@ export const OPTION_INFO: { key: OptionKey; label: string; text: string }[] = [
   { key: "arctic_winter", label: "Arctic winter ice", text: "Every fourth round is winter, and the Arctic seas freeze: ships cannot sail into them. Ships already there cannot attack, but still defend against aircraft, who hit them more easily. Each ice sea drains to one open sea (Barents and Kara to the Norwegian Sea, East Siberian to the Bering Sea, Canadian Arctic to the Labrador Sea): iced ships may only sail out there, one step, and are lost to the ice if they stay. If an enemy holds that exit they fight normally. Aircraft are unaffected." },
 ];
 
+/** The capital-city rule, in plain words. One source for the rulebook, the setup screens and the bridge. */
+export const CAPITAL_RULE = {
+  title: "Capital cities",
+  text: "Every power has a capital: Washington, D.C. (Eastern United States), London (United Kingdom), Berlin (Germany), Moscow and Tokyo. While an enemy holds a power's capital, that power collects only half of its territory income, rounded down. When its allies liberate one of its territories while its capital is lost (even if the power was wiped out), 2 infantry of the original owner rise there and bring it back into play. It stays at half income until it retakes its capital.",
+};
+
 /** What each power's national ability does (active only when the Power abilities option is on). */
 export const POWER_ABILITIES: Record<PowerId, { name: string; text: string }> = {
   G: { name: "Blitzkrieg", text: "In the first round of an attack, German tanks that start from German-owned land hit at 7 instead of 6." },

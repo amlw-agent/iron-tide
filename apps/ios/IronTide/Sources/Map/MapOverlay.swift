@@ -92,6 +92,26 @@ struct MapOverlay {
         }
     }
 
+    /// A tower ringed in the capital power's colour (dashed ring while an enemy holds it), filled with its current holder.
+    private func capitalMark(power: String, holder: String) -> SpriteAtlas.Entry {
+        let lost = holder != power
+        return atlas.entry("cap|\(power)|\(holder)", size: CGSize(width: 22, height: 22)) { _ in
+            let c = CGPoint(x: 11, y: 11)
+            let ring = UIBezierPath(arcCenter: c, radius: 9, startAngle: 0, endAngle: 2 * .pi, clockwise: true)
+            Self.parchment.setFill(); ring.fill()
+            color(power).setStroke(); ring.lineWidth = 2.2
+            if lost { ring.setLineDash([3, 2], count: 2, phase: 0) }
+            ring.stroke()
+            let t = UIBezierPath()
+            let pts: [(CGFloat, CGFloat)] = [(6.5, 15.5), (6.5, 10), (8.2, 10), (8.2, 7.8), (9.6, 7.8), (9.6, 10), (12.4, 10), (12.4, 7.8), (13.8, 7.8), (13.8, 10), (15.5, 10), (15.5, 15.5)]
+            for (i, p) in pts.enumerated() { i == 0 ? t.move(to: CGPoint(x: p.0, y: p.1)) : t.addLine(to: CGPoint(x: p.0, y: p.1)) }
+            t.close()
+            color(lost ? holder : power).setFill(); t.fill(); Self.ink.setStroke(); t.lineWidth = 0.6; t.stroke()
+            let f = UIBezierPath(); f.move(to: CGPoint(x: 11, y: 7.6)); f.addLine(to: CGPoint(x: 11, y: 4)); f.addLine(to: CGPoint(x: 13.8, y: 4)); f.addLine(to: CGPoint(x: 12.8, y: 5.4)); f.addLine(to: CGPoint(x: 13.8, y: 6.6)); f.addLine(to: CGPoint(x: 11, y: 6.6))
+            Self.ink.setStroke(); f.lineWidth = 0.7; f.stroke()
+        }
+    }
+
     private func star(owner: String, radius r: CGFloat) -> SpriteAtlas.Entry {
         atlas.entry("vp|\(owner)|\(r)", size: CGSize(width: r * 2 + 4, height: r * 2 + 4)) { _ in
             let c = CGPoint(x: r + 2, y: r + 2)
@@ -242,6 +262,9 @@ struct MapOverlay {
             let rowStart = x
             for e in row { out.sprites.append(sprite(e, at: at, dx: x + e.size.x / 2, dy: 2)); x += e.size.x }
             if !row.isEmpty { let c = at * scale; obstacles.append(Box(x: c.x + rowStart, y: c.y - 8, w: x - rowStart, h: 18, own: r.id)) }
+            if scale >= 0.6, let cap = rules.capitals.first(where: { $0.region == r.id }) {
+                out.sprites.append(sprite(capitalMark(power: cap.id, holder: owner), at: at, dx: -17, dy: -15))
+            }
             if owner != "N" && !occupied.contains(r.id) && scale >= 0.6 {
                 out.sprites.append(sprite(flag(owner: owner), at: at, dx: 0, dy: row.isEmpty ? 8 : 21))
             }

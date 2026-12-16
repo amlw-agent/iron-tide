@@ -37,6 +37,7 @@ const powers = (): Chapter => ({
     p(`**Combat dice.** Every roll is a d10. A unit **hits** when it rolls its attack number or lower (attacking) or its defence number or lower (defending). Infantry attack at 3, so they hit on 1, 2 or 3.`),
     p(`**Income.** At the end of its turn a power collects the income of every territory it owns. Credits carry over without limit.`),
     p(`**Control.** A territory is yours when you hold units there, or after you capture it. An empty territory keeps showing its owner's flag. Sea zones are never owned. Liberating an ally's territory returns it to its original owner.`),
+    p(`**Capital cities.** Washington, D.C. (Eastern United States), London (United Kingdom), Berlin (Germany), Moscow and Tokyo are capitals, marked on the map with a tower. While an enemy holds a power's capital, that power collects only **half** of its territory income, rounded down. When its allies liberate one of its territories at that time, **2 infantry** of the original owner rise there, even if the power had been wiped out, so it returns to the war. It stays at half income until it retakes its capital.`),
     p(`**Neutral territories** hold small garrisons that never move. They are worth attacking only for income or victory points.`),
   ],
 });
