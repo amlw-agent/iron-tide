@@ -12,7 +12,7 @@ struct AboutView: View {
                 Text("I used AI because I am one person making this in my spare time. I have put real thought and care into the mechanics and the balance, and I believe long-time players of tabletop grand strategy games will find it compelling.")
                 Text("Feedback is welcome. Email me at [jt@johntyler.nyc](mailto:jt@johntyler.nyc).")
                 Text("The games named above are my influences. Iron Tide is an original game and is not affiliated with them.").font(.caption).foregroundStyle(Theme.dim)
-                Button("Close", action: onClose).buttonStyle(.brassProminent)
+                Button(action: onClose) { Text("Close").lineLimit(1).padding(.horizontal, 16) }.buttonStyle(.brassProminent).fixedSize()
             }
             .padding(24)
             .frame(maxWidth: 560, alignment: .leading)
