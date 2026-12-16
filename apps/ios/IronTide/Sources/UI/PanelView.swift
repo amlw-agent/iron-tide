@@ -252,6 +252,7 @@ struct PanelView: View {
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1, dash: o.ok ? [] : [4, 3])))
             .opacity(o.ok ? 1 : 0.55)
         } else {
+VStack(alignment: .leading, spacing: 6) {
             Button { store.send(["kind": "deployAt", "hub": o.hub]) } label: {
                 HStack {
                     Text(o.name).font(.subheadline.weight(.semibold))
@@ -264,6 +265,16 @@ struct PanelView: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1, dash: o.ok ? [] : [4, 3])))
                 .contentShape(.rect)
             }.buttonStyle(.plain).disabled(!o.ok).opacity(o.ok ? 1 : 0.55)
+            if !o.seas.isEmpty {
+                FlowRow(spacing: 6) {
+                    ForEach(o.seas) { z in
+                        Button { store.send(["kind": "deployAt", "hub": o.hub, "sea": z.id]) } label: {
+                            Label("On a carrier in \(z.name)" + (z.reason.map { " · \($0)" } ?? ""), systemImage: "water.waves").font(.caption)
+                        }.buttonStyle(.brass).disabled(!o.ok || !z.ok)
+                    }
+                }
+            }
+            }
         }
     }
 

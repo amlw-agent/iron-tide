@@ -494,9 +494,15 @@ export function deployOptions(s: GameState, unit: UnitType): DeployOption[] {
   for (const hub of Object.keys(facilityMap(s))) {
     if (s.owners[hub] !== p) continue;
     const of = hubCapacity(s, hub), left = Math.max(0, of - (s.deployed[hub] ?? 0));
+    const air = def(unit).dom === "air";
     const seas: DeploySeaOption[] = ship ? regionCoast(hub).map((id) => {
       const blocked = hostileAt(s, id, team).length > 0;
       return { id, name: nm(id), ok: !blocked, reason: blocked ? "Enemy ships" : null };
+    }) : air ? regionCoast(hub).filter((id) => unitsAt(s, id).some((c) => c.type === "carrier" && unitTeam(c) === team)).map((id) => {
+      // aircraft: only zones with one of our carriers; deck space counts carriers placed this turn
+      const blocked = hostileAt(s, id, team).length > 0, room = carrierRoom(s, id, team);
+      const why = blocked ? "Enemy ships" : room === 0 ? "Carrier deck full" : null;
+      return { id, name: nm(id), ok: !why, reason: why };
     }) : [];
     let reason: string | null = null;
     if (!s.heldHubs.includes(hub)) reason = "Taken this turn, usable next turn";

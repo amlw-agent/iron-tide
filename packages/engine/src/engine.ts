@@ -539,9 +539,19 @@ function doDeploy(s: GameState, unit: UnitType, at: string, sea?: string) {
     if (hostileAt(s, sea!, team(s)).length) fail(`Enemy ships in ${nm(sea!)} block that sea zone`);
     loc = sea!;
   }
+  let carrier: Unit | undefined;
+  if (def(unit).dom === "air" && sea) {
+    // Fighters may go straight onto a carrier with free deck space in a sea zone beside the facility,
+    // including a carrier deployed this turn (John, 2026-12-16).
+    if (!regionCoast(at).includes(sea)) fail(`${nm(sea)} doesn't border ${nm(at)}. Aircraft can be placed on carriers only in a sea zone beside the facility.`);
+    if (hostileAt(s, sea, team(s)).length) fail(`Enemy ships in ${nm(sea)} block that sea zone`);
+    carrier = unitsAt(s, sea).find((c) => c.owner === p && c.type === "carrier" && freeSlot(s, c, "air")) ?? unitsAt(s, sea).find((c) => unitTeam(c) === team(s) && c.type === "carrier" && freeSlot(s, c, "air"));
+    if (!carrier) fail(`No friendly carrier with free deck space in ${nm(sea)}`);
+    loc = sea;
+  }
   s.reserve[p].splice(i, 1);
   s.deployed[at] = (s.deployed[at] ?? 0) + 1;
-  s.units.push({ id: `u${s.nextId++}`, type: unit, owner: p, loc, dmg: 0, moves: 0, from: loc });
+  s.units.push({ id: `u${s.nextId++}`, type: unit, owner: p, loc, dmg: 0, moves: 0, from: loc, ...(carrier ? { loadedOn: carrier.id } : {}) });
 }
 
 export const CHAT_MAX = 280;

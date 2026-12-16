@@ -188,8 +188,8 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
       setBuild(false); setSelected(id); return;
     }
     if (game.phase === "deploy" && deployUnit) {
-      const ship = def(deployUnit).dom === "sea";
-      if (ship && isSea(id)) {
+      const ship = def(deployUnit).dom === "sea", air = def(deployUnit).dom === "air";
+      if ((ship || air) && isSea(id)) {
         // a sea zone was tapped: use the chosen facility, or the only facility that borders it
         const hubs = hubsBesideSea(game, id);
         const hub = deployHub && hubs.includes(deployHub) ? deployHub : hubs.length === 1 ? hubs[0]! : null;
@@ -244,7 +244,9 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
   const f = RULES.factions[game.active];
   const axis = vpOf(game, "Axis"), allies = vpOf(game, "Allies");
   const hint = deployHub ? "Now tap a sea zone beside the facility (highlighted)." : build ? "Tap a highlighted territory to build a facility there (ready next turn)." : null;
-  const seaOpts = game.phase === "deploy" && deployUnit && def(deployUnit).dom === "sea"
+  const airSeaOpts = game.phase === "deploy" && deployUnit && def(deployUnit).dom === "air" && game.reserve[game.active].includes(deployUnit)
+    ? new Set(deployOptions(game, deployUnit).filter((o) => o.ok).flatMap((o) => o.seas.filter((z) => z.ok).map((z) => z.id))) : new Set<string>();
+  const seaOpts = game.phase === "deploy" && deployUnit && def(deployUnit).dom === "air" ? airSeaOpts : game.phase === "deploy" && deployUnit && def(deployUnit).dom === "sea"
     ? new Set(deployHub ? regionCoast(deployHub) : game.heldHubs.filter((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h)).flatMap((h) => regionCoast(h)).filter((z) => hubsBesideSea(game, z).length))
     : new Set<string>();
   const mapTargets = new Set([...targets, ...deployTargets, ...seaOpts, ...buildTargets]);
@@ -479,11 +481,14 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
               ? <div className="dseas">{o.seas.map((z) => <button key={z.id} disabled={!o.ok || !z.ok} title={z.reason ?? undefined} onClick={() => place(o.hub, z.id)}>⚓ {z.name}{z.reason ? <i> · {z.reason}</i> : null}</button>)}</div> : null}
             {o.reason && <div className="dwhy">{o.reason}</div>}
           </>
-          : <button className="dplace" disabled={!o.ok} onClick={() => place(o.hub)}>
-            <span className="dname">{o.name}</span>
-            {o.ok ? <Pips left={o.left} of={o.of} /> : <span className="dwhy">{o.reason}</span>}
-            <span className="dgo" aria-hidden>{o.ok ? "Place ›" : ""}</span>
-          </button>}
+          : <>
+            <button className="dplace" disabled={!o.ok} onClick={() => place(o.hub)}>
+              <span className="dname">{o.name}</span>
+              {o.ok ? <Pips left={o.left} of={o.of} /> : <span className="dwhy">{o.reason}</span>}
+              <span className="dgo" aria-hidden>{o.ok ? "Place ›" : ""}</span>
+            </button>
+            {o.seas.length > 0 && <div className="dseas">{o.seas.map((z) => <button key={z.id} disabled={!o.ok || !z.ok} title={z.reason ?? undefined} onClick={() => place(o.hub, z.id)}>⚓ On a carrier in {z.name}{z.reason ? <i> · {z.reason}</i> : null}</button>)}</div>}
+          </>}
       </div>)}{!opts.length && <div className="note">You own no industrial facilities.</div>}</div>}
       {types.length > 0 && !chosen && <div className="industry"><h5>Capacity left</h5>{game.heldHubs.map((h) => <div key={h} className="facrow"><span>{nm(h)}</span><span className="cap">{Math.max(0, hubCapacity(game, h) - (game.deployed[h] ?? 0))} of {hubCapacity(game, h)}</span><span /></div>)}</div>}
       <button className="primary" onClick={endPhase}>End turn</button>

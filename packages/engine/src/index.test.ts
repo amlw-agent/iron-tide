@@ -918,6 +918,37 @@ describe("deployOptions", () => {
   });
 });
 
+describe("fighters deploy onto carriers", () => {
+  const setup = () => {
+    let s = newGame(5);
+    const p = s.active;
+    s = { ...s, phase: "deploy", units: s.units.filter((u) => u.type !== "carrier" && !u.loadedOn), reserve: { ...s.reserve, [p]: ["carrier", "fighter", "fighter", "fighter"] } } as any;
+    const hub = deployOptions(s, "carrier").find((o) => o.ok && o.seas.some((z) => z.ok))!;
+    return { s, p, hub, sea: hub.seas.find((z) => z.ok)!.id };
+  };
+  it("lets two fighters land on a carrier placed this turn, not a third", () => {
+    let { s, p, hub, sea } = setup();
+    expect(deployOptions(s, "fighter").find((o) => o.hub === hub.hub)!.seas).toEqual([]);
+    s = apply(s, { type: "deploy", unit: "carrier", at: hub.hub, sea });
+    const opt = deployOptions(s, "fighter").find((o) => o.hub === hub.hub)!;
+    expect(opt.seas.find((z) => z.id === sea)?.ok).toBe(true);
+    const before = s;
+    s = apply(s, { type: "deploy", unit: "fighter", at: hub.hub, sea });
+    const f = s.units.filter((u) => u.type === "fighter" && u.owner === p).at(-1)!;
+    expect(f.loc).toBe(sea);
+    expect(f.loadedOn).toBe(s.units.find((u) => u.type === "carrier" && u.loc === sea)!.id);
+    expect(before.deployed[hub.hub] ?? 0).toBe((s.deployed[hub.hub] ?? 0) - 1);
+    s = apply(s, { type: "deploy", unit: "fighter", at: hub.hub, sea });
+    if (p === "J") s = { ...s, reserve: { ...s.reserve, J: [...s.reserve.J, "fighter"] } } as any, s = apply(s, { type: "deploy", unit: "fighter", at: hub.hub, sea }); // Japan's decks hold 3
+    expect(deployOptions(s, "fighter").find((o) => o.hub === hub.hub)!.seas.find((z) => z.id === sea)?.ok).toBe(false);
+    expect(() => apply(s, { type: "deploy", unit: "fighter", at: hub.hub, sea })).toThrow(/free deck space/);
+  });
+  it("refuses a sea zone with no carrier", () => {
+    const { s, hub, sea } = setup();
+    expect(() => apply(s, { type: "deploy", unit: "fighter", at: hub.hub, sea })).toThrow();
+  });
+});
+
 describe("border refusals and real borders", () => {
   const move = (from: string, to: string) => {
     let s = newGame(3);

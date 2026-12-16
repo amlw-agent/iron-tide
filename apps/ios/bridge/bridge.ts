@@ -58,7 +58,7 @@ const PHASE_HELP: Record<string, string> = {
   combat_move: "Only units that fight may move now: pick units, then tap an enemy or neutral destination.",
   combat: "Open each battle, check the odds, then fight it out.",
   noncombat: "Reposition. Aircraft must finish on friendly land or a carrier or they are lost.",
-  deploy: "Place purchased units at facilities you've held since the turn began. Ships go to a sea zone beside one.",
+  deploy: "Place purchased units at facilities you've held since the turn began. Ships go to a sea zone beside one; fighters can also land on a carrier there with free deck space (2 each).",
 };
 const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobile_aa_gun", "fighter", "bomber", "transport", "submarine", "destroyer", "cruiser", "carrier", "battleship"];
 const NO_UNDO = new Set(["fight", "retreat", "submerge", "raid", "research"]);
@@ -142,8 +142,8 @@ function tap(id: string | null) {
     ui.build = false; ui.selected = id; return;
   }
   if (game.phase === "deploy" && ui.deployUnit) {
-    const unit = ui.deployUnit, ship = def(unit).dom === "sea";
-    if (ship && isSea(id)) {
+    const unit = ui.deployUnit, ship = def(unit).dom === "sea", air = def(unit).dom === "air";
+    if ((ship || air) && isSea(id)) {
       const hubs = hubsBesideSea(game, id);
       const hub = ui.deployHub && hubs.includes(ui.deployHub) ? ui.deployHub : hubs.length === 1 ? hubs[0]! : null;
       if (hub) { if (act({ type: "deploy", unit, at: hub, sea: id })) { ui.deployHub = null; ui.selected = id; } }
@@ -671,6 +671,9 @@ function view() {
     for (const loc of targets) costs[loc] = Math.max(...maps.map((m) => m.get(loc)?.cost ?? 0));
   }
   const highlight = new Set([...targets, ...deployTargets(game), ...buildTargets(game)]);
+  if (me && game.phase === "deploy" && ui.deployUnit && def(ui.deployUnit).dom === "air" && game.reserve[game.active].includes(ui.deployUnit)) {
+    for (const o of deployOptions(game, ui.deployUnit)) if (o.ok) for (const z of o.seas) if (z.ok) highlight.add(z.id);
+  }
   if (me && game.phase === "deploy" && ui.deployUnit && def(ui.deployUnit).dom === "sea") {
     const zones = ui.deployHub ? regionCoast(ui.deployHub) : game.heldHubs.filter((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h)).flatMap((h) => regionCoast(h)).filter((z) => hubsBesideSea(game, z).length);
     for (const z of zones) highlight.add(z);
