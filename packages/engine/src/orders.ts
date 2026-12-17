@@ -194,7 +194,7 @@ const tally = (us: { type: string }[]) => { const c = new Map<string, number>();
  * separately; empty identical ships still group.
  */
 export function stackKey(game: GameState, u: Unit): string {
-  const base = `${u.owner}|${u.type}|${u.loadedOn ? "L" : ""}|${u.moves}|${u.dmg}`;
+  const base = `${u.owner}|${u.type}|${u.loadedOn ? "L" : ""}${u.landPlan ?? ""}|${u.moves}|${u.dmg}`;
   return (u.type === "transport" || u.type === "carrier") && cargoOf(game, u.id).length ? `${base}|${u.id}` : base;
 }
 
