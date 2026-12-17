@@ -27,4 +27,4 @@ Landscape-only on all devices. Folded foldable gets its own compact layout; unfo
 
 1. Republish the preview artifact from main.
 2. `git pull` main in `~/AA1942` so localhost updates.
-3. Rebuild and install iOS on the iPhone Duo and iPhone 14 Pro Max over Wi-Fi (Personal Team signing; TestFlight later), via the Mac Remote Control thread.
+3. Rebuild and install iOS dev builds on the iPhone Duo (and the iPad once paired) over Wi-Fi, via the Mac Remote Control thread. Never install an Xcode build on the iPhone 14 Pro Max: it stays on the TestFlight build for online games.
