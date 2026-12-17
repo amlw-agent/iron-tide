@@ -436,6 +436,7 @@ VStack(alignment: .leading, spacing: 6) {
                 ForEach(loc.barriers, id: \.self) { Label($0, systemImage: "mountain.2").font(.caption2).foregroundStyle(Theme.dim) }
             }
             if loc.rows.isEmpty { Text("No units.").font(.caption).foregroundStyle(Theme.dim) }
+            ForEach(loc.power, id: \.self) { Text($0).font(.footnote.weight(.semibold)).foregroundStyle(Theme.brass) }
             ForEach(loc.rows) { row in
                 HStack(spacing: 8) {
                     PieceIcon(owner: row.owner, type: row.type)

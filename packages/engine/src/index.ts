@@ -9,6 +9,7 @@ export * from "./chat";
 export * from "./moderation";
 export * from "./diary";
 export * from "./losses";
+export * from "./zonepower";
 export { powerProfit, type PowerProfit } from "./profit";
 export { battleLuck, powerLuck, type Luck, type BattleLuck } from "./luck";
 export { armiesAt, effectiveLossOrder, defaultLossOrder, submergeable, defenderShouldDive } from "./combat";
