@@ -29,11 +29,11 @@ struct MoveTray: View {
             HStack(spacing: 8) {
                 Text(loc.picked > 0 ? "\(loc.picked) picked · tap a destination" : loc.name).font(.caption.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 0)
-                Button("All") { store.send(["kind": "selectAll"]) }.buttonStyle(.brass)
+                if loc.rows.contains(where: \.movable) { Button("All") { store.send(["kind": "selectAll"]) }.buttonStyle(.brass) }
                 Button("Orders", systemImage: "list.bullet", action: onOrders).labelStyle(.iconOnly).buttonStyle(.brass)
                 Button("Close", systemImage: "xmark") { store.tap(nil) }.labelStyle(.iconOnly).buttonStyle(.brass)
             }
-            if !orders.isEmpty { ScrollView { ordersHere }.frame(maxHeight: 130) }
+            if !orders.isEmpty, loc.picked == 0 { ScrollView { ordersHere }.frame(maxHeight: min(130, CGFloat(orders.count) * 42 + 30)) }
             if loc.rows.contains(where: \.movable) { ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(loc.rows.filter(\.movable)) { row in

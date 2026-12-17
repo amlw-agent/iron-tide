@@ -75,14 +75,13 @@ struct PanelView: View {
 
     private var phaseCard: some View {
         Card {
-            HStack {
-                Text(game.header.phaseLabel).font(.headline)
+            if game.header.bot || game.header.canUndo { HStack {
                 if game.header.bot { ProgressView().controlSize(.small); Text("\(game.header.name) is moving…").font(.caption).foregroundStyle(Theme.dim) }
                 Spacer()
                 if game.header.canUndo { Button("Undo", systemImage: "arrow.uturn.backward") { store.send(["kind": "undo"]) }.buttonStyle(.brass) }
-            }
+            } }
             if game.header.human {
-                Text(game.panel.help).font(.footnote).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                if !game.panel.help.isEmpty { Text(game.panel.help).font(.footnote).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true) }
                 controls
             }
         }
@@ -110,7 +109,7 @@ struct PanelView: View {
     private func purchase(_ shop: PanelVM.Shop) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { store.send(["kind": "endPhase"]) } label: { Text("Done buying").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
-            Text("Bought \(shop.reserve) of \(shop.capacity) · \(shop.room) more can be deployed this turn").font(.caption).foregroundStyle(Theme.dim)
+            Text("Bought \(shop.reserve) of \(shop.capacity) · \(shop.room) more can be deployed").font(.caption).foregroundStyle(Theme.dim)
             ForEach(shop.rows) { row in
                 HStack(spacing: 8) {
                     PieceIcon(owner: game.header.active, type: row.unit)
@@ -213,8 +212,6 @@ struct PanelView: View {
                 .padding(10).background(Theme.brass.opacity(0.14), in: .rect(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.brass.opacity(0.6)))
                 ForEach(d.options) { o in deployRow(o, ship: sel.ship) }
-            } else if !d.types.isEmpty {
-                Text("Pick a unit above, then choose where it goes, here or on the map.").font(.caption).foregroundStyle(Theme.brass)
             }
             EndTurnButton(title: "End turn", warning: nil) { store.send(["kind": "endPhase"]) }
         }
@@ -371,8 +368,8 @@ VStack(alignment: .leading, spacing: 6) {
                     }
                 }
                 if r.on {
-                    Text("Strategic bombing raid on the industrial facility (capacity \(r.capacity)/\(r.max)\(r.damage > 0 ? ", \(r.damage) damage already" : "")). Each bomber rolls a d6 for damage; repairs cost 1 credit per point. Bombers don't fight the ground battle.").font(.caption)
-                    Text(r.guns > 0 ? "Warning: \(r.guns) anti-air gun\(r.guns > 1 ? "s" : "") defend it. Each raider is shot down on a 1-4." : "No anti-air guns there: the raid is safe from flak. The result appears at the start of combat.").font(.caption2)
+                    Text("Strategic bombing raid on the industrial facility (capacity \(r.capacity)/\(r.max)\(r.damage > 0 ? ", \(r.damage) damage already" : "")).").font(.caption)
+                    Text(r.guns > 0 ? "Warning: \(r.guns) anti-air gun\(r.guns > 1 ? "s" : "") defend it. Each raider is shot down on a 1-4." : "No anti-air guns there: the raid is safe from flak.").font(.caption2)
                     Text(plan.army).font(.caption)
                     HStack {
                         Button { store.send(["kind": "planConfirm"]) } label: { Text("Launch bombing raid").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
@@ -458,7 +455,7 @@ VStack(alignment: .leading, spacing: 6) {
                     if loc.ukAvailable { Button("Imperial shipping") { store.send(["kind": "ukMode"]) }.buttonStyle(.brass(on: loc.ukOn)) }
                 }
             }
-            if loc.picked > 0 { Text("\(loc.picked) selected. Tap a highlighted place on the map.").font(.caption).foregroundStyle(Theme.brass) }
+            if loc.picked > 0 { Text("\(loc.picked) selected").font(.caption).foregroundStyle(Theme.brass) }
         }
     }
 }
