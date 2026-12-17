@@ -154,13 +154,17 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
   // Land units riding a transport: unload only.
   if (d.dom === "land" && u.loadedOn) {
     if (!(cm || nc || cb)) return out;
-    if (hostileAt(s, u.loc, team).length) return out;
+    if (u.landPlan) return out; // the landing is already declared
+    // enemy ships here: the landing can still be declared in the attack moves; it runs only after the sea battle is won
+    const contested = hostileAt(s, u.loc, team).length > 0;
+    if (contested && !cm) return out;
     const ferry = u.loadedOn ? s.units.find((x) => x.id === u.loadedOn) : undefined;
     for (const r of coastRegions(u.loc)) {
       if (ferry?.landedAt && ferry.landedAt !== r) continue; // one landing territory per turn
       const hostile = hostileAt(s, r, team).length > 0;
       const friendly = regionTeam(s, r) === team && !hostile;
       if (friendly || ((cm || cb) && u.type !== "aa_gun")) out.set(r, { cost: 1, prev: u.loc });
+      else if (contested && cm && u.type !== "aa_gun") out.set(r, { cost: 1, prev: u.loc });
     }
     return out;
   }
@@ -322,27 +326,102 @@ export function attackMoveBlock(s: GameState, u: Unit, to: string): string | nul
  * the sea battle is fought later, in the combat phase.
  */
 export function isAttackMove(s: GameState, units: Unit[], to: string): boolean {
+  if (!isSea(to) && units.length && units.every(isShellShip)) return false; // sailing to shell a coast attacks nothing: only a landing there does
   const hostile = hostileAt(s, to, powerTeam(s.active)).length > 0;
   if (isSea(to)) return hostile && !units.every((u) => def(u.type).dom === "land" && !u.loadedOn);
   return hostile || s.owners[to] === "N";
 }
+/** Troops still aboard a transport in a sea zone held by enemy ships: their landing waits for that sea battle to be won. */
+export function landsAfterSeaBattle(s: GameState, units: Unit[]): boolean {
+  return s.phase === "combat_move" && units.some((u) => def(u.type).dom === "land" && !!u.loadedOn && hostileAt(s, u.loc, unitTeam(u) as Team).length > 0);
+}
 /** May these units fly a bombing raid on `to`? Bombers only, against an enemy-owned industrial facility. */
 export function canRaid(s: GameState, units: Unit[], to: string): boolean {
-  if (isSea(to) || !units.length || !units.every((u) => u.type === "bomber" && !u.loadedOn)) return false;
+  if (isSea(to) || !units.length || !units.every((u) => u.type === "bomber")) return false; // a bomber riding a carrier (loadedOn) may still raid
   return hasFacility(s, to) && s.owners[to] !== "N" && regionTeam(s, to) !== powerTeam(s.active);
 }
 /** A mixed stack (bombers plus other units) heading for an enemy facility: it can only attack, and the bombers could raid alone. */
 export function raidNeedsSoloBombers(s: GameState, units: Unit[], to: string): boolean {
-  const bombers = units.filter((u) => u.type === "bomber" && !u.loadedOn);
+  const bombers = units.filter((u) => u.type === "bomber");
   return s.phase === "combat_move" && bombers.length > 0 && bombers.length < units.length && canRaid(s, bombers, to);
 }
 /** Raids declared this turn that wait for the combat phase. */
 export const pendingRaids = (s: GameState) => s.units.filter((u) => u.raidPending && u.owner === s.active);
-/** Destinations a unit may pick right now, honouring the attack-move limit. */
-export function moveTargets(s: GameState, u: Unit): Map<string, Reach> {
+/** Cruisers and battleships: the only ships that can shell a coast. */
+export const isShellShip = (u: Unit) => u.type === "cruiser" || u.type === "battleship";
+/**
+ * The sea zone a cruiser or battleship would sail to in order to shell `land`: the cheapest zone beside it that the ship
+ * can reach (or already sits in) with no enemy units, so it can fire when a landing goes in. null when there is none.
+ */
+export function shellApproach(s: GameState, u: Unit, land: string, reach: Map<string, Reach> = reachable(s, u)): { zone: string; cost: number } | null {
+  if (isSea(land) || !isShellShip(u) || u.loadedOn || u.owner !== s.active || isIcedIn(s, u)) return null;
+  const team = unitTeam(u) as Team;
+  if (regionTeam(s, land) === team && !hostileAt(s, land, team).length) return null; // never your own ground
+  if (RULES.regions[land]?.closed) return null;
+  let best: { zone: string; cost: number } | null = null;
+  for (const z of regionCoast(land)) {
+    if (hostileAt(s, z, team).length) continue;
+    const c = z === u.loc ? 0 : reach.get(z)?.cost;
+    if (c === undefined) continue;
+    if (!best || c < best.cost) best = { zone: z, cost: c };
+  }
+  return best;
+}
+/**
+ * Destinations a unit may pick right now, honouring the attack-move limit.
+ * In the attack moves a cruiser or battleship picks the LAND territory it wants to shell (it sails to the nearest sea zone
+ * that can bombard it), not the sea zone beside the coast. `zones` keeps the old sea-zone choice (the bots use it).
+ */
+export function moveTargets(s: GameState, u: Unit, zones = false): Map<string, Reach> {
   const out = reachable(s, u);
   if (s.phase !== "combat_move") return out;
+  const shell = !zones && isShellShip(u);
+  const raw = shell ? new Map(out) : null;
   for (const k of [...out.keys()]) if (attackMoveBlock(s, u, k)) out.delete(k);
+  if (shell && raw) {
+    for (const k of [...out.keys()]) {
+      // a quiet sea zone allowed only for being beside an enemy coast is picked through the land territory instead
+      if (isSea(k) && !hostileAt(s, k, unitTeam(u) as Team).length && !escapesFight(s, u) && !isIcedIn(s, u)) out.delete(k);
+    }
+    for (const L of Object.keys(RULES.regions)) {
+      if (!regionCoast(L).length) continue;
+      const a = shellApproach(s, u, L, raw);
+      if (a) out.set(L, { cost: a.cost, prev: a.zone });
+    }
+  }
+  return out;
+}
+
+/**
+ * Who actually moves when a mixed selection (e.g. "select all" in a sea zone) is sent to `to`. Land units aboard a
+ * selected carrier ride along when the destination is a sea zone, so they drop out of the order; when the destination
+ * is land, the ships stay put and every unit aboard the picked transports goes ashore (an amphibious landing).
+ */
+export function moversFor(s: GameState, units: Unit[], to: string): Unit[] {
+  const ids = new Set(units.map((u) => u.id));
+  const cargo = (u: Unit) => !!u.loadedOn && def(u.type).dom === "land";
+  if (isSea(to)) return units.filter((u) => !(cargo(u) && ids.has(u.loadedOn!)));
+  // Landing: tapping land with transports picked unloads everything aboard them; ships themselves stay at sea.
+  const aboard = s.units.filter((x) => cargo(x) && ids.has(x.loadedOn!) && x.owner === units[0]?.owner);
+  if (aboard.length || units.some(cargo)) {
+    const seen = new Set<string>();
+    return [...units.filter((u) => def(u.type).dom !== "sea"), ...aboard].filter((u) => !seen.has(u.id) && !!seen.add(u.id));
+  }
+  return units;
+}
+
+/** Destinations every unit of a selection can take, once riding cargo and ships left behind are set aside. */
+export function groupTargets(s: GameState, units: Unit[]): Set<string> {
+  if (!units.length) return new Set();
+  const ids = new Set(units.map((u) => u.id));
+  const pool = [...units, ...s.units.filter((x) => x.loadedOn && ids.has(x.loadedOn) && def(x.type).dom === "land" && x.owner === units[0]!.owner)];
+  const all = new Set<string>();
+  for (const u of pool) for (const k of moveTargets(s, u).keys()) all.add(k);
+  const out = new Set<string>();
+  for (const k of all) {
+    const m = moversFor(s, units, k);
+    if (m.length && m.every((u) => moveTargets(s, u).has(k))) out.add(k);
+  }
   return out;
 }
 
@@ -383,6 +462,13 @@ export function airSeaBlock(s: GameState, units: Unit[], to: string): string | n
   const room = carrierRoom(s, to, team, new Set(air.map((u) => u.id)))
     + sailing.reduce((n, c) => n + Math.max(0, carrierCap(s, c) - cargoOf(s, c.id).filter((x) => !units.includes(x)).length), 0);
   if (air.length <= room) return null;
+  // Support moves: fighters may fly ahead to a zone a friendly carrier can still reach; the carrier must then catch them (John, 2026-12-17).
+  if (s.phase === "noncombat") {
+    const moving = new Set(units.map((x) => x.id));
+    const reach = s.units.filter((c) => c.type === "carrier" && unitTeam(c) === team && !c.loadedOn && c.loc !== to && !moving.has(c.id) && reachable(s, c, "noncombat").has(to));
+    const catchRoom = reach.reduce((n, c) => n + Math.max(0, carrierCap(s, c) - cargoOf(s, c.id).filter((x) => !moving.has(x.id)).length), 0);
+    if (air.length <= room + catchRoom) return null;
+  }
   const nm = RULES.regions[to]?.name ?? SEA_NAMES[to] ?? to;
   return room === 0
     ? `No friendly carrier in ${nm} to land on, so aircraft can't end their move there.`
@@ -472,6 +558,7 @@ export function pendingBattles(s: GameState): string[] {
   const team = powerTeam(s.active);
   const locs = new Set<string>();
   for (const u of s.units) {
+    if (u.loadedOn && u.landPlan && u.owner === s.active) { locs.add(u.loc); continue; } // a declared landing makes its sea zone a battle
     if (u.loadedOn || u.raiding || unitTeam(u) !== team) continue;
     // only units that moved in (or landed) start a fight; stand-offs from the setup stay quiet
     if (u.from === u.loc && !u.unloaded) continue;
@@ -494,6 +581,8 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
   if (u.type === "aa_gun") return "An Anti Air Gun never moves: it guards the territory where it is bought. A Mobile Anti Air Gun can travel and go with an assault.";
   if (d.dom === "air" && s.phase === "noncombat" && s.takenThisTurn?.includes(to)) return `${nm(to)} was captured this turn, so aircraft can't land there until next turn.`;
   const r = reachable(s, u);
+  if (s.phase === "combat_move" && isShellShip(u) && isSea(to) && r.has(to) && !hostileAt(s, to, team).length && coastRegions(to).some((l) => regionTeam(s, l) !== team))
+    return `To shell a coast, pick the enemy territory itself: your ${u.type} sails to the nearest sea zone that can bombard it, and fires only when a landing goes in there.`;
   if (r.has(to)) return attackMoveBlock(s, u, to);
   if (s.phase !== "combat_move" && s.phase !== "noncombat") return "Units move only during the attack-move and support-move phases.";
   if (d.dom === "land" && isSea(to)) {
@@ -509,7 +598,8 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
     return `Every transport in ${nm(to)} is full.`;
   }
   if (d.dom === "land" && u.loadedOn) {
-    if (hostileAt(s, u.loc, team).length) return `Enemy ships are in ${nm(u.loc)}. Troops can't disembark until that sea battle is won.`;
+    if (u.landPlan) return `This landing in ${nm(u.landPlan)} is already declared; it goes ahead only if the sea battle in ${nm(u.loc)} is won. Cancel the order to change it.`;
+    if (hostileAt(s, u.loc, team).length) return `Enemy ships are in ${nm(u.loc)}. Declare the landing in the attack-move phase: it goes ahead only if you win that sea battle.`;
     if (!regionCoast(to).includes(u.loc)) return `${nm(to)} doesn't border ${nm(u.loc)}, so the troops can't land there.`;
     const fy = s.units.find((x) => x.id === u.loadedOn);
     if (fy?.landedAt && fy.landedAt !== to) return `A transport unloads into only one territory per turn: this one already landed troops in ${nm(fy.landedAt)}.`;
@@ -569,4 +659,21 @@ export function deployOptions(s: GameState, unit: UnitType): DeployOption[] {
     out.push({ hub, name: nm(hub), left, of, ok: !reason, reason, seas });
   }
   return out.sort((a, b) => Number(b.ok) - Number(a.ok) || a.name.localeCompare(b.name));
+}
+
+/** Fighters ending the support move at sea with no carrier deck yet (they were sent ahead of a carrier). Each must be caught by a carrier before Finish, or it is lost. */
+export function uncaughtAir(s: GameState, owner: PowerId = s.active): { unit: Unit; carriers: Unit[] }[] {
+  if (s.phase !== "noncombat") return [];
+  const team = powerTeam(owner);
+  const out: { unit: Unit; carriers: Unit[] }[] = [];
+  const room = new Map<string, number>();
+  const cvs = s.units.filter((c) => c.type === "carrier" && unitTeam(c) === team);
+  for (const c of cvs) room.set(c.id, Math.max(0, carrierCap(s, c) - cargoOf(s, c.id).length));
+  for (const u of s.units) {
+    if (u.owner !== owner || def(u.type).dom !== "air" || !isSea(u.loc) || u.loadedOn) continue;
+    const here = cvs.filter((c) => c.loc === u.loc && (room.get(c.id) ?? 0) > 0);
+    if (here.length) { const c = here[0]!; room.set(c.id, room.get(c.id)! - 1); continue; } // a carrier is already there; it will take them on
+    out.push({ unit: u, carriers: cvs.filter((c) => !c.loadedOn && (room.get(c.id) ?? 0) > 0 && reachable(s, c, "noncombat").has(u.loc)) });
+  }
+  return out;
 }

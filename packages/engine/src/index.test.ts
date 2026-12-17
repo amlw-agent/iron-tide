@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botDefenderDive, botAction, hasReturn, carrierCanCatch, hostileAt, seaNeighbors, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter, diaryView } from "./index";
+import { botDefenderDive, botAction, hasReturn, uncaughtAir, carrierCanCatch, hostileAt, seaNeighbors, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter, diaryView } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -534,6 +534,41 @@ describe("attack-move limits and shore bombardment", () => {
     expect(Object.keys(RULES.regions).filter((r) => isSea(r))).toEqual([]);
   });
 
+  it("a cruiser or battleship picks the land territory to shell and sails to the nearest sea zone that can", () => {
+    const s = base("A", "combat_move");
+    s.owners["marianas"] = "J";
+    const bb = put(s, "battleship", "A", "hawaii");
+    const dd = put(s, "destroyer", "A", "hawaii");
+    put(s, "infantry", "J", "marianas");
+    const ship = s.units.find((u) => u.id === bb)!;
+    expect(moveTargets(s, ship).has("marianas")).toBe(true);
+    expect(moveTargets(s, ship).has("marianas_sea")).toBe(false); // the sea zone is not offered: pick the coast instead
+    expect(moveTargets(s, s.units.find((u) => u.id === dd)!).has("marianas")).toBe(false);
+    expect(isAttackMove(s, [ship], "marianas")).toBe(false);
+    expect(() => apply(s, { type: "move", unitIds: [dd], to: "marianas" })).toThrow();
+    const r = apply(s, { type: "move", unitIds: [bb], to: "marianas" });
+    expect(r.units.find((u) => u.id === bb)!.loc).toBe("marianas_sea");
+    expect(r.bombardPick?.[bb]).toBe("marianas");
+    expect(pendingBattles(r)).toEqual([]);
+  });
+
+  it("a ship that could shell two landings must be told which before any battle is fought", () => {
+    const s = base("J", "combat");
+    const mk = (land: string) => {
+      const tr = put(s, "transport", "J", "s_china", { moves: 0 });
+      const inf = put(s, "infantry", "J", land, { moves: 0, unloaded: true, from: "s_china" });
+      void tr; void inf;
+      put(s, "infantry", "N", land, { moves: 0 });
+      s.battles[land] = { round: 0, done: false, amphibFrom: "s_china" };
+    };
+    mk("mekong_delta"); mk("siamese_plain");
+    const bb = put(s, "battleship", "J", "s_china", { moves: 0 });
+    expect(bombardChoices(s).length).toBe(1);
+    expect(() => apply(s, { type: "fight", loc: "mekong_delta", mode: "round" })).toThrow(/Choose which landing/);
+    const t = apply(s, { type: "bombardTarget", shipId: bb, loc: "siamese_plain" });
+    expect(() => apply(t, { type: "fight", loc: "mekong_delta", mode: "round" })).not.toThrow();
+  });
+
   it("a destroyer sailing beside an enemy-held island starts no fight and no bombardment", () => {
     const s = base("A", "combat_move");
     s.owners["marianas"] = "J";
@@ -658,6 +693,21 @@ describe("per-army loss orders", () => {
     expect(seq[1]).toBe("boot:artillery");
     expect(seq.filter((x) => x.startsWith("rhineland")).slice(0, 2)).toEqual(["rhineland:tank", "rhineland:infantry"]);
   });
+  it("always loses transports last in a sea battle, whatever the loss order says", async () => {
+    const { armyPicker, defaultLossOrder, effectiveLossOrder } = await import("./combat");
+    const { ironTide } = await import("./data");
+    const sea = Object.keys(ironTide.seaZones)[0]!;
+    const s = newGame(2, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat";
+    mk(s, "transport", "G", sea, sea); mk(s, "destroyer", "G", sea, sea); mk(s, "battleship", "G", sea, sea);
+    s.lossOrders = { [sea]: { [sea]: ["transport", "battleship"] } };
+    expect(defaultLossOrder(s.policy).at(-1)).toBe("transport");
+    expect(effectiveLossOrder(s, sea, sea).at(-1)).toBe("transport");
+    const p = armyPicker(s, sea);
+    let left = s.units.slice(); const seq: string[] = [];
+    for (let i = 0; i < 3; i++) { const u = p.pick(left)!; seq.push(u.type); left = left.filter((x) => x !== u); }
+    expect(seq).toEqual(["battleship", "destroyer", "transport"]);
+  });
   it("keeps the last land unit alive until every other unit has died, across armies", async () => {
     const { armyPicker } = await import("./combat");
     const s = newGame(2, { research: false });
@@ -768,7 +818,7 @@ describe("ship deploy and transport loading (regressions)", () => {
     // many fighters flying onto a one-carrier zone: too many is refused with a reason
     const home = Object.keys(RULES.regions).find((id) => s.owners[id] === "J" && !isSea(id) && regionCoast(id).includes(cv.loc));
     if (!home) return;
-    const many = [0, 1, 2, 3, 4, 5].map((i) => ({ id: "tg" + i, type: "fighter", owner: "J", loc: home, dmg: 0, moves: 4, from: home, m0: 4 }) as any);
+    const many = Array.from({ length: 14 }, (_, i) => i).map((i) => ({ id: "tg" + i, type: "fighter", owner: "J", loc: home, dmg: 0, moves: 4, from: home, m0: 4 }) as any);
     s.units.push(...many);
     expect(() => apply(s, { type: "move", unitIds: many.map((u) => u.id), to: cv.loc } as any)).toThrow(/room for only|No friendly carrier/);
     expect(whyCantMove(s, many[0], cv.loc, many)).toMatch(/room for only/);
@@ -809,6 +859,24 @@ describe("ship deploy and transport loading (regressions)", () => {
     expect(carrierCanCatch(s, zone, "Axis", f)).toBe(true);
   });
 
+  it("lets a fighter land in a sea zone a carrier can reach, then the carrier catches it", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "noncombat");
+    const cv = s.units.find((u) => u.owner === "J" && u.type === "carrier")!;
+    s.units = s.units.filter((u) => !(u.loadedOn === cv.id));
+    const zone = [...reachable(s, cv).keys()].find((z) => isSea(z) && z !== cv.loc && !hostileAt(s, z, "Axis").length && !unitsAt(s, z).some((x) => x.type === "carrier"))!;
+    const f = { id: "tc3", type: "fighter", owner: "J", loc: cv.loc, dmg: 0, moves: 4, from: cv.loc, m0: 4 } as any;
+    s.units.push(f);
+    let n = apply(s, { type: "move", unitIds: [f.id], to: zone } as any);
+    expect(n.units.find((u) => u.id === "tc3")!.loadedOn).toBeUndefined();
+    expect(uncaughtAir(n).map((x) => x.unit.id)).toEqual(["tc3"]);
+    expect(uncaughtAir(n)[0]!.carriers.map((c) => c.id)).toContain(cv.id);
+    n = apply(n, { type: "move", unitIds: [cv.id], to: zone } as any);
+    expect(n.units.find((u) => u.id === "tc3")!.loadedOn).toBe(cv.id);
+    expect(uncaughtAir(n)).toEqual([]);
+  });
+
   it("a carrier and a loose fighter can sail together in one move", () => {
     let s = newGame(3, { research: false }); let g = 0;
     while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
@@ -819,7 +887,7 @@ describe("ship deploy and transport loading (regressions)", () => {
     const f = { id: "tc2", type: "fighter", owner: "J", loc: cv.loc, dmg: 0, moves: 4, from: cv.loc, m0: 4 } as any;
     s.units.push(f);
     expect(reachable(s, f).has(zone)).toBe(true);
-    expect(() => apply(s, { type: "move", unitIds: [f.id], to: zone } as any)).toThrow(/carrier/i);
+    expect(() => apply(s, { type: "move", unitIds: [f.id], to: zone } as any)).not.toThrow();
     const n = apply(s, { type: "move", unitIds: [cv.id, f.id], to: zone } as any);
     const f2 = n.units.find((u) => u.id === "tc2")!;
     expect(f2.loc).toBe(zone);
@@ -1054,6 +1122,16 @@ describe("bombing raids", () => {
     expect(raidNeedsSoloBombers(g, [b, tank], loc)).toBe(true);
     expect(raidNeedsSoloBombers(g, [b], loc)).toBe(false);
     expect(raidNeedsSoloBombers(g, [tank], loc)).toBe(false);
+  });
+  it("a bomber flying off a carrier may still raid", () => {
+    const { g, loc, b } = setup();
+    b.moves = b.m0 = 6;
+    const sea = regionCoast(loc)[0]!;
+    g.units.push({ id: "cx", type: "carrier", owner: "A", loc: sea, dmg: 0, moves: 2, from: sea } as Unit);
+    b.loadedOn = "cx"; b.loc = sea; b.from = sea;
+    expect(canRaid(g, [b], loc)).toBe(true);
+    const g2 = apply(g, { type: "move", unitIds: ["bx"], to: loc, raid: true } as Action);
+    expect(g2.units.find((u) => u.id === "bx")!.raidPending).toBe(true);
   });
   it("a declared raid is resolved when combat begins and logs the damage", () => {
     const { g, loc } = setup();

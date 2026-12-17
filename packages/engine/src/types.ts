@@ -37,6 +37,7 @@ export interface Unit {
   raiding?: boolean;      // on a bombing raid (or has raided): stays out of the ground battle
   raidPending?: boolean;  // declared a raid in the attack moves; resolved when combat begins
   unloaded?: boolean;
+  landPlan?: string;      // cargo: landing declared in the attack moves from a sea zone that holds enemy ships; it goes ashore only if that sea battle is won
   offloaded?: boolean;    // transport that unloaded cargo this turn: it cannot move again
   loadedFrom?: string[];  // transport: the territories it took cargo from in its current sea zone (the first is free, each extra costs 1 move; cleared when it sails)
   landedAt?: string;      // transport: the one territory it put cargo ashore in this turn

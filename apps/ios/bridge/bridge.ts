@@ -2,7 +2,7 @@
 // from apps/web (selection, attack planning, undo, bots), exposed as `IronTide.dispatch(json) -> json`.
 // Swift only draws the returned view model and reports what the player touched.
 import {
-  RULES, POWERS, SEA_NAMES, idleAdvance, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
+  RULES, POWERS, SEA_NAMES, idleAdvance, apply, newGame, botAction, def, moveTargets, moversFor, groupTargets, isAttackMove, landsAfterSeaBattle, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, powerProfit, recapView, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
   zonePowerLines, canLand, unitById, plannedOrders, describeOrder, cancelOrder, cancelOrders, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, botDefenderDive, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, CAPITALS, CAPITAL_NAMES, CAPITAL_RULE, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, boardingChoices, stackKey, cargoText, moveLegs, botChatter, visibleChat, filterText, isClean, FILTER_MESSAGE, REPORT_EMAIL, diaryView, teamOfPower, CHAT_MAX,
@@ -11,6 +11,7 @@ import {
 import {
   newMatch, decodeMatch, encodeMatch, roles as matchRoles, handoff as matchHandoff, softDeadline, reminderTimes, turnSummary, ownerIndex, MatchError, buildGroups, matchSplits,
   type MatchEnvelope, type MatchSetup,
+  defaultLossOrder,
 } from "../../../packages/engine/src/index";
 import { buildWarReportHtml, makeFinishedWar, pickViewer } from "../../../packages/warbook/src/index";
 import world from "../../web/src/data/world.json";
@@ -116,8 +117,7 @@ const clearPick = () => { ui.picked = []; ui.mode = "move"; ui.plan = null; ui.b
 function targetsFor(game: GameState, picked: Unit[]): Set<string> {
   if (!human() || !picked.length) return new Set();
   if (ui.mode === "uk") return new Set(Object.keys(RULES.regions).filter((r) => game.owners[r] === "B" && r !== picked[0]!.loc && regionCoast(r).length > 0));
-  const sets = picked.map((u) => new Set<string>(moveTargets(game, u).keys()));
-  return new Set([...sets[0]!].filter((k) => sets.every((s) => s.has(k))));
+  return groupTargets(game, picked);
 }
 const pickedUnits = () => ui.picked.map((id) => unitById(session!.game, id)).filter(Boolean) as Unit[];
 const deployTargets = (game: GameState) => !ui.deployUnit || game.phase !== "deploy" ? new Set<string>()
@@ -155,6 +155,11 @@ function tap(id: string | null) {
   const picked = pickedUnits();
   const targets = targetsFor(game, picked);
   if (picked.length && targets.has(id)) {
+    // "Select all" in a sea zone: cargo rides with its transport to a sea zone; only the cargo goes ashore on a landing
+    if (ui.mode !== "uk") {
+      const movers = moversFor(game, picked, id);
+      if (movers.map((u) => u.id).join() !== ui.picked.join()) { ui.picked = movers.map((u) => u.id); return tap(id); }
+    }
     const raidable = ui.mode !== "uk" && game.phase === "combat_move" && canRaid(game, picked, id);
     const attack = ui.mode !== "uk" && (isAttackMove(game, picked, id) || raidable);
     if (attack) {
@@ -176,8 +181,7 @@ function tap(id: string | null) {
 
 /** Cheapest-first (or costliest-first) casualty order, matching the web's default. */
 function defaultOrder(game: GameState): UnitType[] {
-  const dir = game.policy.attOrder === "costly" ? -1 : 1;
-  return [...UNIT_ORDER].sort((a, b) => (def(a).cost - def(b).cost) * dir);
+  return defaultLossOrder(game.policy); // the engine's order: transports always last
 }
 
 /** A slimmed copy of the state for Monte-Carlo odds, so hundreds of trials don't clone the whole war diary. */
@@ -441,7 +445,8 @@ function handle(e: any) {
     }
     case "planOrder": if (ui.planOrder) {
       const o = [...ui.planOrder], i = o.indexOf(e.unit);
-      if (i > 0) { [o[i - 1], o[i]] = [o[i]!, o[i - 1]!]; ui.planOrder = o; }
+      // transports are pinned last (never sea fodder): they cannot move, and nothing can move below them
+      if (i > 0 && e.unit !== "transport" && o[i - 1] !== "transport") { [o[i - 1], o[i]] = [o[i]!, o[i - 1]!]; ui.planOrder = o; }
     } break;
     case "planMission": ui.raidMode = !!e.raid; break;
     case "planConfirm": if (ui.plan && act({ type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined, raid: ui.raidMode && canRaid(game, pickedUnits(), ui.plan) || undefined })) { const to = ui.plan; clearPick(); ui.selected = to; } break;
@@ -493,6 +498,7 @@ function locationRows(game: GameState, loc: string): Row[] {
       if (u.dmg) notes.push("damaged");
       const carrier = u.loadedOn ? unitById(game, u.loadedOn) : null;
       if (carrier) notes.push(`aboard ${label(carrier.type).toLowerCase()}`);
+      if (carrier && u.landPlan && mine) notes.push(`will land in ${RULES.regions[u.landPlan]?.name ?? u.landPlan} if the sea battle is won (sinks if lost)`);
       return {
         key, ids: g.map((x) => x.id), owner: u.owner, type: u.type, label: cargoText(game, u) ? `${label(u.type)}: ${cargoText(game, u)}` : `${g.length}× ${label(u.type)}`, detail: notes.join(" · "),
         stats: `${d.atk}/${d.def_} · ${mine ? `move ${u.moves}/${maxMoves(game, u)}` : `range ${d.move}`}`,
@@ -592,8 +598,8 @@ function panel(game: GameState) {
       guns: hostileAt(game, ui.plan, powerTeam(p)).filter((x) => x.type === "aa_gun" || x.type === "mobile_aa_gun").length,
     } : null;
     out.plan = {
-      raid, soloHint: raid ? undefined : raidNeedsSoloBombers(game, units, ui.plan), name: nm(ui.plan), army: tally(units), legal: !!hypo || (raid?.on ?? false),
-      order: (ui.planOrder ?? []).filter((t) => types.has(t)).map((t) => ({ unit: t, label: label(t) })),
+      raid, soloHint: raid ? undefined : raidNeedsSoloBombers(game, units, ui.plan), name: nm(ui.plan), seaFirst: landsAfterSeaBattle(game, units), army: tally(units), legal: !!hypo || (raid?.on ?? false),
+      order: (ui.planOrder ?? []).filter((t) => types.has(t)).map((t) => ({ unit: t, label: t === "transport" ? `${label(t)} (always last)` : label(t) })),
       odds: hypo ? sim(hypo, ui.plan, 100) : null, keepLand: game.policy.attLandLast,
     };
   }
@@ -668,8 +674,7 @@ function view() {
   const targets = targetsFor(game, picked);
   const costs: Record<string, number> = {};
   if (me && ui.mode !== "uk" && picked.length) {
-    const maps = picked.map((u) => moveTargets(game, u));
-    for (const loc of targets) costs[loc] = Math.max(...maps.map((m) => m.get(loc)?.cost ?? 0));
+    for (const loc of targets) costs[loc] = Math.max(...moversFor(game, picked, loc).map((u) => moveTargets(game, u).get(loc)?.cost ?? 0));
   }
   const highlight = new Set([...targets, ...deployTargets(game), ...buildTargets(game)]);
   if (me && game.phase === "deploy" && ui.deployUnit && def(ui.deployUnit).dom === "air" && game.reserve[game.active].includes(ui.deployUnit)) {

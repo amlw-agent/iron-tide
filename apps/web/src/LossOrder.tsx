@@ -8,20 +8,22 @@ const NAME: Record<string, string> = { infantry: "Infantry", artillery: "Artille
 export function LossOrderEditor({ units, order, onChange, title }: { units: Unit[]; order: UnitType[]; onChange: (o: UnitType[]) => void; title: string }) {
   const counts = new Map<UnitType, number>();
   for (const u of units) counts.set(u.type, (counts.get(u.type) ?? 0) + 1);
-  const rows = [...counts.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const rows = [...counts.keys()].sort((a, b) => (a === "transport" ? 1 : 0) - (b === "transport" ? 1 : 0) || order.indexOf(a) - order.indexOf(b)); // transports are pinned last
+  const pinned = (t: UnitType) => t === "transport";
   const list = useRef<HTMLUListElement>(null);
   const move = (i: number, d: number) => {
-    const j = i + d; if (j < 0 || j >= rows.length) return;
+    const j = i + d; if (j < 0 || j >= rows.length || pinned(rows[i]!) || pinned(rows[j]!)) return;
     const next = rows.slice(); [next[i], next[j]] = [next[j]!, next[i]!]; onChange(next);
   };
   const drag = (i: number) => (e: React.PointerEvent) => {
+    if (pinned(rows[i]!)) return;
     e.preventDefault(); e.stopPropagation();
     const el = list.current; if (!el) return;
     let cur = i; const next = rows.slice();
     const onMove = (ev: PointerEvent) => {
       const items = [...el.children] as HTMLElement[];
       const idx = items.findIndex((c) => { const r = c.getBoundingClientRect(); return ev.clientY >= r.top && ev.clientY <= r.bottom; });
-      if (idx >= 0 && idx !== cur) { const [t] = next.splice(cur, 1); next.splice(idx, 0, t!); cur = idx; onChange(next.slice()); }
+      if (idx >= 0 && idx !== cur && !pinned(next[idx]!)) { const [t] = next.splice(cur, 1); next.splice(idx, 0, t!); cur = idx; onChange(next.slice()); }
     };
     const up = () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", up); };
     window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", up);
@@ -33,11 +35,11 @@ export function LossOrderEditor({ units, order, onChange, title }: { units: Unit
       <ul ref={list}>
         {rows.map((t, i) => (
           <li key={t}>
-            <span className="grip" onPointerDown={drag(i)} aria-label="drag to reorder">⋮⋮</span>
+            <span className="grip" onPointerDown={drag(i)} aria-label={pinned(t) ? "pinned last" : "drag to reorder"}>{pinned(t) ? "🔒" : "⋮⋮"}</span>
             <span className="ln">{i + 1}</span>
-            <span className="lt">{counts.get(t)}× {NAME[t]}<em>{def(t).cost} cr</em></span>
-            <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="lose earlier">▲</button>
-            <button onClick={() => move(i, 1)} disabled={i === rows.length - 1} aria-label="lose later">▼</button>
+            <span className="lt">{counts.get(t)}× {NAME[t]}<em>{pinned(t) ? "always lost last" : `${def(t).cost} cr`}</em></span>
+            <button onClick={() => move(i, -1)} disabled={i === 0 || pinned(t)} aria-label="lose earlier">▲</button>
+            <button onClick={() => move(i, 1)} disabled={i === rows.length - 1 || pinned(t) || pinned(rows[i + 1]!)} aria-label="lose later">▼</button>
           </li>
         ))}
       </ul>

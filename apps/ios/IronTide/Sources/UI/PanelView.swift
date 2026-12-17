@@ -150,7 +150,7 @@ struct PanelView: View {
             let battles = game.panel.battles ?? []
             if battles.isEmpty { Text("No battles pending.").font(.caption).foregroundStyle(Theme.dim) }
             ForEach(battles) { b in
-                Button { store.focus(on: b.loc); store.send(["kind": "openBattle", "loc": b.loc]) } label: {  // battles open freely; an unchosen ship shells the first coast fought
+                Button { store.focus(on: b.loc); store.send(["kind": "openBattle", "loc": b.loc]) } label: {  // battles open freely; fighting waits until a ship that could shell two landings is told which
                     VStack(alignment: .leading, spacing: 4) {
                         HStack { Text(b.name).font(.subheadline.bold()); Spacer(); if let w = b.win { Text("\(Int((w * 100).rounded()))% win").foregroundStyle(w > 0.5 ? Theme.good : Theme.bad) } }
                         Text("\(b.attackers)  vs  \(b.defenders)").font(.caption).foregroundStyle(Theme.dim).multilineTextAlignment(.leading)
@@ -159,7 +159,7 @@ struct PanelView: View {
             }
             ForEach(game.panel.bombard ?? []) { c in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(c.ship) can shell one landing:").font(.caption).foregroundStyle(Theme.dim)
+                    Text("\(c.ship) can shell only one landing. Choose which, before any battle is fought:").font(.caption).foregroundStyle(Theme.dim)
                     HStack { ForEach(c.options) { o in Button(o.name) { store.send(["kind": "bombardTarget", "shipId": c.shipId, "loc": o.loc]) }.buttonStyle(.brass(on: c.pick == o.loc)) } }
                 }
             }
@@ -283,7 +283,7 @@ VStack(alignment: .leading, spacing: 6) {
                           warning: unlanded.isEmpty ? nil : "Yes, lose \(unlanded.count) aircraft") { store.send(["kind": "endPhase"]) }
             if !unlanded.isEmpty {
                 Text("Aircraft still to land").font(.caption.weight(.semibold)).foregroundStyle(Theme.bad)
-                Text("Move a carrier with free deck space to the aircraft, or it is lost.").font(.caption2).foregroundStyle(Theme.dim)
+                Text("Sail a carrier with free deck space to the aircraft to catch them, or they are lost.").font(.caption2).foregroundStyle(Theme.dim)
                 ForEach(Array(unlanded.enumerated()), id: \.offset) { _, u in
                     Button { store.focus(on: u.loc); store.tap(u.loc) } label: { Label(u.text, systemImage: "exclamationmark.triangle").font(.caption) }.buttonStyle(.plain)
                 }
@@ -379,14 +379,14 @@ VStack(alignment: .leading, spacing: 6) {
             if let r = plan.raid {
                 Text("Bombers over \(plan.name)").font(.headline)
                 if r.canFight {
-                    HStack {
-                        Button("Bombing raid on the facility") { store.send(["kind": "planMission", "raid": true]) }.buttonStyle(.brass(on: r.on))
-                        Button("Attack the defenders") { store.send(["kind": "planMission", "raid": false]) }.buttonStyle(.brass(on: !r.on))
+                    VStack(spacing: 6) {
+                        Button("Bombing raid on the facility") { store.send(["kind": "planMission", "raid": true]) }.buttonStyle(.brass(on: r.on)).frame(maxWidth: .infinity)
+                        Button("Attack the defenders") { store.send(["kind": "planMission", "raid": false]) }.buttonStyle(.brass(on: !r.on)).frame(maxWidth: .infinity)
                     }
                 }
                 if r.on {
                     Text("Strategic bombing raid on the industrial facility (capacity \(r.capacity)/\(r.max)\(r.damage > 0 ? ", \(r.damage) damage already" : "")).").font(.caption)
-                    Text(r.guns > 0 ? "Warning: \(r.guns) anti-air gun\(r.guns > 1 ? "s" : "") defend it. Each raider is shot down on a 1-4." : "No anti-air guns there: the raid is safe from flak.").font(.caption2)
+                    Text(r.guns > 0 ? "Warning: \(r.guns) anti-air gun\(r.guns > 1 ? "s defend" : " defends") it. Each raider is shot down on a 1-4." : "No anti-air guns there: the raid is safe from flak.").font(.caption2)
                     Text(plan.army).font(.caption)
                     HStack {
                         Button { store.send(["kind": "planConfirm"]) } label: { Text("Launch bombing raid").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
@@ -397,6 +397,7 @@ VStack(alignment: .leading, spacing: 6) {
             if plan.raid?.on != true {
             Text("Attack \(plan.name)").font(.headline)
             if plan.soloHint == true { Text("Want to bomb the facility instead? Bombers raid only when sent on their own: send the bombers separately to choose a bombing raid.").font(.caption2) }
+            if plan.seaFirst == true { Text("Enemy ships hold this sea zone. The sea battle is fought first; the troops land only if you win it, and the transports and everything aboard sink if you lose.").font(.caption2) }
             Text(plan.army).font(.caption)
             if let odds = plan.odds { OddsBar(odds: odds).padding(8).background(Theme.ink, in: .rect(cornerRadius: 8)) }
             if !plan.legal { Text("That attack isn't legal.").font(.caption) }
