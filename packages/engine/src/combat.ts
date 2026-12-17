@@ -45,8 +45,11 @@ function statFor(s: GameState, u: Unit, attacking: boolean, ctx: { loc: string; 
   return Math.min(v, 10);
 }
 
-const makeOrder = (kind: "cheap" | "costly", keep?: string) => (a: Unit, b: Unit) => {
+/** Transports are always the last units lost in a sea battle (never sea fodder), whatever any loss order says. */
+const tLast = (u: Unit) => (u.type === "transport" ? 1 : 0);
+const makeOrder = (kind: "cheap" | "costly", keep?: string, sea = false) => (a: Unit, b: Unit) => {
   if (keep) { if (a.id === keep) return 1; if (b.id === keep) return -1; }
+  if (sea && tLast(a) !== tLast(b)) return tLast(a) - tLast(b);
   const ua = isArmed(a) ? 0 : 1, ub = isArmed(b) ? 0 : 1;
   if (ua !== ub) return ua - ub;
   const da = a.dmg > 0 ? 0 : 1, db = b.dmg > 0 ? 0 : 1;
@@ -61,13 +64,13 @@ export function defaultLossOrder(policy: CasualtyPolicy | undefined): UnitType[]
   const types = Object.keys(RULES.units) as UnitType[];
   const armed = (t: UnitType) => (def(t).atk > 0 || isAAType(t) || t === "carrier" ? 1 : 0);
   const dir = policy?.attOrder === "costly" ? -1 : 1;
-  return types.sort((a, b) => armed(a) - armed(b) || dir * (def(a).cost - def(b).cost));
+  return types.sort((a, b) => (a === "transport" ? 1 : 0) - (b === "transport" ? 1 : 0) || armed(a) - armed(b) || dir * (def(a).cost - def(b).cost));
 }
 /** Complete a (possibly partial) chosen order with every unit type so each has a rank. */
 export function effectiveLossOrder(s: GameState, loc: string, from: string): UnitType[] {
-  const chosen = s.lossOrders?.[loc]?.[from] ?? [];
+  const chosen: UnitType[] = (s.lossOrders?.[loc]?.[from] ?? []).filter((t) => t !== "transport");
   const rest = defaultLossOrder(s.policy).filter((t) => !chosen.includes(t));
-  return [...chosen, ...rest];
+  return [...chosen, ...rest]; // defaultLossOrder keeps transports last
 }
 /** An attacking army = the units that came into `loc` from the same origin (units already there form their own). */
 export function armiesAt(s: GameState, loc: string): { from: string; units: Unit[]; order: UnitType[]; chosen: boolean }[] {
@@ -95,7 +98,8 @@ export function armyPicker(s: GameState, loc: string, keepId?: string) {
       cands.sort(([ka], [kb]) => ((taken.get(ka) ?? 0) + 1) / size0.get(ka)! - ((taken.get(kb) ?? 0) + 1) / size0.get(kb)! || size0.get(kb)! - size0.get(ka)! || ka.localeCompare(kb));
       const [key, us] = cands[0]!;
       const order = effectiveLossOrder(s, loc, key);
-      us.sort((a, b) => (a.id === keepId ? 1 : 0) - (b.id === keepId ? 1 : 0) || order.indexOf(a.type) - order.indexOf(b.type) || (b.dmg > 0 ? 1 : 0) - (a.dmg > 0 ? 1 : 0) || a.id.localeCompare(b.id));
+      const sea = isSea(loc);
+      us.sort((a, b) => (a.id === keepId ? 1 : 0) - (b.id === keepId ? 1 : 0) || (sea ? tLast(a) - tLast(b) : 0) || order.indexOf(a.type) - order.indexOf(b.type) || (b.dmg > 0 ? 1 : 0) - (a.dmg > 0 ? 1 : 0) || a.id.localeCompare(b.id));
       taken.set(key, (taken.get(key) ?? 0) + 1);
       return us[0];
     },
@@ -250,7 +254,7 @@ export function fightRound(s: GameState, loc: string): { lines: string[]; detail
   if (first) info.start = { att: snapshot(atk), def: snapshot(dfn) };
   const pol = s.policy ?? { attLandLast: false, attOrder: "cheap", defOrder: "cheap" };
   const aOrder = armyPicker(s, loc, keeper(pol, atk));
-  const dOrder = makeOrder(pol.defOrder);
+  const dOrder = makeOrder(pol.defOrder, undefined, isSea(loc));
   const detail: RoundDetail = { n: info.round + 1, pre: [], attRolls: [], defRolls: [], attCas: [], defCas: [], attLeft: [], defLeft: [] };
 
   if (sea) for (const u of atk) u.navalFought = true; // a ship that fights at sea cannot also shell the shore this turn
