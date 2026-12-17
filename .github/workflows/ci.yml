@@ -1,5 +1,6 @@
-# Web and iOS are built, tested and screenshotted on every change. The two jobs share one rules engine, one set of
-# design tokens and one set of recorded scenarios, so a drift between them fails here. See docs/PARITY.md.
+# Web CI runs the shared parity checks (engine, tokens, recorded scenarios, the iOS engine bundle in Node). The iOS
+# build, tests and screenshots are NOT run here: they are a local Mac simulator check (scripts/ci-ios.sh) before merge.
+# See docs/PARITY.md.
 name: CI
 on:
   pull_request:
@@ -48,29 +49,3 @@ jobs:
           pnpm screenshots:web
       - uses: actions/upload-artifact@v4
         with: { name: screenshots-web, path: screenshots/web }
-
-  ios:
-    name: iOS build + tests + screenshots
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Licensed art (only where the ASSETS_TOKEN secret exists; otherwise the free models are built)
-        if: env.ASSETS_TOKEN != ''
-        env:
-          ASSETS_TOKEN: ${{ secrets.ASSETS_TOKEN }}
-        run: node scripts/fetch-licensed-assets.mjs
-      - run: brew install xcodegen
-      - name: Generate the Xcode project (project.yml is the source of truth)
-        run: cd apps/ios && xcodegen
-      - name: Build and test on an iPhone simulator, then an iPad simulator
-        run: scripts/ci-ios.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: screenshots-ios, path: screenshots/ios }
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: ios-test-results
-          path: |
-            build/*.xcresult
-            build/*.log

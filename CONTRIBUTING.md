@@ -19,7 +19,8 @@ Never put rules logic in `apps/web` or `apps/ios`. If a UI needs a rule answer, 
     pnpm parity          # tokens, typecheck, all tests, iOS bundle fresh, scenarios reproduce on the bundle
 
 On a Mac also run `cd apps/ios && xcodegen` once after pulling (the Xcode project is generated from `project.yml`),
-then test from Xcode or `scripts/ci-ios.sh`.
+then run `scripts/ci-ios.sh` locally (iPhone and iPad simulator build, tests and screenshots). GitHub CI no longer
+builds iOS: this local Mac simulator check is the iOS gate and must pass before merging.
 
 ## Paid art
 
