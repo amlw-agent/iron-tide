@@ -677,7 +677,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
     {reg && game.toggles.impassable_borders !== false && RULES.impassable.filter((b) => b.link.includes(loc)).map((b) => <div key={b.name} className="note barriernote">⛰ {b.name}: no land route to {nm(b.link[0] === loc ? b.link[1] : b.link[0])}. Aircraft may cross.</div>)}
     </h3>
     {!sorted.length && <div className="note">No units.</div>}
-    {zonePowerLines(here).map((l) => <div key={l} className="note zpower"><b>{l}</b></div>)}
+    {zonePowerLines(game, here).map((l) => <div key={l} className="note zpower"><b>{l}</b></div>)}
     {sorted.map((g, i) => {
       const u = g[0]!, d = def(u.type);
       const sel = pickedHere(g);
