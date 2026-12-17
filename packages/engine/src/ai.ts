@@ -243,6 +243,9 @@ function flightHome(s: GameState, u: Unit, loc: string): boolean {
 /** Extra odds wanted before a garrison leaves its post to attack the army it was guarding against. */
 const ASSAULT_MARGIN = 1.08;
 
+/** Odds wanted before a mostly-aircraft attack on warships. */
+const AIR_STRIKE_ODDS = 1.5;
+
 /** Pick the most worthwhile attack (land or sea) and move one group into it. */
 function attackStep(s: GameState, style: BotStyle): Action | null {
   const p = s.active, t = powerTeam(p);
@@ -289,6 +292,8 @@ function attackStep(s: GameState, style: BotStyle): Action | null {
     const o = odds(all, defenders);
     const neutral = !sea && s.owners[loc] === "N";
     if (o < want) continue;
+    // aircraft are dear and die to any hit: a strike that is mostly air needs clearly the better of it
+    if (sea && defenders.some((u) => def(u.type).def_ > 1) && cost(all.filter(isAir)) * 2 > cost(all) && o < AIR_STRIKE_ODDS) continue;
     let value: number;
     if (sea) value = cost(defenders) / 2 + defenders.filter((u) => u.type === "transport").length * 4;
     else value = targetValue(s, loc) + cost(defenders) / 4 - (neutral ? 4 : 0);
