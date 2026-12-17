@@ -575,7 +575,7 @@ function panel(game: GameState) {
       subtitle: reg ? `${owner(game.owners[loc]!)} · income ${reg.income}${reg.vp ? " · victory point" : ""}${hasFacility(game, loc) ? ` · facility ${hubCapacity(game, loc)}/${facilityMax(game, loc)}` : ""} · ${reg.terrain}` : `Sea zone${ice}`,
       barriers: reg?.closed ? ["Sealed desert: no land unit can enter, cross or land here. Aircraft may fly over but cannot stop."] : reg && game.toggles.impassable_borders !== false ? RULES.impassable.filter((b) => b.link.includes(loc)).map((b) => `${b.name}: no land route to ${nm(b.link[0] === loc ? b.link[1] : b.link[0])}.`) : [],
       rows: rows.map(({ ids: _ids, ...r }) => r),
-      power: zonePowerLines(game.units.filter((u) => u.loc === loc && !(u.submerged && powerTeam(u.owner as PowerId) !== powerTeam(game.active)))),
+      power: zonePowerLines(game, game.units.filter((u) => u.loc === loc && !(u.submerged && powerTeam(u.owner as PowerId) !== powerTeam(game.active)))),
       canSelect: rows.some((r) => r.movable), picked: ui.picked.length,
       autoLoad: me && isSea(loc) && (ph === "combat_move" || ph === "noncombat")
         ? game.units.filter((u) => u.owner === p && u.type === "transport" && u.loc === loc).flatMap((u) => autoLoadOptions(game, u.id)).map((o) => ({ transportId: o.transportId, optionId: o.id, from: o.from, fromName: o.fromName, text: o.text, cost: o.cost, shores: o.parts.length }))
