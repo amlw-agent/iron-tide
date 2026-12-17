@@ -211,6 +211,7 @@ struct MapOverlay {
         // A sprite drawn before the atlas filled up points at texels that later sprites overwrite (pieces and badges
         // came out sliced). Whenever a pass overflows, lay out again: first into the cleared atlas, then, if the scene
         // still does not fit, at a lower backing resolution (same point sizes).
+        atlas.restoreQuality()
         var out = OverlayResult()
         for attempt in 0..<4 {
             if attempt >= 2 { atlas.shrink() }
