@@ -5,7 +5,7 @@ import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
+  RULES, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, moversFor, groupTargets, isAttackMove, landsAfterSeaBattle, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, boardingChoices, plannedOrders, describeOrder, stackKey, cargoText, moveLegs, unitById,
   OPTION_INFO, POWER_ABILITIES, type OptionKey, botChatter, visibleChat, teamOfPower,
 } from "@game/engine";
@@ -125,9 +125,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
     if (mode === "uk") {
       return new Set(Object.keys(RULES.regions).filter((r) => game.owners[r] === "B" && r !== pickedUnits[0]!.loc && regionCoast(r).length > 0));
     }
-    const sets = pickedUnits.map((u) => new Set<string>(moveTargets(game, u).keys()));
-    const first = sets[0]!;
-    return new Set<string>([...first].filter((k) => sets.every((s) => s.has(k))));
+    return groupTargets(game, pickedUnits);
   }, [game, human, pickedUnits, mode]);
 
   const battles = useMemo(() => new Set(game && game.phase === "combat" ? pendingBattles(game) : []), [game]);
@@ -145,7 +143,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
     if (!game || !human || !pickedUnits.length || mode === "uk") return m;
     for (const loc of targets) {
       let c = 0;
-      for (const u of pickedUnits) c = Math.max(c, moveTargets(game, u).get(loc)?.cost ?? 0);
+      for (const u of moversFor(game, pickedUnits, loc)) c = Math.max(c, moveTargets(game, u).get(loc)?.cost ?? 0);
       m.set(loc, c);
     }
     return m;
@@ -206,12 +204,15 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
     }
     if (plan) { if (id !== plan) { setPlan(null); } else return; }
     if (picked.length && targets.has(id)) {
-      const isAttack = mode !== "uk" && (isAttackMove(game, pickedUnits, id) || (game.phase === "combat_move" && canRaid(game, pickedUnits, id)));
-      if (isAttack) { setPlan(id); setSelected(id); return; }
-      if (mode !== "uk" && boardingChoices(game, pickedUnits, id).length) { setBoardAsk(id); setSelected(id); return; }
+      // "Select all" in a sea zone: cargo rides with its transport to a sea zone; only the cargo goes ashore on a landing
+      const movers = mode === "uk" ? pickedUnits : moversFor(game, pickedUnits, id);
+      const moverIds = movers.map((u) => u.id);
+      const isAttack = mode !== "uk" && (isAttackMove(game, movers, id) || (game.phase === "combat_move" && canRaid(game, movers, id)));
+      if (isAttack) { if (moverIds.join() !== picked.join()) setPicked(moverIds); setPlan(id); setSelected(id); return; }
+      if (mode !== "uk" && boardingChoices(game, movers, id).length) { if (moverIds.join() !== picked.join()) setPicked(moverIds); setBoardAsk(id); setSelected(id); return; }
       const ok = mode === "uk"
         ? act({ type: "ukShip", unitId: picked[0]!, to: id })
-        : act({ type: "move", unitIds: picked, to: id });
+        : act({ type: "move", unitIds: moverIds, to: id });
       if (ok) { clearPick(); setSelected(id); }
       return;
     }
@@ -564,6 +565,7 @@ function PlanCard({ game, picked, to, act, done, cancel }: { game: GameState; pi
   return <section className="plan">
     {raidOk && <div className="row mission"><button onClick={() => setMission("raid")}>Bombing raid on the facility</button><button className="on">Attack the defenders</button></div>}
     <h3>Plan attack on {nm(to)}</h3>
+    {landsAfterSeaBattle(game, units) && <p className="note">⚓ Enemy ships hold {nm(from)}. The sea battle is fought first; the troops land only if you win it, and the transports and everything aboard sink if you lose.</p>}
     {raidNeedsSoloBombers(game, units, to) && <p className="note">✈ Want to bomb the facility instead? Bombers raid only when sent on their own: send the bombers separately to choose a bombing raid.</p>}
     <LossOrderEditor units={units} order={order} onChange={setOrder} title={`Army from ${nm(from)}`} />
     {hypo ? <BattleCalc game={hypo} loc={to} act={act} sim={sim} /> : <div className="note">That attack isn't legal.</div>}
@@ -683,7 +685,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
         <Piece owner={u.owner as PowerId} type={u.type} size={22} />
         <span className="un">{(u.type === "transport" || u.type === "carrier") && cargoText(game, u) ? `${label(u.type)}: ${cargoText(game, u)}` : `${g.length}× ${label(u.type)}`}{u.dmg ? " (damaged)" : ""}
           {!mine(u) && <em className="own"> · {u.owner === "N" ? "Neutral" : RULES.factions[u.owner as PowerId].name}</em>}
-          {(() => { const c = u.loadedOn ? game.units.find((x) => x.id === u.loadedOn) : null; return c ? <em className="own"> · aboard {c.owner === u.owner ? "own" : RULES.factions[c.owner as PowerId].name} {label(c.type).toLowerCase()}{mine(u) ? (game.phase === "combat" || game.phase === "noncombat" || game.phase === "combat_move" ? " · can disembark now" : "") : ` · stays aboard until ${RULES.factions[u.owner as PowerId]?.name ?? "its owner"}'s turn`}</em> : null; })()}
+          {(() => { const c = u.loadedOn ? game.units.find((x) => x.id === u.loadedOn) : null; return c ? <em className="own"> · aboard {c.owner === u.owner ? "own" : RULES.factions[c.owner as PowerId].name} {label(c.type).toLowerCase()}{mine(u) && u.landPlan ? ` · will land in ${RULES.regions[u.landPlan]?.name ?? u.landPlan} if the sea battle is won (sinks if lost)` : mine(u) ? (game.phase === "combat" || game.phase === "noncombat" || game.phase === "combat_move" ? " · can disembark now" : "") : ` · stays aboard until ${RULES.factions[u.owner as PowerId]?.name ?? "its owner"}'s turn`}</em> : null; })()}
           {(() => { const cg = (u.type === "transport" || u.type === "carrier") ? here.filter((x) => x.loadedOn === u.id && x.owner !== u.owner) : []; return cg.length ? <em className="own"> · carrying {cg.length} allied {cg.length > 1 ? "units" : "unit"} ({[...new Set(cg.map((x) => RULES.factions[x.owner as PowerId].name))].join(", ")})</em> : null; })()}
         </span>
         <span className="st">{d.atk}/{d.def_}{mine(u) ? ` · move ${u.moves}/${maxMoves(game, u)}` : ` · range ${d.move}`}</span>

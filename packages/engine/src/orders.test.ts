@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { facilityMap, regionTeam, boardingChoices } from "./query";
+import { facilityMap, regionTeam, boardingChoices, moversFor, groupTargets } from "./query";
 import { SEA_NAMES, idleAdvance, apply, autoLoadActions, autoLoadOptions, stackKey, cargoText, moveLegs, cancelOrder, cancelOrders, groupPlannedOrders, newGame, plannedOrders, plannedOrderOdds, reachable, isSea, RULES, type Action, type GameState } from "./index";
 
 const put = (s: GameState, type: any, owner: any, loc: string, moves: number) => {
@@ -329,5 +329,34 @@ describe("boarding several transports in one sea zone", () => {
     s.units.find((u) => u.id === ts[0])!.loadedFrom = []; // fresh load room on both
     put(s, "tank", "A", zone, 0); s.units[s.units.length - 1]!.loadedOn = ts[0];
     expect(boardingChoices(s, tank.map(u1), zone).map((t) => t.id)).toEqual([]);
+  });
+});
+
+describe("moving a whole fleet with select all", () => {
+  const setup = () => {
+    const s = base("noncombat");
+    const zone = Object.keys(SEA_NAMES).find((z) => Object.entries(RULES.regions).some(([id, r]) => r.coast.includes(z) && s.owners[id] === "A"))!;
+    const land = Object.entries(RULES.regions).find(([id, r]) => r.coast.includes(zone) && s.owners[id] === "A")![0];
+    const tr = put(s, "transport", "A", zone, 2), dd = put(s, "destroyer", "A", zone, 2), inf = put(s, "infantry", "A", zone, 0);
+    s.units.find((u) => u.id === inf)!.loadedOn = tr;
+    const other = [...reachable(s, s.units.find((u) => u.id === tr)!).keys()].find((k) => isSea(k) && k !== zone)!;
+    return { s, zone, land, tr, dd, inf, other };
+  };
+  it("sailing everyone to another sea zone carries the cargo along", () => {
+    const { s, tr, dd, inf, other } = setup();
+    const picked = [tr, dd, inf].map((id) => s.units.find((u) => u.id === id)!);
+    expect(groupTargets(s, picked).has(other)).toBe(true);
+    const movers = moversFor(s, picked, other);
+    expect(movers.map((u) => u.id)).toEqual([tr, dd]);
+    const g = apply(s, { type: "move", unitIds: movers.map((u) => u.id), to: other });
+    expect(g.units.find((u) => u.id === inf)!.loc).toBe(other);
+    expect(g.units.find((u) => u.id === inf)!.loadedOn).toBe(tr);
+  });
+  it("tapping land with just the transport selected unloads its cargo", () => {
+    const { s, land, tr, inf } = setup();
+    s.units.find((u) => u.id === inf)!.moves = 1;
+    const picked = [s.units.find((u) => u.id === tr)!];
+    expect(moversFor(s, picked, land).map((u) => u.id)).toEqual([inf]);
+    expect(groupTargets(s, picked).has(land)).toBe(true);
   });
 });
