@@ -5,7 +5,7 @@ import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, moversFor, groupTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
+  RULES, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, moversFor, groupTargets, isAttackMove, landsAfterSeaBattle, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, boardingChoices, plannedOrders, describeOrder, stackKey, cargoText, moveLegs, unitById,
   OPTION_INFO, POWER_ABILITIES, type OptionKey, botChatter, visibleChat, teamOfPower,
 } from "@game/engine";
@@ -565,6 +565,7 @@ function PlanCard({ game, picked, to, act, done, cancel }: { game: GameState; pi
   return <section className="plan">
     {raidOk && <div className="row mission"><button onClick={() => setMission("raid")}>Bombing raid on the facility</button><button className="on">Attack the defenders</button></div>}
     <h3>Plan attack on {nm(to)}</h3>
+    {landsAfterSeaBattle(game, units) && <p className="note">⚓ Enemy ships hold {nm(from)}. The sea battle is fought first; the troops land only if you win it, and the transports and everything aboard sink if you lose.</p>}
     {raidNeedsSoloBombers(game, units, to) && <p className="note">✈ Want to bomb the facility instead? Bombers raid only when sent on their own: send the bombers separately to choose a bombing raid.</p>}
     <LossOrderEditor units={units} order={order} onChange={setOrder} title={`Army from ${nm(from)}`} />
     {hypo ? <BattleCalc game={hypo} loc={to} act={act} sim={sim} /> : <div className="note">That attack isn't legal.</div>}

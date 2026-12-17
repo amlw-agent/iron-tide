@@ -330,6 +330,10 @@ export function isAttackMove(s: GameState, units: Unit[], to: string): boolean {
   if (isSea(to)) return hostile && !units.every((u) => def(u.type).dom === "land" && !u.loadedOn);
   return hostile || s.owners[to] === "N";
 }
+/** Troops still aboard a transport in a sea zone held by enemy ships: their landing waits for that sea battle to be won. */
+export function landsAfterSeaBattle(s: GameState, units: Unit[]): boolean {
+  return s.phase === "combat_move" && units.some((u) => def(u.type).dom === "land" && !!u.loadedOn && hostileAt(s, u.loc, unitTeam(u) as Team).length > 0);
+}
 /** May these units fly a bombing raid on `to`? Bombers only, against an enemy-owned industrial facility. */
 export function canRaid(s: GameState, units: Unit[], to: string): boolean {
   if (isSea(to) || !units.length || !units.every((u) => u.type === "bomber")) return false; // a bomber riding a carrier (loadedOn) may still raid
