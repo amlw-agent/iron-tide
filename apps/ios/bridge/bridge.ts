@@ -11,6 +11,7 @@ import {
 import {
   newMatch, decodeMatch, encodeMatch, roles as matchRoles, handoff as matchHandoff, softDeadline, reminderTimes, turnSummary, ownerIndex, MatchError, buildGroups, matchSplits,
   type MatchEnvelope, type MatchSetup,
+  defaultLossOrder,
 } from "../../../packages/engine/src/index";
 import { buildWarReportHtml, makeFinishedWar, pickViewer } from "../../../packages/warbook/src/index";
 import world from "../../web/src/data/world.json";
@@ -180,8 +181,7 @@ function tap(id: string | null) {
 
 /** Cheapest-first (or costliest-first) casualty order, matching the web's default. */
 function defaultOrder(game: GameState): UnitType[] {
-  const dir = game.policy.attOrder === "costly" ? -1 : 1;
-  return [...UNIT_ORDER].sort((a, b) => (def(a).cost - def(b).cost) * dir);
+  return defaultLossOrder(game.policy); // the engine's order: transports always last
 }
 
 /** A slimmed copy of the state for Monte-Carlo odds, so hundreds of trials don't clone the whole war diary. */
@@ -445,7 +445,8 @@ function handle(e: any) {
     }
     case "planOrder": if (ui.planOrder) {
       const o = [...ui.planOrder], i = o.indexOf(e.unit);
-      if (i > 0) { [o[i - 1], o[i]] = [o[i]!, o[i - 1]!]; ui.planOrder = o; }
+      // transports are pinned last (never sea fodder): they cannot move, and nothing can move below them
+      if (i > 0 && e.unit !== "transport" && o[i - 1] !== "transport") { [o[i - 1], o[i]] = [o[i]!, o[i - 1]!]; ui.planOrder = o; }
     } break;
     case "planMission": ui.raidMode = !!e.raid; break;
     case "planConfirm": if (ui.plan && act({ type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined, raid: ui.raidMode && canRaid(game, pickedUnits(), ui.plan) || undefined })) { const to = ui.plan; clearPick(); ui.selected = to; } break;
@@ -597,7 +598,7 @@ function panel(game: GameState) {
     } : null;
     out.plan = {
       raid, soloHint: raid ? undefined : raidNeedsSoloBombers(game, units, ui.plan), name: nm(ui.plan), seaFirst: landsAfterSeaBattle(game, units), army: tally(units), legal: !!hypo || (raid?.on ?? false),
-      order: (ui.planOrder ?? []).filter((t) => types.has(t)).map((t) => ({ unit: t, label: label(t) })),
+      order: (ui.planOrder ?? []).filter((t) => types.has(t)).map((t) => ({ unit: t, label: t === "transport" ? `${label(t)} (always last)` : label(t) })),
       odds: hypo ? sim(hypo, ui.plan, 100) : null, keepLand: game.policy.attLandLast,
     };
   }

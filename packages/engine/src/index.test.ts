@@ -658,6 +658,21 @@ describe("per-army loss orders", () => {
     expect(seq[1]).toBe("boot:artillery");
     expect(seq.filter((x) => x.startsWith("rhineland")).slice(0, 2)).toEqual(["rhineland:tank", "rhineland:infantry"]);
   });
+  it("always loses transports last in a sea battle, whatever the loss order says", async () => {
+    const { armyPicker, defaultLossOrder, effectiveLossOrder } = await import("./combat");
+    const { ironTide } = await import("./data");
+    const sea = Object.keys(ironTide.seaZones)[0]!;
+    const s = newGame(2, { research: false });
+    s.units = []; s.active = "G"; s.phase = "combat";
+    mk(s, "transport", "G", sea, sea); mk(s, "destroyer", "G", sea, sea); mk(s, "battleship", "G", sea, sea);
+    s.lossOrders = { [sea]: { [sea]: ["transport", "battleship"] } };
+    expect(defaultLossOrder(s.policy).at(-1)).toBe("transport");
+    expect(effectiveLossOrder(s, sea, sea).at(-1)).toBe("transport");
+    const p = armyPicker(s, sea);
+    let left = s.units.slice(); const seq: string[] = [];
+    for (let i = 0; i < 3; i++) { const u = p.pick(left)!; seq.push(u.type); left = left.filter((x) => x !== u); }
+    expect(seq).toEqual(["battleship", "destroyer", "transport"]);
+  });
   it("keeps the last land unit alive until every other unit has died, across armies", async () => {
     const { armyPicker } = await import("./combat");
     const s = newGame(2, { research: false });
