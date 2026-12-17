@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apply, newGame, reachable, whyCantMove, pendingBattles, coastRegions, unitsAt, RULES, isSea } from "./index";
+import { simulateBattle, apply, newGame, reachable, whyCantMove, pendingBattles, coastRegions, unitsAt, RULES, isSea } from "./index";
 import type { GameState, Unit, PowerId } from "./types";
 
 const put = (s: GameState, type: Unit["type"], owner: PowerId, loc: string, extra: Partial<Unit> = {}): Unit => {
@@ -64,5 +64,13 @@ describe("amphibious assault through a contested sea", () => {
     const { s, shore, inf } = scene();
     s.phase = "noncombat";
     expect(whyCantMove(s, inf, shore)).toMatch(/attack-move phase/);
+  });
+  it("forecasts a declared landing with the troops counted as landed", () => {
+    const { s, shore, inf } = scene();
+    put(s, "infantry", "B", shore);
+    const n = apply(s, { type: "move", unitIds: [inf.id], to: shore } as any);
+    const r = simulateBattle(n, shore, 20);
+    expect(r.attStart.infantry).toBe(1);
+    expect(r.win + r.lose + r.draw).toBeGreaterThan(0.99);
   });
 });
