@@ -124,9 +124,34 @@ const myHubCoasts = (s: GameState) =>
 const enemyCoasts = (s: GameState, t: Team) =>
   Object.keys(RULES.regions).filter((id) => s.owners[id] !== "N" && regionTeam(s, id) !== t).flatMap((id) => regionCoast(id));
 
-const targetValue = (s: GameState, r: string) => {
+/** Victory points each alliance is short of winning. */
+function vpGaps(s: GameState): { ours: number; theirs: number } {
+  const t = powerTeam(s.active);
+  let ours = s.toggles.victory_vp, theirs = s.toggles.victory_vp;
+  for (const [id, g] of Object.entries(RULES.regions)) {
+    if (!g.vp || s.owners[id] === "N") continue;
+    if (regionTeam(s, id) === t) ours -= g.vp; else theirs -= g.vp;
+  }
+  return { ours, theirs };
+}
+/** How much more a victory city matters as either alliance closes on the win. */
+function vpUrgency(s: GameState, r: string): number {
+  const vp = RULES.regions[r]!.vp;
+  if (!vp || s.owners[r] === "N") return 0;
+  const { ours, theirs } = vpGaps(s);
+  const deny = theirs <= 1 ? 25 : theirs === 2 ? 10 : 0;
+  if (regionTeam(s, r) === powerTeam(s.active)) return vp * deny;
+  return vp * (deny + (ours <= 1 ? 20 : ours === 2 ? 8 : 0));
+}
+/** Odds discount on storming an enemy victory city when a city either way decides the war. */
+function vpNerve(s: GameState, r: string): number {
+  if (!RULES.regions[r]!.vp || s.owners[r] === "N" || regionTeam(s, r) === powerTeam(s.active)) return 1;
+  const { ours, theirs } = vpGaps(s);
+  return theirs <= 1 || ours <= 1 ? 0.88 : 1;
+}
+export const targetValue = (s: GameState, r: string) => {
   const g = RULES.regions[r]!;
-  return g.income + g.vp * 5 + (hasFacility(s, r) ? 8 : 0) + 0.5;
+  return g.income + g.vp * 5 + vpUrgency(s, r) + (hasFacility(s, r) ? 8 : 0) + 0.5;
 };
 /** Regions worth holding at a cost: capitals, victory points and factories. */
 const isKey = (s: GameState, loc: string) => RULES.regions[loc]!.vp > 0 || hasFacility(s, loc);
@@ -137,7 +162,7 @@ const TRANSPORT_REACH = def("transport").move;
  * The strongest force any single enemy power could throw at `loc` on its next turn: troops next door (tanks from two
  * steps out through their own ground), troops afloat on transports that can sail to its coast, plus aircraft in range.
  */
-function threatTo(s: GameState, loc: string, t: Team, except?: string): Unit[] {
+export function threatTo(s: GameState, loc: string, t: Team, except?: string): Unit[] {
   const ring1 = new Set(walkNeighbors(s, loc));
   const ring2 = new Set<string>();
   for (const n of ring1) if (s.owners[n] !== "N" && regionTeam(s, n) !== t) for (const m of walkNeighbors(s, n)) if (m !== loc && !ring1.has(m)) ring2.add(m);
@@ -267,7 +292,7 @@ function attackStep(s: GameState, style: BotStyle): Action | null {
     joiners = joiners.filter((u) => !isAir(u) || flightHome(s, u, loc));
     joiners = joiners.filter((u) => (sea ? !isLand(u) : !isShip(u)));
     const committedHere = committed.filter((u) => def(u.type).atk > 0);
-    const want = style.aggression * (!sea && s.owners[loc] === "N" ? 1.25 : 1);
+    const want = style.aggression * (!sea && s.owners[loc] === "N" ? 1.25 : 1) * (sea ? 1 : vpNerve(s, loc));
     const able = joiners;
     joiners = [...able.filter((u) => !isLand(u)), ...spare(s, able.filter(isLand), t)];
     // an army next door pins the garrisons that face it; if they are what it takes to beat it, they march
@@ -357,7 +382,7 @@ function invasionStep(s: GameState, style: BotStyle): Action | null {
       .reduce((n, g) => n + (g.type === "battleship" ? 1.5 : 0.6), 0);
     const o = odds(force, defenders, shots);
     const neutral = s.owners[r] === "N";
-    if (o < style.aggression * (neutral ? 1.2 : 0.95)) continue;
+    if (o < style.aggression * (neutral ? 1.2 : 0.95) * vpNerve(s, r)) continue;
     const score = (targetValue(s, r) + cost(defenders) / 4 - (neutral ? 5 : 0)) * Math.min(o, 3);
     if (score > 0 && (!best || score > best.score)) best = { r, boats, score };
   }
@@ -522,7 +547,7 @@ const LAUNCH_RISK = 1.3;
 const launchZones = (s: GameState) => [...new Set(deployOptions(s, "transport").filter((o) => o.ok).flatMap((o) => o.seas.filter((z) => z.ok).map((z) => z.id)))];
 
 /** What to build next, given what is already on order. */
-function nextPurchase(s: GameState, style: BotStyle): UnitType {
+export function nextPurchase(s: GameState, style: BotStyle): UnitType {
   const p = s.active;
   const have = (ty: UnitType) => s.units.filter((u) => u.owner === p && u.type === ty).length + s.reserve[p].filter((x) => x === ty).length;
   const owned = s.units.filter((u) => u.owner === p);
