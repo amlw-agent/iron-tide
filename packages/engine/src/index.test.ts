@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botDefenderDive, botAction, hasReturn, carrierCanCatch, hostileAt, seaNeighbors, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter, diaryView } from "./index";
+import { botDefenderDive, botAction, hasReturn, uncaughtAir, carrierCanCatch, hostileAt, seaNeighbors, retreatOptions, bombardShips, bombardOptions, bombardChoices, hubsBesideSea, deployOptions, whyCantMove, moveTargets, newGame, apply, botTurn, POWERS, incomeOf, vpOf, reachable, canLand, isSea, isAttackMove, unitsAt, hasFacility, hubCapacity, FACILITY_COST, landNeighbors, coastRegions, RULES, type PowerId, type Action, canRaid, raidNeedsSoloBombers, pendingBattles, facilityMap, facilityDamage, deployCapacity, purchaseRoom, isClosed, regionCoast, visibleChat, teamOfPower, botChatter, diaryView } from "./index";
 
 describe("setup", () => {
   it("matches the ruleset incomes", () => {
@@ -803,7 +803,7 @@ describe("ship deploy and transport loading (regressions)", () => {
     // many fighters flying onto a one-carrier zone: too many is refused with a reason
     const home = Object.keys(RULES.regions).find((id) => s.owners[id] === "J" && !isSea(id) && regionCoast(id).includes(cv.loc));
     if (!home) return;
-    const many = [0, 1, 2, 3, 4, 5].map((i) => ({ id: "tg" + i, type: "fighter", owner: "J", loc: home, dmg: 0, moves: 4, from: home, m0: 4 }) as any);
+    const many = Array.from({ length: 14 }, (_, i) => i).map((i) => ({ id: "tg" + i, type: "fighter", owner: "J", loc: home, dmg: 0, moves: 4, from: home, m0: 4 }) as any);
     s.units.push(...many);
     expect(() => apply(s, { type: "move", unitIds: many.map((u) => u.id), to: cv.loc } as any)).toThrow(/room for only|No friendly carrier/);
     expect(whyCantMove(s, many[0], cv.loc, many)).toMatch(/room for only/);
@@ -844,6 +844,24 @@ describe("ship deploy and transport loading (regressions)", () => {
     expect(carrierCanCatch(s, zone, "Axis", f)).toBe(true);
   });
 
+  it("lets a fighter land in a sea zone a carrier can reach, then the carrier catches it", () => {
+    let s = newGame(3, { research: false }); let g = 0;
+    while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
+    s = toPhase(s, "noncombat");
+    const cv = s.units.find((u) => u.owner === "J" && u.type === "carrier")!;
+    s.units = s.units.filter((u) => !(u.loadedOn === cv.id));
+    const zone = [...reachable(s, cv).keys()].find((z) => isSea(z) && z !== cv.loc && !hostileAt(s, z, "Axis").length && !unitsAt(s, z).some((x) => x.type === "carrier"))!;
+    const f = { id: "tc3", type: "fighter", owner: "J", loc: cv.loc, dmg: 0, moves: 4, from: cv.loc, m0: 4 } as any;
+    s.units.push(f);
+    let n = apply(s, { type: "move", unitIds: [f.id], to: zone } as any);
+    expect(n.units.find((u) => u.id === "tc3")!.loadedOn).toBeUndefined();
+    expect(uncaughtAir(n).map((x) => x.unit.id)).toEqual(["tc3"]);
+    expect(uncaughtAir(n)[0]!.carriers.map((c) => c.id)).toContain(cv.id);
+    n = apply(n, { type: "move", unitIds: [cv.id], to: zone } as any);
+    expect(n.units.find((u) => u.id === "tc3")!.loadedOn).toBe(cv.id);
+    expect(uncaughtAir(n)).toEqual([]);
+  });
+
   it("a carrier and a loose fighter can sail together in one move", () => {
     let s = newGame(3, { research: false }); let g = 0;
     while (s.active !== "J" && g++ < 40) s = apply(s, { type: "endPhase" } as any);
@@ -854,7 +872,7 @@ describe("ship deploy and transport loading (regressions)", () => {
     const f = { id: "tc2", type: "fighter", owner: "J", loc: cv.loc, dmg: 0, moves: 4, from: cv.loc, m0: 4 } as any;
     s.units.push(f);
     expect(reachable(s, f).has(zone)).toBe(true);
-    expect(() => apply(s, { type: "move", unitIds: [f.id], to: zone } as any)).toThrow(/carrier/i);
+    expect(() => apply(s, { type: "move", unitIds: [f.id], to: zone } as any)).not.toThrow();
     const n = apply(s, { type: "move", unitIds: [cv.id, f.id], to: zone } as any);
     const f2 = n.units.find((u) => u.id === "tc2")!;
     expect(f2.loc).toBe(zone);
