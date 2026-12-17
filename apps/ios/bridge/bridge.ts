@@ -552,7 +552,7 @@ function panel(game: GameState) {
     // `odds` is set only on orders that start a battle; orders into one territory share the combined attack's odds.
     const key = `${ph}|${game.rng}|${JSON.stringify(session!.acts)}`;
     if (orderOddsKey !== key) { orderOddsKey = key; orderOdds = plannedOrderOdds(planned, session!.history, game); }
-    out.moves = groupPlannedOrders(planned).flatMap((g) => g.orders.map((o, k) => ({ index: o.index, ...describeOrder(o), odds: orderOdds.get(o.index) ?? null, trip: g.transportId ? g.title : null, assault: g.attackOn ? g.title : null, step: g.transportId ? k + 1 : 0 })));
+    out.moves = groupPlannedOrders(planned).flatMap((g) => g.orders.map((o, k) => ({ index: o.index, ...describeOrder(o), odds: orderOdds.get(o.index) ?? null, trip: g.transportId ? g.title : null, assault: g.attackOn ? g.title : null, from: o.units[0]?.loc ?? null, to: o.act.type === "move" ? o.act.to : null, step: g.transportId ? k + 1 : 0 })));
   }
   if (me && ph === "noncombat") out.unlanded = unlandedAir(game).map((u) => ({ loc: u.loc, text: `${label(u.type)} at ${nm(u.loc)}` }));
 

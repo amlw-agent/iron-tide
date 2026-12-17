@@ -6,10 +6,10 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RULES, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
-  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, unitById,
+  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, plannedOrders, describeOrder, stackKey, cargoText, moveLegs, unitById,
   OPTION_INFO, POWER_ABILITIES, type OptionKey, botChatter, visibleChat, teamOfPower,
 } from "@game/engine";
-import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo } from "./store";
+import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo, type Session } from "./store";
 import { MapView, powerColor, unitAbbr } from "./MapView";
 import { powerInk } from "@game/design";
 import { BattleModal } from "./BattleModal";
@@ -237,6 +237,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
     if (plan && panelClosed) { reclose.current = true; openPanel(); }
     else if (!plan && reclose.current) { reclose.current = false; if (wide) setSideOff(true); else setSheet(null); }
   }, [plan]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cancelOrd = cancelAt ? (i: number | number[]) => cancelAt(i, (tid, g) => { clearPick(); const t = unitById(g, tid); if (t) setSelected(t.loc); }) : undefined;
   const [advanceAsk, setAdvanceAsk] = useState<AdvanceAsk | null>(null);
   const nmr = (id?: string) => (id && RULES.regions[id]?.name) || "that territory";
   const doEndPhase = () => { setAdvanceAsk(null); clearPick(); setDeployUnit(null); setDeployHub(null); act({ type: "endPhase" }); };
@@ -299,7 +300,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
           {cargoPop.aboard && <><small className="cargohead">Aboard</small>{Object.entries(cargoPop.aboard).map(([t, n]) => <div key={"a" + t} className="cargorow"><Piece owner={game.active as PowerId} type={t as UnitType} size={22} /><span>{n}× {label(t as UnitType)}</span></div>)}</>}
         </div>}
         <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
-        {showTray && <MoveTray game={game} loc={selected} endPhase={endPhase} endLabel={game.phase === "combat_move" ? "Go to combat" : "Finish moves"} picked={picked} setPicked={setPicked} onClose={() => { clearPick(); setSelected(null); }} onOrders={openPanel} onUndo={undo} canUndo={session.history.length > 0} />}
+        {showTray && <MoveTray game={game} session={session} cancelAt={cancelOrd} loc={selected} endPhase={endPhase} endLabel={game.phase === "combat_move" ? "Go to combat" : "Finish moves"} picked={picked} setPicked={setPicked} onClose={() => { clearPick(); setSelected(null); }} onOrders={openPanel} onUndo={undo} canUndo={session.history.length > 0} />}
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
           {game.winner ? <Winner game={game} warId={session.id} onNew={quit} onReport={() => setSheet("report")} /> : (
@@ -312,7 +313,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
                 {hint && <p>{hint}</p>}
                 {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} build={build} setBuild={setBuild} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
                   selected={selected} setSelected={setSelected} say={say} openBattle={setBattleLoc} />}
-                {human && <MoveList session={session} game={game} undo={undo} cancelAt={cancelAt ? (i: number | number[]) => cancelAt(i, (tid, g) => { clearPick(); const t = unitById(g, tid); if (t) setSelected(t.loc); }) : undefined} />}
+                {human && <MoveList session={session} game={game} undo={undo} cancelAt={cancelOrd} />}
                 {human && game.phase === "noncombat" && <AircraftList game={game} onFocus={(id) => setFocus({ id, n: Date.now() })} />}
                 {human && game.phase === "deploy" && <label className="trailtoggle"><input type="checkbox" checked={trail} onChange={(e) => setTrail(e.target.checked)} /> Show this turn's moves on the map</label>}
               </section>
@@ -564,8 +565,8 @@ function useWide() {
 }
 
 /** Panel-closed move controls: tap a stack to add one, the minus to take one back, then tap a destination on the map. */
-function MoveTray({ game, loc, picked, setPicked, onClose, onOrders, onUndo, canUndo, endPhase, endLabel }: {
-  game: GameState; loc: string | null; endPhase: () => void; endLabel: string; picked: string[]; setPicked: (p: string[]) => void; onClose: () => void; onOrders: () => void; onUndo: () => void; canUndo: boolean;
+function MoveTray({ game, session, cancelAt, loc, picked, setPicked, onClose, onOrders, onUndo, canUndo, endPhase, endLabel }: {
+  game: GameState; session: Session; cancelAt?: (i: number | number[]) => boolean; loc: string | null; endPhase: () => void; endLabel: string; picked: string[]; setPicked: (p: string[]) => void; onClose: () => void; onOrders: () => void; onUndo: () => void; canUndo: boolean;
 }) {
   const groups = new Map<string, Unit[]>();
   for (const u of game.units) {
@@ -582,6 +583,9 @@ function MoveTray({ game, loc, picked, setPicked, onClose, onOrders, onUndo, can
     const base = picked.filter((id) => !ids.includes(id) && game.units.find((u) => u.id === id)?.loc === loc);
     setPicked([...base, ...ids.slice(0, Math.max(0, Math.min(ids.length, cur.length + d)))]);
   };
+  // Orders already given that start or end in the selected place, so they can be cancelled here too.
+  const here = loc ? plannedOrders(session.history, session.acts ?? [], game.phase, game).filter((o) => o.act.type === "move" && (o.act.to === loc || o.units[0]?.loc === loc)) : [];
+  const into = here.filter((o) => o.attack === loc);
   return (
     <div className="movetray" role="group" aria-label="Move units">
       <div className="mthead">
@@ -595,6 +599,12 @@ function MoveTray({ game, loc, picked, setPicked, onClose, onOrders, onUndo, can
           <FinishMoves game={game} endPhase={endPhase} label={endLabel} />
         </span>
       </div>
+      {here.length > 0 && picked.length === 0 && (
+        <div className="mtorders">
+          <div className="mtohead"><b>Orders here</b>{cancelAt && here.length > 1 && <button className="cancelall" onClick={() => cancelAt(here.map((o) => o.index))}>Cancel all {here.length}</button>}{cancelAt && into.length > 1 && into.length < here.length && <button className="cancelall" onClick={() => cancelAt(into.map((o) => o.index))}>Cancel the {into.length} attacks here</button>}</div>
+          {here.map((o) => { const d = describeOrder(o); return <div key={o.index} className="mtorow"><span>{d.text}<em> {d.sub}</em></span>{cancelAt && <button aria-label={`Cancel: ${d.text}, ${d.sub}`} onClick={() => cancelAt(o.index)}>×</button>}</div>; })}
+        </div>
+      )}
       {stacks.length > 0 && <div className="mtstacks">
         {stacks.map((g) => {
           const sel = g.filter((u) => picked.includes(u.id)).length, u = g[0]!, d = def(u.type);

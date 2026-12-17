@@ -6,14 +6,20 @@ extension GameVM {
     /// The units that can move from the selected place, when the player is moving and no attack plan is open.
     var moveTray: PanelVM.Location? {
         guard header.human, ["combat_move", "noncombat"].contains(header.phase), panel.plan == nil,
-              let loc = panel.location, loc.canSelect else { return nil }
+              let loc = panel.location, loc.canSelect || !ordersAt(loc.id).isEmpty else { return nil }
         return loc
+    }
+
+    /// Orders already given that start or end in this place, so they can be cancelled from the map.
+    func ordersAt(_ id: String) -> [PanelVM.Move] {
+        (panel.moves ?? []).filter { $0.to == id || $0.from == id }
     }
 }
 
 struct MoveTray: View {
     let store: GameStore
     let loc: PanelVM.Location
+    var orders: [PanelVM.Move] = []
     /// Opens the orders panel (to cancel or edit orders already declared).
     var onOrders: () -> Void = {}
 
@@ -23,11 +29,12 @@ struct MoveTray: View {
             HStack(spacing: 8) {
                 Text(loc.picked > 0 ? "\(loc.picked) picked · tap a destination" : loc.name).font(.caption.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 0)
-                Button("All") { store.send(["kind": "selectAll"]) }.buttonStyle(.brass)
+                if loc.rows.contains(where: \.movable) { Button("All") { store.send(["kind": "selectAll"]) }.buttonStyle(.brass) }
                 Button("Orders", systemImage: "list.bullet", action: onOrders).labelStyle(.iconOnly).buttonStyle(.brass)
                 Button("Close", systemImage: "xmark") { store.tap(nil) }.labelStyle(.iconOnly).buttonStyle(.brass)
             }
-            ScrollView(.horizontal, showsIndicators: false) {
+            if !orders.isEmpty, loc.picked == 0 { ScrollView { ordersHere }.frame(maxHeight: min(130, CGFloat(orders.count) * 42 + 30)) }
+            if loc.rows.contains(where: \.movable) { ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(loc.rows.filter(\.movable)) { row in
                         Button { store.send(["kind": "bump", "key": row.key, "delta": 1]) } label: {
@@ -53,10 +60,34 @@ struct MoveTray: View {
                     }
                 }
                 .padding(.top, 6).padding(.trailing, 8)
-            }
+            } }
         }
         .padding(8)
-        .frame(maxWidth: 380)
+        .frame(maxWidth: 420)
         .background(Theme.ink2.opacity(0.95), in: .rect(cornerRadius: 14))
+    }
+
+    /// The orders into or out of this place, each cancellable, plus cancel-all (same as the panel's list).
+    private var ordersHere: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text("Orders here").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
+                Spacer(minLength: 0)
+                if orders.count > 1 {
+                    Button("Cancel all \(orders.count)", systemImage: "xmark.circle") {
+                        store.send(["kind": "cancelOrder", "indices": orders.map(\.index)])
+                    }.buttonStyle(.brass).font(.caption)
+                }
+            }
+            ForEach(orders) { m in
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 0) { Text(m.text).font(.caption); Text(m.sub).font(.caption2).foregroundStyle(Theme.dim) }
+                    Spacer(minLength: 0)
+                    Button { store.send(["kind": "cancelOrder", "index": m.index]) } label: { Image(systemName: "xmark.circle.fill").font(.title3).frame(minWidth: 44, minHeight: 36) }
+                        .buttonStyle(.plain).foregroundStyle(Theme.dim)
+                        .accessibilityLabel("Cancel \(m.text), \(m.sub)")
+                }
+            }
+        }
     }
 }

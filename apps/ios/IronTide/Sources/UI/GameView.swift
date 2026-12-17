@@ -103,7 +103,7 @@ struct GameView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
 
                 if let tray {
-                    MoveTray(store: store, loc: tray, onOrders: { withAnimation(.snappy) { if wide { panelHidden = false } else { drawer = .half } } })
+                    MoveTray(store: store, loc: tray, orders: game.ordersAt(tray.id), onOrders: { withAnimation(.snappy) { if wide { panelHidden = false } else { drawer = .half } } })
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                         .padding(.leading, max(safe.leading, 8) + 8)
                         .padding(.trailing, 186)

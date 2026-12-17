@@ -32,7 +32,7 @@ struct CoverView: View {
                     if let online = game.online { OnlineBanner(store: store, online: online) }
                     Spacer(minLength: 0)
                     HStack(alignment: .bottom, spacing: 8) {
-                        if let tray { MoveTray(store: store, loc: tray, onOrders: { withAnimation(.snappy) { cardChoice = true } }) }
+                        if let tray { MoveTray(store: store, loc: tray, orders: game.ordersAt(tray.id), onOrders: { withAnimation(.snappy) { cardChoice = true } }) }
                         Spacer(minLength: 0)
                         if moving, !cardOpen { endMoves.frame(width: 160) }
                     }
