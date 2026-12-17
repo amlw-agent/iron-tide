@@ -275,8 +275,12 @@ struct RailView: View {
 
     var body: some View {
         let h = game.header
+        // Bottom-aligned: a Live Activity expands the Dynamic Island down the trailing strip, so the rail hugs the bottom
+        // and only reaches upward as far as it must (it scrolls if the strip is too short).
+        GeometryReader { rg in
         ScrollView {
             VStack(spacing: 8) {
+                Spacer(minLength: 0)
                 Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }
                 Button("War diary", systemImage: "book.closed") { sheet = .diary }
                 Button("Chat", systemImage: "bubble.left.and.bubble.right") { sheet = .chat }
@@ -297,7 +301,10 @@ struct RailView: View {
             .labelStyle(.iconOnly).buttonStyle(.brass)
             .foregroundStyle(Theme.text)
             .padding(.horizontal, 8)
+            .frame(minHeight: rg.size.height)
         }
         .scrollIndicators(.hidden)
+        .defaultScrollAnchor(.bottom)
+        }
     }
 }
