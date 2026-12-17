@@ -111,6 +111,7 @@ struct GameView: View {
                         .padding(.top, max(safe.top, 0) + 120)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .ignoresSafeArea(edges: .trailing)
+                        .zIndex(1) // the side panel's backdrop runs to the screen edge and would cover the rail
                 }
 
                 if let tray {
