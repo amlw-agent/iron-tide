@@ -131,9 +131,11 @@ const targetValue = (s: GameState, r: string) => {
 /** Regions worth holding at a cost: capitals, victory points and factories. */
 const isKey = (s: GameState, loc: string) => RULES.regions[loc]!.vp > 0 || hasFacility(s, loc);
 
+const TRANSPORT_REACH = def("transport").move;
+
 /**
  * The strongest force any single enemy power could throw at `loc` on its next turn: troops next door (tanks from two
- * steps out through their own ground) plus aircraft in range.
+ * steps out through their own ground), troops afloat on transports that can sail to its coast, plus aircraft in range.
  */
 function threatTo(s: GameState, loc: string, t: Team, except?: string): Unit[] {
   const ring1 = new Set(walkNeighbors(s, loc));
@@ -150,8 +152,15 @@ function threatTo(s: GameState, loc: string, t: Team, except?: string): Unit[] {
     }
     ring = next;
   }
+  // sea zones from which a loaded transport can reach this shore on its owner's turn
+  const landing = new Set(regionCoast(loc));
+  for (let step = 0; step < TRANSPORT_REACH; step++) for (const z of [...landing]) for (const n of seaNeighbors(z)) landing.add(n);
   const by = new Map<string, Unit[]>();
   for (const u of s.units) {
+    if (u.owner !== "N" && unitTeam(u) !== t && u.loadedOn && isLand(u) && !isAAType(u.type) && landing.has(u.loc)) {
+      (by.get(u.owner) ?? by.set(u.owner, []).get(u.owner)!).push(u);
+      continue;
+    }
     if (u.owner === "N" || unitTeam(u) === t || u.loadedOn || u.loc === except) continue;
     const dom = def(u.type).dom;
     const hits = dom === "land" ? !isAAType(u.type) && (ring1.has(u.loc) || (u.type === "tank" && ring2.has(u.loc))) : dom === "air" && air.has(u.loc);
