@@ -110,7 +110,7 @@ const GUIDE: Record<UnitType, { role: string; notes: string[] }> = {
     "Anti-air guns fire at it before combat in any territory that has one.",
   ] },
   bomber: { role: "The longest reach in the game, and the only way to cut an enemy's production.", notes: [
-    "Moves 6 (7 with Long-range aircraft). Like a fighter it must land safely in friendly territory or on a carrier.",
+    "Moves 6 (7 with Long-range aircraft). It must land safely in friendly territory; unlike a fighter it can never land on a carrier.",
     "**Two ways to use it.** Join an attack and roll to hit like any unit. Or **raid**: choose Bombing raid when moving into an enemy industrial facility. A raiding bomber stays out of the ground battle.",
     "A raid first meets anti-air fire. If the bomber survives it rolls a six-sided die for facility damage, lowering that facility's capacity.",
     "A stack of bombers plus other units heading for an enemy facility can only attack. Send the bombers alone to raid.",
@@ -136,7 +136,7 @@ const GUIDE: Record<UnitType, { role: string; notes: string[] }> = {
   ] },
   carrier: { role: "A floating airfield. It cannot fight, so escort it.", notes: [
     "Cannot attack. It defends at its listed number, and its fighters defend with it.",
-    "**Carries 2 aircraft** (Japan's carrier holds 3 when national abilities are on). Any fighter or bomber can use a slot.",
+    "**Carries 2 aircraft** (Japan's carrier holds 3 when national abilities are on). Only fighters can use a slot: bombers can never land on, deploy onto or be carried by a carrier.",
     "Aircraft ending a move at sea must have a free slot. If the carrier is sunk, aircraft on it are lost, so a carrier is the key target in a naval battle.",
     "A carrier moved in during support movement can catch fighters that fly out in the attack: if the fighter has the movement to reach it, the slot counts as a place to land.",
     "Carriers and their aircraft can be selected and moved together.",

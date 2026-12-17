@@ -220,7 +220,7 @@ function flightHome(s: GameState, u: Unit, loc: string): boolean {
         if (seen.has(n)) continue;
         seen.add(n); next.push(n);
         if (n !== loc && !isSea(n) && regionTeam(s, n) === t && !hostileAt(s, n, t).length) return true;
-        if (isSea(n) && unitsAt(s, n).some((c2) => c2.type === "carrier" && unitTeam(c2) === t && freeSlot(s, c2, "air"))) return true;
+        if (isSea(n) && unitsAt(s, n).some((c2) => c2.type === "carrier" && unitTeam(c2) === t && freeSlot(s, c2, "air", u.type))) return true;
       }
     }
     ring = next;
@@ -549,9 +549,9 @@ function supportStep(s: GameState): Action {
   // aircraft home first
   for (const u of s.units) {
     if (u.owner !== p || !isAir(u)) continue;
-    const ok = u.loadedOn ? true : isSea(u.loc) ? unitsAt(s, u.loc).some((c) => c.type === "carrier" && unitTeam(c) === t && freeSlot(s, c, "air")) : canLand(s, u, u.loc);
+    const ok = u.loadedOn ? true : isSea(u.loc) ? unitsAt(s, u.loc).some((c) => c.type === "carrier" && unitTeam(c) === t && freeSlot(s, c, "air", u.type)) : canLand(s, u, u.loc);
     if (ok) continue;
-    const opts = [...moveTargets(s, u)].filter(([l]) => !isSea(l) || unitsAt(s, l).some((c) => c.type === "carrier" && unitTeam(c) === t && freeSlot(s, c, "air")));
+    const opts = [...moveTargets(s, u)].filter(([l]) => !isSea(l) || unitsAt(s, l).some((c) => c.type === "carrier" && unitTeam(c) === t && freeSlot(s, c, "air", u.type)));
     if (!opts.length) continue;
     // nearest the front
     const front = frontDistance(s, t);
