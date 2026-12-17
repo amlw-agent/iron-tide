@@ -283,7 +283,7 @@ VStack(alignment: .leading, spacing: 6) {
                           warning: unlanded.isEmpty ? nil : "Yes, lose \(unlanded.count) aircraft") { store.send(["kind": "endPhase"]) }
             if !unlanded.isEmpty {
                 Text("Aircraft still to land").font(.caption.weight(.semibold)).foregroundStyle(Theme.bad)
-                Text("Move a carrier with free deck space to the aircraft, or it is lost.").font(.caption2).foregroundStyle(Theme.dim)
+                Text("Sail a carrier with free deck space to the aircraft to catch them, or they are lost.").font(.caption2).foregroundStyle(Theme.dim)
                 ForEach(Array(unlanded.enumerated()), id: \.offset) { _, u in
                     Button { store.focus(on: u.loc); store.tap(u.loc) } label: { Label(u.text, systemImage: "exclamationmark.triangle").font(.caption) }.buttonStyle(.plain)
                 }

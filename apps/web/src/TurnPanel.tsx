@@ -79,6 +79,6 @@ export function FinishMoves({ game, endPhase, label }: { game: GameState; endPha
   const n = game.phase === "noncombat" ? unlandedAir(game).length : 0;
   if (!n) return <button className="primary" onClick={endPhase}>{label}</button>;
   return ask
-    ? <div className="row"><div className="muted">Move a carrier with free deck space to the aircraft, or it is lost.</div><button className="danger" onClick={() => { setAsk(false); endPhase(); }}>Yes, lose {n} aircraft</button><button onClick={() => setAsk(false)}>Go back</button></div>
+    ? <div className="row"><div className="muted">Sail a carrier with free deck space to the aircraft to catch them, or they are lost.</div><button className="danger" onClick={() => { setAsk(false); endPhase(); }}>Yes, lose {n} aircraft</button><button onClick={() => setAsk(false)}>Go back</button></div>
     : <button className="primary warnbtn" onClick={() => setAsk(true)}>{label} · {n} aircraft not landed</button>;
 }

@@ -238,6 +238,10 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
     const lo = ((s.lossOrders ??= {})[to] ??= {});
     for (const { u } of plans) lo[u.from] = valid;
   }
+  // a carrier that sails to fighters waiting at sea catches them (support moves)
+  if (isSea(to) && !hostileDest && s.phase === "noncombat" && plans.some(({ u }) => u.type === "carrier")) {
+    for (const x of s.units) if (x.loc === to && x.owner === s.active && def(x.type).dom === "air" && !x.loadedOn) autoLoadAir(s, x);
+  }
   // land units that arrive in an empty hostile-owned region capture it
   if (!isSea(to) && hostileAt(s, to, t).length === 0 && regionTeam(s, to) !== t) {
     if (plans.some(({ u }) => def(u.type).dom === "land")) captureRegion(s, to, s.active);

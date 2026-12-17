@@ -383,6 +383,13 @@ export function airSeaBlock(s: GameState, units: Unit[], to: string): string | n
   const room = carrierRoom(s, to, team, new Set(air.map((u) => u.id)))
     + sailing.reduce((n, c) => n + Math.max(0, carrierCap(s, c) - cargoOf(s, c.id).filter((x) => !units.includes(x)).length), 0);
   if (air.length <= room) return null;
+  // Support moves: fighters may fly ahead to a zone a friendly carrier can still reach; the carrier must then catch them (John, 2026-12-17).
+  if (s.phase === "noncombat") {
+    const moving = new Set(units.map((x) => x.id));
+    const reach = s.units.filter((c) => c.type === "carrier" && unitTeam(c) === team && !c.loadedOn && c.loc !== to && !moving.has(c.id) && reachable(s, c, "noncombat").has(to));
+    const catchRoom = reach.reduce((n, c) => n + Math.max(0, carrierCap(s, c) - cargoOf(s, c.id).filter((x) => !moving.has(x.id)).length), 0);
+    if (air.length <= room + catchRoom) return null;
+  }
   const nm = RULES.regions[to]?.name ?? SEA_NAMES[to] ?? to;
   return room === 0
     ? `No friendly carrier in ${nm} to land on, so aircraft can't end their move there.`
@@ -569,4 +576,21 @@ export function deployOptions(s: GameState, unit: UnitType): DeployOption[] {
     out.push({ hub, name: nm(hub), left, of, ok: !reason, reason, seas });
   }
   return out.sort((a, b) => Number(b.ok) - Number(a.ok) || a.name.localeCompare(b.name));
+}
+
+/** Fighters ending the support move at sea with no carrier deck yet (they were sent ahead of a carrier). Each must be caught by a carrier before Finish, or it is lost. */
+export function uncaughtAir(s: GameState, owner: PowerId = s.active): { unit: Unit; carriers: Unit[] }[] {
+  if (s.phase !== "noncombat") return [];
+  const team = powerTeam(owner);
+  const out: { unit: Unit; carriers: Unit[] }[] = [];
+  const room = new Map<string, number>();
+  const cvs = s.units.filter((c) => c.type === "carrier" && unitTeam(c) === team);
+  for (const c of cvs) room.set(c.id, Math.max(0, carrierCap(s, c) - cargoOf(s, c.id).length));
+  for (const u of s.units) {
+    if (u.owner !== owner || def(u.type).dom !== "air" || !isSea(u.loc) || u.loadedOn) continue;
+    const here = cvs.filter((c) => c.loc === u.loc && (room.get(c.id) ?? 0) > 0);
+    if (here.length) { const c = here[0]!; room.set(c.id, room.get(c.id)! - 1); continue; } // a carrier is already there; it will take them on
+    out.push({ unit: u, carriers: cvs.filter((c) => !c.loadedOn && (room.get(c.id) ?? 0) > 0 && reachable(s, c, "noncombat").has(u.loc)) });
+  }
+  return out;
 }
