@@ -275,15 +275,28 @@ struct RailView: View {
 
     var body: some View {
         let h = game.header
+        // A Live Activity expands the Dynamic Island down the trailing strip and pushes the clock and Wi-Fi over its top
+        // third, without changing the safe area. The buttons sit in pairs and hug the bottom so all of them stay below that.
+        GeometryReader { rg in
         ScrollView {
             VStack(spacing: 8) {
-                Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }
-                Button("War diary", systemImage: "book.closed") { sheet = .diary }
-                Button("Chat", systemImage: "bubble.left.and.bubble.right") { sheet = .chat }
-                    .overlay(alignment: .topTrailing) { ChatBadge(unread: game.chat.unread).offset(x: 6, y: -6) }
-                Button("Main menu", systemImage: "house") { store.goHome() }
-                Button("Settings", systemImage: "gearshape") { sheet = .settings }
-                Button(panelHidden ? "Show panel" : "Hide panel", systemImage: "sidebar.right") { withAnimation(.snappy) { panelHidden.toggle() } }
+                Spacer(minLength: 0)
+                Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                    GridRow {
+                        Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }
+                        Button("War diary", systemImage: "book.closed") { sheet = .diary }
+                    }
+                    GridRow {
+                        Button("Chat", systemImage: "bubble.left.and.bubble.right") { sheet = .chat }
+                            .overlay(alignment: .topTrailing) { ChatBadge(unread: game.chat.unread).offset(x: 6, y: -6) }
+                        Button("Main menu", systemImage: "house") { store.goHome() }
+                    }
+                    GridRow {
+                        Button("Settings", systemImage: "gearshape") { sheet = .settings }
+                        Button(panelHidden ? "Show panel" : "Hide panel", systemImage: "sidebar.right") { withAnimation(.snappy) { panelHidden.toggle() } }
+                    }
+                }
+                .buttonStyle(BrassButton(tight: true))
                 Divider().overlay(Theme.line).padding(.vertical, 2)
                 ForEach(h.phases, id: \.id) { p in
                     let on = p.id == h.phase
@@ -294,10 +307,13 @@ struct RailView: View {
                         .background(on ? Theme.brass : .clear, in: .capsule)
                 }
             }
-            .labelStyle(.iconOnly).buttonStyle(.brass)
+            .labelStyle(.iconOnly)
             .foregroundStyle(Theme.text)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 6)
+            .frame(minHeight: rg.size.height)
         }
         .scrollIndicators(.hidden)
+        .defaultScrollAnchor(.bottom)
+        }
     }
 }

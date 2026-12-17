@@ -31,6 +31,8 @@ extension EnvironmentValues {
 struct BrassButton: ButtonStyle {
     var prominent = false
     var on = false
+    /// No side padding and fills its column: for icon buttons that share a narrow row.
+    var tight = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.activePower) private var power
 
@@ -42,8 +44,8 @@ struct BrassButton: ButtonStyle {
             .font(.subheadline.weight(prominent ? .semibold : .medium))
             .lineLimit(1).minimumScaleFactor(0.8) // short labels such as "Close" must never wrap letter by letter
             .foregroundStyle(prominent ? ink : Theme.text)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 40)
+            .padding(.horizontal, tight ? 0 : 12)
+            .frame(maxWidth: tight ? .infinity : nil, minHeight: tight ? 44 : 40)
             .background(prominent ? fill : on ? Color(hex: "#3a2e18") : Theme.ink3, in: .rect(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(prominent ? fill : on ? Theme.brass : Theme.line))
             .opacity(enabled ? 1 : 0.38)
