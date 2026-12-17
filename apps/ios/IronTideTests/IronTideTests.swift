@@ -7,6 +7,21 @@ import XCTest
 /// the battle director.
 @MainActor
 final class IronTideTests: XCTestCase {
+    func testSpriteAtlasReturnsToFullResolutionAfterAFallback() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        let atlas = SpriteAtlas(device: device, displayScale: 2)
+        func texels() -> Int {
+            let e = atlas.entry("probe", size: CGSize(width: 10, height: 10)) { _ in }
+            return Int(((e.uv1.x - e.uv0.x) * Float(atlas.texture.width)).rounded())
+        }
+        XCTAssertEqual(texels(), 20)
+        atlas.shrink()
+        XCTAssertEqual(texels(), 14)
+        atlas.restoreQuality()
+        XCTAssertEqual(atlas.quality, 1)
+        XCTAssertEqual(texels(), 20)
+    }
+
     private func send(_ engine: EngineHost, _ event: [String: any Sendable]) async -> ViewModel {
         await withCheckedContinuation { c in engine.send(event) { c.resume(returning: $0) } }
     }

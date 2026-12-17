@@ -32,6 +32,13 @@ final class SpriteAtlas {
     /// Clear the atlas and draw at a lower backing resolution (sprites keep their point size).
     func shrink() { reset(); quality = max(0.4, quality * 0.7) }
 
+    /// Back to full resolution, so a fallback for one dense layout does not leave later ones soft. Low-resolution
+    /// sprites are dropped from the cache; a no-op when no fallback happened.
+    func restoreQuality() {
+        guard quality < 1 else { return }
+        reset(); quality = 1
+    }
+
     func beginPass() { overflowed = false }
 
     func entry(_ key: String, size: CGSize, draw: (CGContext) -> Void) -> Entry {
