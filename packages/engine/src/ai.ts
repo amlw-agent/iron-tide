@@ -135,7 +135,7 @@ const isKey = (s: GameState, loc: string) => RULES.regions[loc]!.vp > 0 || hasFa
  * The strongest force any single enemy power could throw at `loc` on its next turn: troops next door (tanks from two
  * steps out through their own ground) plus aircraft in range.
  */
-function threatTo(s: GameState, loc: string, t: Team): Unit[] {
+function threatTo(s: GameState, loc: string, t: Team, except?: string): Unit[] {
   const ring1 = new Set(walkNeighbors(s, loc));
   const ring2 = new Set<string>();
   for (const n of ring1) if (s.owners[n] !== "N" && regionTeam(s, n) !== t) for (const m of walkNeighbors(s, n)) if (m !== loc && !ring1.has(m)) ring2.add(m);
@@ -152,7 +152,7 @@ function threatTo(s: GameState, loc: string, t: Team): Unit[] {
   }
   const by = new Map<string, Unit[]>();
   for (const u of s.units) {
-    if (u.owner === "N" || unitTeam(u) === t || u.loadedOn) continue;
+    if (u.owner === "N" || unitTeam(u) === t || u.loadedOn || u.loc === except) continue;
     const dom = def(u.type).dom;
     const hits = dom === "land" ? !isAAType(u.type) && (ring1.has(u.loc) || (u.type === "tank" && ring2.has(u.loc))) : dom === "air" && air.has(u.loc);
     if (hits) (by.get(u.owner) ?? by.set(u.owner, []).get(u.owner)!).push(u);
@@ -166,8 +166,11 @@ function shortfall(s: GameState, loc: string, t: Team, defenders: Unit[]): boole
   const foes = threatTo(s, loc, t);
   return foes.length > 0 && odds(foes, defenders) > 0.85;
 }
-/** Land units of ours that are free to leave: everything not needed to hold a key region. */
-function spare(s: GameState, units: Unit[], t: Team): Unit[] {
+/**
+ * Land units of ours that are free to leave: everything not needed to hold a key region. When they are leaving to
+ * attack `target`, the troops standing there are not a reason to stay: the attack is what deals with them.
+ */
+function spare(s: GameState, units: Unit[], t: Team, target?: string): Unit[] {
   const by = new Map<string, Unit[]>();
   for (const u of units) if (isLand(u) && !u.loadedOn) (by.get(u.loc) ?? by.set(u.loc, []).get(u.loc)!).push(u);
   const keep = new Set<string>();
@@ -177,7 +180,7 @@ function spare(s: GameState, units: Unit[], t: Team): Unit[] {
     // the best defenders stay
     const land = here.filter((x) => x.owner === s.active && isLand(x)).sort((a, b) => def(b.type).def_ / def(b.type).cost - def(a.type).def_ / def(a.type).cost || a.id.localeCompare(b.id));
     const stay = here.filter((x) => !land.includes(x));
-    const foes = threatTo(s, loc, t);
+    const foes = threatTo(s, loc, t, target);
     let i = 0;
     // always a token guard, then as many as it takes to make the attack a bad bet
     do { if (land[i]) { keep.add(land[i]!.id); stay.push(land[i]!); } i++; } while (i < land.length && foes.length && odds(foes, stay) > 0.85);
@@ -228,6 +231,9 @@ function flightHome(s: GameState, u: Unit, loc: string): boolean {
   return false;
 }
 
+/** Extra odds wanted before a garrison leaves its post to attack the army it was guarding against. */
+const ASSAULT_MARGIN = 1.08;
+
 /** Pick the most worthwhile attack (land or sea) and move one group into it. */
 function attackStep(s: GameState, style: BotStyle): Action | null {
   const p = s.active, t = powerTeam(p);
@@ -248,7 +254,15 @@ function attackStep(s: GameState, style: BotStyle): Action | null {
     joiners = joiners.filter((u) => !u.loadedOn || isAir(u));
     joiners = joiners.filter((u) => !isAir(u) || flightHome(s, u, loc));
     joiners = joiners.filter((u) => (sea ? !isLand(u) : !isShip(u)));
-    joiners = [...joiners.filter((u) => !isLand(u)), ...spare(s, joiners.filter(isLand), t)];
+    const committedHere = committed.filter((u) => def(u.type).atk > 0);
+    const want = style.aggression * (!sea && s.owners[loc] === "N" ? 1.25 : 1);
+    const able = joiners;
+    joiners = [...able.filter((u) => !isLand(u)), ...spare(s, able.filter(isLand), t)];
+    // an army next door pins the garrisons that face it; if they are what it takes to beat it, they march
+    if (!sea && defenders.some(isLand) && odds([...committedHere, ...joiners], defenders) < want) {
+      const released = [...able.filter((u) => !isLand(u)), ...spare(s, able.filter(isLand), t, loc)];
+      if (odds([...committedHere, ...released], defenders) >= want * ASSAULT_MARGIN) joiners = released;
+    }
     if (!joiners.length) continue;
     // a Mobile gun escorts an assault on a territory that holds aircraft
     if (!sea && defenders.some((d) => isAir(d))) joiners = [...joiners, ...canReach(s, movable, loc).filter((u) => u.type === "mobile_aa_gun" && !u.loadedOn)];
@@ -265,7 +279,6 @@ function attackStep(s: GameState, style: BotStyle): Action | null {
     }
     const o = odds(all, defenders);
     const neutral = !sea && s.owners[loc] === "N";
-    const want = style.aggression * (neutral ? 1.25 : 1);
     if (o < want) continue;
     let value: number;
     if (sea) value = cost(defenders) / 2 + defenders.filter((u) => u.type === "transport").length * 4;
