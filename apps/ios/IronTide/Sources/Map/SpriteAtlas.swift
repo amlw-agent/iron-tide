@@ -8,6 +8,8 @@ final class SpriteAtlas {
 
     let texture: MTLTexture
     private(set) var displayScale: CGFloat
+    /// Backing-resolution factor, lowered only when a layout does not fit even in a freshly cleared atlas; sizes in points never change.
+    private(set) var quality: CGFloat = 1
     private let side: Int
     private var cache: [String: Entry] = [:]
     private var x = 1, y = 1, rowHeight = 0
@@ -15,7 +17,7 @@ final class SpriteAtlas {
     private(set) var overflowed = false
 
     init(device: MTLDevice, displayScale: CGFloat) {
-        side = 2048
+        side = 4096  // 64 MB; every iPhone/iPad GPU this app supports takes 4096 (zoomed in, pieces are big and 2048 filled mid-layout)
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: side, height: side, mipmapped: false)
         d.usage = .shaderRead
         texture = device.makeTexture(descriptor: d)!
@@ -23,9 +25,12 @@ final class SpriteAtlas {
     }
 
     func reset(displayScale: CGFloat? = nil) {
-        if let displayScale { self.displayScale = displayScale }
+        if let displayScale { self.displayScale = displayScale; quality = 1 }
         cache.removeAll(); x = 1; y = 1; rowHeight = 0
     }
+
+    /// Clear the atlas and draw at a lower backing resolution (sprites keep their point size).
+    func shrink() { reset(); quality = max(0.4, quality * 0.7) }
 
     func beginPass() { overflowed = false }
 
@@ -33,11 +38,12 @@ final class SpriteAtlas {
         if let e = cache[key] { return e }
         // A sprite wider than the texture would write past its edge and show up as clipped fragments; shrink it to fit.
         let limit = CGFloat(side - 4)
-        let fit = min(1, limit / max(size.width * displayScale, 1), limit / max(size.height * displayScale, 1))
+        let ds = displayScale * quality
+        let fit = min(1, limit / max(size.width * ds, 1), limit / max(size.height * ds, 1))
         let size = fit < 1 ? CGSize(width: size.width * fit, height: size.height * fit) : size
-        let w = max(1, Int((size.width * displayScale).rounded(.up))), h = max(1, Int((size.height * displayScale).rounded(.up)))
+        let w = max(1, Int((size.width * ds).rounded(.up))), h = max(1, Int((size.height * ds).rounded(.up)))
         if x + w + 1 > side { x = 1; y += rowHeight + 1; rowHeight = 0 }
-        if y + h + 1 > side { reset(); overflowed = true }
+        if y + h + 1 > side { cache.removeAll(); x = 1; y = 1; rowHeight = 0; overflowed = true }
 
         var bytes = [UInt8](repeating: 0, count: w * h * 4)
         bytes.withUnsafeMutableBytes { buf in
@@ -45,7 +51,7 @@ final class SpriteAtlas {
             let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info)!
             ctx.translateBy(x: 0, y: CGFloat(h))
-            ctx.scaleBy(x: displayScale, y: -displayScale)
+            ctx.scaleBy(x: ds, y: -ds)
             UIGraphicsPushContext(ctx)
             draw(ctx)
             UIGraphicsPopContext()
@@ -53,7 +59,7 @@ final class SpriteAtlas {
         texture.replace(region: MTLRegionMake2D(x, y, w, h), mipmapLevel: 0, withBytes: bytes, bytesPerRow: w * 4)
         let s = Float(side)
         let e = Entry(uv0: [Float(x) / s, Float(y) / s], uv1: [Float(x + w) / s, Float(y + h) / s],
-                      size: [Float(w) / Float(displayScale), Float(h) / Float(displayScale)])
+                      size: [Float(w) / Float(ds), Float(h) / Float(ds)])
         cache[key] = e
         x += w + 1
         rowHeight = max(rowHeight, h)
