@@ -154,13 +154,17 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
   // Land units riding a transport: unload only.
   if (d.dom === "land" && u.loadedOn) {
     if (!(cm || nc || cb)) return out;
-    if (hostileAt(s, u.loc, team).length) return out;
+    if (u.landPlan) return out; // the landing is already declared
+    // enemy ships here: the landing can still be declared in the attack moves; it runs only after the sea battle is won
+    const contested = hostileAt(s, u.loc, team).length > 0;
+    if (contested && !cm) return out;
     const ferry = u.loadedOn ? s.units.find((x) => x.id === u.loadedOn) : undefined;
     for (const r of coastRegions(u.loc)) {
       if (ferry?.landedAt && ferry.landedAt !== r) continue; // one landing territory per turn
       const hostile = hostileAt(s, r, team).length > 0;
       const friendly = regionTeam(s, r) === team && !hostile;
       if (friendly || ((cm || cb) && u.type !== "aa_gun")) out.set(r, { cost: 1, prev: u.loc });
+      else if (contested && cm && u.type !== "aa_gun") out.set(r, { cost: 1, prev: u.loc });
     }
     return out;
   }
@@ -472,6 +476,7 @@ export function pendingBattles(s: GameState): string[] {
   const team = powerTeam(s.active);
   const locs = new Set<string>();
   for (const u of s.units) {
+    if (u.loadedOn && u.landPlan && u.owner === s.active) { locs.add(u.loc); continue; } // a declared landing makes its sea zone a battle
     if (u.loadedOn || u.raiding || unitTeam(u) !== team) continue;
     // only units that moved in (or landed) start a fight; stand-offs from the setup stay quiet
     if (u.from === u.loc && !u.unloaded) continue;
@@ -509,7 +514,8 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
     return `Every transport in ${nm(to)} is full.`;
   }
   if (d.dom === "land" && u.loadedOn) {
-    if (hostileAt(s, u.loc, team).length) return `Enemy ships are in ${nm(u.loc)}. Troops can't disembark until that sea battle is won.`;
+    if (u.landPlan) return `This landing in ${nm(u.landPlan)} is already declared; it goes ahead only if the sea battle in ${nm(u.loc)} is won. Cancel the order to change it.`;
+    if (hostileAt(s, u.loc, team).length) return `Enemy ships are in ${nm(u.loc)}. Declare the landing in the attack-move phase: it goes ahead only if you win that sea battle.`;
     if (!regionCoast(to).includes(u.loc)) return `${nm(to)} doesn't border ${nm(u.loc)}, so the troops can't land there.`;
     const fy = s.units.find((x) => x.id === u.loadedOn);
     if (fy?.landedAt && fy.landedAt !== to) return `A transport unloads into only one territory per turn: this one already landed troops in ${nm(fy.landedAt)}.`;

@@ -198,6 +198,14 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
         tr!.loadedFrom = [...lf, u.loc];
       }
       u.loc = to; u.loadedOn = tr!.id; u.moves = 0;
+    } else if (d.dom === "land" && wasLoaded && s.phase === "combat_move" && hostileAt(s, u.loc, t).length) {
+      // amphibious assault through a contested sea: declare now, land after the sea battle is won
+      const ferry = unitById(s, wasLoaded);
+      if (ferry && ferry.type === "transport") {
+        if (ferry.landedAt && ferry.landedAt !== to) fail(LAND_ONE_MSG(ferry.landedAt));
+        ferry.moves = 0; ferry.landedAt = to;
+      }
+      u.landPlan = to; u.moves = 0;
     } else if (d.dom === "land" && wasLoaded) {
       const ferry = wasLoaded ? unitById(s, wasLoaded) : undefined;
       if (ferry && ferry.type === "transport") {
@@ -240,9 +248,34 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
   }
   // land units that arrive in an empty hostile-owned region capture it
   if (!isSea(to) && hostileAt(s, to, t).length === 0 && regionTeam(s, to) !== t) {
-    if (plans.some(({ u }) => def(u.type).dom === "land")) captureRegion(s, to, s.active);
+    if (plans.some(({ u }) => def(u.type).dom === "land" && !u.landPlan)) captureRegion(s, to, s.active);
   }
   // clear flak etc: none
+}
+
+/**
+ * Declared landings from sea zone `zone` (or every zone) whose enemy ships are gone: the troops go ashore now and
+ * start the land battle, or take an empty territory. Returns diary/report lines.
+ */
+function settleLandings(s: GameState, zone?: string): string[] {
+  const t = team(s), out: string[] = [], landed = new Set<string>();
+  for (const u of [...s.units]) {
+    if (!u.landPlan || u.owner !== s.active || (zone && u.loc !== zone)) continue;
+    const ferry = u.loadedOn ? unitById(s, u.loadedOn) : undefined;
+    if (!ferry) { delete u.landPlan; continue; }
+    if (hostileAt(s, u.loc, t).length) continue;
+    const to = u.landPlan, from = u.loc;
+    delete u.landPlan; delete u.loadedOn;
+    u.loc = to; u.moves = 0; u.unloaded = true;
+    ferry.moves = 0; ferry.offloaded = true; ferry.landedAt = to;
+    landed.add(to);
+    if (hostileAt(s, to, t).length) { if (!s.battles[to]) s.battles[to] = { round: 0, done: false, amphibFrom: from }; else if (!s.battles[to]!.amphibFrom) s.battles[to]!.amphibFrom = from; }
+  }
+  for (const to of landed) {
+    out.push(`The transports unload at ${nm(to)}.`);
+    if (!hostileAt(s, to, t).length && regionTeam(s, to) !== t) captureRegion(s, to, s.active);
+  }
+  return out;
 }
 
 function autoLoadAir(s: GameState, u: Unit) {
@@ -304,6 +337,7 @@ function runBattle(s: GameState, loc: string, all: boolean) {
       if (atk.some((u) => def(u.type).dom === "land") && regionTeam(s, loc) !== team(s)) captureRegion(s, loc, s.active);
     }
     lines.push(`Victory at ${nm(loc)}.`);
+    if (isSea(loc)) lines.push(...settleLandings(s, loc));
   } else if (st === "draw") { info.done = true; lines.push(`Mutual destruction at ${nm(loc)}.`);
   } else if (st === "defender_won") { info.done = true; lines.push(`The attack on ${nm(loc)} fails.`); }
   if (st !== "ongoing") {
@@ -353,7 +387,7 @@ function doRetreat(s: GameState, loc: string, forced = false, to?: string) {
     const d = choice.get(u.id); if (!d) continue;
     u.loc = d; u.moves = 0; moved++;
     if (u.type === "transport") delete u.loadedFrom;
-    for (const c of cargoOf(s, u.id)) c.loc = d;
+    for (const c of cargoOf(s, u.id)) { c.loc = d; delete c.landPlan; } // a fleet that falls back calls off its landings
   }
   for (const u of movers) if (def(u.type).dom === "air" && airPlan.has(u.id) && isSea(u.loc)) autoLoadAir(s, u);
   if (moved) s.battles[loc] ??= { round: 0, done: false };
@@ -392,8 +426,8 @@ function endPhase(s: GameState) {
     if (hubs.length) note(s, "deploy", `Deployed ${hubs.reduce((n, [, c]) => n + c, 0)} units at ${hubs.map(([h]) => nm(h)).join(", ")}.`, { loc: hubs[0]![0] });
   }
   switch (s.phase) {
-    case "combat_move": for (const b of pendingRaids(s)) { b.raidPending = false; resolveRaid(s, b); } break;
-    case "combat": if (pendingBattles(s).length) fail("Resolve every battle first (fight or retreat)"); break;
+    case "combat_move": for (const b of pendingRaids(s)) { b.raidPending = false; resolveRaid(s, b); } settleLandings(s); break;
+    case "combat": if (pendingBattles(s).length) fail("Resolve every battle first (fight or retreat)"); for (const u of s.units) delete u.landPlan; break;
     case "noncombat": {
       // Winter ice: a ship left in the Arctic must sail out to the nearest open sea this turn, or it is crushed by the ice
       // (spared only when every way out is blocked by enemy ships).
