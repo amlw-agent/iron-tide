@@ -61,3 +61,16 @@ Friend invitation through the matchmaker, the matchmaker creating a match we can
 
 - Every match card on home (and a swipe in All online games) has Leave: it quits the match (or ends it when nobody else joined) and removes it from the list (`OnlineService.leave`).
 - A match with no data that this player created now starts with the default rules instead of failing. A match whose data is not Iron Tide's format (old spike or test games) says so and can be left.
+
+## Pre-game lobby and roster (2026-12-17)
+
+Bug fixed: a friend-invite game used to start the moment the invites went out, and the CPU played the invited seats.
+
+- **How it fits Game Center:** the host's phone saves a match that carries `lobby: { openedAt, joinHours }` (`packages/engine/src/match.ts`) and **keeps the turn**; it never ends it. Invited players open the match, see the lobby (read only) and wait. Nothing is played and no bot moves while `lobby` is set (`roles(..., inLobby)`).
+- **Joining:** Game Center marks a seat `invited` until the friend accepts, then `active`. The lobby shows each seat as joined, invited, declined or open. The host's phone looks again every 8 seconds (and on pull to refresh) because a join does not reliably arrive as an event.
+- **Starting:** when every seat has joined, the host's phone starts the game by itself (`lobbyAutoStart` in the bridge). The host can also press **Start now**: empty seats are played by the CPU, and a player who joins later takes over their seat. Starting clears `lobby`, resets the turn clock, bumps `turnNo` and uploads the state; the first hand-off then goes out as usual. If the host's app is closed when the last player joins, the game starts the next time the host opens it.
+- **Join window:** `OnlineService.joinWindowHours` (24, provisional). It is soft: when it ends the lobby says so and the host decides (start with CPU, keep waiting, or cancel). Nothing starts or cancels by itself, because Game Center stores no timeouts.
+- **Cancel:** the host ends the match for everyone (`cancelLobby`); a guest can leave.
+- **Automatch ("Find a game")** has no lobby: Apple only pairs those once the creator has passed a turn.
+- **Roster:** `online.roster` (bridge) lists each power with the Game Center name of its player, or CPU. Shown as a card at the top of the war report and next to the power name on each chat message.
+- **To verify on TestFlight with real accounts:** that an invited friend can accept and open the lobby before the host has ended any turn (the spike found creators must end a turn before others can join; if invited friends cannot join until then, Start now is the only way in and the lobby needs a different hand-off), that the host sees joins within 8 s, auto-start, Start now with CPU, Cancel, and the guest's phone leaving the lobby when the game starts.

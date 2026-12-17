@@ -1,6 +1,6 @@
 // Drives the iOS bridge (the same code the app runs in JavaScriptCore) through an online Game Center match.
 import { describe, expect, it } from "vitest";
-import { buildGroups, encodeMatch, newMatch } from "@game/engine";
+import { buildGroups, decodeMatch, encodeMatch, newMatch } from "@game/engine";
 import { dispatch } from "../../ios/bridge/bridge";
 
 const send = (e: object) => JSON.parse(dispatch(JSON.stringify(e)));
@@ -83,6 +83,52 @@ describe("online match through the bridge", () => {
     expect(v.game.online.handoff).toMatchObject({ over: false, to: 1 }); // Japan moves first and belongs to the open seat
     const sent = send({ kind: "onlineSent" });
     expect(sent.game.online.waitingFor.power).toBe("Japan");
+  });
+
+  it("lobby: invited seats wait, nobody plays, the host starts it, and it starts by itself when all have joined", () => {
+    let v = send({ kind: "onlineNew", matchId: "lob", seed: 9, toggles: {}, players: 3, hostGroup: 0, turnHours: 24, lobbyHours: 24, joined: [true, false, false], states: ["joined", "invited", "invited"], names: ["Host", "Ann", "Bo"] });
+    const lobby = v.game.online.lobby;
+    expect(lobby.canStart).toBe(true);
+    expect(lobby.full).toBe(false);
+    expect(lobby.seats.map((x: any) => x.state)).toEqual(["joined", "invited", "invited"]);
+    expect(v.game.online.live).toBeTruthy(); // saved to Game Center so the invited players can see the lobby
+    expect(v.game.header.bot).toBe(false); // no CPU moves before the start
+    expect(v.game.online.handoff).toBeFalsy();
+    expect(Object.values(v.game.controllers).every((c) => c !== "bot")).toBe(true);
+    const saved = v.game.online.live;
+    // an invited player's phone shows the lobby and cannot start it
+    const g = send({ kind: "onlineLoad", matchId: "lob", data: saved, me: 1, joined: [true, true, false], holdsTurn: false, names: ["Host", "Ann", "Bo"], states: ["joined", "joined", "invited"] });
+    expect(g.game.online.lobby.canStart).toBe(false);
+    expect(g.game.online.lobby.seats[1].you).toBe(true);
+    expect(send({ kind: "lobbyStart" }).game.online.lobby).toBeTruthy();
+    // host presses Start now with a seat empty: that seat is played by a bot
+    send({ kind: "onlineLoad", matchId: "lob", data: saved, me: 0, joined: [true, true, false], holdsTurn: true, names: ["Host", "Ann", "Bo"], states: ["joined", "joined", "invited"] });
+    v = send({ kind: "lobbyStart" });
+    expect(v.game.online.lobby).toBeNull();
+    expect(v.game.online.live).toBeTruthy();
+    const roster = Object.fromEntries(v.game.online.roster.map((r: any) => [r.power, r.player]));
+    expect(roster.B).toBe("Host");
+    expect(roster.J).toBe("CPU"); // Bo has not joined
+    // a refresh that still shows the lobby does not undo the start
+    v = send({ kind: "onlineLoad", matchId: "lob", data: saved, me: 0, joined: [true, true, false], holdsTurn: true, names: ["Host", "Ann", "Bo"] });
+    expect(v.game.online.lobby).toBeNull();
+    // everyone joins: the lobby ends by itself
+    send({ kind: "onlineNew", matchId: "lob2", seed: 9, toggles: {}, players: 2, hostGroup: 0, turnHours: 24, lobbyHours: 24, joined: [true, false], names: ["Host", "Ann"] });
+    v = send({ kind: "onlineLoad", matchId: "lob2", data: encodeMatch({ ...newMatch({ seed: 9, toggles: {}, turnHours: 24, groups: buildGroups(2, 0) }, Date.now(), { joinHours: 24 }) }), me: 0, joined: [true, true], holdsTurn: true, names: ["Host", "Ann"] });
+    expect(v.game.online.lobby).toBeNull();
+    expect(v.game.online.handoff).toMatchObject({ over: false, to: 1 }); // Japan moves first: the turn passes to the guest, who sees the started game
+    expect(decodeMatch(v.game.online.handoff.data).lobby).toBeUndefined();
+  });
+
+  it("chat messages and the roster say which player controls which power", () => {
+    const env = envFor();
+    const v = send({ kind: "onlineLoad", matchId: "who", data: encodeMatch(env), me: 1, joined: [true, true], holdsTurn: true, names });
+    const r = Object.fromEntries(v.game.online.roster.map((x: any) => [x.power, x]));
+    expect(r.B.player).toBe("Host");
+    expect(r.J.player).toBe("Guest");
+    expect(r.J.you).toBe(true);
+    const c = send({ kind: "chatSend", text: "hello", channel: "all" });
+    expect(c.game.chat.messages.at(-1).player).toBe("Guest");
   });
 
   it("refuses data from something else", () => {

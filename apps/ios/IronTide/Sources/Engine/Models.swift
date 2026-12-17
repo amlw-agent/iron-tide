@@ -57,6 +57,19 @@ struct OnlineVM: Decodable, Sendable, Equatable {
     /// The state after the latest committed action, present in the one view that follows it (live spectating).
     let live: String?
     let liveSeq: Int?
+    /// Set while the match is still a pre-game lobby: nobody plays until the host starts it or every seat has joined.
+    struct Lobby: Decodable, Sendable, Equatable {
+        struct Seat: Decodable, Sendable, Equatable, Identifiable { let seat: Int; let powers: [String]; let name: String?; let you: Bool; let state: String; var id: Int { seat } }
+        /// End of the join window, milliseconds since 1970. Soft: nothing happens by itself when it passes.
+        let deadline: Double
+        let hours: Double
+        let canStart, full: Bool
+        let seats: [Seat]
+    }
+    let lobby: Lobby?
+    /// Who controls each power (a joined player's Game Center name, or CPU).
+    struct Roster: Decodable, Sendable, Equatable, Identifiable { let power, name, player: String; let you, cpu, joined: Bool; var id: String { power } }
+    let roster: [Roster]?
 }
 
 struct Header: Decodable, Sendable, Equatable {
@@ -196,7 +209,7 @@ struct ChatVM: Decodable, Sendable {
     let canSend: Bool
     struct Speaker: Decodable, Sendable, Identifiable { let id, name: String }
     /// `seat` and `author` (Game Center name) are set for online games, so a message can be reported or its sender blocked.
-    struct Message: Decodable, Sendable, Identifiable { let id, round: Int; let power, channel, text: String; let own: Bool; let seat: Int?; let author: String? }
+    struct Message: Decodable, Sendable, Identifiable { let id, round: Int; let power, channel, text: String; let own: Bool; let seat: Int?; let author: String?; let player: String? }
     /// Everyone else in the online match (for reporting or blocking a player who has not written anything).
     struct Player: Decodable, Sendable, Identifiable { let seat: Int; let alias: String; var id: Int { seat } }
     let players: [Player]

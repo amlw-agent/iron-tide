@@ -551,6 +551,7 @@ struct WarReportView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
+                    if let roster = store.game?.online?.roster { RosterCard(store: store, roster: roster) }
                     balance
                     powers
                     if report.abilities == true { abilitiesCard }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { POWERS, botTurn, buildGroups, decodeMatch, encodeMatch, groupLabels, handoff, newMatch, ownerIndex, reminderTimes, roles, softDeadline, MatchError, turnSummary, type MatchSetup } from "./index";
+import { lobbyDeadline, lobbyFull, startLobby, POWERS, botTurn, buildGroups, decodeMatch, encodeMatch, groupLabels, handoff, newMatch, ownerIndex, reminderTimes, roles, softDeadline, MatchError, turnSummary, type MatchSetup } from "./index";
 
 const HOUR = 3_600_000;
 const setup = (players: number, turnHours = 24): MatchSetup => ({ seed: 1942, toggles: {}, turnHours, groups: buildGroups(players, 0) });
@@ -112,4 +112,24 @@ describe("soft deadline and reminders", () => {
     expect(reminderTimes(e, softDeadline(e) + 1)).toEqual([]);
   });
   it("summarises the turn", () => { expect(turnSummary(env(24))).toMatch(/round 1/); });
+});
+
+describe("pre-game lobby", () => {
+  it("holds everyone back (no bots) until it starts, and starting clears it", () => {
+    const st = setup(3);
+    const env = newMatch(st, 1000, { joinHours: 12 });
+    expect(env.lobby).toEqual({ openedAt: 1000, joinHours: 12 });
+    expect(lobbyDeadline(env.lobby!)).toBe(1000 + 12 * HOUR);
+    expect(Object.values(roles(st, 0, [true, false, false], true, true)).every((r) => r === "remote")).toBe(true);
+    expect(Object.values(roles(st, 0, [true, false, false], true, false)).includes("bot")).toBe(true);
+    expect(lobbyFull([true, true, false], st)).toBe(false);
+    expect(lobbyFull([true, true, true], st)).toBe(true);
+    const go = startLobby(env, 5000);
+    expect(go.lobby).toBeUndefined();
+    expect(go.turnStartedAt).toBe(5000);
+    expect(go.turnNo).toBe(1);
+  });
+  it("automatch games never have a lobby", () => {
+    expect(newMatch({ ...setup(2), auto: true }, 0, { joinHours: 24 }).lobby).toBeUndefined();
+  });
 });

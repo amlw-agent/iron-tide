@@ -30,7 +30,7 @@ struct OnlineLobbyView: View {
                     Picker("You play", selection: $side) {
                         ForEach(sides.indices, id: \.self) { Text(label(sides[$0])).tag($0) }
                     }
-                    Text("Friends you invite get the other sides. A side nobody has joined yet is played by a bot until its player arrives.")
+                    Text("Friends you invite get the other sides. The game waits in a lobby while they join, and you decide when it starts (it starts by itself once everyone has joined). If you start early, empty sides are played by the CPU.")
                         .font(.caption).foregroundStyle(Theme.dim)
                 }
                 Section("Turn time limit") {
@@ -73,6 +73,108 @@ struct OnlineLobbyView: View {
             .toolbar { Button("Cancel", action: done) }
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+/// The pre-game lobby of a friend-invite match: who has joined, the join window, and the host's Start now / Cancel.
+/// Invited players see the same list and wait. Nothing is played, and no CPU moves, until the game starts.
+struct LobbyView: View {
+    let store: GameStore
+    let online: OnlineVM
+    let lobby: OnlineVM.Lobby
+    @State private var confirmStart = false
+    @State private var confirmCancel = false
+
+    private var open: Int { lobby.seats.filter { $0.state != "joined" }.count }
+    private func powers(_ s: OnlineVM.Lobby.Seat) -> String { s.powers.joined(separator: ", ") }
+    private func status(_ s: OnlineVM.Lobby.Seat) -> (String, Color) {
+        switch s.state {
+        case "joined": return (s.you ? "You (host)" : "Joined", Theme.brass)
+        case "invited": return ("Invited, hasn't joined yet", Theme.dim)
+        case "declined": return ("Declined", .red)
+        default: return ("Open seat", Theme.dim)
+        }
+    }
+    private var windowText: String {
+        let end = Date(timeIntervalSince1970: lobby.deadline / 1000)
+        let when = end.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+        return end > .now ? "Join window open until \(when)." : "The join window ended \(when). Nothing starts by itself: the host decides."
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(lobby.seats) { s in
+                        let st = status(s)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(s.name ?? "Waiting for a player").font(.headline)
+                                Text(powers(s)).font(.caption).foregroundStyle(Theme.dim)
+                            }
+                            Spacer()
+                            Text(st.0).font(.caption.weight(.semibold)).foregroundStyle(st.1)
+                        }
+                    }
+                } header: { Text("Players") } footer: {
+                    Text(windowText + (lobby.canStart
+                        ? " The game starts by itself when every seat has joined. Start now fills empty seats with the CPU."
+                        : " The host starts the game. You'll be in it as soon as it begins."))
+                }
+                if lobby.canStart {
+                    Section {
+                        Button(lobby.full ? "Start the game" : "Start now, CPU fills \(open == 1 ? "the empty seat" : "\(open) empty seats")") {
+                            if lobby.full { store.online.startLobby() } else { confirmStart = true }
+                        }.buttonStyle(.brassProminent)
+                        Button("Cancel the game", role: .destructive) { confirmCancel = true }
+                    }
+                } else {
+                    Section { Button("Leave game", role: .destructive) { confirmCancel = true } }
+                }
+            }
+            .refreshable { store.online.refreshLobby() }
+            .task {
+                // a join does not always arrive as an event, so look again every few seconds while the lobby is open
+                while !Task.isCancelled { try? await Task.sleep(for: .seconds(8)); store.online.refreshLobby() }
+            }
+            .navigationTitle("Game lobby")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Main menu", systemImage: "house") { store.goHome() } }
+        }
+        .overlay {
+            if confirmStart {
+                ConfirmDialog(title: "Start without everyone?", message: "Empty seats are played by the CPU. A player who joins later takes over their seat.", confirm: "Start now",
+                              onConfirm: { confirmStart = false; store.online.startLobby() }, onCancel: { confirmStart = false })
+            } else if confirmCancel {
+                ConfirmDialog(title: lobby.canStart ? "Cancel this game?" : "Leave this game?",
+                              message: lobby.canStart ? "The game ends before it starts and comes off your list. Invited players are told." : "You drop out of the lobby and it comes off your list.",
+                              confirm: lobby.canStart ? "Cancel game" : "Leave game",
+                              onConfirm: { confirmCancel = false; store.goHome(); if lobby.canStart { store.online.cancelLobby(online.matchId) } else { store.online.leave(online.matchId) } }, onCancel: { confirmCancel = false })
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+/// Who controls each power, for the war report.
+struct RosterCard: View {
+    let store: GameStore
+    let roster: [OnlineVM.Roster]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Players").font(.subheadline.weight(.bold))
+            ForEach(roster) { r in
+                HStack(spacing: 8) {
+                    Circle().fill(store.color(r.power)).frame(width: 10, height: 10)
+                    Text(r.name).font(.callout)
+                    Spacer()
+                    Text(r.you ? "\(r.player) (you)" : r.player).font(.callout.weight(.semibold))
+                        .foregroundStyle(r.cpu ? Theme.dim : Theme.text)
+                }
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.ink3, in: .rect(cornerRadius: 10))
     }
 }
 

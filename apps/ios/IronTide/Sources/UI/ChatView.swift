@@ -54,6 +54,7 @@ struct ChatView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack(spacing: 8) {
                                             Text(store.powerName(m.power)).font(.caption.weight(.bold))
+                                            if let who = m.player { Text("· \(m.own ? "\(who) (you)" : who)").font(.caption).foregroundStyle(Theme.brass) }
                                             Text("Round \(m.round)").font(.caption2).foregroundStyle(Theme.dim)
                                         }
                                         Text(m.text).font(.callout).foregroundStyle(m.own ? Theme.text : Color(hex: "#ddd2b8"))
