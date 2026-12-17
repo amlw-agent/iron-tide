@@ -22,6 +22,8 @@ struct RootView: View {
             Theme.ink.ignoresSafeArea()
             if store.recovering {
                 RecoveryView(store: store)
+            } else if let game = store.game, !store.atHome, let online = game.online, let lobby = online.lobby {
+                LobbyView(store: store, online: online, lobby: lobby)
             } else if let game = store.game, !store.atHome {
                 GameView(store: store, game: game)
                 if let battle = game.battle, store.replay == nil {

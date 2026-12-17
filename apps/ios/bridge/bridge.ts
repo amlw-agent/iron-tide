@@ -9,7 +9,7 @@ import {
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import {
-  newMatch, decodeMatch, encodeMatch, roles as matchRoles, handoff as matchHandoff, softDeadline, reminderTimes, turnSummary, ownerIndex, MatchError, buildGroups, matchSplits,
+  newMatch, decodeMatch, encodeMatch, roles as matchRoles, handoff as matchHandoff, softDeadline, reminderTimes, lobbyDeadline, lobbyFull, startLobby, turnSummary, ownerIndex, MatchError, buildGroups, matchSplits,
   type MatchEnvelope, type MatchSetup,
   defaultLossOrder,
 } from "../../../packages/engine/src/index";
@@ -29,6 +29,8 @@ type Controller = "human" | "bot" | "remote";
  */
 interface Online {
   matchId: string; env: MatchEnvelope; me: number; joined: boolean[]; holdsTurn: boolean; names: string[];
+  /** Per participant from Game Center: "joined", "invited", "declined" or "open" (nobody asked yet). */
+  states: string[];
   /** Set when the turn must pass on: the bytes for Game Center, where to, and the short message the next player sees. */
   handoff: { over: boolean; to: number; data: string; message: string; env: MatchEnvelope } | null;
   /** Live spectating: the state after the latest committed action, uploaded mid-turn so the waiting players can watch.
@@ -242,7 +244,9 @@ function chatView(game: GameState) {
     messages: msgs.slice(-200).map((m) => {
       const o = session!.online, seat = o ? ownerIndex(o.env.setup, m.from) : -1;
       return { id: m.id, round: m.round, power: m.from, channel: m.channel, text: filterText(m.text).masked, own: sp.includes(m.from),
-        seat: seat >= 0 ? seat : null, author: o && seat >= 0 ? o.names[seat] || null : null };
+        seat: seat >= 0 ? seat : null, author: o && seat >= 0 ? o.names[seat] || null : null,
+        // who is talking, for display: the human who controls this power, or CPU
+        player: o && seat >= 0 ? (o.joined[seat] ? o.names[seat] || `Player ${seat + 1}` : "CPU") : null };
     }),
     // Everyone else in the online match, so a player can be reported or blocked even before they have said anything.
     players: session!.online ? session!.online.names.map((name, seat) => ({ seat, alias: name })).filter((p) => p.seat !== session!.online!.me && p.alias) : [],
@@ -263,19 +267,35 @@ function botTalk() {
 }
 
 /** Opens a Game Center match. `keep` keeps the open screens when the same match is refreshed. */
-function startOnline(matchId: string, env: MatchEnvelope, me: number, joined: boolean[], holdsTurn: boolean, names: string[], keep: boolean) {
+function startOnline(matchId: string, env: MatchEnvelope, me: number, joined: boolean[], holdsTurn: boolean, names: string[], keep: boolean, states?: string[]) {
   const same = keep && session?.online?.matchId === matchId;
-  const controllers = matchRoles(env.setup, me, joined, holdsTurn);
-  session = { warId: matchId, game: env.state, history: [], acts: [], controllers, online: { matchId, env, me, joined, holdsTurn, names, handoff: null, liveDirty: false, live: null, liveSeq: 0 } };
+  const controllers = matchRoles(env.setup, me, joined, holdsTurn, !!env.lobby);
+  const st = states ?? joined.map((j) => (j ? "joined" : "open"));
+  session = { warId: matchId, game: env.state, history: [], acts: [], controllers, online: { matchId, env, me, joined, holdsTurn, names, states: st, handoff: null, liveDirty: false, live: null, liveSeq: 0 } };
   if (!same) { const { watch3d, battleView } = ui; ui = freshUI(); ui.watch3d = watch3d; ui.battleView = battleView; replays = []; }
   played = new Map(); markPlayed(session.game, played);
   lastTurn = null; dirty = false;
+  lobbyAutoStart();
+}
+
+/** The host's phone starts the game by itself once every invited player has joined. */
+function lobbyAutoStart() {
+  const o = session?.online;
+  if (o?.env.lobby && o.holdsTurn && o.me === 0 && lobbyFull(o.joined, o.env.setup)) lobbyBegin();
+}
+
+/** Ends the lobby: play begins. Empty seats are played by bots (or by their player when they arrive). */
+function lobbyBegin() {
+  const o = session!.online!;
+  o.env = startLobby(o.env, Date.now());
+  session!.controllers = matchRoles(o.env.setup, o.me, o.joined, o.holdsTurn, false);
+  o.liveDirty = true; // Game Center gets the started game so every joined phone leaves the lobby
 }
 
 /** After any move: if the turn now belongs to another joined player, prepare what Game Center needs to pass it. */
 function stageHandoff() {
   const o = session?.online;
-  if (!session || !o || !o.holdsTurn || o.handoff) return;
+  if (!session || !o || !o.holdsTurn || o.handoff || o.env.lobby) return;
   const h = matchHandoff(o.env.setup, session.game, o.me, o.joined);
   if (!h) return;
   const env = { ...o.env, state: session.game, turnStartedAt: Date.now(), turnNo: o.env.turnNo + 1 };
@@ -310,6 +330,9 @@ function onlineView(o: Online) {
     mine: POWERS.filter((q) => session!.controllers[q] === "human"),
     open: o.joined.map((j, i) => (j ? null : i)).filter((i) => i !== null),
     live: o.live, liveSeq: o.liveSeq,
+    lobby: o.env.lobby ? { deadline: lobbyDeadline(o.env.lobby), hours: o.env.lobby.joinHours, canStart: o.holdsTurn && o.me === 0, full: lobbyFull(o.joined, o.env.setup),
+      seats: o.env.setup.groups.map((g, i) => ({ seat: i, powers: g.map((p) => RULES.factions[p].name), name: o.names[i] || null, you: i === o.me, state: i === o.me ? "joined" : o.joined[i] ? "joined" : o.states[i] ?? "open" })) } : null,
+    roster: POWERS.map((p) => { const i = ownerIndex(o.env.setup, p); const j = !!o.joined[i]; return { power: p, name: RULES.factions[p].name, player: j ? o.names[i] || `Player ${i + 1}` : session!.controllers[p] === "bot" ? "CPU" : o.names[i] || "Open seat", you: i === o.me, cpu: !j && session!.controllers[p] === "bot", joined: j }; }),
     handoff: o.handoff ? { over: o.handoff.over, to: o.handoff.to, data: o.handoff.data, message: o.handoff.message, outcomes: outcomes(o) } : null,
   };
 }
@@ -321,18 +344,28 @@ function handle(e: any) {
     session = { warId: `w${Date.now().toString(36)}${e.seed}`, game: newGame(e.seed >>> 0, e.toggles ?? {}), history: [], acts: [], controllers };
     const { watch3d, battleView } = ui; ui = freshUI(); ui.watch3d = watch3d; ui.battleView = battleView; replays = []; played = new Map(); dirty = true; return;
   }
+  if (e.kind === "lobbyStart" && session?.online?.env.lobby) {
+    const o = session.online;
+    if (o.holdsTurn && o.me === 0) lobbyBegin();
+    return;
+  }
   if (e.kind === "onlineNew") {
     try {
       const players = e.players | 0;
       const setup: MatchSetup = { seed: e.seed >>> 0, toggles: e.toggles ?? {}, turnHours: Number(e.turnHours) || 24, groups: buildGroups(players, e.hostGroup | 0), auto: !!e.auto };
-      startOnline(String(e.matchId ?? ""), newMatch(setup, Date.now()), 0, (e.joined as boolean[]) ?? setup.groups.map((_, i) => i === 0), true, (e.names as string[]) ?? [], false);
+      const lobby = Number(e.lobbyHours) > 0 && !setup.auto ? { joinHours: Number(e.lobbyHours) } : undefined;
+      startOnline(String(e.matchId ?? ""), newMatch(setup, Date.now(), lobby), 0, (e.joined as boolean[]) ?? setup.groups.map((_, i) => i === 0), true, (e.names as string[]) ?? [], false, e.states as string[] | undefined);
+      if (session?.online?.env.lobby) session.online.liveDirty = true; // save the lobby to Game Center so invited players can see it
     } catch (err) { say(err instanceof MatchError || err instanceof Error ? err.message : "Couldn't start the match."); }
     return;
   }
   if (e.kind === "onlineLoad") {
     try {
       const env = decodeMatch(String(e.data));
-      startOnline(String(e.matchId ?? ""), env, e.me | 0, (e.joined as boolean[]) ?? [], !!e.holdsTurn, (e.names as string[]) ?? [], true);
+      // a refresh that raced with a newer local change (the lobby just ended): keep the newer one
+      const mine = session?.online;
+      if (mine && mine.matchId === String(e.matchId ?? "") && mine.holdsTurn && mine.env.turnNo > env.turnNo) return;
+      startOnline(String(e.matchId ?? ""), env, e.me | 0, (e.joined as boolean[]) ?? [], !!e.holdsTurn, (e.names as string[]) ?? [], true, e.states as string[] | undefined);
     } catch (err) { say(err instanceof MatchError ? err.message : "Couldn't open this match."); }
     return;
   }

@@ -38,6 +38,19 @@ export interface MatchEnvelope {
   turnStartedAt: number;
   /** Counts hand-offs, so a client can tell it is looking at a newer save. */
   turnNo: number;
+  /**
+   * Pre-game lobby (friend-invite games). While present nobody plays: invited seats wait for their players and bots never
+   * move. The host (participant 0) holds the Game Center turn the whole time without ending it, so the lobby needs no
+   * hand-off. It ends when every seat has joined, or when the host presses "Start now" (empty seats are then played by bots).
+   */
+  lobby?: Lobby;
+}
+
+export interface Lobby {
+  /** Epoch ms when the host opened the lobby. */
+  openedAt: number;
+  /** How long invited players have to join. Soft: nothing starts or cancels by itself when it runs out. */
+  joinHours: number;
 }
 
 export class MatchError extends Error {}
@@ -66,9 +79,23 @@ export const matchSplits = (): Record<string, PowerId[][]> =>
 export const groupLabels = (players: number): string[] =>
   SPLITS[players]!.map((g) => POWERS.filter((p) => g.includes(p)).map((p) => RULES.factions[p].name).join(" and "));
 
-export function newMatch(setup: MatchSetup, nowMs: number): MatchEnvelope {
+export function newMatch(setup: MatchSetup, nowMs: number, lobby?: { joinHours: number }): MatchEnvelope {
   validateSetup(setup);
-  return { v: MATCH_VERSION, app: MATCH_APP, setup, state: newGame(setup.seed >>> 0, setup.toggles ?? {}), turnStartedAt: nowMs, turnNo: 0 };
+  const env: MatchEnvelope = { v: MATCH_VERSION, app: MATCH_APP, setup, state: newGame(setup.seed >>> 0, setup.toggles ?? {}), turnStartedAt: nowMs, turnNo: 0 };
+  if (lobby && !setup.auto) env.lobby = { openedAt: nowMs, joinHours: lobby.joinHours > 0 ? lobby.joinHours : 24 };
+  return env;
+}
+
+/** End of the join window (epoch ms). Nothing happens when it passes: the host decides. */
+export const lobbyDeadline = (l: Lobby): number => l.openedAt + l.joinHours * 3_600_000;
+
+/** Every seat has a joined player, so the game can start by itself. */
+export const lobbyFull = (joined: boolean[], setup: MatchSetup): boolean => setup.groups.every((_, i) => !!joined[i]);
+
+/** Leaves the lobby: play begins now. Seats nobody joined are played by bots (or by their player once they arrive). */
+export function startLobby(env: MatchEnvelope, nowMs: number): MatchEnvelope {
+  const { lobby: _gone, ...rest } = env;
+  return { ...rest, turnStartedAt: nowMs, turnNo: env.turnNo + 1 };
 }
 
 function validateSetup(s: MatchSetup) {
@@ -102,10 +129,11 @@ export type Role = "human" | "remote" | "bot";
  * player in the match, and `holdsTurn` says Game Center currently gives this device the turn (only then may it write,
  * so only then may it run bots). A seat nobody has joined yet is played by a bot until its player arrives.
  */
-export function roles(setup: MatchSetup, me: number, joined: boolean[], holdsTurn: boolean): Record<PowerId, Role> {
+export function roles(setup: MatchSetup, me: number, joined: boolean[], holdsTurn: boolean, inLobby = false): Record<PowerId, Role> {
   const out = {} as Record<PowerId, Role>;
   for (const p of POWERS) {
     const o = ownerIndex(setup, p);
+    if (inLobby) { out[p] = "remote"; continue; } // nobody plays, and no bot moves, before the game starts
     out[p] = o === me ? "human" : joined[o] ? "remote" : holdsTurn && !setup.auto ? "bot" : "remote";
   }
   return out;

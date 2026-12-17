@@ -22,6 +22,9 @@ struct PendingMatch: Codable, Sendable {
     var turnHours: Double
     /// Found through automatch: an open seat is not played by a bot; the turn is passed to it so Game Center can pair the match.
     var auto: Bool = false
+    /// Friend-invite games open as a lobby: invited players have this long to join, and the host decides when to start.
+    /// nil for automatch (no lobby: Apple only pairs those once the creator has passed a turn).
+    var lobbyHours: Double?
 }
 
 @MainActor @Observable
@@ -182,6 +185,15 @@ final class OnlineService: NSObject {
     #endif
 
     private static var meID: String { GKLocalPlayer.local.gamePlayerID }
+    /// How long invited players have to join before the host is prompted to start or cancel. Soft: nothing starts by itself on a timer.
+    /// Provisional default; John to confirm the length.
+    static let joinWindowHours = 24.0
+    /// What Game Center says about each seat, for the lobby: joined, invited (not answered), declined, or open.
+    private static func state(_ p: GKTurnBasedParticipant) -> String {
+        if isJoined(p) { return "joined" }
+        if p.status == .declined { return "declined" }
+        return p.player != nil && p.status == .invited ? "invited" : "open"
+    }
     private static func isJoined(_ p: GKTurnBasedParticipant) -> Bool { p.player != nil && (p.status == .active || p.status == .done) }
     private static func holdsTurn(_ m: GKTurnBasedMatch) -> Bool { m.status == .open && m.currentParticipant?.player?.gamePlayerID == meID }
 
@@ -200,6 +212,8 @@ final class OnlineService: NSObject {
 
     func create(_ setup: PendingMatch) {
         guard GKLocalPlayer.local.isAuthenticated else { whenSignedIn { [weak self] in self?.create(setup) }; return }
+        var setup = setup
+        setup.lobbyHours = Self.joinWindowHours // friend games open as a lobby until the host starts them
         pending = setup
         let r = GKMatchRequest()
         r.minPlayers = setup.players
@@ -214,6 +228,7 @@ final class OnlineService: NSObject {
         guard GKLocalPlayer.local.isAuthenticated else { whenSignedIn { [weak self] in self?.find(setup) }; return }
         var setup = setup
         setup.auto = true
+        setup.lobbyHours = nil
         pending = setup
         let r = GKMatchRequest()
         r.minPlayers = setup.players
@@ -283,6 +298,14 @@ final class OnlineService: NSObject {
         }
     }
 
+    /// The host cancels a lobby: the match ends for everyone before it started (nobody won or lost).
+    func cancelLobby(_ id: String) {
+        guard let m = matches[id], Self.holdsTurn(m) else { leave(id); return }
+        for p in m.participants { p.matchOutcome = .tied }
+        m.message = "The host cancelled the game before it started."
+        m.endMatchInTurn(withMatch: m.matchData ?? Data()) { [weak self] error in Task { @MainActor in self?.left(m, error) } }
+    }
+
     private func left(_ m: GKTurnBasedMatch, _ error: Error?) {
         if let error { store?.show("Couldn't leave the game: \(error.localizedDescription)"); return }
         let id = m.matchID
@@ -310,6 +333,7 @@ final class OnlineService: NSObject {
         guard let me = m.participants.firstIndex(where: { $0.player?.gamePlayerID == Self.meID }) else { store?.show("You are not in this match."); return }
         let joined = m.participants.map(Self.isJoined)
         let names = m.participants.map { $0.player?.displayName ?? "" }
+        let states = m.participants.map(Self.state)
         let holds = Self.holdsTurn(m)
         if includesBlocked(m) { store?.show("This game includes a player you blocked. Their chat is hidden. You can leave the game from the home screen.") }
         if let error { store?.show("Couldn't load the match: \(error.localizedDescription)"); return }
@@ -319,16 +343,17 @@ final class OnlineService: NSObject {
             guard me == 0 else { store?.show("This match hasn't been started. Ask the host to open it first, or leave it from the home screen."); return }
             // no lobby choices remembered (an older match, or the app was closed): start it with the default rules
             let setup = pending ?? PendingMatch(seed: .random(in: 1..<1_000_000_000), toggles: HomeView.defaultToggles,
-                                                players: min(5, max(2, m.participants.count)), hostGroup: 0, turnHours: 24)
+                                                players: min(5, max(2, m.participants.count)), hostGroup: 0, turnHours: 24, lobbyHours: Self.joinWindowHours)
             pending = nil
             if reveal { store?.atHome = false }
             store?.send(["kind": "onlineNew", "matchId": m.matchID, "seed": setup.seed, "toggles": setup.toggles, "players": setup.players,
-                         "hostGroup": setup.hostGroup, "turnHours": setup.turnHours, "auto": setup.auto, "joined": joined, "names": names])
+                         "hostGroup": setup.hostGroup, "turnHours": setup.turnHours, "auto": setup.auto, "joined": joined, "names": names,
+                         "states": states, "lobbyHours": setup.lobbyHours ?? 0])
             return
         }
         guard let json = Self.inflate(data) else { store?.show("This match's saved data can't be read (an old test game?). Leave it from the home screen."); return }
         if reveal { store?.atHome = false }
-        store?.send(["kind": "onlineLoad", "matchId": m.matchID, "data": json, "me": me, "joined": joined, "holdsTurn": holds, "names": names])
+        store?.send(["kind": "onlineLoad", "matchId": m.matchID, "data": json, "me": me, "joined": joined, "holdsTurn": holds, "names": names, "states": states])
         if holds { scheduleReminders(matchID: m.matchID, json: json) } else { cancelReminders(matchID: m.matchID) }
     }
 
@@ -352,6 +377,21 @@ final class OnlineService: NSObject {
             }
         }
     }
+
+    /// Lobby: ask Game Center for the match again, so the host sees who has joined (a join does not always arrive as an event).
+    func refreshLobby() {
+        guard let id = store?.game?.online?.matchId, store?.game?.online?.lobby != nil, !liveBusy else { return }
+        GKTurnBasedMatch.load(withID: id) { [weak self] m, _ in
+            Task { @MainActor in
+                guard let self, let m, self.store?.game?.online?.lobby != nil, !self.liveBusy else { return }
+                self.matches[m.matchID] = m
+                self.open(m, reveal: false)
+            }
+        }
+    }
+
+    /// The host pressed Start now (or every seat joined): the bridge ends the lobby and uploads the started game.
+    func startLobby() { store?.send(["kind": "lobbyStart"]) }
 
     /// The player left the match screen. Game Center keeps the match.
     func closed() { current = nil }
@@ -444,6 +484,7 @@ final class OnlineService: NSObject {
 
     private func scheduleReminders(matchID: String, json: String) {
         guard let obj = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+              obj["lobby"] == nil, // no turn clock before the game starts
               let started = obj["turnStartedAt"] as? Double,
               let setup = obj["setup"] as? [String: Any], let hours = setup["turnHours"] as? Double else { return }
         cancelReminders(matchID: matchID)
