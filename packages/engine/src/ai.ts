@@ -481,6 +481,41 @@ function needsSea(s: GameState): boolean {
   return !hubs.some((h) => (front.get(h) ?? 99) <= 3);
 }
 
+/** Enemy warships and aircraft of the strongest single power that could strike ships launched into `z` next turn. */
+function strikeAt(s: GameState, z: string, t: Team): Unit[] {
+  const air = new Set([z]), sea = new Set([z]);
+  let ring = [z];
+  for (let step = 0; step < 3; step++) {
+    const next: string[] = [];
+    for (const c of ring) {
+      const ns = isSea(c) ? [...seaNeighbors(c), ...coastRegions(c)] : [...landNeighborsAll(c), ...regionCoast(c)];
+      for (const n of ns) if (!air.has(n)) { air.add(n); next.push(n); if (isSea(n) && step < 2) sea.add(n); }
+    }
+    ring = next;
+  }
+  const by = new Map<string, Unit[]>();
+  for (const u of s.units) {
+    if (u.owner === "N" || unitTeam(u) === t || def(u.type).atk <= 0) continue;
+    const hits = isAir(u) ? air.has(u.loc) : isShip(u) && !u.loadedOn && sea.has(u.loc);
+    if (hits) (by.get(u.owner) ?? by.set(u.owner, []).get(u.owner)!).push(u);
+  }
+  let worst: Unit[] = [];
+  for (const us of by.values()) if (power(us, true) > power(worst, true)) worst = us;
+  return worst;
+}
+/** How badly transports launched into `z` would fare: 0 is safe, 1 or more means the enemy would expect to sink them. */
+function launchRisk(s: GameState, z: string, t: Team, ordered: UnitType[] = []): number {
+  const foes = strikeAt(s, z, t);
+  if (!foes.length) return 0;
+  const escort = [
+    ...unitsAt(s, z).filter((x) => unitTeam(x) === t && isShip(x) && x.type !== "transport"),
+    ...ordered.filter((x) => def(x).dom === "sea" && x !== "transport").map((type, i) => ({ id: `order${i}`, type, owner: s.active, loc: z, dmg: 0 }) as Unit),
+  ];
+  return odds(foes, escort);
+}
+const LAUNCH_RISK = 1.3;
+const launchZones = (s: GameState) => [...new Set(deployOptions(s, "transport").filter((o) => o.ok).flatMap((o) => o.seas.filter((z) => z.ok).map((z) => z.id)))];
+
 /** What to build next, given what is already on order. */
 function nextPurchase(s: GameState, style: BotStyle): UnitType {
   const p = s.active;
@@ -505,8 +540,15 @@ function nextPurchase(s: GameState, style: BotStyle): UnitType {
   const atSea = coastal && (overseas || owned.some(isShip));
   if (atSea) {
     const escorted = nav.ours >= nav.theirs * 0.5 || have("transport") < 2;
-    if (overseas && escorted && have("transport") < Math.min(8, 2 + Math.floor(incomeOf(s, p) / 6)) && ordered.filter((x) => x === "transport").length < 2) return "transport";
-    if (!overseas && have("transport") < 1 && ordered.length === 3 && style.naval > 0.9) return "transport";
+    const t = powerTeam(p), zones = launchZones(s);
+    const safe = (extra: UnitType[]) => !zones.length || zones.some((z) => launchRisk(s, z, t, [...ordered, ...extra]) < LAUNCH_RISK);
+    if (overseas && escorted && have("transport") < Math.min(8, 2 + Math.floor(incomeOf(s, p) / 6)) && ordered.filter((x) => x === "transport").length < 2) {
+      if (safe([])) return "transport";
+      // the launch waters are covered by enemy guns or aircraft: buy the escort first if one would do, else no boats
+      if (budget >= 16 && safe(["destroyer"])) return "destroyer";
+      if (budget >= 27 && safe(["battleship"])) return "battleship";
+    }
+    if (!overseas && have("transport") < 1 && ordered.length === 3 && style.naval > 0.9 && safe([])) return "transport";
     const share = (overseas ? 0.35 : 0.12) * style.naval;
     if (nav.theirs > 0 && nav.ours < nav.theirs * 1.2 * style.naval && spent("sea") < budget * share) {
       if (have("carrier") * 2 > have("fighter") + 1) return "fighter";
@@ -694,7 +736,9 @@ export function botAction(s: GameState, style: BotStyle = DEFAULT_STYLE): Action
         const o = spots[0];
         if (!o) continue;
         if (d.dom !== "sea") return { type: "deploy", unit: next, at: o.hub };
-        const sz = o.seas.find((z) => z.ok)!;
+        // transports go into the safest water on offer
+        const open = o.seas.filter((z) => z.ok);
+        const sz = next === "transport" ? open.map((z) => ({ z, risk: launchRisk(s, z.id, t) })).sort((a, b) => a.risk - b.risk)[0]!.z : open[0]!;
         return { type: "deploy", unit: next, at: o.hub, sea: sz.id };
       }
       return { type: "endPhase" };
