@@ -346,6 +346,39 @@ export function moveTargets(s: GameState, u: Unit): Map<string, Reach> {
   return out;
 }
 
+/**
+ * Who actually moves when a mixed selection (e.g. "select all" in a sea zone) is sent to `to`. Land units aboard a
+ * selected carrier ride along when the destination is a sea zone, so they drop out of the order; when the destination
+ * is land, the ships stay put and every unit aboard the picked transports goes ashore (an amphibious landing).
+ */
+export function moversFor(s: GameState, units: Unit[], to: string): Unit[] {
+  const ids = new Set(units.map((u) => u.id));
+  const cargo = (u: Unit) => !!u.loadedOn && def(u.type).dom === "land";
+  if (isSea(to)) return units.filter((u) => !(cargo(u) && ids.has(u.loadedOn!)));
+  // Landing: tapping land with transports picked unloads everything aboard them; ships themselves stay at sea.
+  const aboard = s.units.filter((x) => cargo(x) && ids.has(x.loadedOn!) && x.owner === units[0]?.owner);
+  if (aboard.length || units.some(cargo)) {
+    const seen = new Set<string>();
+    return [...units.filter((u) => def(u.type).dom !== "sea"), ...aboard].filter((u) => !seen.has(u.id) && !!seen.add(u.id));
+  }
+  return units;
+}
+
+/** Destinations every unit of a selection can take, once riding cargo and ships left behind are set aside. */
+export function groupTargets(s: GameState, units: Unit[]): Set<string> {
+  if (!units.length) return new Set();
+  const ids = new Set(units.map((u) => u.id));
+  const pool = [...units, ...s.units.filter((x) => x.loadedOn && ids.has(x.loadedOn) && def(x.type).dom === "land" && x.owner === units[0]!.owner)];
+  const all = new Set<string>();
+  for (const u of pool) for (const k of moveTargets(s, u).keys()) all.add(k);
+  const out = new Set<string>();
+  for (const k of all) {
+    const m = moversFor(s, units, k);
+    if (m.length && m.every((u) => moveTargets(s, u).has(k))) out.add(k);
+  }
+  return out;
+}
+
 /** Could this aircraft safely end its turn at `loc` (carrier slots counted)? */
 export function canLand(s: GameState, u: Unit, loc: string): boolean {
   const team = unitTeam(u) as Team;
