@@ -73,9 +73,12 @@ export function boardingChoices(s: GameState, units: Unit[], to: string): Unit[]
   return new Set(fits.map((t) => t.moves)).size > 1 ? fits.sort((a, b) => b.moves - a.moves) : [];
 }
 
+/** Only fighters may sit on a carrier deck; bombers never can (John, 2026-12-17). */
+export const canUseDeck = (type: string) => type === "fighter";
+
 export function freeSlot(s: GameState, c: Unit, kind: "land" | "air", type?: string) {
   if (kind === "land" && c.type !== "transport") return false;
-  if (kind === "air" && c.type !== "carrier") return false;
+  if (kind === "air" && (c.type !== "carrier" || (type !== undefined && !canUseDeck(type)))) return false;
   if (kind === "land" && type) return cargoFits(cargoOf(s, c.id).map((x) => x.type), [type], carrierCap(s, c));
   return cargoOf(s, c.id).length < carrierCap(s, c);
 }
@@ -250,6 +253,7 @@ export function isOneWay(s: GameState, u: Unit, to: string): boolean {
 }
 /** Can a friendly carrier with a free deck slot sail to sea zone `loc` during the support move, to catch aircraft `u` landing there? */
 export function carrierCanCatch(s: GameState, loc: string, team: Team, u: Unit): boolean {
+  if (!canUseDeck(u.type)) return false;
   if (s.phase !== "combat_move" && s.phase !== "combat" && s.phase !== "noncombat") return false;
   return s.units.some((c) => c.type === "carrier" && c.owner === u.owner && !c.loadedOn && c.loc !== loc
     && Math.max(0, carrierCap(s, c) - cargoOf(s, c.id).filter((x) => x.id !== u.id).length) > 0
@@ -268,7 +272,7 @@ export function hasReturn(s: GameState, u: Unit, to: string): boolean {
     for (const loc of frontier) {
       {
         if (!hostileAt(s, loc, team).length) {
-          if (isSea(loc)) { if (carrierRoom(s, loc, team, new Set([u.id])) > 0 || unitsAt(s, loc).some((c) => c.type === "carrier" && unitTeam(c) === team && cargoOf(s, c.id).some((x) => x.id === u.id)) || carrierCanCatch(s, loc, team, u)) return true; }
+          if (isSea(loc)) { if (canUseDeck(u.type) && (carrierRoom(s, loc, team, new Set([u.id])) > 0 || unitsAt(s, loc).some((c) => c.type === "carrier" && unitTeam(c) === team && cargoOf(s, c.id).some((x) => x.id === u.id)) || carrierCanCatch(s, loc, team, u))) return true; }
           else if (regionTeam(s, loc) === team && !isClosed(loc) && !s.takenThisTurn?.includes(loc)) return true;
         }
       }
@@ -347,8 +351,9 @@ export function canLand(s: GameState, u: Unit, loc: string): boolean {
   const team = unitTeam(u) as Team;
   if (hostileAt(s, loc, team).length) return false;
   if (!isSea(loc)) return regionTeam(s, loc) === team && !s.takenThisTurn?.includes(loc);
+  if (!canUseDeck(u.type)) return false;
   return unitsAt(s, loc).some(
-    (c) => unitTeam(c) === team && c.type === "carrier" && (cargoOf(s, c.id).some((x) => x.id === u.id) || freeSlot(s, c, "air")),
+    (c) => unitTeam(c) === team && c.type === "carrier" && (cargoOf(s, c.id).some((x) => x.id === u.id) || freeSlot(s, c, "air", u.type)),
   );
 }
 
@@ -369,6 +374,10 @@ export function airSeaBlock(s: GameState, units: Unit[], to: string): string | n
   if (!air.length) return null;
   const team = unitTeam(air[0]!) as Team;
   if (hostileAt(s, to, team).length) return null;
+  if (air.some((u) => !canUseDeck(u.type))) {
+    const nm0 = RULES.regions[to]?.name ?? SEA_NAMES[to] ?? to;
+    return `Bombers can't land on carriers, so they can't end their move in ${nm0}.`;
+  }
   // carriers sailing in the same group bring their deck space along (cargo already aboard sails with them)
   const sailing = units.filter((u) => u.type === "carrier" && u.loc !== to);
   const room = carrierRoom(s, to, team, new Set(air.map((u) => u.id)))
@@ -545,7 +554,7 @@ export function deployOptions(s: GameState, unit: UnitType): DeployOption[] {
     const seas: DeploySeaOption[] = ship ? regionCoast(hub).map((id) => {
       const blocked = hostileAt(s, id, team).length > 0;
       return { id, name: nm(id), ok: !blocked, reason: blocked ? "Enemy ships" : null };
-    }) : air ? regionCoast(hub).filter((id) => unitsAt(s, id).some((c) => c.type === "carrier" && unitTeam(c) === team)).map((id) => {
+    }) : air && canUseDeck(unit) ? regionCoast(hub).filter((id) => unitsAt(s, id).some((c) => c.type === "carrier" && unitTeam(c) === team)).map((id) => {
       // aircraft: only zones with one of our carriers; deck space counts carriers placed this turn
       const blocked = hostileAt(s, id, team).length > 0, room = carrierRoom(s, id, team);
       const why = blocked ? "Enemy ships" : room === 0 ? "Carrier deck full" : null;

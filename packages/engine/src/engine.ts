@@ -1,7 +1,7 @@
 import { RULES, POWERS, CAPITAL_NAMES, SEA_NAMES, teamOf, isSea, regionCoast, landNeighbors, coastRegions } from "./data";
 import { roll } from "./rng";
 import {
-  def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, canBoardFrom, unitById, reachable, maxMoves, canLand, freeSlot, airSeaBlock, hasReturn,
+  def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, canBoardFrom, unitById, reachable, maxMoves, canLand, freeSlot, canUseDeck, airSeaBlock, hasReturn,
   incomeOf, holdsCapital, capitalIncome, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, isIcedIn, seasonOf, lendLeaseStatus, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
   planBoarding,
@@ -246,7 +246,7 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
 }
 
 function autoLoadAir(s: GameState, u: Unit) {
-  const mates = unitsAt(s, u.loc).filter((x) => unitTeam(x) === unitTeam(u) && x.type === "carrier" && freeSlot(s, x, "air"));
+  const mates = unitsAt(s, u.loc).filter((x) => unitTeam(x) === unitTeam(u) && x.type === "carrier" && freeSlot(s, x, "air", u.type));
   const c = mates.find((x) => x.owner === u.owner) ?? mates[0];
   if (c) u.loadedOn = c.id; else delete u.loadedOn;
 }
@@ -559,11 +559,12 @@ function doDeploy(s: GameState, unit: UnitType, at: string, sea?: string) {
   }
   let carrier: Unit | undefined;
   if (def(unit).dom === "air" && sea) {
+    if (!canUseDeck(unit)) fail("Bombers can't be placed on carriers; deploy them on land. Only fighters use carrier decks.");
     // Fighters may go straight onto a carrier with free deck space in a sea zone beside the facility,
     // including a carrier deployed this turn (John, 2026-12-16).
     if (!regionCoast(at).includes(sea)) fail(`${nm(sea)} doesn't border ${nm(at)}. Aircraft can be placed on carriers only in a sea zone beside the facility.`);
     if (hostileAt(s, sea, team(s)).length) fail(`Enemy ships in ${nm(sea)} block that sea zone`);
-    carrier = unitsAt(s, sea).find((c) => c.owner === p && c.type === "carrier" && freeSlot(s, c, "air")) ?? unitsAt(s, sea).find((c) => unitTeam(c) === team(s) && c.type === "carrier" && freeSlot(s, c, "air"));
+    carrier = unitsAt(s, sea).find((c) => c.owner === p && c.type === "carrier" && freeSlot(s, c, "air", unit)) ?? unitsAt(s, sea).find((c) => unitTeam(c) === team(s) && c.type === "carrier" && freeSlot(s, c, "air", unit));
     if (!carrier) fail(`No friendly carrier with free deck space in ${nm(sea)}`);
     loc = sea;
   }
