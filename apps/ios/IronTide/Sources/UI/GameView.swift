@@ -84,6 +84,9 @@ struct GameView: View {
             let book = fold.map { $0.height > $0.width ? $0 : nil } ?? nil
             let table = book == nil ? fold : nil
             let wide = table == nil && (book != nil || geo.size.width >= 660)
+            // The unfolded Duo reserves a strip down the trailing edge (status indicators on top, empty below): the
+            // toolbar buttons and phase tabs move there. Detected by that inset alone, never by device model.
+            let rail = wide && book == nil && safe.trailing >= 80
             let panelWidth = book.map { geo.size.width - $0.maxX } ?? min(360, max(geo.size.width >= 800 ? 330 : 290, geo.size.width * 0.32))
             let lower = table.map { geo.size.height - $0.maxY }
             let height = lower ?? drawerHeight(geo.size.height)
@@ -99,8 +102,16 @@ struct GameView: View {
                 MapView(store: store, vm: game.map, covered: covered, focus: store.focus, home: home, orderOwner: orderOwner)
                     .ignoresSafeArea()
 
-                TopBar(store: store, game: game, compact: geo.size.width < 700, short: geo.size.height < 500, sheet: $sheet, panelHidden: wide ? $panelHidden : nil)
+                TopBar(store: store, game: game, compact: geo.size.width < 700, short: geo.size.height < 500, sheet: $sheet, panelHidden: wide ? $panelHidden : nil, railed: rail)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+
+                if rail {
+                    RailView(store: store, game: game, sheet: $sheet, panelHidden: $panelHidden)
+                        .frame(width: safe.trailing)
+                        .padding(.top, max(safe.top, 0) + 120)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .ignoresSafeArea(edges: .trailing)
+                }
 
                 if let tray {
                     MoveTray(store: store, loc: tray, orders: game.ordersAt(tray.id), onOrders: { withAnimation(.snappy) { if wide { panelHidden = false } else { drawer = .half } } })
@@ -186,6 +197,8 @@ struct TopBar: View {
     let short: Bool
     @Binding var sheet: GameView.Sheet?
     var panelHidden: Binding<Bool>?
+    /// The Duo's trailing rail carries the buttons and phase tabs, so the bar keeps only title and score.
+    var railed = false
 
     var body: some View {
         let h = game.header
@@ -197,12 +210,14 @@ struct TopBar: View {
                     Text("\(compact ? "R" : "Round ")\(h.round)/\(h.turnLimit) · \(h.season)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 4)
-                if short { phases(h, labelled: false); Spacer(minLength: 4) }
+                if short && !railed { phases(h, labelled: false); Spacer(minLength: 4) }
                 VStack(alignment: .trailing, spacing: 0) {
                     Text("\(h.credits)\(Coin.glyph)  +\(h.income)").font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1)
                     Text(compact || short ? "★ Axis \(h.axis) Allies \(h.allies)/\(h.vpTarget)" : "★ Axis \(h.axis) · Allies \(h.allies) of \(h.vpTarget)").font(.caption2).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
                 }
-                if compact || short {
+                if railed {
+                    EmptyView()
+                } else if compact || short {
                     // phones: one button for both records, so the Main menu button fits without squeezing the title and score
                     Menu {
                         Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }
@@ -213,16 +228,18 @@ struct TopBar: View {
                     Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }.labelStyle(.iconOnly).buttonStyle(.brass)
                     Button("War diary", systemImage: "book.closed") { sheet = .diary }.labelStyle(.iconOnly).buttonStyle(.brass)
                 }
-                Button("Chat", systemImage: "bubble.left.and.bubble.right") { sheet = .chat }.labelStyle(.iconOnly).buttonStyle(.brass)
-                    .overlay(alignment: .topTrailing) { ChatBadge(unread: game.chat.unread).offset(x: 6, y: -6) }
-                Button("Main menu", systemImage: "house") { store.goHome() }.labelStyle(.iconOnly).buttonStyle(.brass)
-                Button("Settings", systemImage: "gearshape") { sheet = .settings }.labelStyle(.iconOnly).buttonStyle(.brass)
-                if let panelHidden {
+                if !railed {
+                    Button("Chat", systemImage: "bubble.left.and.bubble.right") { sheet = .chat }.labelStyle(.iconOnly).buttonStyle(.brass)
+                        .overlay(alignment: .topTrailing) { ChatBadge(unread: game.chat.unread).offset(x: 6, y: -6) }
+                    Button("Main menu", systemImage: "house") { store.goHome() }.labelStyle(.iconOnly).buttonStyle(.brass)
+                    Button("Settings", systemImage: "gearshape") { sheet = .settings }.labelStyle(.iconOnly).buttonStyle(.brass)
+                }
+                if !railed, let panelHidden {
                     Button(panelHidden.wrappedValue ? "Show panel" : "Hide panel", systemImage: "sidebar.right") { withAnimation(.snappy) { panelHidden.wrappedValue.toggle() } }
                         .labelStyle(.iconOnly).buttonStyle(.brass)
                 }
             }
-            if !short { phases(h, labelled: !compact) }
+            if !short && !railed { phases(h, labelled: !compact) }
             if let online = game.online { OnlineBanner(store: store, online: online) }
         }
         .foregroundStyle(Theme.text)
@@ -244,5 +261,42 @@ struct TopBar: View {
                 }
             }
         }
+    }
+}
+
+/// The unfolded Duo's trailing strip, below the system indicators: records, chat, home, settings, the panel
+/// toggle and the phase tabs stacked down it. A native layout difference (see docs/PARITY.md).
+struct RailView: View {
+    let store: GameStore
+    let game: GameVM
+    @Binding var sheet: GameView.Sheet?
+    @Binding var panelHidden: Bool
+
+    var body: some View {
+        let h = game.header
+        ScrollView {
+            VStack(spacing: 8) {
+                Button("War report", systemImage: "chart.bar.xaxis") { sheet = .report }
+                Button("War diary", systemImage: "book.closed") { sheet = .diary }
+                Button("Chat", systemImage: "bubble.left.and.bubble.right") { sheet = .chat }
+                    .overlay(alignment: .topTrailing) { ChatBadge(unread: game.chat.unread).offset(x: 6, y: -6) }
+                Button("Main menu", systemImage: "house") { store.goHome() }
+                Button("Settings", systemImage: "gearshape") { sheet = .settings }
+                Button(panelHidden ? "Show panel" : "Hide panel", systemImage: "sidebar.right") { withAnimation(.snappy) { panelHidden.toggle() } }
+                Divider().overlay(Theme.line).padding(.vertical, 2)
+                ForEach(h.phases, id: \.id) { p in
+                    let on = p.id == h.phase
+                    Text(p.label).font(.caption2.weight(on ? .bold : .regular)).multilineTextAlignment(.center)
+                        .lineLimit(2).minimumScaleFactor(0.8)
+                        .foregroundStyle(on ? Color(hex: "#231806") : Theme.dim)
+                        .frame(maxWidth: .infinity).padding(.vertical, 4)
+                        .background(on ? Theme.brass : .clear, in: .capsule)
+                }
+            }
+            .labelStyle(.iconOnly).buttonStyle(.brass)
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 8)
+        }
+        .scrollIndicators(.hidden)
     }
 }
