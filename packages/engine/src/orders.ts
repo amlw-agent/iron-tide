@@ -78,6 +78,7 @@ export function plannedOrderOdds(orders: PlannedOrder[], history: GameState[], c
     const a = o.act, first = o.units[0], before = history[o.index];
     if (a.type !== "move" || a.raid || !first || !before) continue;
     if (o.chain?.role === "load") continue;
+    if (!isSea(a.to) && o.units.length && o.units.every(isShellShip)) continue; // shelling starts no battle
     if (!hostileAt(before, a.to, unitTeam(first) as Team).length) continue;
     if (!byPlace.has(a.to)) {
       let r: OrderOdds | null = null;
