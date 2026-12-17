@@ -328,12 +328,12 @@ export function isAttackMove(s: GameState, units: Unit[], to: string): boolean {
 }
 /** May these units fly a bombing raid on `to`? Bombers only, against an enemy-owned industrial facility. */
 export function canRaid(s: GameState, units: Unit[], to: string): boolean {
-  if (isSea(to) || !units.length || !units.every((u) => u.type === "bomber" && !u.loadedOn)) return false;
+  if (isSea(to) || !units.length || !units.every((u) => u.type === "bomber")) return false; // a bomber riding a carrier (loadedOn) may still raid
   return hasFacility(s, to) && s.owners[to] !== "N" && regionTeam(s, to) !== powerTeam(s.active);
 }
 /** A mixed stack (bombers plus other units) heading for an enemy facility: it can only attack, and the bombers could raid alone. */
 export function raidNeedsSoloBombers(s: GameState, units: Unit[], to: string): boolean {
-  const bombers = units.filter((u) => u.type === "bomber" && !u.loadedOn);
+  const bombers = units.filter((u) => u.type === "bomber");
   return s.phase === "combat_move" && bombers.length > 0 && bombers.length < units.length && canRaid(s, bombers, to);
 }
 /** Raids declared this turn that wait for the combat phase. */

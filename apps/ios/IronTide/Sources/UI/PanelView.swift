@@ -379,14 +379,14 @@ VStack(alignment: .leading, spacing: 6) {
             if let r = plan.raid {
                 Text("Bombers over \(plan.name)").font(.headline)
                 if r.canFight {
-                    HStack {
-                        Button("Bombing raid on the facility") { store.send(["kind": "planMission", "raid": true]) }.buttonStyle(.brass(on: r.on))
-                        Button("Attack the defenders") { store.send(["kind": "planMission", "raid": false]) }.buttonStyle(.brass(on: !r.on))
+                    VStack(spacing: 6) {
+                        Button("Bombing raid on the facility") { store.send(["kind": "planMission", "raid": true]) }.buttonStyle(.brass(on: r.on)).frame(maxWidth: .infinity)
+                        Button("Attack the defenders") { store.send(["kind": "planMission", "raid": false]) }.buttonStyle(.brass(on: !r.on)).frame(maxWidth: .infinity)
                     }
                 }
                 if r.on {
                     Text("Strategic bombing raid on the industrial facility (capacity \(r.capacity)/\(r.max)\(r.damage > 0 ? ", \(r.damage) damage already" : "")).").font(.caption)
-                    Text(r.guns > 0 ? "Warning: \(r.guns) anti-air gun\(r.guns > 1 ? "s" : "") defend it. Each raider is shot down on a 1-4." : "No anti-air guns there: the raid is safe from flak.").font(.caption2)
+                    Text(r.guns > 0 ? "Warning: \(r.guns) anti-air gun\(r.guns > 1 ? "s defend" : " defends") it. Each raider is shot down on a 1-4." : "No anti-air guns there: the raid is safe from flak.").font(.caption2)
                     Text(plan.army).font(.caption)
                     HStack {
                         Button { store.send(["kind": "planConfirm"]) } label: { Text("Launch bombing raid").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)

@@ -1055,6 +1055,16 @@ describe("bombing raids", () => {
     expect(raidNeedsSoloBombers(g, [b], loc)).toBe(false);
     expect(raidNeedsSoloBombers(g, [tank], loc)).toBe(false);
   });
+  it("a bomber flying off a carrier may still raid", () => {
+    const { g, loc, b } = setup();
+    b.moves = b.m0 = 6;
+    const sea = regionCoast(loc)[0]!;
+    g.units.push({ id: "cx", type: "carrier", owner: "A", loc: sea, dmg: 0, moves: 2, from: sea } as Unit);
+    b.loadedOn = "cx"; b.loc = sea; b.from = sea;
+    expect(canRaid(g, [b], loc)).toBe(true);
+    const g2 = apply(g, { type: "move", unitIds: ["bx"], to: loc, raid: true } as Action);
+    expect(g2.units.find((u) => u.id === "bx")!.raidPending).toBe(true);
+  });
   it("a declared raid is resolved when combat begins and logs the damage", () => {
     const { g, loc } = setup();
     expect(canRaid(g, [g.units.find((u) => u.id === "bx")!], loc)).toBe(true);

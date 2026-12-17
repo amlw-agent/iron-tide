@@ -557,7 +557,7 @@ function PlanCard({ game, picked, to, act, done, cancel }: { game: GameState; pi
       <h3>Bombers over {nm(to)}</h3>
       {fightOk && <div className="row mission"><button className="on">Bombing raid on the facility</button><button onClick={() => setMission("attack")}>Attack the defenders</button></div>}
       <p className="note">Strategic bombing raid on the industrial facility at {nm(to)} (capacity {hubCapacity(game, to)}/{max}{dmg ? `, ${dmg} damage already` : ""}).</p>
-      <p className="note">{guns ? `⚠ ${guns} anti-air gun${guns > 1 ? "s" : ""} defend it: each raider is shot down on a 1–4 before it can bomb.` : "No anti-air guns there: the raid is safe from flak."}</p>
+      <p className="note">{guns ? `⚠ ${guns} anti-air gun${guns > 1 ? "s defend" : " defends"} it: each raider is shot down on a 1–4 before it can bomb.` : "No anti-air guns there: the raid is safe from flak."}</p>
       <div className="row"><button className="primary" onClick={() => { if (act({ type: "move", unitIds: picked, to, raid: true })) done(); }}>Launch bombing raid</button><button onClick={cancel}>Cancel</button></div>
     </section>;
   }
