@@ -300,6 +300,22 @@ describe("alliances and shared carriers", () => {
     expect(reachable(s, s.units.find((u) => u.id === inf)!).size).toBe(0);
   });
 
+  it("bombers can never land on a carrier, fighters still can", () => {
+    const s = base("A", "noncombat");
+    const cv = put(s, "carrier", "A", "nw_atl", 2);
+    const bId = put(s, "bomber", "A", "atl_seaboard", 6), fId = put(s, "fighter", "A", "atl_seaboard", 4);
+    const get = (st: GameState, id: string) => st.units.find((u) => u.id === id)!;
+    const b = get(s, bId), f = get(s, fId);
+    expect(canLand(s, b, "nw_atl")).toBe(false);
+    expect(canLand(s, f, "nw_atl")).toBe(true);
+    expect(carrierCanCatch(s, "nw_atl", "Allies", b)).toBe(false);
+    expect(reachable(s, b).has("nw_atl")).toBe(false);
+    expect(() => apply(s, { type: "move", unitIds: [bId], to: "nw_atl" } as any)).toThrow();
+    expect(() => apply(s, { type: "move", unitIds: [bId, fId], to: "nw_atl" } as any)).toThrow();
+    const n = apply(s, { type: "move", unitIds: [fId], to: "nw_atl" });
+    expect(get(n, fId).loadedOn).toBe(cv);
+  });
+
   it("allied fighters land on a carrier, two per carrier, and only on the owner's turn do they leave", () => {
     let s = base("A", "noncombat");
     const cv = put(s, "carrier", "B", "nw_atl", 2);

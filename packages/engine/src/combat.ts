@@ -5,7 +5,7 @@ import { RULES, landNeighbors, seaNeighbors, isSea, teamOf } from "./data";
 import { regionCoast } from "./data";
 import { roll } from "./rng";
 import { revealTech } from "./reveal";
-import { isIcedIn, isIceTrapped, ICE_ZONES, ICE_AIR_BONUS, arcticFrozen, pendingBattles, seasonOf, def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors, reachable } from "./query";
+import { isIcedIn, isIceTrapped, ICE_ZONES, ICE_AIR_BONUS, arcticFrozen, pendingBattles, seasonOf, def, has, abilities, hostileAt, powerTeam, unitTeam, unitById, cargoOf, hasFacility, walkNeighbors, reachable, canUseDeck } from "./query";
 const AIR_TYPES = new Set<string>(["fighter", "bomber"]);
 import type { UnitType, CasualtyPolicy, Casualty, DieRoll, GameState, PowerId, PreEvent, RoundDetail, Team, Unit, UnitSnap } from "./types";
 
@@ -174,7 +174,7 @@ export function retreatFor(s: GameState, u: Unit, loc: string): string[] {
   if (d !== "land") {
     const seas = isSea(loc) ? seaNeighbors(loc) : (RULES.regions[loc]?.coast ?? []);
     for (const z of seas) {
-      if (d === "air" && !unitsCarrier(s, u, z)) continue;
+      if (d === "air" && (!canUseDeck(u.type) || !unitsCarrier(s, u, z))) continue;
       if (!hostileAt(s, z, team).length) out.push(z);
     }
   }
@@ -198,10 +198,11 @@ export function seaRetreatAir(s: GameState, loc: string, to: string): Map<string
   for (const c of s.units) if (c.type === "carrier" && unitTeam(c) === team && c.loc !== loc && !going.has(c.id)) addSlots(c.loc, Math.max(0, carrierCapOf(s, c) - cargoOf(s, c.id).length));
   for (const c of movers) if (c.type === "carrier") addSlots(to, Math.max(0, carrierCapOf(s, c) - cargoOf(s, c.id).length));
   for (const u of air) {
-    if ((slots.get(to) ?? 0) > 0) { addSlots(to, -1); out.set(u.id, { dest: to, cost: 1 }); continue; }
+    const deck = canUseDeck(u.type);
+    if (deck && (slots.get(to) ?? 0) > 0) { addSlots(to, -1); out.set(u.id, { dest: to, cost: 1 }); continue; }
     let best: { dest: string; cost: number } | null = null;
     for (const [d, r] of reachable(s, u, "noncombat")) {
-      if (isSea(d) && (slots.get(d) ?? 0) <= 0) continue;
+      if (isSea(d) && (!deck || (slots.get(d) ?? 0) <= 0)) continue;
       if (!best || r.cost < best.cost) best = { dest: d, cost: r.cost };
     }
     if (!best) return null;
