@@ -116,7 +116,7 @@ struct PanelVM: Decodable, Sendable {
         let movable, mine: Bool
         var id: String { key }
     }
-    struct Location: Decodable, Sendable { let id, name, subtitle: String; let barriers: [String]; let rows: [UnitRow]; let canSelect, ukAvailable, ukOn: Bool; let picked: Int; let autoLoad: [AutoLoad] }
+    struct Location: Decodable, Sendable { let id, name, subtitle: String; let barriers: [String]; let rows: [UnitRow]; let power: [String]; let canSelect, ukAvailable, ukOn: Bool; let picked: Int; let autoLoad: [AutoLoad] }
     struct OrderItem: Decodable, Sendable, Identifiable { let unit, label: String; var id: String { unit } }
     struct RaidPlan: Decodable, Sendable { let on, canFight: Bool; let capacity, max, damage, guns: Int }
     struct RaidResult: Decodable, Sendable, Identifiable { let name, text: String; let lost: Bool; var id: String { name + text } }
