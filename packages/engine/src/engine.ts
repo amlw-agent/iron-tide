@@ -786,6 +786,12 @@ export interface SimResult {
 export function simulateBattle(prev: GameState, loc: string, trials = 200, policy?: Partial<GameState["policy"]>): SimResult {
   const base = structuredClone(prev) as GameState;
   base.phase = "combat";
+  // troops with a declared landing here are counted as landed (the forecast assumes their sea battle is won)
+  if (!isSea(loc)) for (const u of base.units) if (u.landPlan === loc) {
+    const from = u.loc;
+    delete u.landPlan; delete u.loadedOn; u.loc = loc; u.unloaded = true;
+    base.battles[loc] ??= { round: 0, done: false, amphibFrom: from };
+  }
   if (policy) base.policy = { ...base.policy, ...policy };
   const r: SimResult = { trials, win: 0, lose: 0, draw: 0, rounds: 0, attStart: {}, defStart: {}, attSurv: {}, defSurv: {}, attLossCost: 0, defLossCost: 0, bombard: { ships: {}, kills: 0 } };
   for (const sh of bombardShips(base, loc)) r.bombard.ships[sh.type] = (r.bombard.ships[sh.type] ?? 0) + 1;
