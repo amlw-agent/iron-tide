@@ -34,6 +34,8 @@ final class OnlineService: NSObject {
         let title: String
         var status: String
         let yourTurn: Bool
+        /// The match is still a pre-game lobby: not a move to play, so it never shows as "Your move".
+        var lobby = false
         let finished: Bool
         let updated: Date
         var rank: Int { yourTurn ? 0 : finished ? 2 : 1 }
@@ -165,7 +167,7 @@ final class OnlineService: NSObject {
                 for m in list { self.matches[m.matchID] = m }
                 // games waiting for this player first, then the others, finished last; newest first within each
                 self.rows = list.map { m -> Row in
-                    var r = Self.row(m)
+                    var r = Self.row(m, lobby: self.lobbyIDs.contains(m.matchID))
                     if self.includesBlocked(m) { r.status += " · includes a player you blocked" }
                     return r
                 }.sorted { ($0.rank, $1.updated) < ($1.rank, $0.updated) }
@@ -197,14 +199,35 @@ final class OnlineService: NSObject {
     private static func isJoined(_ p: GKTurnBasedParticipant) -> Bool { p.player != nil && (p.status == .active || p.status == .done) }
     private static func holdsTurn(_ m: GKTurnBasedMatch) -> Bool { m.status == .open && m.currentParticipant?.player?.gamePlayerID == meID }
 
-    private static func row(_ m: GKTurnBasedMatch) -> Row {
+    /// Matches this phone has seen in the lobby stage (kept until the game starts). The match list alone can't tell a lobby from a turn.
+    private static let lobbyKey = "onlineLobbyIDs"
+    private var lobbyIDs: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: Self.lobbyKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: Self.lobbyKey) }
+    }
+
+    /// Keeps the list of lobby matches current from every view of an open match.
+    private func trackLobby(_ vm: OnlineVM?) {
+        guard let vm else { return }
+        var ids = lobbyIDs
+        let was = ids.contains(vm.matchId)
+        if vm.lobby != nil { ids.insert(vm.matchId) } else { ids.remove(vm.matchId) }
+        guard (vm.lobby != nil) != was else { return }
+        lobbyIDs = ids
+        refresh()
+    }
+
+    private static func row(_ m: GKTurnBasedMatch, lobby: Bool = false) -> Row {
         let others = m.participants.compactMap { $0.player }.filter { $0.gamePlayerID != meID }.map(\.displayName)
         let who = others.isEmpty ? "Waiting for friends to join" : others.joined(separator: ", ")
         let over = m.status == .ended
         let mine = holdsTurn(m)
         let waiting = m.currentParticipant?.player?.displayName ?? "a friend"
-        return Row(id: m.matchID, title: who, status: over ? "Finished" : mine ? "Your turn" : "Waiting for \(waiting)",
-                   yourTurn: mine, finished: over,
+        let inLobby = lobby && !over
+        let status = over ? "Finished" : inLobby ? (mine ? "Lobby: waiting for players to join" : "Lobby: waiting for the host to start")
+            : mine ? "Your turn" : "Waiting for \(waiting)"
+        return Row(id: m.matchID, title: who, status: status,
+                   yourTurn: mine && !inLobby, lobby: inLobby, finished: over,
                    updated: m.participants.compactMap(\.lastTurnDate).max() ?? m.creationDate)
     }
 
@@ -400,6 +423,7 @@ final class OnlineService: NSObject {
 
     /// Called with every new view while a turn is waiting to be sent.
     func sync(_ vm: OnlineVM?) {
+        trackLobby(vm)
         if let vm, let live = vm.live, let seq = vm.liveSeq, seq != liveSeq, vm.handoff == nil { liveSeq = seq; uploadLive(live, vm: vm) }
         guard let vm, let h = vm.handoff else { sending = false; return }
         if liveBusy { return } // the turn is sent as soon as the mid-turn upload finishes

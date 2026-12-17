@@ -89,7 +89,7 @@ struct HomeView: View {
                                 Text(row.status).font(.caption).foregroundStyle(Theme.dim)
                             }
                             Spacer()
-                            Text("Watch").font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
+                            Text(row.lobby ? "Open lobby" : "Watch").font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
