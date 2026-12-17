@@ -88,7 +88,7 @@ const PACIFIC = {
   /** Share of each arm (warships, transports, army and air force) built for the Pacific. */
   share: { warship: 0.45, transport: 0.4, army: 0.3 },
   zones: new Set([
-    "yellow_sea", "e_china", "japan_sea", "okhotsk", "jp_east", "nw_pac", "marianas", "n_pac", "bering", "aleutians", "gulf_alaska",
+    "yellow_sea", "e_china", "japan_sea", "okhotsk", "jp_east", "nw_pac", "marianas_sea", "n_pac", "bering", "aleutians", "gulf_alaska",
     "pac_coast", "pac_n1", "pac_n2", "pac_n3", "pac_n4", "midway", "e_pac", "mex_pac", "hawaii", "c_pac", "wake", "pan_pac", "pac_eq_e",
     "carolines", "peru", "s_pac_e", "s_pac_c", "s_pac_w", "chile", "s_pac_s", "s_china", "celebes", "arafura", "coral", "tasman", "java_sea",
   ]),

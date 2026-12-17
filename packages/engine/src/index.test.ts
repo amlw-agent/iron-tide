@@ -530,6 +530,33 @@ describe("attack-move limits and shore bombardment", () => {
   };
   const base = (active: any, phase: any) => { const s = newGame(1, { research: false }); s.units = []; s.active = active; s.phase = phase; return s; };
 
+  it("no land region shares an id with a sea zone", () => {
+    expect(Object.keys(RULES.regions).filter((r) => isSea(r))).toEqual([]);
+  });
+
+  it("a destroyer sailing beside an enemy-held island starts no fight and no bombardment", () => {
+    const s = base("A", "combat_move");
+    s.owners["marianas"] = "J";
+    const dd = put(s, "destroyer", "A", "hawaii");
+    put(s, "infantry", "J", "marianas");
+    expect(() => apply(s, { type: "move", unitIds: [dd], to: "marianas_sea" })).toThrow(/support move/);
+    const t = { ...s, phase: "noncombat" as const };
+    const r = apply(t, { type: "move", unitIds: [dd], to: "marianas_sea" });
+    expect(pendingBattles(r)).toEqual([]);
+    expect(bombardShips(r, "marianas")).toEqual([]);
+  });
+
+  it("a cruiser may close on an enemy coast but only shells during an amphibious landing there", () => {
+    const s = base("A", "combat_move");
+    s.owners["marianas"] = "J";
+    const cr = put(s, "cruiser", "A", "hawaii");
+    put(s, "infantry", "J", "marianas");
+    const r = apply(s, { type: "move", unitIds: [cr], to: "marianas_sea" });
+    expect(pendingBattles(r)).toEqual([]);
+    expect(bombardShips(r, "marianas")).toEqual([]);
+    expect(bombardOptions(r, r.units.find((u) => u.id === cr)!)).toEqual([]);
+  });
+
   it("only moves that end in hostile ground are allowed in the attack move", () => {
     const s = base("G", "combat_move");
     const inf = put(s, "infantry", "G", "rhineland");
