@@ -534,6 +534,41 @@ describe("attack-move limits and shore bombardment", () => {
     expect(Object.keys(RULES.regions).filter((r) => isSea(r))).toEqual([]);
   });
 
+  it("a cruiser or battleship picks the land territory to shell and sails to the nearest sea zone that can", () => {
+    const s = base("A", "combat_move");
+    s.owners["marianas"] = "J";
+    const bb = put(s, "battleship", "A", "hawaii");
+    const dd = put(s, "destroyer", "A", "hawaii");
+    put(s, "infantry", "J", "marianas");
+    const ship = s.units.find((u) => u.id === bb)!;
+    expect(moveTargets(s, ship).has("marianas")).toBe(true);
+    expect(moveTargets(s, ship).has("marianas_sea")).toBe(false); // the sea zone is not offered: pick the coast instead
+    expect(moveTargets(s, s.units.find((u) => u.id === dd)!).has("marianas")).toBe(false);
+    expect(isAttackMove(s, [ship], "marianas")).toBe(false);
+    expect(() => apply(s, { type: "move", unitIds: [dd], to: "marianas" })).toThrow();
+    const r = apply(s, { type: "move", unitIds: [bb], to: "marianas" });
+    expect(r.units.find((u) => u.id === bb)!.loc).toBe("marianas_sea");
+    expect(r.bombardPick?.[bb]).toBe("marianas");
+    expect(pendingBattles(r)).toEqual([]);
+  });
+
+  it("a ship that could shell two landings must be told which before any battle is fought", () => {
+    const s = base("J", "combat");
+    const mk = (land: string) => {
+      const tr = put(s, "transport", "J", "s_china", { moves: 0 });
+      const inf = put(s, "infantry", "J", land, { moves: 0, unloaded: true, from: "s_china" });
+      void tr; void inf;
+      put(s, "infantry", "N", land, { moves: 0 });
+      s.battles[land] = { round: 0, done: false, amphibFrom: "s_china" };
+    };
+    mk("mekong_delta"); mk("siamese_plain");
+    const bb = put(s, "battleship", "J", "s_china", { moves: 0 });
+    expect(bombardChoices(s).length).toBe(1);
+    expect(() => apply(s, { type: "fight", loc: "mekong_delta", mode: "round" })).toThrow(/Choose which landing/);
+    const t = apply(s, { type: "bombardTarget", shipId: bb, loc: "siamese_plain" });
+    expect(() => apply(t, { type: "fight", loc: "mekong_delta", mode: "round" })).not.toThrow();
+  });
+
   it("a destroyer sailing beside an enemy-held island starts no fight and no bombardment", () => {
     const s = base("A", "combat_move");
     s.owners["marianas"] = "J";

@@ -150,7 +150,7 @@ struct PanelView: View {
             let battles = game.panel.battles ?? []
             if battles.isEmpty { Text("No battles pending.").font(.caption).foregroundStyle(Theme.dim) }
             ForEach(battles) { b in
-                Button { store.focus(on: b.loc); store.send(["kind": "openBattle", "loc": b.loc]) } label: {  // battles open freely; an unchosen ship shells the first coast fought
+                Button { store.focus(on: b.loc); store.send(["kind": "openBattle", "loc": b.loc]) } label: {  // battles open freely; fighting waits until a ship that could shell two landings is told which
                     VStack(alignment: .leading, spacing: 4) {
                         HStack { Text(b.name).font(.subheadline.bold()); Spacer(); if let w = b.win { Text("\(Int((w * 100).rounded()))% win").foregroundStyle(w > 0.5 ? Theme.good : Theme.bad) } }
                         Text("\(b.attackers)  vs  \(b.defenders)").font(.caption).foregroundStyle(Theme.dim).multilineTextAlignment(.leading)
@@ -159,7 +159,7 @@ struct PanelView: View {
             }
             ForEach(game.panel.bombard ?? []) { c in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(c.ship) can shell one landing:").font(.caption).foregroundStyle(Theme.dim)
+                    Text("\(c.ship) can shell only one landing. Choose which, before any battle is fought:").font(.caption).foregroundStyle(Theme.dim)
                     HStack { ForEach(c.options) { o in Button(o.name) { store.send(["kind": "bombardTarget", "shipId": c.shipId, "loc": o.loc]) }.buttonStyle(.brass(on: c.pick == o.loc)) } }
                 }
             }

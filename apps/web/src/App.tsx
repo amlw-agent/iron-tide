@@ -477,7 +477,7 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
       {!pend.length && <div className="note">No battles pending.</div>}
       {pend.map((loc) => <BattleRow key={loc} game={game} loc={loc} open={() => openBattle(loc)} />)}
       {bombardChoices(game).map((c) => <div key={c.shipId} className="note">
-        <div>⚓ {c.type} in {nm(c.at)} can shell one landing:</div>
+        <div>⚓ {c.type} in {nm(c.at)} can shell only one landing. Choose which, before any battle is fought:</div>
         <div className="row">{c.options.map((l) => <button key={l} className={c.pick === l ? "on" : ""} onClick={() => act({ type: "bombardTarget", shipId: c.shipId, loc: l })}>{nm(l)}</button>)}</div>
       </div>)}
       {bombers.map((b) => <button key={b.id} onClick={() => act({ type: "raid", unitId: b.id })}>Bombing raid on the facility at {nm(b.loc)}</button>)}

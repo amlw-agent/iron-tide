@@ -4,9 +4,9 @@ import {
   def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, canBoardFrom, unitById, reachable, maxMoves, canLand, freeSlot, canUseDeck, airSeaBlock, hasReturn,
   incomeOf, holdsCapital, capitalIncome, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, isIcedIn, seasonOf, lendLeaseStatus, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
-  planBoarding,
+  planBoarding, isShellShip, shellApproach,
 } from "./query";
-import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless, submergeable, defenderShouldDive } from "./combat";
+import { bombardShips, bombardOptions, bombardChoices, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless, submergeable, defenderShouldDive } from "./combat";
 import { luckOf } from "./luck";
 import { recordLoot } from "./profit";
 import { recordSpend, recordWarBattle, recordBattleRecord } from "./war";
@@ -616,12 +616,36 @@ export function apply(prev: GameState, a: Action): GameState {
     }
     case "move": {
       const movers = a.unitIds.map((id) => prev.units.find((u) => u.id === id)).filter((u): u is Unit => !!u);
+      if (!isSea(a.to) && !a.raid && s.phase === "combat_move" && movers.length && movers.every(isShellShip)) {
+        // cruisers and battleships name the coast they will shell and sail to the nearest sea zone that can bombard it
+        const groups = new Map<string, string[]>();
+        for (const u of a.unitIds.map((id) => unitById(s, id) ?? fail("Unknown unit"))) {
+          if (u.offloaded) fail(OFFLOADED_MSG);
+          const ap = shellApproach(s, u, a.to);
+          if (!ap) return fail(`${u.type === "cruiser" ? "A cruiser" : "A battleship"} can't get to a quiet sea zone beside ${nm(a.to)} to shell it`);
+          (groups.get(ap.zone) ?? groups.set(ap.zone, []).get(ap.zone)!).push(u.id);
+        }
+        for (const [zone, ids] of groups) {
+          const who = ids.map((id) => unitById(s, id)!);
+          const at = who[0]!.loc;
+          if (zone !== at) doMove(s, ids, zone);
+          for (const id of ids) (s.bombardPick ??= {})[id] = a.to;
+          note(s, "move", zone === at ? `${countText(who.map((u) => u.type))} in ${nm(at)} will shell ${nm(a.to)}.` : `Sent ${countText(who.map((u) => u.type))} from ${nm(at)} to ${nm(zone)} to shell ${nm(a.to)}.`, { loc: at, to: zone });
+        }
+        break;
+      }
       doMove(s, a.unitIds, a.to, a.onto, a.lossOrder, a.raid);
       if (movers.length && a.raid) note(s, "move", `Sent ${countText(movers.map((u) => u.type))} from ${nm(movers[0]!.loc)} to bomb the facility at ${nm(a.to)}.`, { loc: movers[0]!.loc, to: a.to });
       else if (movers.length) note(s, "move", `${s.phase === "combat_move" ? "Advanced" : "Moved"} ${countText(movers.map((u) => u.type))} from ${nm(movers[0]!.loc)} to ${nm(a.to)}.`, { loc: movers[0]!.loc, to: a.to });
       break;
     }
-    case "fight": doPhaseGuard(s, "combat"); runBattle(s, a.loc, a.mode === "all"); break;
+    case "fight": {
+      doPhaseGuard(s, "combat");
+      // a ship that could shell two landings must be told which before any of them is fought
+      const ask = bombardChoices(s).find((c) => !c.pick || !c.options.includes(c.pick));
+      if (ask) fail(`Choose which landing your ${ask.type} in ${nm(ask.at)} shells (${ask.options.map(nm).join(" or ")}) before fighting`);
+      runBattle(s, a.loc, a.mode === "all"); break;
+    }
     case "retreat": {
       doPhaseGuard(s, "combat");
       if (!pendingBattles(s).includes(a.loc)) fail("No battle there");

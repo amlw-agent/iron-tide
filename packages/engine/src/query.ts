@@ -322,6 +322,7 @@ export function attackMoveBlock(s: GameState, u: Unit, to: string): string | nul
  * the sea battle is fought later, in the combat phase.
  */
 export function isAttackMove(s: GameState, units: Unit[], to: string): boolean {
+  if (!isSea(to) && units.length && units.every(isShellShip)) return false; // sailing to shell a coast attacks nothing: only a landing there does
   const hostile = hostileAt(s, to, powerTeam(s.active)).length > 0;
   if (isSea(to)) return hostile && !units.every((u) => def(u.type).dom === "land" && !u.loadedOn);
   return hostile || s.owners[to] === "N";
@@ -338,11 +339,48 @@ export function raidNeedsSoloBombers(s: GameState, units: Unit[], to: string): b
 }
 /** Raids declared this turn that wait for the combat phase. */
 export const pendingRaids = (s: GameState) => s.units.filter((u) => u.raidPending && u.owner === s.active);
-/** Destinations a unit may pick right now, honouring the attack-move limit. */
-export function moveTargets(s: GameState, u: Unit): Map<string, Reach> {
+/** Cruisers and battleships: the only ships that can shell a coast. */
+export const isShellShip = (u: Unit) => u.type === "cruiser" || u.type === "battleship";
+/**
+ * The sea zone a cruiser or battleship would sail to in order to shell `land`: the cheapest zone beside it that the ship
+ * can reach (or already sits in) with no enemy units, so it can fire when a landing goes in. null when there is none.
+ */
+export function shellApproach(s: GameState, u: Unit, land: string, reach: Map<string, Reach> = reachable(s, u)): { zone: string; cost: number } | null {
+  if (isSea(land) || !isShellShip(u) || u.loadedOn || u.owner !== s.active || isIcedIn(s, u)) return null;
+  const team = unitTeam(u) as Team;
+  if (regionTeam(s, land) === team && !hostileAt(s, land, team).length) return null; // never your own ground
+  if (RULES.regions[land]?.closed) return null;
+  let best: { zone: string; cost: number } | null = null;
+  for (const z of regionCoast(land)) {
+    if (hostileAt(s, z, team).length) continue;
+    const c = z === u.loc ? 0 : reach.get(z)?.cost;
+    if (c === undefined) continue;
+    if (!best || c < best.cost) best = { zone: z, cost: c };
+  }
+  return best;
+}
+/**
+ * Destinations a unit may pick right now, honouring the attack-move limit.
+ * In the attack moves a cruiser or battleship picks the LAND territory it wants to shell (it sails to the nearest sea zone
+ * that can bombard it), not the sea zone beside the coast. `zones` keeps the old sea-zone choice (the bots use it).
+ */
+export function moveTargets(s: GameState, u: Unit, zones = false): Map<string, Reach> {
   const out = reachable(s, u);
   if (s.phase !== "combat_move") return out;
+  const shell = !zones && isShellShip(u);
+  const raw = shell ? new Map(out) : null;
   for (const k of [...out.keys()]) if (attackMoveBlock(s, u, k)) out.delete(k);
+  if (shell && raw) {
+    for (const k of [...out.keys()]) {
+      // a quiet sea zone allowed only for being beside an enemy coast is picked through the land territory instead
+      if (isSea(k) && !hostileAt(s, k, unitTeam(u) as Team).length && !escapesFight(s, u) && !isIcedIn(s, u)) out.delete(k);
+    }
+    for (const L of Object.keys(RULES.regions)) {
+      if (!regionCoast(L).length) continue;
+      const a = shellApproach(s, u, L, raw);
+      if (a) out.set(L, { cost: a.cost, prev: a.zone });
+    }
+  }
   return out;
 }
 
@@ -494,6 +532,8 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
   if (u.type === "aa_gun") return "An Anti Air Gun never moves: it guards the territory where it is bought. A Mobile Anti Air Gun can travel and go with an assault.";
   if (d.dom === "air" && s.phase === "noncombat" && s.takenThisTurn?.includes(to)) return `${nm(to)} was captured this turn, so aircraft can't land there until next turn.`;
   const r = reachable(s, u);
+  if (s.phase === "combat_move" && isShellShip(u) && isSea(to) && r.has(to) && !hostileAt(s, to, team).length && coastRegions(to).some((l) => regionTeam(s, l) !== team))
+    return `To shell a coast, pick the enemy territory itself: your ${u.type} sails to the nearest sea zone that can bombard it, and fires only when a landing goes in there.`;
   if (r.has(to)) return attackMoveBlock(s, u, to);
   if (s.phase !== "combat_move" && s.phase !== "noncombat") return "Units move only during the attack-move and support-move phases.";
   if (d.dom === "land" && isSea(to)) {

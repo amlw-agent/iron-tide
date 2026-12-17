@@ -8,7 +8,7 @@ import {
   hasFacility, facilityMap, facilityBlock, facilityDamage, FACILITY_COST, unitCost, regionTeam, researchCost, walkNeighbors,
   canLand, incomeOf, deployOptions, canRaid,
 } from "./query";
-import { retreaters, retreatFor, isAAType } from "./combat";
+import { bombardChoices, retreaters, retreatFor, isAAType } from "./combat";
 import type { Action, GameState, PowerId, Team, Unit, UnitType } from "./types";
 
 /** How a bot likes to play. The balance harness varies these so results don't hang on one temperament. */
@@ -199,7 +199,7 @@ function movement(s: GameState): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
   for (const u of s.units) {
     if (u.owner !== s.active || u.raidPending || (u.moves <= 0 && !u.loadedOn)) continue;
-    const m = moveTargets(s, u);
+    const m = moveTargets(s, u, true);
     if (m.size) out.set(u.id, new Set(m.keys()));
   }
   return out;
@@ -312,9 +312,9 @@ function invasionStep(s: GameState, style: BotStyle): Action | null {
   const p = s.active, t = powerTeam(p);
   const laden = boatsOf(s, p).filter((tr) => aboard(s, tr).length);
   if (!laden.length) return embarkStep(s);
-  const sail = new Map(laden.map((tr) => [tr.id, new Set(moveTargets(s, tr).keys())]));
+  const sail = new Map(laden.map((tr) => [tr.id, new Set(moveTargets(s, tr, true).keys())]));
   const air = s.units.filter((u) => u.owner === p && isAir(u) && !u.raidPending && u.moves > 0 && u.type !== "bomber");
-  const airReach = new Map(air.map((u) => [u.id, new Set(moveTargets(s, u).keys())]));
+  const airReach = new Map(air.map((u) => [u.id, new Set(moveTargets(s, u, true).keys())]));
   const guns = s.units.filter((u) => u.owner === p && (u.type === "battleship" || u.type === "cruiser") && !u.navalFought && !u.bombarded && !u.loadedOn);
   let best: { r: string; boats: { tr: Unit; zones: string[] }[]; score: number } | null = null;
   for (const r of Object.keys(RULES.regions)) {
@@ -326,7 +326,7 @@ function invasionStep(s: GameState, style: BotStyle): Action | null {
     const ashore = s.units.filter((u) => u.owner === p && u.loc === r && !u.loadedOn);
     if (!boats.length) continue;
     const force = [...ashore, ...boats.flatMap((x) => aboard(s, x.tr)), ...air.filter((u) => airReach.get(u.id)!.has(r))];
-    const shots = guns.filter((g) => regionCoast(r).includes(g.loc) || regionCoast(r).some((z) => g.moves > 0 && g.loc !== z && moveTargets(s, g).has(z)))
+    const shots = guns.filter((g) => regionCoast(r).includes(g.loc) || regionCoast(r).some((z) => g.moves > 0 && g.loc !== z && moveTargets(s, g, true).has(z)))
       .reduce((n, g) => n + (g.type === "battleship" ? 1.5 : 0.6), 0);
     const o = odds(force, defenders, shots);
     const neutral = s.owners[r] === "N";
@@ -341,9 +341,9 @@ function invasionStep(s: GameState, style: BotStyle): Action | null {
     }
     for (const { tr } of boats) {
       // bring the guns alongside before the first boat empties
-      const escort = guns.find((g) => g.loc !== tr.loc && g.moves > 0 && hostileAt(s, r, t).length && moveTargets(s, g).has(tr.loc));
+      const escort = guns.find((g) => g.loc !== tr.loc && g.moves > 0 && hostileAt(s, r, t).length && moveTargets(s, g, true).has(tr.loc));
       if (escort) return move([escort], tr.loc);
-      const go = aboard(s, tr).filter((u) => moveTargets(s, u).has(r));
+      const go = aboard(s, tr).filter((u) => moveTargets(s, u, true).has(r));
       if (go.length) return move(go, r);
     }
   }
@@ -364,7 +364,7 @@ function embarkStep(s: GameState): Action | null {
     const worth = (us: Unit[]) => fit(us).reduce((n, u) => n + def(u.type).atk, 0);
     for (const r of coastRegions(tr.loc)) {
       if (regionTeam(s, r) !== t || ((front.get(r) ?? 99) <= 1 && !(r === PACIFIC.port && pacificWar(s)))) continue;
-      const here = unitsAt(s, r).filter((u) => u.owner === p && u.moves > 0 && CARGO.includes(u.type) && moveTargets(s, u).has(tr.loc));
+      const here = unitsAt(s, r).filter((u) => u.owner === p && u.moves > 0 && CARGO.includes(u.type) && moveTargets(s, u, true).has(tr.loc));
       const free = spare(s, here, t).sort((a, b) => def(b.type).atk - def(a.type).atk || a.id.localeCompare(b.id));
       if (worth(free) > worth(pool)) pool = free;
     }
@@ -394,8 +394,8 @@ function convoyStep(s: GameState): Action | null {
   const places = footholds(s);
   for (const tr of mine) {
     for (const u of aboard(s, tr)) {
-      const opts = [...moveTargets(s, u).keys()].filter((r) => places.has(r)).sort((a, b) => targetValue(s, b) - targetValue(s, a));
-      if (opts[0]) return move(aboard(s, tr).filter((x) => moveTargets(s, x).has(opts[0]!)), opts[0]);
+      const opts = [...moveTargets(s, u, true).keys()].filter((r) => places.has(r)).sort((a, b) => targetValue(s, b) - targetValue(s, a));
+      if (opts[0]) return move(aboard(s, tr).filter((x) => moveTargets(s, x, true).has(opts[0]!)), opts[0]);
     }
   }
   const home = seaDistance(myHubCoasts(s));
@@ -405,12 +405,12 @@ function convoyStep(s: GameState): Action | null {
   const pacWar = seaDistance(rival);
   for (const tr of mine) {
     if (tr.moves <= 0) continue;
-    if (isIcedIn(s, tr)) { const out = [...moveTargets(s, tr).keys()][0]; if (out) return move([tr], out); }
+    if (isIcedIn(s, tr)) { const out = [...moveTargets(s, tr, true).keys()][0]; if (out) return move([tr], out); }
     const loaded = aboard(s, tr).length > 0;
     const pac = rival.length > 0 && inPacific(tr);
     const dist = loaded ? (pac ? pacWar : war) : pac ? pacHome : home;
     const here = dist.get(tr.loc) ?? 99;
-    const opts = [...moveTargets(s, tr)].filter(([z]) => (dist.get(z) ?? 99) < here && !threatened(s, z, t)).sort((a, b) => dist.get(a[0])! - dist.get(b[0])!);
+    const opts = [...moveTargets(s, tr, true)].filter(([z]) => (dist.get(z) ?? 99) < here && !threatened(s, z, t)).sort((a, b) => dist.get(a[0])! - dist.get(b[0])!);
     if (opts[0]) return move([tr], opts[0][0]);
   }
   return null;
@@ -422,7 +422,7 @@ function raidStep(s: GameState): Action | null {
   for (const b of s.units) {
     if (b.owner !== p || b.type !== "bomber" || b.from !== b.loc || b.moves <= 0 || b.raiding) continue;
     let best: { loc: string; v: number } | null = null;
-    for (const [loc] of moveTargets(s, b)) {
+    for (const [loc] of moveTargets(s, b, true)) {
       if (isSea(loc) || !hasFacility(s, loc) || s.owners[loc] === "N" || regionTeam(s, loc) === t) continue;
       const room = hubCapacity(s, loc);
       if (room <= 1 || !canRaid(s, [b], loc) || !flightHome(s, b, loc)) continue;
@@ -530,6 +530,8 @@ function combatStep(s: GameState): Action {
   const p = s.active, t = powerTeam(p);
   const loc = pendingBattles(s)[0];
   if (!loc) return { type: "endPhase" };
+  const ask = bombardChoices(s).find((c) => !c.pick || !c.options.includes(c.pick));
+  if (ask) return { type: "bombardTarget", shipId: ask.shipId, loc: ask.options[0]! };
   const info = s.battles[loc];
   if ((info?.round ?? 0) > 0) {
     const atk = s.units.filter((u) => u.loc === loc && !u.loadedOn && !u.raiding && unitTeam(u) === t);
@@ -551,7 +553,7 @@ function supportStep(s: GameState): Action {
     if (u.owner !== p || !isAir(u)) continue;
     const ok = u.loadedOn ? true : isSea(u.loc) ? unitsAt(s, u.loc).some((c) => c.type === "carrier" && unitTeam(c) === t && freeSlot(s, c, "air", u.type)) : canLand(s, u, u.loc);
     if (ok) continue;
-    const opts = [...moveTargets(s, u)].filter(([l]) => !isSea(l) || unitsAt(s, l).some((c) => c.type === "carrier" && unitTeam(c) === t && freeSlot(s, c, "air", u.type)));
+    const opts = [...moveTargets(s, u, true)].filter(([l]) => !isSea(l) || unitsAt(s, l).some((c) => c.type === "carrier" && unitTeam(c) === t && freeSlot(s, c, "air", u.type)));
     if (!opts.length) continue;
     // nearest the front
     const front = frontDistance(s, t);
@@ -563,7 +565,7 @@ function supportStep(s: GameState): Action {
   const keys = Object.keys(RULES.regions).filter((r) => s.owners[r] !== "N" && regionTeam(s, r) === t && isKey(s, r) && shortfall(s, r, t, unitsAt(s, r).filter((x) => unitTeam(x) === t && !isShip(x))))
     .sort((a, b) => targetValue(s, b) - targetValue(s, a));
   for (const r of keys) {
-    const help = s.units.filter((u) => u.owner === p && !u.loadedOn && u.loc !== r && u.moves > 0 && !isShip(u) && moveTargets(s, u).has(r));
+    const help = s.units.filter((u) => u.owner === p && !u.loadedOn && u.loc !== r && u.moves > 0 && !isShip(u) && moveTargets(s, u, true).has(r));
     const free = [...help.filter(isAir), ...spare(s, help.filter(isLand), t)];
     if (free.length) return moveGroup(free, r);
   }
@@ -574,7 +576,7 @@ function supportStep(s: GameState): Action {
     const hubs = Object.keys(facilityMap(s)).filter((h) => s.owners[h] === p && (front.get(h) ?? 99) <= 3 && !unitsAt(s, h).some((x) => x.owner === p && isAAType(x.type) && x.id !== g.id));
     const here = hubs.includes(g.loc) || (unitsAt(s, g.loc).some((x) => x.owner === p && x.type === "aa_gun"));
     if (!enemyAirNow || here) continue;
-    const opts = hubs.filter((h) => h !== g.loc && moveTargets(s, g).has(h)).sort((x, y) => (front.get(x) ?? 99) - (front.get(y) ?? 99) || x.localeCompare(y));
+    const opts = hubs.filter((h) => h !== g.loc && moveTargets(s, g, true).has(h)).sort((x, y) => (front.get(x) ?? 99) - (front.get(y) ?? 99) || x.localeCompare(y));
     if (opts[0]) return move([g], opts[0]);
   }
   // troops march to the front, or to a port if the fighting is overseas
@@ -597,9 +599,9 @@ function supportStep(s: GameState): Action {
     const here = goal(u.loc);
     if (here <= 1) continue;
     if (!spare(s, [u], t).length) continue;
-    const opts = [...moveTargets(s, u).keys()].filter((l) => !isSea(l) && goal(l) < here).sort((a, b) => goal(a) - goal(b) || a.localeCompare(b));
+    const opts = [...moveTargets(s, u, true).keys()].filter((l) => !isSea(l) && goal(l) < here).sort((a, b) => goal(a) - goal(b) || a.localeCompare(b));
     if (opts[0]) {
-      const group = s.units.filter((x) => x.loc === u.loc && x.owner === p && x.type === u.type && x.moves > 0 && !x.loadedOn && moveTargets(s, x).has(opts[0]!));
+      const group = s.units.filter((x) => x.loc === u.loc && x.owner === p && x.type === u.type && x.moves > 0 && !x.loadedOn && moveTargets(s, x, true).has(opts[0]!));
       const free = spare(s, group, t);
       return move(free.length ? free : [u], opts[0]);
     }
@@ -623,10 +625,10 @@ function supportStep(s: GameState): Action {
   const goalMap = strength > enemyStrength * 0.6 && !escortees.length ? (fleet.pac ? seaDistance(rival) : enemy) : guard;
   for (const u of mine) {
     if (u.moves <= 0) continue;
-    if (isIcedIn(s, u)) { const out = [...moveTargets(s, u).keys()][0]; if (out) return move([u], out); }
+    if (isIcedIn(s, u)) { const out = [...moveTargets(s, u, true).keys()][0]; if (out) return move([u], out); }
     const here = goalMap.get(u.loc) ?? 99;
     if (here === 0) continue;
-    const opts = [...moveTargets(s, u)].filter(([z]) => isSea(z) && (goalMap.get(z) ?? 99) < here && !threatened(s, z, t, unitsAt(s, z).filter((x) => unitTeam(x) === t).concat(u)))
+    const opts = [...moveTargets(s, u, true)].filter(([z]) => isSea(z) && (goalMap.get(z) ?? 99) < here && !threatened(s, z, t, unitsAt(s, z).filter((x) => unitTeam(x) === t).concat(u)))
       .sort((a, b) => goalMap.get(a[0])! - goalMap.get(b[0])!);
     if (opts[0]) return move([u], opts[0][0]);
   }
