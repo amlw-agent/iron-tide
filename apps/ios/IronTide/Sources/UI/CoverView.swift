@@ -14,7 +14,7 @@ struct CoverView: View {
     private var h: Header { game.header }
     private var moving: Bool { h.human && ["combat_move", "noncombat"].contains(h.phase) }
     /// Moving is done on the map, so the card stays out of the way unless there is something to decide.
-    private var cardOpen: Bool { game.panel.plan != nil || h.winner != nil || (cardChoice ?? !moving) }
+    private var cardOpen: Bool { game.deciding || h.winner != nil || (cardChoice ?? !moving) }
     private var tray: PanelVM.Location? { game.moveTray }
 
     var body: some View {

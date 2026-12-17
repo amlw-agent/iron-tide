@@ -4,6 +4,7 @@ import {
   def, unitTeam, powerTeam, hostileAt, unitsAt, cargoOf, canBoardFrom, unitById, reachable, maxMoves, canLand, freeSlot, airSeaBlock, hasReturn,
   incomeOf, holdsCapital, capitalIncome, vpOf, grossTeamIncome, hubCapacity, purchaseRoom, deployCapacity, unitCost, researchCost, pendingBattles, regionTeam, has, abilities,
   hasFacility, isIcedIn, seasonOf, lendLeaseStatus, arcticFreezesNext, facilityMap, facilityMax, facilityDamage, facilityBlock, FACILITY_COST, attackMoveBlock, canRaid, pendingRaids, whyCantMove,
+  planBoarding,
 } from "./query";
 import { bombardShips, bombardOptions, fightRound, battleStatus, battleSides, removeUnit, bestGun, flakNeed, neutralNeighborsBoost, retreaters, retreatFor, retreatOptions, seaRetreatAir, attackersHarmless, submergeable, defenderShouldDive } from "./combat";
 import { luckOf } from "./luck";
@@ -159,6 +160,13 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
   // loaded cargo moves with its carrier, so skip carried units when their carrier is also moving
   const moving = new Set(unitIds);
   const wasCargo = new Set(plans.filter(({ u }) => u.loadedOn).map(({ u }) => u.id));
+  const boarders = plans.map(({ u }) => u).filter((u) => def(u.type).dom === "land" && !u.loadedOn);
+  let boardPlan: Map<string, string> | null = null;
+  if (isSea(to) && boarders.length) {
+    if (onto && unitById(s, onto)?.offloaded) fail("That transport has already unloaded this turn, so it can't take on new troops.");
+    boardPlan = planBoarding(s, boarders, to, onto);
+    if (!boardPlan) fail(boarders.length > 1 ? "That group can't all board the transports there: each carries 2 infantry, or 1 infantry and 1 heavy unit (tank, artillery or anti-air gun), never two heavy units, and a transport that already unloaded can't take more." : unitsAt(s, to).some((x) => x.type === "transport" && !x.offloaded && freeSlot(s, x, "land")) ? "A transport carries 2 infantry, or 1 infantry and 1 heavy unit (tank, artillery or anti-air gun), never two heavy units" : "No room on a transport there");
+  }
   const hostileDest = hostileAt(s, to, t).length > 0;
   if (!isSea(to) && hostileDest && s.owners[to] === "N") applyNeutralPenalty(s, to);
 
@@ -180,8 +188,7 @@ function doMove(s: GameState, unitIds: string[], to: string, onto?: string, loss
     const from = u.loc;
     if (d.dom === "land" && isSea(to)) {
       // load
-      const tr = (onto ? unitById(s, onto) : null) ??
-        unitsAt(s, to).find((x) => unitTeam(x) === unitTeam(u) && x.type === "transport" && freeSlot(s, x, "land", u.type) && canBoardFrom(x, u.loc));
+      const tr = unitById(s, boardPlan?.get(u.id) ?? "") ?? null;
       if (!tr || tr.loc !== to || !freeSlot(s, tr, "land")) fail("No room on a transport there");
       if (!freeSlot(s, tr!, "land", u.type)) fail("A transport carries 2 infantry, or 1 infantry and 1 heavy unit (tank, artillery or anti-air gun), never two heavy units");
       const lf = tr!.loadedFrom ?? [];

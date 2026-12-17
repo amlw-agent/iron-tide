@@ -5,7 +5,7 @@ import {
   RULES, POWERS, SEA_NAMES, idleAdvance, apply, newGame, botAction, def, moveTargets, isAttackMove, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, powerProfit, recapView, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  canLand, unitById, plannedOrders, describeOrder, cancelOrder, cancelOrders, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, botDefenderDive, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, CAPITALS, CAPITAL_NAMES, CAPITAL_RULE, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, stackKey, cargoText, moveLegs, botChatter, visibleChat, filterText, isClean, FILTER_MESSAGE, REPORT_EMAIL, diaryView, teamOfPower, CHAT_MAX,
+  canLand, unitById, plannedOrders, describeOrder, cancelOrder, cancelOrders, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, botDefenderDive, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, CAPITALS, CAPITAL_NAMES, CAPITAL_RULE, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, boardingChoices, stackKey, cargoText, moveLegs, botChatter, visibleChat, filterText, isClean, FILTER_MESSAGE, REPORT_EMAIL, diaryView, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
 import {
@@ -39,7 +39,7 @@ interface Session { /** Names this war in the profile (the match id online); sol
 const CHAT_NOTE = "During the beta, chat is an end-of-turn messaging system: your messages are sent when you end your turn. It will be developed further in future releases.";
 interface UI {
   selected: string | null; picked: string[]; mode: "move" | "uk"; deployUnit: UnitType | null; deployHub: string | null;
-  build: boolean; raidMode: boolean; plan: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean; battleView: "2d" | "3d";
+  build: boolean; raidMode: boolean; plan: string | null; boardAsk: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean; battleView: "2d" | "3d";
   chatAs: PowerId | null; chatSeen: number; chatError: string | null;
   /** Set while the "move on without doing anything?" dialog is up (same wording as the web, from the engine). */
   advanceAsk: { title: string; body: string; confirm: string } | null;
@@ -67,7 +67,7 @@ const tally = (us: { type: string }[]) => {
 let session: Session | null = null;
 // Beta: the 3D cinematic battle is switched off (paid art licence), so battles are always the 2D board. Flip to re-enable.
 const ENABLE_3D_BATTLES = false;
-const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, planOrder: null, battle: null, watch3d: true, battleView: "2d", chatAs: null, chatSeen: 0, chatError: null, advanceAsk: null, research: null, dPower: null, dRound: -1, dMoves: false });
+const freshUI = (): UI => ({ selected: null, picked: [], mode: "move", deployUnit: null, deployHub: null, build: false, raidMode: true, plan: null, boardAsk: null, planOrder: null, battle: null, watch3d: true, battleView: "2d", chatAs: null, chatSeen: 0, chatError: null, advanceAsk: null, research: null, dPower: null, dRound: -1, dMoves: false });
 let ui = freshUI();
 let toast: string | null = null;
 let replays: { replay: Replay; outcome: string }[] = [];
@@ -111,7 +111,7 @@ function act(a: Action, quiet = false): boolean {
   }
 }
 
-const clearPick = () => { ui.picked = []; ui.mode = "move"; ui.plan = null; ui.planOrder = null; };
+const clearPick = () => { ui.picked = []; ui.mode = "move"; ui.plan = null; ui.boardAsk = null; ui.planOrder = null; };
 
 function targetsFor(game: GameState, picked: Unit[]): Set<string> {
   if (!human() || !picked.length) return new Set();
@@ -162,6 +162,7 @@ function tap(id: string | null) {
       ui.planOrder = defaultOrder(game);
       return;
     }
+    if (ui.mode !== "uk" && boardingChoices(game, picked, id).length) { ui.boardAsk = id; ui.selected = id; return; } // two transports could take this cargo: ask which
     const ok = ui.mode === "uk" ? act({ type: "ukShip", unitId: ui.picked[0]!, to: id }) : act({ type: "move", unitIds: ui.picked, to: id });
     if (ok) { clearPick(); ui.selected = id; }
     return;
@@ -444,6 +445,8 @@ function handle(e: any) {
     } break;
     case "planMission": ui.raidMode = !!e.raid; break;
     case "planConfirm": if (ui.plan && act({ type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined, raid: ui.raidMode && canRaid(game, pickedUnits(), ui.plan) || undefined })) { const to = ui.plan; clearPick(); ui.selected = to; } break;
+    case "boardPick": if (ui.boardAsk && act({ type: "move", unitIds: ui.picked, to: ui.boardAsk, onto: e.transportId })) { const to = ui.boardAsk; clearPick(); ui.selected = to; } break;
+    case "boardCancel": ui.boardAsk = null; break;
     case "planCancel": ui.plan = null; ui.planOrder = null; break;
     case "openBattle": ui.battle = e.loc; break;
     case "closeBattle": ui.battle = null; break;
@@ -572,6 +575,11 @@ function panel(game: GameState) {
         : [],
       ukAvailable: me && p === "B" && game.toggles.power_abilities && ph === "noncombat" && !game.ukSeaUsed && ui.picked.length === 1, ukOn: ui.mode === "uk",
     };
+  }
+  if (ui.boardAsk && ui.picked.length) {
+    const ts = boardingChoices(game, pickedUnits(), ui.boardAsk);
+    if (ts.length) out.boardAsk = { name: nm(ui.boardAsk), cargo: tally(pickedUnits()), options: ts.map((t) => ({ id: t.id, text: `Transport with ${t.moves} movement left${cargoText(game, t) ? ` (carrying ${cargoText(game, t)})` : ""}` })) };
+    else ui.boardAsk = null;
   }
   if (ui.plan && ui.picked.length) {
     let hypo: GameState | null = null;

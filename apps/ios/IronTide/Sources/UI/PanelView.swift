@@ -16,6 +16,7 @@ struct PanelView: View {
             if let winner = game.header.winner { winnerCard(winner) } else {
                 if let pending = game.header.vpPending, !pending.isEmpty { pendingCard(pending) }
                 if let plan = game.panel.plan { planCard(plan) }
+                if let ask = game.panel.boardAsk { boardAskCard(ask) }
                 if showsLocation, prefersLocationFirst, let loc = game.panel.location { locationCard(loc); phaseCard }
                 else { phaseCard; if showsLocation, let loc = game.panel.location { locationCard(loc) } }
             }
@@ -353,6 +354,22 @@ VStack(alignment: .leading, spacing: 6) {
             if let odds = m.odds { OddsBar(odds: odds).padding(.bottom, 6) }
         }
         .padding(.horizontal, 8).background(Theme.ink.opacity(0.5), in: .rect(cornerRadius: 8))
+    }
+
+    // MARK: - Which transport
+
+    private func boardAskCard(_ ask: PanelVM.BoardAsk) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Load onto which transport?").font(.headline)
+            Text("\(ask.cargo) into \(ask.name)").font(.caption)
+            ForEach(ask.options) { o in
+                Button { store.send(["kind": "boardPick", "transportId": o.id]) } label: { Text(o.text).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }.buttonStyle(.brass)
+            }
+            Button("Cancel") { store.send(["kind": "boardCancel"]) }.buttonStyle(.brass)
+        }
+        .foregroundStyle(Theme.paperInk)
+        .padding(14)
+        .background(Theme.paper, in: .rect(cornerRadius: 12))
     }
 
     // MARK: - Attack plan

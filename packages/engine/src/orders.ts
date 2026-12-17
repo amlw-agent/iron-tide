@@ -278,7 +278,7 @@ export function pickAutoLoad(pool: Unit[], room: number, aboard: string[] = []):
  */
 export function autoLoadOptions(game: GameState, transportId: string): AutoLoadOption[] {
   const tr = unitById(game, transportId);
-  if (!tr || tr.type !== "transport" || tr.owner !== game.active || !isSea(tr.loc)) return [];
+  if (!tr || tr.type !== "transport" || tr.owner !== game.active || !isSea(tr.loc) || tr.offloaded) return [];
   if (game.phase !== "combat_move" && game.phase !== "noncombat") return [];
   const aboard = cargoOf(game, tr.id).map((c) => c.type as string);
   const room = carrierCap(game, tr) - aboard.length;

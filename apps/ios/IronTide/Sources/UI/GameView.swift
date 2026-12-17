@@ -43,7 +43,7 @@ struct GameView: View {
             guard game.header.human, !["combat_move", "noncombat"].contains(phase) else { return }
             withAnimation(.snappy) { panelHidden = false; if drawer == .peek { drawer = .half } }
         }
-        .onChange(of: game.panel.plan != nil) { _, planning in
+        .onChange(of: game.deciding) { _, planning in
             withAnimation(.snappy) {
                 if planning {
                     beforePlan = (drawer, panelHidden)
@@ -89,7 +89,7 @@ struct GameView: View {
             let height = lower ?? drawerHeight(geo.size.height)
             // Panel closed (hidden sidebar, or the phone's drawer at its peek): moving is done on the map with the tray.
             let tray = game.moveTray.flatMap { (wide ? panelHidden : drawer == .peek && lower == nil) ? $0 : nil }
-            let closedMoving = game.header.human && ["combat_move", "noncombat"].contains(game.header.phase) && game.panel.plan == nil && (wide ? panelHidden : drawer == .peek && lower == nil)
+            let closedMoving = game.header.human && ["combat_move", "noncombat"].contains(game.header.phase) && !game.deciding && (wide ? panelHidden : drawer == .peek && lower == nil)
             let covered = UIEdgeInsets(
                 top: safe.top + barHeight, left: safe.leading,
                 bottom: safe.bottom + (wide ? 0 : lower ?? drawerHeight(geo.size.height, .peek)) + (tray != nil ? 130 : 0),

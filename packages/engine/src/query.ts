@@ -22,6 +22,8 @@ export function carrierCap(s: GameState, c: Unit): number {
 }
 /** A transport can take troops from `loc` if it has loaded nowhere in this zone yet, already loads from `loc`, or can pay 1 move for another shore. */
 export const canBoardFrom = (t: Unit, loc: string) => !t.loadedFrom?.length || t.loadedFrom.includes(loc) || t.moves >= 1;
+/** A transport that unloaded this turn is done: it can't move again, so nothing may board it either. */
+export const canBoardTransport = (t: Unit, loc: string) => t.type === "transport" && !t.offloaded && !t.landedAt && canBoardFrom(t, loc);
 export const cargoOf = (s: GameState, id: string) => s.units.filter((u) => u.loadedOn === id);
 /** Heavy equipment: a transport carries at most one of these, never two (tank + artillery is illegal). */
 export const HEAVY_CARGO = new Set<string>(["tank", "artillery", "aa_gun", "mobile_aa_gun"]);
@@ -31,6 +33,46 @@ export function cargoFits(existing: string[], types: string[], cap = 2): boolean
   const all = [...existing, ...types];
   return all.length <= cap && all.filter(isHeavy).length <= 1;
 }
+/**
+ * Spread land units over the friendly transports in sea zone `to`, so a whole selection boards in one go.
+ * Transports with the most movement left are tried first; one that already unloaded this turn is never used.
+ * `onto` forces a single transport. Returns unit id -> transport id, or null when the group can't all board.
+ */
+export function planBoarding(s: GameState, units: Unit[], to: string, onto?: string): Map<string, string> | null {
+  const team = unitTeam(units[0]!);
+  let ts = unitsAt(s, to).filter((x) => unitTeam(x) === team && x.type === "transport");
+  if (onto) ts = ts.filter((x) => x.id === onto);
+  ts = ts.filter((x) => canBoardTransport(x, units[0]!.loc)).sort((a, b) => b.moves - a.moves);
+  const load = new Map(ts.map((t) => [t.id, cargoOf(s, t.id).map((c) => c.type as string)]));
+  const order = [...units].sort((a, b) => Number(isHeavy(b.type)) - Number(isHeavy(a.type)));
+  const out = new Map<string, string>();
+  const go = (i: number): boolean => {
+    if (i === order.length) return true;
+    const u = order[i]!;
+    for (const t of ts) {
+      if (!canBoardTransport(t, u.loc)) continue;
+      const have = load.get(t.id)!;
+      if (!cargoFits(have, [u.type], carrierCap(s, t))) continue;
+      have.push(u.type); out.set(u.id, t.id);
+      if (go(i + 1)) return true;
+      have.pop(); out.delete(u.id);
+    }
+    return false;
+  };
+  return go(0) ? out : null;
+}
+
+/**
+ * Transports that could each take the whole selection alone, when they differ in movement left (e.g. one has sailed a
+ * zone already and one is fresh). The player is asked which to use; empty means there is nothing to ask.
+ */
+export function boardingChoices(s: GameState, units: Unit[], to: string): Unit[] {
+  if (!units.length || !isSea(to) || units.some((u) => def(u.type).dom !== "land" || u.loadedOn)) return [];
+  const team = unitTeam(units[0]!);
+  const fits = unitsAt(s, to).filter((x) => unitTeam(x) === team && x.type === "transport" && planBoarding(s, units, to, x.id));
+  return new Set(fits.map((t) => t.moves)).size > 1 ? fits.sort((a, b) => b.moves - a.moves) : [];
+}
+
 export function freeSlot(s: GameState, c: Unit, kind: "land" | "air", type?: string) {
   if (kind === "land" && c.type !== "transport") return false;
   if (kind === "air" && c.type !== "carrier") return false;
@@ -152,7 +194,7 @@ export function reachable(s: GameState, u: Unit, phase: Phase = s.phase): Map<st
         for (const sz of regionCoast(loc)) {
           // an enemy ship in the zone only starts a sea battle; boarding is fine during attack moves
           if (!cm && hostileAt(s, sz, team).length) continue;
-          const t = unitsAt(s, sz).find((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land") && canBoardFrom(x, loc));
+          const t = unitsAt(s, sz).find((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land") && canBoardTransport(x, loc));
           if (t) offer(sz, c + 1, loc);
         }
       }
@@ -451,8 +493,9 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
     if (hostileAt(s, u.loc, team).length || regionTeam(s, u.loc) !== team) return "Troops can only board from territory you hold with no enemy units in it.";
     if (!unitsAt(s, to).some((x) => unitTeam(x) === team && x.type === "transport")) return `There is no friendly transport in ${nm(to)} to board.`;
     if (hostileAt(s, to, team).length && s.phase !== "combat_move") return `An enemy ship is in ${nm(to)}. Troops can board there only during the attack-move phase, which starts the sea battle.`;
-    const tt = unitsAt(s, to).filter((x) => unitTeam(x) === team && x.type === "transport" && freeSlot(s, x, "land"));
+    const tt = unitsAt(s, to).filter((x) => unitTeam(x) === team && x.type === "transport" && !x.offloaded && freeSlot(s, x, "land"));
     const f = tt.find((x) => !canBoardFrom(x, u.loc));
+    if (!tt.length && unitsAt(s, to).some((x) => unitTeam(x) === team && x.type === "transport" && x.offloaded)) return "Every transport there has already unloaded this turn, and a transport that has unloaded can't take on new troops.";
     if (tt.length && f) return `This transport already took troops from ${f.loadedFrom!.map(nm).join(" and ")} and has no movement left to call at another shore (each extra territory costs 1 movement).`;
     return `Every transport in ${nm(to)} is full.`;
   }

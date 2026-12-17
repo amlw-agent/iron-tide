@@ -6,7 +6,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RULES, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, isAttackMove, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
-  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, plannedOrders, describeOrder, stackKey, cargoText, moveLegs, unitById,
+  isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, boardingChoices, plannedOrders, describeOrder, stackKey, cargoText, moveLegs, unitById,
   OPTION_INFO, POWER_ABILITIES, type OptionKey, botChatter, visibleChat, teamOfPower,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo, type Session } from "./store";
@@ -63,6 +63,8 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
   const wide = useWide();
   const [sheet, setSheet] = useState<"panel" | "diary" | "report" | "chat" | "setup" | "rules" | null>(null);
   const [plan, setPlan] = useState<string | null>(null);
+  /** Two transports could take the picked cargo: the sea zone waiting for the player to choose which. */
+  const [boardAsk, setBoardAsk] = useState<string | null>(null);
   const [trail, setTrail] = useState(false);
   const [battleLoc, setBattleLoc] = useState<string | null>(null);
   const [build, setBuild] = useState(false);
@@ -173,7 +175,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
     return new Set(Object.keys(RULES.regions).filter((id) => !facilityBlock(game, id, game.active)));
   }, [game, human, build]);
 
-  const clearPick = () => { setPicked([]); setMode("move"); setPlan(null); };
+  const clearPick = () => { setPicked([]); setMode("move"); setPlan(null); setBoardAsk(null); };
   const onPick = (id: string) => {
     if (!human) { setSelected(id); return; }
     if (build && game.phase === "purchase") {
@@ -206,6 +208,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
     if (picked.length && targets.has(id)) {
       const isAttack = mode !== "uk" && (isAttackMove(game, pickedUnits, id) || (game.phase === "combat_move" && canRaid(game, pickedUnits, id)));
       if (isAttack) { setPlan(id); setSelected(id); return; }
+      if (mode !== "uk" && boardingChoices(game, pickedUnits, id).length) { setBoardAsk(id); setSelected(id); return; }
       const ok = mode === "uk"
         ? act({ type: "ukShip", unitId: picked[0]!, to: id })
         : act({ type: "move", unitIds: picked, to: id });
@@ -317,6 +320,17 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
                 {human && game.phase === "noncombat" && <AircraftList game={game} onFocus={(id) => setFocus({ id, n: Date.now() })} />}
                 {human && game.phase === "deploy" && <label className="trailtoggle"><input type="checkbox" checked={trail} onChange={(e) => setTrail(e.target.checked)} /> Show this turn's moves on the map</label>}
               </section>
+              {boardAsk && picked.length > 0 && (() => {
+                const ts = boardingChoices(game, pickedUnits, boardAsk);
+                if (!ts.length) return null;
+                return <section className="loc autoload">
+                  <h4>Load onto which transport?</h4>
+                  {ts.map((t) => <button key={t.id} onClick={() => { if (act({ type: "move", unitIds: picked, to: boardAsk, onto: t.id })) { const to = boardAsk; clearPick(); setSelected(to); } }}>
+                    Transport with {t.moves} movement left{cargoText(game, t) ? ` (carrying ${cargoText(game, t)})` : ""}
+                  </button>)}
+                  <button onClick={() => setBoardAsk(null)}>Cancel</button>
+                </section>;
+              })()}
               {plan && picked.length > 0 && (
                 <PlanCard game={game} picked={picked} to={plan} act={act} done={() => { clearPick(); setSelected(plan); }} cancel={() => setPlan(null)} />
               )}

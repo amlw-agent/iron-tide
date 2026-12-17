@@ -141,6 +141,9 @@ struct PanelVM: Decodable, Sendable {
     let unlanded: [Unlanded]?
     let location: Location?
     let plan: Plan?
+    struct BoardOption: Decodable, Sendable, Identifiable { let id, text: String }
+    struct BoardAsk: Decodable, Sendable { let name, cargo: String; let options: [BoardOption] }
+    let boardAsk: BoardAsk?
     let report: Report?
     struct PowerLuck: Decodable, Sendable, Identifiable { let power, name: String; let dice, hits: Int; let expected, luck: Double; var id: String { power } }
     let luck: [PowerLuck]?

@@ -3,9 +3,13 @@
 import SwiftUI
 
 extension GameVM {
-    /// The units that can move from the selected place, when the player is moving and no attack plan is open.
+    /// A card is waiting for an answer mid-move (attack plan, or which transport to load): layouts that keep the
+    /// panel closed while moving must open it.
+    var deciding: Bool { panel.plan != nil || panel.boardAsk != nil }
+
+    /// The units that can move from the selected place, when the player is moving and no card is waiting.
     var moveTray: PanelVM.Location? {
-        guard header.human, ["combat_move", "noncombat"].contains(header.phase), panel.plan == nil,
+        guard header.human, ["combat_move", "noncombat"].contains(header.phase), !deciding,
               let loc = panel.location, loc.canSelect || !ordersAt(loc.id).isEmpty else { return nil }
         return loc
     }

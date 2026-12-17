@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { facilityMap, regionTeam } from "./query";
+import { facilityMap, regionTeam, boardingChoices } from "./query";
 import { SEA_NAMES, idleAdvance, apply, autoLoadActions, autoLoadOptions, stackKey, cargoText, moveLegs, cancelOrder, cancelOrders, groupPlannedOrders, newGame, plannedOrders, plannedOrderOdds, reachable, isSea, RULES, type Action, type GameState } from "./index";
 
 const put = (s: GameState, type: any, owner: any, loc: string, moves: number) => {
@@ -276,5 +276,58 @@ describe("idleAdvance (confirm skipping an empty phase)", () => {
     const to = [...reachable(s, s.units[0]!).keys()].find((k) => !isSea(k))!;
     const r = play(s, [{ type: "move", unitIds: [a], to }]);
     expect(idleAdvance(r.game, r.history, r.acts)).toBeNull();
+  });
+});
+
+describe("boarding several transports in one sea zone", () => {
+  function zoneWith(n: number) {
+    const s = base("combat_move");
+    const coastsOf = (z: string) => Object.entries(RULES.regions).filter(([id, r]) => r.coast.includes(z) && s.owners[id] === "A").map(([id]) => id);
+    const zone = Object.keys(SEA_NAMES).find((z) => coastsOf(z).length >= 1)!;
+    const x = coastsOf(zone)[0]!;
+    const ts = Array.from({ length: n }, () => put(s, "transport", "A", zone, 2));
+    return { s, zone, x, ts };
+  }
+  const types = (g: GameState, t: string) => g.units.filter((u) => u.loadedOn === t).map((u) => u.type).sort();
+
+  it("2 infantry + artillery + tank fit onto 2 transports", () => {
+    const { s, zone, x, ts } = zoneWith(2);
+    const ids = ["infantry", "infantry", "artillery", "tank"].map((t) => put(s, t, "A", x, 2));
+    const g = apply(s, { type: "move", unitIds: ids, to: zone });
+    expect(g.units.filter((u) => ids.includes(u.id) && u.loadedOn).length).toBe(4);
+    for (const t of ts) expect(types(g, t).filter((k) => k !== "infantry").length).toBe(1);
+  });
+  it("1 infantry + 3 artillery fails, 3 infantry + 1 artillery works", () => {
+    const a = zoneWith(2);
+    const bad = ["infantry", "artillery", "artillery", "artillery"].map((t) => put(a.s, t, "A", a.x, 2));
+    expect(() => apply(a.s, { type: "move", unitIds: bad, to: a.zone })).toThrow();
+    const b = zoneWith(2);
+    const ok = ["infantry", "infantry", "infantry", "artillery"].map((t) => put(b.s, t, "A", b.x, 2));
+    const g = apply(b.s, { type: "move", unitIds: ok, to: b.zone });
+    expect(ok.every((id) => g.units.find((u) => u.id === id)!.loadedOn)).toBe(true);
+  });
+  it("a transport that already unloaded never takes cargo", () => {
+    const { s, zone, x, ts } = zoneWith(2);
+    const done = s.units.find((u) => u.id === ts[0])!; done.offloaded = true; done.moves = 0;
+    const ids = [put(s, "infantry", "A", x, 2), put(s, "infantry", "A", x, 2)];
+    const g = apply(s, { type: "move", unitIds: ids, to: zone });
+    expect(types(g, ts[0]!)).toEqual([]);
+    expect(types(g, ts[1]!)).toEqual(["infantry", "infantry"]);
+    expect(() => apply(s, { type: "move", unitIds: ids, to: zone, onto: ts[0] })).toThrow(/already unloaded/);
+    expect(autoLoadOptions(s, ts[0]!)).toEqual([]);
+  });
+  it("prefers the transport with movement left, and asks only when both could take it", () => {
+    const { s, zone, x, ts } = zoneWith(2);
+    s.units.find((u) => u.id === ts[0])!.moves = 0;
+    const one = [put(s, "infantry", "A", x, 2)];
+    const g = apply(s, { type: "move", unitIds: one, to: zone });
+    expect(types(g, ts[1]!)).toEqual(["infantry"]);
+    const u1 = (id: string) => s.units.find((u) => u.id === id)!;
+    s.units.find((u) => u.id === ts[0])!.moves = 1;
+    expect(boardingChoices(s, one.map(u1), zone).map((t) => t.id)).toEqual([ts[1], ts[0]]);
+    const tank = [put(s, "tank", "A", x, 2)];
+    s.units.find((u) => u.id === ts[0])!.loadedFrom = []; // fresh load room on both
+    put(s, "tank", "A", zone, 0); s.units[s.units.length - 1]!.loadedOn = ts[0];
+    expect(boardingChoices(s, tank.map(u1), zone).map((t) => t.id)).toEqual([]);
   });
 });
