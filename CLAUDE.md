@@ -8,7 +8,7 @@ Workflow details: [CONTRIBUTING.md](CONTRIBUTING.md). Parity list: [docs/PARITY.
 1. One rules engine (`packages/engine`) is the single source of truth. Rule or mechanic changes never go in UI layers.
 2. Shared design tokens (`packages/design/tokens.json`, built with `pnpm tokens`) feed both platforms. Same look everywhere; layouts and gestures are native to each device (browser, iPhone, iPad, foldable iPhone).
 3. Shared recorded scenarios (`packages/scenarios`) must replay identically on web and iOS. A mismatch fails CI.
-4. Every new mechanic ships with web and iOS UI in the same change, or is logged in `docs/PARITY.md`, which must be clear before a release. CI builds both apps.
+4. Every new mechanic ships with web and iOS UI in the same change, or is logged in `docs/PARITY.md`, which must be clear before a release. Web CI (Linux) runs the shared parity checks; the iOS gate is the local Mac simulator check (`scripts/ci-ios.sh`, which also produces the iPhone and iPad screenshots) before merge.
 5. Prototype gameplay on web first; bring iOS to match in the same cycle.
 
 ## Every PR

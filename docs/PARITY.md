@@ -13,8 +13,9 @@ recorded behaviour are shared. Only the layout and the gestures are native to ea
    geometry already come from the web sources through `build-assets.mjs`. Layouts and gestures stay native.
 3. **Shared recorded scenarios.** `packages/scenarios/scenarios/*.json` are recorded games (a seed, the toggles, the
    exact actions played and the engine state digest at checkpoints). The web test suite replays them in Node, the
-   iOS test suite replays them in JavaScriptCore, and CI replays the shipped iOS bundle on Linux too. All must
-   produce the same digests. A mismatch fails CI.
+   iOS test suite replays them in JavaScriptCore, and web CI replays the shipped iOS bundle in Node on Linux too. All must
+   produce the same digests. A mismatch fails CI. The Swift build, tests and iPhone/iPad screenshots are the local Mac
+   simulator check (`scripts/ci-ios.sh`) run before merge, not a GitHub job.
 4. **Parity per change.** A new mechanic ships with both web and iOS UI in the same change, or it is logged below.
    The list must be empty (or each entry explicitly accepted by John) before a release.
 5. **Web first, iOS in the same cycle.** Mechanics are prototyped and play-tested on the web preview. The iOS app is
@@ -30,7 +31,7 @@ recorded behaviour are shared. Only the layout and the gestures are native to ea
 | `pnpm ios:assets` + `git diff` | iOS engine bundle committed stale |
 | `check-bundle.mjs` | the iOS bundle (and its JavaScriptCore `structuredClone` shim) diverging from the web engine |
 | `xcodebuild test` on iPhone and iPad simulators | iOS build, bridge and `testRecordedScenariosMatchTheWeb` |
-| screenshots | browser, iPad (both orientations), iPhone, foldable on web; iPhone and iPad on iOS. Uploaded as build artifacts for visual review |
+| screenshots | browser, iPad (both orientations), iPhone, foldable on web; iPhone and iPad on iOS. Web ones are uploaded as CI artifacts; iOS ones come from the local `scripts/ci-ios.sh` run |
 
 Run the platform-independent part locally with `pnpm parity`.
 
