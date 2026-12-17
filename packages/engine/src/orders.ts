@@ -1,7 +1,7 @@
 import { apply, simulateBattle } from "./engine";
 import { EngineError } from "./types";
 import { RULES, SEA_NAMES, isSea, coastRegions, regionCoast } from "./data";
-import { landsAfterSeaBattle, cargoFits, cargoOf, carrierCap, def, hostileAt, powerTeam, reachable, regionTeam, unitById, unitTeam } from "./query";
+import { landsAfterSeaBattle, cargoFits, cargoOf, carrierCap, def, hostileAt, isShellShip, powerTeam, reachable, regionTeam, unitById, unitTeam } from "./query";
 import type { Action, GameState, Phase, PowerId, Team, Unit } from "./types";
 
 /** Orders a player can plan and later cancel one by one. Fights and research roll dice and can never be taken back. */
@@ -41,7 +41,7 @@ export function plannedOrders(history: GameState[], acts: Action[], phase: Phase
     const units = ids.map((id) => before.units.find((u) => u.id === id)).filter(Boolean) as Unit[];
     const o: PlannedOrder = { index, act, units };
     if (act.type === "move") Object.assign(o, chainOf(before, history[index + 1] ?? current, act, units));
-    if (act.type === "move" && !act.raid && !o.chain && units[0] && hostileAt(before, act.to, unitTeam(units[0]) as Team).length) o.attack = act.to;
+    if (act.type === "move" && !act.raid && !o.chain && units[0] && !(!isSea(act.to) && units.every(isShellShip)) && hostileAt(before, act.to, unitTeam(units[0]) as Team).length) o.attack = act.to;
     if (o.chain?.role === "unload" && landsAfterSeaBattle(before, units)) o.seaFirst = true;
     out.push(o);
   });
@@ -78,6 +78,7 @@ export function plannedOrderOdds(orders: PlannedOrder[], history: GameState[], c
     const a = o.act, first = o.units[0], before = history[o.index];
     if (a.type !== "move" || a.raid || !first || !before) continue;
     if (o.chain?.role === "load") continue;
+    if (!isSea(a.to) && o.units.length && o.units.every(isShellShip)) continue; // shelling starts no battle
     if (!hostileAt(before, a.to, unitTeam(first) as Team).length) continue;
     if (!byPlace.has(a.to)) {
       let r: OrderOdds | null = null;
@@ -212,6 +213,7 @@ export function describeOrder(o: PlannedOrder): { text: string; sub: string } {
   switch (a.type) {
     case "move": {
       const route = `${place(o.units[0]?.loc ?? "")} → ${place(a.to)}`;
+      if (!isSea(a.to) && o.units.length && o.units.every(isShellShip)) return { text: `Shell ${place(a.to)} with ${tally(o.units)}`, sub: `from ${place(o.units[0]?.loc ?? "")}, in a landing only` };
       if (o.chain?.role === "load") return { text: `Load ${tally(o.units)}`, sub: `from ${place(o.units[0]?.loc ?? "")}` };
       if (o.chain?.role === "sail") return { text: o.aboard ? `Sail with ${o.aboard} aboard` : "Sail empty", sub: route };
       if (o.chain?.role === "unload") return { text: `${o.assault ? "Land (assault)" : "Land"} ${tally(o.units)}`, sub: `onto ${place(a.to)}${o.seaFirst ? ", after the sea battle is won" : ""}` };
