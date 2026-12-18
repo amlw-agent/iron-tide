@@ -10,11 +10,14 @@ struct CoverView: View {
     @Binding var sheet: GameView.Sheet?
     /// The player's own choice to open or close the card; nil follows the phase.
     @State private var cardChoice: Bool?
+    @State private var cardHeight: CGFloat = 0
 
     private var h: Header { game.header }
     private var moving: Bool { h.human && ["combat_move", "noncombat"].contains(h.phase) }
-    /// Moving is done on the map, so the card stays out of the way unless there is something to decide.
-    private var cardOpen: Bool { game.deciding || h.winner != nil || (cardChoice ?? !moving) }
+    /// The card opens by itself only for a real decision: a battle, a purchase, a deployment, research, or a pending
+    /// plan or question (retreat, boarding). Moving, waiting and bot turns leave the map clear; Orders reopens it.
+    private var decisionPhase: Bool { h.human && ["research", "purchase", "deploy", "combat"].contains(h.phase) }
+    private var cardOpen: Bool { game.deciding || h.winner != nil || (cardChoice ?? decisionPhase) }
     private var tray: PanelVM.Location? { game.moveTray }
 
     var body: some View {
@@ -29,7 +32,7 @@ struct CoverView: View {
 
                 VStack(spacing: 8) {
                     topRow
-                    if let online = game.online { OnlineBanner(store: store, online: online) }
+                    if let online = game.online { OnlineBanner(store: store, online: online, compact: true).frame(maxWidth: .infinity, alignment: .leading) }
                     Spacer(minLength: 0)
                     HStack(alignment: .bottom, spacing: 8) {
                         if let tray { MoveTray(store: store, loc: tray, orders: game.ordersAt(tray.id), onOrders: { withAnimation(.snappy) { cardChoice = true } }) }
@@ -41,13 +44,19 @@ struct CoverView: View {
                 .padding(.trailing, cardOpen ? cardWidth : 0)
 
                 if cardOpen {
-                    ScrollView { PanelView(store: store, game: game, showsLocation: !moving, showsReports: false, onReport: { sheet = .report }).padding(8) }
-                        .frame(width: cardWidth)
-                        .background(Theme.ink2.opacity(0.97), ignoresSafeAreaEdges: [.top, .bottom, .trailing])
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    ScrollView { PanelView(store: store, game: game, showsLocation: !moving, showsReports: false, onReport: { sheet = .report })
+                        .padding(8)
+                        .background(GeometryReader { g in Color.clear.preference(key: CardHeightKey.self, value: g.size.height) }) }
+                        .onPreferenceChange(CardHeightKey.self) { cardHeight = $0 }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .frame(width: cardWidth, height: min(cardHeight, geo.size.height - safe.top - safe.bottom - 64))
+                        .background(Theme.ink2.opacity(0.94), in: .rect(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line.opacity(0.6)))
                         .gesture(DragGesture(minimumDistance: 24).onEnded { v in
                             if v.translation.width > 60, !game.deciding, h.winner == nil { withAnimation(.snappy) { cardChoice = false } }
                         })
+                        .padding(.trailing, 8 + safe.trailing).padding(.top, safe.top + 56)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .transition(.move(edge: .trailing))
                 }
             }
@@ -93,4 +102,9 @@ struct CoverView: View {
         return EndTurnButton(title: h.phase == "combat_move" ? "Go to combat" : "Finish moves",
                              warning: unlanded.isEmpty ? nil : "Lose \(unlanded.count) aircraft") { store.send(["kind": "endPhase"]) }
     }
+}
+
+private struct CardHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

@@ -258,12 +258,19 @@ extension OnlineListView {
 struct OnlineBanner: View {
     let store: GameStore
     let online: OnlineVM
+    /// One line for the folded phone's cover screen: who, and the soft limit.
+    var compact = false
 
     private var deadline: String? {
         online.deadline.map { Date(timeIntervalSince1970: $0 / 1000).formatted(.dateTime.weekday(.abbreviated).hour().minute()) }
     }
 
     private var text: String {
+        if compact {
+            if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent")" + (deadline.map { " · limit \($0)" } ?? "") }
+            if online.holdsTurn { return "Your turn" + (deadline.map { " · play by \($0)" } ?? "") }
+            return "Online game finished"
+        }
         if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent") (\(w.power))" + (deadline.map { ". Soft limit \($0)." } ?? ".") }
         if online.holdsTurn { return "Your turn" + (deadline.map { ". Please play by \($0)." } ?? ".") }
         return "Online game finished."
@@ -272,7 +279,7 @@ struct OnlineBanner: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "person.2.wave.2").font(.caption)
-            Text(text).font(.caption).lineLimit(2).minimumScaleFactor(0.85)
+            Text(text).font(.caption).lineLimit(compact ? 1 : 2).minimumScaleFactor(0.85)
             Spacer(minLength: 4)
             if store.online.sendFailed {
                 Button("Retry") { store.online.retry() }.font(.caption.weight(.bold)).buttonStyle(.brass)

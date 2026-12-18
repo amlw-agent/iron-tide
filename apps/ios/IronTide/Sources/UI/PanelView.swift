@@ -76,7 +76,12 @@ struct PanelView: View {
 
     // MARK: - Phase
 
-    private var phaseCard: some View {
+    @ViewBuilder private var phaseCard: some View {
+        // nothing to show (an online opponent's turn) would be an empty box
+        if game.header.bot || game.header.canUndo || game.header.human { phaseCardBody }
+    }
+
+    private var phaseCardBody: some View {
         Card {
             if game.header.bot || game.header.canUndo { HStack {
                 if game.header.bot { ProgressView().controlSize(.small); Text("\(game.header.name) is moving…").font(.caption).foregroundStyle(Theme.dim) }
@@ -114,15 +119,19 @@ struct PanelView: View {
             Button { store.send(["kind": "endPhase"]) } label: { Text("Done buying").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
             Text("Bought \(shop.reserve) of \(shop.capacity) · \(shop.room) more can be deployed").font(.caption).foregroundStyle(Theme.dim)
             ForEach(shop.rows) { row in
-                HStack(spacing: 8) {
-                    PieceIcon(owner: game.header.active, type: row.unit)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(row.label).font(.subheadline.weight(.medium))
-                        Text("\(row.cost)\(Coin.glyph) · \(row.stats)").font(.caption2).foregroundStyle(Theme.dim)
+                // wide: one line; in a narrow card (the folded Duo's) the stepper drops under the name
+                let step = stepper(count: row.count, minus: row.count > 0, plus: row.canBuy, name: row.label,
+                                   down: { store.send(["kind": "unbuy", "unit": row.unit]) }, up: { store.send(["kind": "buy", "unit": row.unit]) })
+                let name = VStack(alignment: .leading, spacing: 0) {
+                    Text(row.label).font(.subheadline.weight(.medium))
+                    Text("\(row.cost)\(Coin.glyph) · \(row.stats)").font(.caption2).foregroundStyle(Theme.dim)
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { PieceIcon(owner: game.header.active, type: row.unit); name.fixedSize(); Spacer(minLength: 4); step }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) { PieceIcon(owner: game.header.active, type: row.unit); name }
+                        HStack { Spacer(minLength: 0); step }
                     }
-                    Spacer(minLength: 4)
-                    stepper(count: row.count, minus: row.count > 0, plus: row.canBuy, name: row.label,
-                            down: { store.send(["kind": "unbuy", "unit": row.unit]) }, up: { store.send(["kind": "buy", "unit": row.unit]) })
                 }
             }
             Text("Industrial facilities").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim).padding(.top, 6)
