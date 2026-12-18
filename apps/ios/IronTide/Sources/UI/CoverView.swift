@@ -20,7 +20,7 @@ struct CoverView: View {
     var body: some View {
         GeometryReader { geo in
             let safe = geo.safeAreaInsets
-            let cardWidth = min(290, geo.size.width * 0.48)
+            let cardWidth = min(260, geo.size.width * 0.40)
             let covered = UIEdgeInsets(top: safe.top + 52, left: safe.leading, bottom: safe.bottom,
                                        right: safe.trailing + (cardOpen ? cardWidth : 0))
             ZStack {
@@ -41,10 +41,14 @@ struct CoverView: View {
                 .padding(.trailing, cardOpen ? cardWidth : 0)
 
                 if cardOpen {
-                    ScrollView { PanelView(store: store, game: game, showsLocation: !moving, onReport: { sheet = .report }).padding(8) }
+                    ScrollView { PanelView(store: store, game: game, showsLocation: !moving, showsReports: false, onReport: { sheet = .report }).padding(8) }
                         .frame(width: cardWidth)
                         .background(Theme.ink2.opacity(0.97), ignoresSafeAreaEdges: [.top, .bottom, .trailing])
                         .frame(maxWidth: .infinity, alignment: .trailing)
+                        .gesture(DragGesture(minimumDistance: 24).onEnded { v in
+                            if v.translation.width > 60, !game.deciding, h.winner == nil { withAnimation(.snappy) { cardChoice = false } }
+                        })
+                        .transition(.move(edge: .trailing))
                 }
             }
             .foregroundStyle(Theme.text)

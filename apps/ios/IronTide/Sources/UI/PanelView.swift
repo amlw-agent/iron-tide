@@ -7,6 +7,8 @@ struct PanelView: View {
     let game: GameVM
     /// Off where units are picked somewhere else, such as the cover screen's tray.
     var showsLocation = true
+    /// Luck of the war and the last battle are report content; the cover screen keeps them in the war report.
+    var showsReports = true
     /// Opens the war report sheet once the war is over.
     var onReport: (() -> Void)? = nil
     @State private var reportWar: FinishedWar?
@@ -20,7 +22,7 @@ struct PanelView: View {
                 if showsLocation, prefersLocationFirst, let loc = game.panel.location { locationCard(loc); phaseCard }
                 else { phaseCard; if showsLocation, let loc = game.panel.location { locationCard(loc) } }
             }
-            if let luck = game.panel.luck, !luck.isEmpty {
+            if showsReports, let luck = game.panel.luck, !luck.isEmpty {
                 Card {
                     Text("LUCK OF THE WAR").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
                     ForEach(luck) { l in
@@ -35,7 +37,7 @@ struct PanelView: View {
                     }
                 }
             }
-            if let r = game.panel.report {
+            if showsReports, let r = game.panel.report {
                 Card {
                     Text("LAST BATTLE · \(r.name)").font(.caption.weight(.semibold)).foregroundStyle(Theme.dim)
                     ForEach(Array(r.lines.enumerated()), id: \.offset) { Text($0.element).font(.caption).foregroundStyle(Theme.dim) }
