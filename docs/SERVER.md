@@ -88,12 +88,15 @@ Manual deploy of the working tree:
   `/friends/:id`, `/blocks/:id`. Game, invite, session and report ids are kept.
 - Without a mail provider, mail is recorded in the `outbox` table and the log says only `[mail:outbox] recorded #<id>
   (<category>)`: never the address, subject (it can hold a sign-in code) or body.
-- The client IP is used in memory for rate limiting and never stored by our code. It is the right-most X-Forwarded-For entry,
-  the one Railway's edge appends (`trustRailwayEdge` in `index.ts`: only the connected peer is trusted). The edge keeps
-  whatever the client sent before its own entry, so trusting every hop would let a client choose its address and dodge
-  every per-address limit, sign-in included. Railway publishes no address range for the edge, so the trust is by
-  position. If Railway ever adds a second proxy that appends to X-Forwarded-For, every request would appear to come
-  from that proxy and share one bucket: check the limits after any Railway networking change.
+- The client IP is used in memory for rate limiting and never stored by our code. It is Railway's `X-Real-IP` header,
+  which Railway documents as the client's remote IP (`clientAddress` in `clientaddr.ts`); `req.ip` (the right-most
+  X-Forwarded-For entry, `trustRailwayEdge` in `index.ts`) is only the fallback when that header is missing or isn't one
+  address. On staging (19 Dec 2026) the right-most X-Forwarded-For entry was a rotating Railway-internal address, so
+  keying on it put every player into a few shared buckets. Check after any Railway networking change: one client's
+  `x-ratelimit-remaining` must count down 9, 8, 7 on `/auth/login`, and a client-sent `X-Real-IP` or `X-Forwarded-For`
+  must not reset it.
+- Sign-in (`/auth/email/start`, `/auth/email/verify`, `/auth/login`) also has a per-email limit, in memory only
+  (`AUTH_EMAIL_RATE_LIMIT_PER_MIN`, default 10), so one account can't be tried from many addresses.
 - Railway's edge, outside our code, records every request in the project's HTTP logs (`railway logs --http`): client
   IP, user agent, host, method, path, status, timings, byte counts, edge region and request id. Treat its `path` as if
   it includes the query string. So no route may put a token, an email address or another secret in the path or query:

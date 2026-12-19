@@ -2,6 +2,7 @@
 // (buildGroups: 2 to 5 players, each playing a fixed set of powers, the host's group first). Each group's powers are
 // seats; a player joining takes every seat of one group.
 import crypto from "node:crypto";
+import { clientAddress } from "./clientaddr";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { RULES, buildGroups, type PowerId } from "@game/engine";
 import type pg from "pg";
@@ -41,7 +42,7 @@ async function playerKey(req: FastifyRequest): Promise<string> {
     const { rows: [s] } = await pool.query("select user_id from sessions where access_hash = $1 and access_expires_at > now()", [hash]);
     if (s) return `user:${s.user_id}`;
   }
-  return `ip:${req.ip}`;
+  return `ip:${clientAddress(req)}`;
 }
 /** The most lobbies GET /lobbies/open returns, newest first. */
 export const OPEN_LOBBIES_CAP = 50;
@@ -315,7 +316,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
    * can pick a side. At most OPEN_LOBBIES_CAP, newest first (no paging: neither app shows more).
    * Its own limits instead of the global one: per player (OPEN_LOBBIES_PER_MIN) and a looser one per address.
    */
-  const ipBackstop = app.createRateLimit({ max: OPEN_LOBBIES_PER_IP_PER_MIN(), timeWindow: "1 minute", keyGenerator: (req) => `open-lobbies-ip:${req.ip}` });
+  const ipBackstop = app.createRateLimit({ max: OPEN_LOBBIES_PER_IP_PER_MIN(), timeWindow: "1 minute", keyGenerator: (req) => `open-lobbies-ip:${clientAddress(req)}` });
   app.get("/lobbies/open", {
     config: { rateLimit: { max: OPEN_LOBBIES_PER_MIN(), timeWindow: "1 minute", keyGenerator: playerKey, errorResponseBuilder: tooMany } },
     onRequest: async (req, reply) => {

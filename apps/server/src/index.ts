@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { clientAddress } from "./clientaddr";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import { LOCK, exclusively, migrate, pool } from "./db";
@@ -34,7 +35,8 @@ function corsOrigins(): true | string[] {
  * Trusting hop 0 only makes req.ip that right-most entry. Railway publishes no stable address range for its edge, so
  * this trusts the connected peer by position, not by address (Fastify ignores a bare hop count: it fails closed).
  * If Railway ever puts a second proxy that appends to X-Forwarded-For between the edge and us, req.ip would become
- * that proxy's address and every player would share one bucket; see docs/SERVER.md.
+ * that proxy's address and every player would share one bucket; see docs/SERVER.md. Staging showed exactly that, so the
+ * rate limits now key on Railway's X-Real-IP instead (clientAddress in clientaddr.ts); req.ip is only its fallback.
  */
 export const trustRailwayEdge = (_address: string, hop: number) => hop === 0;
 
@@ -60,8 +62,8 @@ export async function buildApp(opts: { logStream?: { write(line: string): void }
     max: Number(process.env.RATE_LIMIT_PER_MIN ?? 300),
     timeWindow: "1 minute",
     allowList: (req) => req.url === "/health" || req.url === "/privacy" || req.url === "/community" || (!!webDir && isWebFile(req.url)),
-    // The client address (from X-Forwarded-For behind the proxy). Kept in memory only, never logged or stored.
-    keyGenerator: (req) => { try { return req.ip; } catch { return "unknown"; } },
+    // The client address (Railway's X-Real-IP; see clientaddr.ts). Kept in memory only, never logged or stored.
+    keyGenerator: clientAddress,
   });
   app.get("/health", async (_req, reply) => {
     try { await pool.query("select 1"); return { ok: true }; }

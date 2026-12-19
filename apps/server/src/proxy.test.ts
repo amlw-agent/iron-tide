@@ -8,6 +8,7 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://game:gam
 process.env.AUTH_RATE_LIMIT_PER_MIN = "5";
 const { buildApp, trustRailwayEdge } = await import("./index");
 const { migrate, pool } = await import("./db");
+const { clientAddress } = await import("./clientaddr");
 
 const EDGE = "100.64.12.34"; // the socket peer: Railway's edge (its range isn't published and may change)
 const CLIENT = "203.0.113.7"; // what the edge appended: the real client
@@ -66,5 +67,37 @@ describe("the real app", () => {
     expect(statuses.slice(5)).toEqual([429, 429]);
     const other = await app.inject({ method: "POST", url: "/auth/email/start", remoteAddress: EDGE, headers: { "x-forwarded-for": "203.0.113.99" }, payload: { email: "px-other@lb.dev" } });
     expect(other.statusCode).toBe(200); // another client behind the same edge has its own bucket
+  });
+});
+
+// Staging (19 Dec 2026): behind the real edge the right-most X-Forwarded-For entry was a rotating Railway-internal
+// address, so one client landed in several buckets shared with everyone. Rate limits now key on X-Real-IP, which
+// Railway documents as the client's remote IP; req.ip is only the fallback.
+describe("X-Real-IP", () => {
+  async function keyed() {
+    const app = Fastify({ trustProxy: trustRailwayEdge });
+    await app.register(rateLimit, { global: true, max: 3, timeWindow: "1 minute", keyGenerator: clientAddress });
+    app.get("/k", async (req) => ({ k: clientAddress(req) }));
+    await app.ready();
+    return app;
+  }
+  const hit = (app: Awaited<ReturnType<typeof keyed>>, peer: string, headers: Record<string, string>) =>
+    app.inject({ method: "GET", url: "/k", remoteAddress: peer, headers });
+
+  it("one client behind rotating internal hops stays in one bucket", async () => {
+    const app = await keyed();
+    const statuses: number[] = [];
+    for (let i = 0; i < 5; i++) statuses.push((await hit(app, `10.0.0.${i}`, { "x-real-ip": CLIENT, "x-forwarded-for": `${CLIENT}, 10.1.0.${i}` })).statusCode);
+    expect(statuses).toEqual([200, 200, 200, 429, 429]);
+    expect((await hit(app, "10.0.0.9", { "x-real-ip": "203.0.113.99" })).statusCode).toBe(200); // another client: own bucket
+    await app.close();
+  });
+  it("falls back to req.ip when X-Real-IP is missing or not one address", async () => {
+    const app = await keyed();
+    expect((await hit(app, EDGE, {})).json().k).toBe(EDGE);
+    expect((await hit(app, EDGE, { "x-real-ip": "203.0.113.7, 198.51.100.1" })).json().k).toBe(EDGE);
+    expect((await hit(app, EDGE, { "x-real-ip": "not-an-ip" })).json().k).toBe(EDGE);
+    expect((await hit(app, EDGE, { "x-real-ip": " 2001:db8::1 " })).json().k).toBe("2001:db8::1");
+    await app.close();
   });
 });

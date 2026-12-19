@@ -1,6 +1,6 @@
 // Accounts: sign-in (Apple, Google, emailed code, legacy password), sessions per device, the account itself,
 // account deletion and the player's profile of finished wars.
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type pg from "pg";
 import { POWERS, RULES, type GameState, type PowerId, type Team } from "@game/engine";
 import { makeFinishedWar, pickViewer, summarize, type FinishedWar } from "@game/warbook";
@@ -35,6 +35,16 @@ async function need(req: FastifyRequest) {
 }
 
 export function registerAccountRoutes(app: FastifyInstance) {
+  /**
+   * A second sign-in limit per email address (in memory only), on top of the per-address one: one account can't be tried
+   * from many addresses, and players who share an address aren't all held back by one of them.
+   */
+  const perEmail = app.createRateLimit({ max: Number(process.env.AUTH_EMAIL_RATE_LIMIT_PER_MIN ?? 10), timeWindow: "1 minute",
+    keyGenerator: (req) => `auth-email:${String((req.body as { email?: unknown } | undefined)?.email ?? "").trim().toLowerCase()}` });
+  const emailLimited = async (req: FastifyRequest, reply: FastifyReply) => {
+    const r = await perEmail(req);
+    if (!r.isAllowed && r.isExceeded) { reply.header("retry-after", r.ttlInSeconds); throw new AuthError(429, "Too many tries for this email. Wait a minute and try again."); }
+  };
   /** What the sign-in screen can offer. Client ids are public by design. */
   app.get("/auth/config", async () => {
     const c = providerConfig();
@@ -44,7 +54,8 @@ export function registerAccountRoutes(app: FastifyInstance) {
   });
 
   app.post("/auth/email/start", { config: { rateLimit: authLimit() }, schema: body(["email"], { email: { type: "string", maxLength: 254 } }) },
-    async (req: FastifyRequest<{ Body: { email: string } }>) => {
+    async (req: FastifyRequest<{ Body: { email: string } }>, reply: FastifyReply) => {
+      await emailLimited(req, reply);
       const email = req.body.email.trim().toLowerCase();
       if (!EMAIL_RE.test(email)) throw new AuthError(400, "Enter a valid email");
       if (mailer.name === "outbox" && process.env.NODE_ENV === "production") throw new AuthError(503, "Email sign-in isn't available yet. Use Sign in with Apple.");
@@ -55,7 +66,8 @@ export function registerAccountRoutes(app: FastifyInstance) {
     });
 
   app.post("/auth/email/verify", { config: { rateLimit: authLimit() }, schema: body(["email", "code"], { email: { type: "string", maxLength: 254 }, code: { type: "string", maxLength: 10 }, device }) },
-    async (req: FastifyRequest<{ Body: { email: string; code: string; device?: DeviceInfo } }>) => {
+    async (req: FastifyRequest<{ Body: { email: string; code: string; device?: DeviceInfo } }>, reply: FastifyReply) => {
+      await emailLimited(req, reply);
       const email = req.body.email.trim().toLowerCase();
       if (!(await consumeEmailCode(email, req.body.code))) throw new AuthError(401, "That code is wrong or has expired. Ask for a new one.");
       const { user, created } = await accountFor({ provider: "email", subject: email, email, emailVerified: true });
@@ -159,7 +171,8 @@ export function registerAccountRoutes(app: FastifyInstance) {
 
   /** Legacy: accounts created with a password before Apple/Google/email-code sign-in. No new password accounts. */
   app.post("/auth/login", { config: { rateLimit: authLimit() }, schema: body(["email", "password"], { email: { type: "string", maxLength: 254 }, password: { type: "string", maxLength: 200 }, device }) },
-    async (req: FastifyRequest<{ Body: { email: string; password: string; device?: DeviceInfo } }>) => {
+    async (req: FastifyRequest<{ Body: { email: string; password: string; device?: DeviceInfo } }>, reply: FastifyReply) => {
+      await emailLimited(req, reply);
       const { rows } = await pool.query(`select ${USER_COLS}, u.pass_hash from users u where u.email = $1`, [req.body.email.trim().toLowerCase()]);
       if (!rows[0] || !verifyPassword(req.body.password, rows[0].pass_hash)) throw new AuthError(401, "Wrong email or password");
       const { pass_hash: _, ...user } = rows[0];

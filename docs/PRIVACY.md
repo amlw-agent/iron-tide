@@ -115,8 +115,9 @@ and which outside services handle it.
 - **Your record.** Finished online wars are added to your profile. When you first sign in, the wars already on your device
   (results only, not the report documents) are copied to your account once.
 - **IP addresses and request logs.** The server uses your IP address in memory to limit how many requests one address can
-  make (the Open games list is limited per signed-in account instead, with a looser per-address limit as a backstop).
-  Our server code does not write it to the database or to its own logs, which record only the request method, path,
+  make (the Open games list is limited per signed-in account instead, with a looser per-address limit as a backstop). Sign-in is
+  also limited per email address, counted in memory only and forgotten after a minute.
+  Our server code does not write your IP address to the database or to its own logs, which record only the request method, path,
   result, a request number and how long it took (paths that would contain a push token or another player's account id are logged without it). Separately,
   our hosting provider, Railway, records every request that reaches the server in our project's request logs: your IP
   address, your browser's or app's user agent, the address requested (path), the result, timing and size. Railway keeps
