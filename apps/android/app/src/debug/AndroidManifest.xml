@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Cleartext HTTP to local dev / emulator host (10.0.2.2) is permitted in debug builds only. -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>
