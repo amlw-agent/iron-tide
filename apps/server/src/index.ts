@@ -9,6 +9,10 @@ import { registerSafetyRoutes } from "./safety";
 import { registerLobbyRoutes } from "./lobby";
 import { registerAnalyticsRoutes } from "./analytics";
 import { registerPushRoutes } from "./push";
+import fastifyStatic from "@fastify/static";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** CORS_ORIGINS: comma-separated list of allowed browser origins. Unset (dev, tests) allows any origin. */
 function corsOrigins(): true | string[] {
@@ -18,6 +22,8 @@ function corsOrigins(): true | string[] {
 
 export async function buildApp() {
   const app = Fastify({
+    // The web app calls the API under /api (same origin as the page); the routes themselves live at the root.
+    rewriteUrl: (req) => { const u = req.url ?? "/"; return u === "/api" || u.startsWith("/api/") || u.startsWith("/api?") ? u.slice(4) || "/" : u; },
     // Behind Railway's proxy: take the client address from X-Forwarded-For, used only in memory for rate limits.
     trustProxy: true,
     logger: process.env.NODE_ENV === "test" ? false : {
@@ -33,7 +39,7 @@ export async function buildApp() {
     global: true,
     max: Number(process.env.RATE_LIMIT_PER_MIN ?? 300),
     timeWindow: "1 minute",
-    allowList: (req) => req.url === "/health",
+    allowList: (req) => req.url === "/health" || (!!webDir && isWebFile(req.url)),
     // The client address (from X-Forwarded-For behind the proxy). Kept in memory only, never logged or stored.
     keyGenerator: (req) => { try { return req.ip; } catch { return "unknown"; } },
   });
@@ -48,8 +54,17 @@ export async function buildApp() {
   registerAnalyticsRoutes(app);
   registerPushRoutes(app);
   await registerRealtime(app);
+  // The web app itself (apps/web/dist), when this server is built with it (the Docker image is).
+  if (webDir) await app.register(fastifyStatic, { root: webDir, wildcard: false, index: ["index.html"], maxAge: "1h" });
   return app;
 }
+
+/** Where the built web app is, if this server serves it: WEB_DIR, or ./web beside the bundle. */
+const webDir = (() => {
+  const dir = process.env.WEB_DIR ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "web");
+  return process.env.NODE_ENV !== "test" && fs.existsSync(path.join(dir, "index.html")) ? dir : null;
+})();
+const isWebFile = (url: string) => url === "/" || url.startsWith("/?") || /^\/(assets|battle2d|pieces|tex|glyphs|env|models)\//.test(url) || /^\/[\w.-]+\.(html|ico|png|svg|webmanifest|txt)$/.test(url);
 
 async function main() {
   const cmd = process.argv[2];
