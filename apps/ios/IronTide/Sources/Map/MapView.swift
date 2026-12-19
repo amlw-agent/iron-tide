@@ -19,8 +19,11 @@ struct MapView: UIViewRepresentable {
         v.onTap = { [weak store] loc in store?.tap(loc) }
         v.onOrder = { [weak store] from, to in store?.send(["kind": "order", "from": from, "to": to]) }
         // read live by the accessibility getters below: SwiftUI's .accessibilityHidden on the game screen does not reach
-        // this UIKit view, and updateUIView is not re-run when the battle board opens
-        v.underBattle = { [weak store] in store.map { RootView.battleCoversGame(battle: $0.game?.battle != nil, replay: $0.replay != nil) } ?? false }
+        // this UIKit view, and updateUIView is not re-run when the battle board or a dialog opens
+        v.underBattle = { [weak store] in
+            store.map { RootView.battleCoversGame(battle: $0.game?.battle != nil, replay: $0.replay != nil)
+                || GameView.dialogCoversGame($0.game, sharing: $0.online.sharing) } ?? false
+        }
         return v
     }
 
@@ -36,7 +39,8 @@ struct MapView: UIViewRepresentable {
 }
 
 final class AtlasView: MTKView, UIGestureRecognizerDelegate {
-    /// True while the battle board or a battle scene covers the game: the map then leaves the accessibility tree
+    /// True while the battle board, a battle scene or one of the game's dialogs (GameView.dialogCoversGame) covers the
+    /// game: the map then leaves the accessibility tree
     /// (VoiceOver, XCUITest), like the SwiftUI game screen RootView hides. Read live: SwiftUI's host lists this view
     /// as a child whatever its flags say, and caches nothing here, so the label goes too (gate log for 309c21b).
     var underBattle: () -> Bool = { false }

@@ -7,6 +7,33 @@ import XCTest
 final class BattleBoardModalUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
+    /// The purchase confirmation ("Buy nothing this turn?"): with it up, only the dialog is in the tree (not the map,
+    /// Done buying or the shop's steppers behind it), its buttons take real taps, and Go back brings the game back.
+    func testNothingBehindThePurchaseConfirmationIsReachable() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "solo"]
+        app.launch()
+        let done = app.buttons["Done buying"], skip = app.buttons["Skip purchase"]
+        // research first: skip it (and its confirmation) through the buttons, until the purchase step's Done buying shows
+        for _ in 0..<6 where !done.exists {
+            for label in ["Skip", "Continue"] where app.buttons[label].exists { app.buttons[label].tap(); break }
+            _ = done.waitForExistence(timeout: 3)
+        }
+        try XCTSkipUnless(done.waitForExistence(timeout: 10), "did not reach the purchase step through the panel on this layout")
+        let map = app.descendants(matching: .any)["World map"]
+        XCTAssertTrue(map.exists, "control: the map is in the tree while nothing covers it")
+        done.tap()
+        XCTAssertTrue(skip.waitForExistence(timeout: 5), "the purchase confirmation opens when nothing was bought")
+        XCTAssertFalse(map.exists, "VoiceOver could reach the map behind the purchase confirmation")
+        XCTAssertFalse(done.exists, "VoiceOver could reach Done buying behind the purchase confirmation")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More '")).count, 0, "VoiceOver could reach the shop's steppers behind the purchase confirmation")
+        let back = app.buttons["Go back"]
+        XCTAssertTrue(skip.isHittable && back.isHittable, "the dialog's own buttons take taps")
+        back.tap()
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "Go back returns to the purchase step")
+        XCTAssertTrue(map.exists, "the map is back in the tree once the dialog has closed")
+    }
+
     func testNothingBehindTheBattleBoardIsReachable() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "solo"]

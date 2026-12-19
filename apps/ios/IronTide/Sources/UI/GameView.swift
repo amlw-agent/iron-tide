@@ -21,11 +21,28 @@ struct GameView: View {
     enum Sheet: String, Identifiable { case diary, report, chat, settings; var id: String { rawValue } }
     enum Drawer { case peek, half, full }
 
+    /// One of the game's own dialogs is up over it: a research result, a move-on confirmation (GameDialog; for example
+    /// purchase's "Buy nothing this turn?" with Skip purchase / Go back) or the finished-war sharing question. The game
+    /// behind it (the adaptive layout, or the folded Duo's cover with its strip and purchase screen) then leaves the
+    /// accessibility tree, as it does under the battle board (RootView.battleCoversGame), so VoiceOver reaches only the
+    /// dialog. `.isModal` on the dialog alone left the panel and the shop's steppers listed (#183's XCUITest finding).
+    /// Also read live by the UIKit map (MapView), which SwiftUI's modifier does not reach.
+    static func dialogCoversGame(_ game: GameVM?, sharing: SoloSharing?) -> Bool {
+        guard let game else { return false }
+        if game.panel.researchResult != nil || game.panel.advanceAsk != nil { return true }
+        // the sharing question's own condition, as in the overlay below (it waits while a sheet is over the game; the
+        // sheet is then the screen VoiceOver is on, so hiding the game under it changes nothing)
+        guard let sharing, game.online == nil, game.header.winner != nil, let id = game.header.warId else { return false }
+        return sharing.askingFor == id || (sharing.awaitingAnswer && sharing.waitingWar == id)
+    }
+
     var body: some View {
         Group {
             // The foldable's small outer screen has a layout of its own.
             if folded { CoverView(store: store, game: game, home: home, orderOwner: orderOwner, sheet: $sheet) } else { adaptive }
         }
+        // nothing behind a dialog in the overlay below is reachable by VoiceOver (the overlay itself is not hidden)
+        .accessibilityHidden(Self.dialogCoversGame(game, sharing: store.online.sharing))
         .environment(\.activePower, game.header.active)
         .foldedState($folded)
         // Apple Pencil double-tap or squeeze takes back the last move, unless the person has turned gestures off
