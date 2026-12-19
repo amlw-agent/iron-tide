@@ -76,7 +76,9 @@ Manual deploy of the working tree:
 
 ## Privacy rules for server code
 
-- Logs carry method, path (no query string) and status only: no IPs, user agents or auth headers.
+- Logs carry method, path (no query string) and status only: no IPs, user agents or auth headers. Path segments that are
+  secrets or personal identifiers are logged as the parameter name (`src/logpath.ts`): `/me/devices/:token`,
+  `/friends/:id`, `/blocks/:id`. Game, invite, session and report ids are kept.
 - Without a mail provider, mail is recorded in the `outbox` table and the log says only `[mail:outbox] recorded #<id>
   (<category>)`: never the address, subject (it can hold a sign-in code) or body.
 - The client IP is used in memory for rate limiting and never stored.
@@ -234,7 +236,8 @@ analytics id's link to the account (`users.analytics_id`) and the seats' link in
 
 ## Push notifications (`src/push.ts`)
 
-The iOS app registers its APNs token with `POST /me/devices {token, env}` after sign-in (`env` is `sandbox` for Xcode builds,
+The iOS app registers its APNs token with `POST /me/devices {token, env}` after sign-in and forgets it with `DELETE /me/devices {token}` at sign-out (the older `DELETE /me/devices/:token`
+still works for installed builds; its token is redacted in the log) (`env` is `sandbox` for Xcode builds,
 `production` for TestFlight and the App Store). Tokens belong to a session, so signing out forgets the device. The server
 pushes "your turn", "the war is over", game invitations and friend requests, with a title and one line only.
 

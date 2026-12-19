@@ -85,10 +85,15 @@ export function registerPushRoutes(app: FastifyInstance) {
       [req.body.token.toLowerCase(), s.user.id, s.sessionId, req.body.env ?? "production"]);
     return { ok: true, push: pushEnabled() };
   });
-  app.delete("/me/devices/:token", async (req: FastifyRequest<{ Params: { token: string } }>) => {
+  // Forget a device. The token goes in the body, so it never appears in a URL; the path form is kept for app builds
+  // that already use it (the request log redacts it, see logpath.ts).
+  const forget = async (req: FastifyRequest, token: string) => {
     const s = await sessionFromRequest(req);
     if (!s) throw new AuthError(401, "Sign in first");
-    await pool.query("delete from devices where token = $1 and user_id = $2", [req.params.token.toLowerCase(), s.user.id]);
+    await pool.query("delete from devices where token = $1 and user_id = $2", [token.toLowerCase(), s.user.id]);
     return { ok: true };
-  });
+  };
+  app.delete("/me/devices", { schema: { body: { type: "object", required: ["token"], properties: { token: { type: "string", maxLength: 200 } } } } },
+    async (req: FastifyRequest<{ Body: { token: string } }>) => forget(req, req.body.token));
+  app.delete("/me/devices/:token", async (req: FastifyRequest<{ Params: { token: string } }>) => forget(req, req.params.token));
 }

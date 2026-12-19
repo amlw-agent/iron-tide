@@ -62,7 +62,8 @@ and which outside services handle it.
 - **Your record.** Finished online wars are added to your profile. When you first sign in, the wars already on your device
   (results only, not the report documents) are copied to your account once.
 - **IP addresses.** The server uses your IP address in memory to limit how many requests one address can make. It is not
-  written to the database or to our server logs, which record only the request method, path and result.
+  written to the database or to our server logs, which record only the request method, path and result. Paths that
+  would contain a push token or another player's account id are logged without it.
 
 ## Gameplay data (on by default)
 

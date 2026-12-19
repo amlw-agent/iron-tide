@@ -8,6 +8,7 @@ import { registerRealtime } from "./realtime";
 import { registerSafetyRoutes, retryReportNotifications } from "./safety";
 import { retryAppleRevocations } from "./apple";
 import { safeError } from "./background";
+import { logPath } from "./logpath";
 import { registerLobbyRoutes } from "./lobby";
 import { registerAnalyticsRoutes } from "./analytics";
 import { registerPushRoutes } from "./push";
@@ -23,19 +24,20 @@ function corsOrigins(): true | string[] {
   return list.length ? list : true;
 }
 
-export async function buildApp() {
+/** `logStream` (tests) turns the request log on and sends it there. */
+export async function buildApp(opts: { logStream?: { write(line: string): void } } = {}) {
+  const serializers = {
+    req: (req: { method: string; url: string }) => ({ method: req.method, url: logPath(req.url) }),
+    res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+  };
   const app = Fastify({
     // The web app calls the API under /api (same origin as the page); the routes themselves live at the root.
     rewriteUrl: (req) => { const u = req.url ?? "/"; return u === "/api" || u.startsWith("/api/") || u.startsWith("/api?") ? u.slice(4) || "/" : u; },
     // Behind Railway's proxy: take the client address from X-Forwarded-For, used only in memory for rate limits.
     trustProxy: true,
-    logger: process.env.NODE_ENV === "test" ? false : {
-      // Never log IPs, user agents, auth headers or query strings: method, path and status only.
-      serializers: {
-        req: (req) => ({ method: req.method, url: req.url.split("?")[0] }),
-        res: (res) => ({ statusCode: res.statusCode }),
-      },
-    },
+    // Never log IPs, user agents, auth headers or query strings: method, path (push tokens and account ids redacted,
+    // see logpath.ts) and status only.
+    logger: opts.logStream ? { serializers, stream: opts.logStream } : process.env.NODE_ENV === "test" ? false : { serializers },
   });
   await app.register(cors, { origin: corsOrigins() });
   await app.register(rateLimit, {
