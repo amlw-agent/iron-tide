@@ -5,16 +5,19 @@ import {
   RULES, POWERS, SEA_NAMES, idleAdvance, apply, newGame, botAction, def, moveTargets, moversFor, groupTargets, isAttackMove, landsAfterSeaBattle, canRaid, raidNeedsSoloBombers, reachable, whyCantMove, hubsBesideSea, deployOptions, pendingBattles, bombardChoices,
   hubCapacity, deployCapacity, purchaseRoom, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost,
   incomeOf, vpOf, boardRows, sideHits, roundLoss, battleLoss, battleLuck, powerLuck, powerProfit, recapView, isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam,
-  zonePowerLines, canLand, unitById, plannedOrders, describeOrder, cancelOrder, cancelOrders, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, botDefenderDive, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, CAPITALS, CAPITAL_NAMES, CAPITAL_RULE, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, boardingChoices, stackKey, cargoText, moveLegs, botChatter, visibleChat, filterText, isClean, FILTER_MESSAGE, REPORT_EMAIL, diaryView, teamOfPower, CHAT_MAX,
+  zonePowerLines, canLand, unitById, plannedOrders, describeOrder, cancelOrder, cancelOrders, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, botDefenderDive, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, CAPITALS, CAPITAL_NAMES, CAPITAL_RULE, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, boardingChoices, stackKey, cargoText, moveLegs, botChatter, visibleChat, filterText, isClean, FILTER_MESSAGE, REPORT_EMAIL, COMMUNITY_VERSION, COMMUNITY_URL, PRIVACY_URL, SUPPORT_EMAIL, SIGN_IN_AGREEMENT, diaryView, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
-import { matchSplits, defaultLossOrder } from "../../../packages/engine/src/index";
+import { matchSplits, defaultLossOrder, moveHint } from "../../../packages/engine/src/index";
 import { buildWarReportHtml, makeFinishedWar, pickViewer } from "../../../packages/warbook/src/index";
 import world from "../../web/src/data/world.json";
+import { attackOdds, destinationLabel, destinations, movableStops, orderAnnouncement, territoryLabel, unitSummary } from "../../web/src/routeData";
 import { runScenario, stateDigest } from "../../../packages/scenarios/src/run";
 import { powerColors } from "../../../packages/design/src/tokens";
 import { freshBattleScene, markPlayed, type Replay } from "../../web/src/combat3d/replay";
 import { buildScene2D, type Scene2D } from "../../web/src/battle2d/scene2d";
+import { cancelSelection, coachState, tapRefusal, turnKey } from "../../web/src/selection";
+import { firstUnsent, offlineText } from "../../web/src/offlineText";
 
 /** "remote" is a power another player (or the server's CPU) runs: this device only watches it. */
 type Controller = "human" | "bot" | "remote";
@@ -24,16 +27,31 @@ interface ServerView {
   id: string; name: string; status: "lobby" | "active" | "finished"; version: number; winner: string | null; deadline: string | null;
   mine: PowerId[]; canUndo: boolean; config: { turnHours: number; groups?: PowerId[][] }; seats: ServerSeat[]; state: GameState | null;
 }
-/** A move waiting for the app to send it to the server, in order. `action` is the engine action; undo has none. */
-interface Outgoing { seq: number; kind: "action" | "undo"; action?: Action; requestId: string }
+/** A move waiting for the app to send it to the server, in order. `action` is the engine action; undo has none.
+ * A phase advance carries `expect`, where the game was when it was given: the server ignores it if the game has left that phase. */
+interface Outgoing { seq: number; kind: "action" | "undo"; action?: Action; requestId: string; expect?: { phase: string; round: number; active: PowerId } }
 /**
  * An online game on our server (apps/server). The server is authoritative and rolls every die: this device applies the
  * moves that need no dice at once so play feels instant, queues every move for the app to send, and takes the server's
  * state whenever nothing is left to send. Online games never write the local save.
  */
-interface Online { gameId: string; view: ServerView; outbox: Outgoing[]; seq: number; tag: string }
+interface Online { gameId: string; view: ServerView; outbox: Outgoing[]; seq: number; tag: string; /** the last phase advance queued, and when */ adv?: { seq: number; at: number } | null }
 /** Moves only the server can resolve (dice). Nothing else is played until its answer arrives. */
 const SERVER_ONLY = new Set(["fight", "retreat", "raid", "research"]);
+/** Orders that move the game to its next phase. Web: remote.ts ADVANCE. */
+const ADVANCE = new Set(["endPhase", "research"]);
+/**
+ * After an advance, further advances are ignored while it waits for the server (for at most ADVANCE_TIMEOUT_MS, so
+ * nothing stays stuck) and for at least ADVANCE_GAP_MS: a double tap moves on once, even when the second tap lands on
+ * the next phase's button. Purchases are never held back. Same timings as the web (remote.ts advanceTiming).
+ */
+const ADVANCE_GAP_MS = 600, ADVANCE_TIMEOUT_MS = 8000;
+/** Milliseconds until advances are taken again, or 0 when they are now. */
+function advanceWait(o: Online): number {
+  if (!o.adv) return 0;
+  const since = Date.now() - o.adv.at, queued = o.outbox.some((x) => x.seq === o.adv!.seq);
+  return Math.max(0, ADVANCE_GAP_MS - since, queued ? ADVANCE_TIMEOUT_MS - since : 0);
+}
 /** Gameplay sharing (apps/server/src/analytics.ts): how a solo war began and every move since, never chat. */
 type LogEntry = Action | { type: "$controllers"; controllers: Record<string, Controller> };
 interface Record_ { seed: number; toggles: Record<string, boolean | number>; start: Record<PowerId, Controller>; log: LogEntry[]; ok: boolean }
@@ -74,6 +92,8 @@ let toast: string | null = null;
 let replays: { replay: Replay; outcome: string }[] = [];
 let played = new Map<string, number>();
 let phaseKey = "";
+/** The power (and round) whose turn the selection belongs to; when the turn passes, the selection is cleared. */
+let turnSeen = "";
 let supportStart: { key: string; at: Map<string, string> } = { key: "", at: new Map() };
 let dirty = false;
 
@@ -118,12 +138,16 @@ const waitingOnDice = (o: Online) => o.outbox.some((x) => x.kind === "undo" || (
 function actOnline(cur: Session, o: Online, a: Action, quiet: boolean): boolean {
   if (a.type !== "chat" && !holdsTurn(o)) { if (!quiet) say("It isn't your turn."); return false; }
   if (a.type !== "chat" && waitingOnDice(o)) { if (!quiet) say("Waiting for the server…"); return false; }
+  const advance = ADVANCE.has(a.type);
+  if (advance && advanceWait(o) > 0) return false; // tapped again while the last advance is on its way: once is enough
+  const expect = advance ? { phase: cur.game.phase, round: cur.game.round, active: cur.game.active } : undefined;
   if (!SERVER_ONLY.has(a.type)) {
     try { cur.game = apply(cur.game, a); }
     catch (e) { if (!quiet) say(e instanceof EngineError ? e.message : "Something went wrong"); return false; }
   }
   o.seq += 1;
-  o.outbox.push({ seq: o.seq, kind: "action", action: a, requestId: `${o.tag}-${o.seq}` });
+  o.outbox.push({ seq: o.seq, kind: "action", action: a, requestId: `${o.tag}-${o.seq}`, ...(expect ? { expect } : {}) });
+  if (advance) o.adv = { seq: o.seq, at: Date.now() };
   return true;
 }
 
@@ -214,10 +238,9 @@ function tap(id: string | null) {
     if (ok) { clearPick(); ui.selected = id; }
     return;
   }
-  if (picked.length && (game.phase === "combat_move" || game.phase === "noncombat")) {
-    const why = picked.map((u) => whyCantMove(game, u, id, picked)).find(Boolean);
-    if (why) { say(why); return; }
-  }
+  // a tap on the picked units' own territory reselects it, never a move to itself (shared with the web: selection.ts)
+  const why = tapRefusal(game, picked, id);
+  if (why) { say(why); return; }
   ui.selected = id; clearPick();
 }
 
@@ -286,7 +309,7 @@ function chatView(game: GameState) {
       return { id: m.id, round: m.round, power: m.from, channel: m.channel, text: filterText(m.text).masked, own: sp.includes(m.from),
         author: seat?.kind === "human" && !sp.includes(m.from) ? seat.userName : null,
         // who is talking, for display: the human who controls this power, or CPU
-        player: seat ? (seat.kind === "human" ? seat.userName ?? "Player" : "CPU") : null };
+        player: seat ? (seat.kind === "human" ? seatName(seat) ?? "Player" : "CPU") : null };
     }),
     // Everyone else in the online game, so a player can be reported or blocked even before they have said anything.
     players: otherPlayers(),
@@ -322,12 +345,17 @@ function onlineView(o: Online) {
   const active = seatOf(g.active);
   return {
     gameId: o.gameId, name: v.name, status: v.status, version: v.version, holdsTurn: holds, players: groups.length, turnHours: v.config.turnHours,
-    waitingFor: holds || g.winner || v.status !== "active" ? null : { player: active?.kind === "human" ? active.userName : "CPU", power: RULES.factions[g.active].name },
+    waitingFor: holds || g.winner || v.status !== "active" ? null : { player: active?.kind === "human" ? seatName(active) : "CPU", power: RULES.factions[g.active].name },
     deadline: g.winner || !v.deadline ? null : Date.parse(v.deadline),
     mine: v.mine,
     sending: o.outbox.length > 0,
-    outbox: o.outbox.map((x) => ({ seq: x.seq, kind: x.kind, requestId: x.requestId, action: x.action ? JSON.stringify(x.action) : null })),
-    roster: POWERS.map((p) => { const st = seatOf(p); const human = st?.kind === "human"; return { power: p, name: RULES.factions[p].name, player: human ? st!.userName ?? "Player" : "CPU", you: v.mine.includes(p), cpu: !human, joined: human }; }),
+    outbox: o.outbox.map((x) => ({ seq: x.seq, kind: x.kind, requestId: x.requestId, action: x.action ? JSON.stringify(x.action) : null, expect: x.expect ? JSON.stringify(x.expect) : null })),
+    // a phase advance is on its way: advance buttons say "Waiting for server" and ignore taps; the app asks again
+    // (kind "refresh") after advanceWait ms so the buttons come back even if no answer arrives
+    advancing: advanceWait(o) > 0, advanceWait: advanceWait(o) || null,
+    // what the banner and the toast say if the queue can't reach the server (same words as the web offline bar)
+    offline: offlineText(firstUnsent(o.outbox[0]), o.outbox.length),
+    roster: POWERS.map((p) => { const st = seatOf(p); const human = st?.kind === "human"; return { power: p, name: RULES.factions[p].name, player: human ? seatName(st) ?? "Player" : "CPU", you: v.mine.includes(p), cpu: !human, joined: human }; }),
   };
 }
 
@@ -337,6 +365,9 @@ function telemetryOf(s: Session) {
   if (!r || !r.ok || s.online) return null;
   return { id: s.warId, seed: r.seed, toggles: r.toggles, controllers: r.start, actions: r.log, finalDigest: stateDigest({ ...s.game, chat: undefined } as GameState), finished: !!s.game.winner };
 }
+
+/** A seated player's name plus handle ("Ann (@ann_1234)"), so equal display names can be told apart. Web: remote.ts seatName. */
+const seatName = (s?: ServerSeat | null): string | null => !s?.userName ? (s?.handle ? `@${s.handle}` : null) : s.handle ? `${s.userName} (@${s.handle})` : s.userName;
 
 function handle(e: any) {
   if (e.kind === "newGame" || e.kind === "load") lastTurn = null;
@@ -357,6 +388,11 @@ function handle(e: any) {
     if (e.message) say(String(e.message));
     return;
   }
+  if (e.kind === "serverOffline" && session?.online) {
+    // a move could not reach the server: it stays queued for Retry, and the advance buttons work again at once
+    session.online.adv = null;
+    return;
+  }
   if (e.kind === "load") {
     try {
       const s = JSON.parse(e.data);
@@ -371,6 +407,7 @@ function handle(e: any) {
   const game = session.game;
   switch (e.kind) {
     case "tap": tap(e.loc ?? null); break;
+    case "routeSelect": if (e.loc) { ui.selected = e.loc; clearPick(); } break; // the VoiceOver route's Next / Previous: show a place, never a move
     case "bump": {
       const rows = locationRows(game, ui.selected!);
       const row = rows.find((r) => r.key === e.key);
@@ -417,6 +454,8 @@ function handle(e: any) {
     }
     case "endPhase": {
       if (!human()) break;
+      // the last advance is on its way: not even the "move on?" question (dice still pending say so, as before)
+      if (session.online && advanceWait(session.online) > 0) { if (waitingOnDice(session.online)) say("Waiting for the server…"); break; }
       const g = session.game, left = g.phase === "deploy" ? g.reserve[g.active].length : 0;
       const room = g.heldHubs.some((h) => (g.deployed[h] ?? 0) < hubCapacity(g, h));
       const ask = left
@@ -473,8 +512,8 @@ function handle(e: any) {
     case "planMission": ui.raidMode = !!e.raid; break;
     case "planConfirm": if (ui.plan && act({ type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined, raid: ui.raidMode && canRaid(game, pickedUnits(), ui.plan) || undefined })) { const to = ui.plan; clearPick(); ui.selected = to; } break;
     case "boardPick": if (ui.boardAsk && act({ type: "move", unitIds: ui.picked, to: ui.boardAsk, onto: e.transportId })) { const to = ui.boardAsk; clearPick(); ui.selected = to; } break;
-    case "boardCancel": ui.boardAsk = null; break;
-    case "planCancel": ui.plan = null; ui.planOrder = null; break;
+    case "boardCancel": ui.boardAsk = null; ui.selected = cancelSelection(pickedUnits(), ui.selected); break;
+    case "planCancel": ui.plan = null; ui.planOrder = null; ui.selected = cancelSelection(pickedUnits(), ui.selected); break;
     case "openBattle": ui.battle = e.loc; break;
     case "closeBattle": ui.battle = null; break;
     case "fight": act({ type: "fight", loc: e.loc, mode: e.mode }); break;
@@ -543,6 +582,12 @@ function panel(game: GameState) {
   if (ui.advanceAsk) out.advanceAsk = ui.advanceAsk;
   if (ui.build) out.help = "Tap a highlighted territory to build a facility there (ready next turn).";
   if (ui.deployHub) out.help = "Now tap a highlighted sea zone beside the facility.";
+  if (me && (ph === "combat_move" || ph === "noncombat")) {
+    // the move coach, same wording as the web panel (engine moveHint)
+    const sel = ui.selected;
+    const { canMoveHere, source } = coachState(game, sel, pickedUnits()); // shared with the web (selection.ts)
+    out.moveHint = moveHint({ phase: ph, selected: !!sel, canMoveHere, picked: ui.picked.length, planning: !!ui.plan, verb: "Tap", source });
+  }
   if (me && ph === "research") {
     const c = researchCost(game, p);
     out.research = [0, 1, 2, 3].map((n) => ({ n, title: n === 0 ? "Skip" : `${n} ${n === 1 ? "try" : "tries"} · ${n * c}`, enabled: n * c <= game.credits[p] }));
@@ -683,10 +728,30 @@ function battleView(game: GameState) {
   };
 }
 
+/** The VoiceOver move route (MoveRoute.swift), with the web's wording (apps/web/src/routeData.ts). Odds are cached per pick. */
+let routeOdds = { key: "", odds: new Map<string, number | null>() };
+function routeView(game: GameState, picked: Unit[], targets: Set<string>) {
+  if (!human() || (game.phase !== "combat_move" && game.phase !== "noncombat")) return null;
+  const dest = picked.length ? destinations(game, picked, targets, ui.mode === "uk") : [];
+  const key = `${session!.history.length}:${game.phase}:${ui.picked.join()}`;
+  if (routeOdds.key !== key) routeOdds = { key, odds: new Map(dest.filter((d) => d.attack && !d.raid).slice(0, 8).map((d) => [d.id, attackOdds(game, picked, d.id, 60)])) };
+  return {
+    stops: movableStops(game).map((id) => ({ id, label: territoryLabel(game, id) })),
+    dest: dest.map((d) => ({ id: d.id, name: d.name, attack: d.attack, label: destinationLabel(d, routeOdds.odds.get(d.id)) })),
+    picked: picked.length ? `${unitSummary(picked)} picked` : null,
+    lastOrder: session!.acts.length ? orderAnnouncement(session!.history, session!.acts, game) : null,
+    orders: session!.acts.length,
+  };
+}
+
 function view() {
   const t = toast; toast = null;
   if (!session) return { toast: t, game: null, replay: null };
   const game = session.game, p = game.active, me = human();
+  const tk = turnKey(game);
+  if (tk !== turnSeen) { // the turn passed: the previous power's territory and picks would read as the new power's
+    turnSeen = tk; ui.selected = null; clearPick(); ui.deployUnit = null; ui.deployHub = null; ui.build = false;
+  }
   const key = `${p}:${game.round}:${game.phase}`;
   if (key !== phaseKey) {
     phaseKey = key; ui.plan = null; ui.planOrder = null;
@@ -743,6 +808,7 @@ function view() {
         vpPending: game.vpPending ?? [], winner: game.winner, winReason: game.winReason ?? null, warId: game.winner ? warIdOf(session) : null, watch3d: ui.watch3d, battleView: ui.battleView,
       },
       controllers: session.controllers,
+      route: routeView(game, picked, targets),
       map: {
         owners: game.owners, selected: ui.selected, sources: [...new Set(picked.map((u) => u.loc))], targets: [...highlight],
         battles: game.phase === "combat" ? pendingBattles(game) : [],
@@ -803,6 +869,8 @@ const rules = () => ({
   capitals: POWERS.map((id) => ({ id, region: CAPITALS[id], name: CAPITAL_NAMES[id] })),
   capitalRule: CAPITAL_RULE,
   onlineSplits: matchSplits(),
+  // the community rules (docs/COMMUNITY.md): links, the sign-in line and the version the notice is recorded against
+  community: { version: COMMUNITY_VERSION, url: COMMUNITY_URL, privacyUrl: PRIVACY_URL, agreement: SIGN_IN_AGREEMENT, supportEmail: SUPPORT_EMAIL, reportEmail: REPORT_EMAIL },
 });
 
 /** Names a war in the profile; saves from before wars had ids get one from how they ended. */

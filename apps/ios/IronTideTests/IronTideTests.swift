@@ -249,6 +249,75 @@ final class IronTideTests: XCTestCase {
         XCTAssertEqual(r.text, "1–1–1")
     }
 
+    /// Japan's first attack move, everything in Manchuria picked (6 infantry, 2 artillery, a tank).
+    private func pickManchuria(_ engine: EngineHost) async throws -> ViewModel {
+        _ = await send(engine, ["kind": "newGame", "seed": 1942, "controllers": controllers(engine, human: ["J"]), "toggles": [String: Bool]()])
+        _ = await send(engine, ["kind": "research", "attempts": 0])
+        var view = await send(engine, ["kind": "advanceConfirm"])
+        XCTAssertEqual(view.game?.header.phase, "combat_move")
+        view = await send(engine, ["kind": "tap", "loc": "manchu_steppe"])
+        for row in try XCTUnwrap(view.game?.panel.location).rows where row.movable {
+            view = await send(engine, ["kind": "bump", "key": row.key, "delta": row.max])
+        }
+        XCTAssertEqual(view.game?.panel.location?.picked, 9)
+        return view
+    }
+
+    /// Smoke test, build 5912325: after cancelling an attack plan, tapping Manchuria said "No border between
+    /// Manchuria and Manchuria". Cancel now shows the picked stack again, and tapping it clears the pick quietly.
+    func testCancelledAttackGoesBackToThePickedStack() async throws {
+        let engine = EngineHost()
+        _ = try await pickManchuria(engine)
+        var view = await send(engine, ["kind": "tap", "loc": "kamchatka"])
+        XCTAssertNotNil(view.game?.panel.plan, "an attack on the Russian Far East opens the plan card")
+        // the move coach keeps step 1 on the picked stack, never "nothing of yours can move from here" on the target
+        XCTAssertEqual(view.game?.panel.moveHint?.steps.first, "Selected 9 units in Manchuria")
+        XCTAssertEqual(view.game?.panel.moveHint?.step, 3)
+        view = await send(engine, ["kind": "planCancel"])
+        XCTAssertNil(view.game?.panel.plan)
+        XCTAssertEqual(view.game?.map.selected, "manchu_steppe")
+        XCTAssertEqual(view.game?.panel.location?.id, "manchu_steppe")
+        XCTAssertEqual(view.game?.panel.location?.picked, 9)
+        view = await send(engine, ["kind": "tap", "loc": "manchu_steppe"])
+        XCTAssertNil(view.toast, "tapping the picked units' own territory is never a move to itself")
+        XCTAssertEqual(view.game?.map.selected, "manchu_steppe")
+        XCTAssertEqual(view.game?.panel.location?.picked, 0)
+        XCTAssertEqual(view.game?.map.targets, [])
+    }
+
+    /// Smoke test: Japan's territory stayed open in the panel after the turn passed to the United Kingdom.
+    func testTurnChangeClearsTheSelection() async throws {
+        let engine = EngineHost()
+        _ = await send(engine, ["kind": "newGame", "seed": 1942, "controllers": controllers(engine, human: ["J", "B"]), "toggles": [String: Bool]()])
+        var view = await send(engine, ["kind": "tap", "loc": "rising_isles"])
+        XCTAssertEqual(view.game?.panel.location?.name, "Japan")
+        var steps = 0
+        while view.game?.header.active == "J", steps < 12 {
+            steps += 1
+            if let b = view.game?.battle { view = await send(engine, ["kind": "fight", "loc": b.loc, "mode": "all"]); continue }
+            view = await send(engine, ["kind": "endPhase"])
+            if view.game?.panel.advanceAsk != nil { view = await send(engine, ["kind": "advanceConfirm"]) }
+            if view.game?.header.active == "J" { view = await send(engine, ["kind": "tap", "loc": "rising_isles"]) }
+        }
+        XCTAssertEqual(view.game?.header.active, "B")
+        XCTAssertNil(view.game?.map.selected)
+        XCTAssertNil(view.game?.panel.location)
+    }
+
+    /// Start shows "Setting up the war…" at once and keeps it until the new war is on screen.
+    func testStartShowsSettingUpUntilTheWarIsIn() async throws {
+        let store = GameStore()
+        store.newGame(controllers: controllers(EngineHost(), human: ["J"]), toggles: [:], seed: 1942)
+        XCTAssertTrue(store.starting)
+        XCTAssertFalse(store.newWarArrived)
+        store.gameShown() // too early: the war is not in yet
+        XCTAssertTrue(store.starting)
+        try await waitUntil { store.newWarArrived }
+        XCTAssertEqual(store.game?.header.active, "J")
+        store.gameShown()
+        XCTAssertFalse(store.starting)
+    }
+
     @MainActor func testReportPDFHasOneA4PagePerSheet() async throws {
         let html = """
             <!doctype html><style>.sheet{width:210mm;min-height:297mm}</style>

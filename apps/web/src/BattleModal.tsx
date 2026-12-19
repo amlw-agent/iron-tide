@@ -1,5 +1,6 @@
 import { ArmiesEditor } from "./LossOrder";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useModal } from "./a11y/modal";
 import {
   RULES, SEA_NAMES, apply, roundLoss, battleLoss, battleLuck, previewBattle, def, retreatOptions, submergeable, type Action, type Casualty, type DieRoll, type GameState, type PowerId, type RoundDetail, type UnitSnap, type UnitType,
 } from "@game/engine";
@@ -45,13 +46,16 @@ export function BattleModal({ game, loc, act, onClose, onNext, defenderHuman }: 
   const showResult = !rolling;
 
   const fight = (mode: "round" | "all") => { lastRound.current = history.length; act({ type: "fight", loc, mode }); };
+  // Modal: Escape is the same as the ✕ (the battle stays pending and can be reopened from the panel)
+  const box = useRef<HTMLDivElement>(null), head = useId();
+  useModal(box, { onEscape: onClose });
 
   return (
     <div className="modal" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="battlebox" onClick={() => rolling && setRolling(false)}>
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={head} className="battlebox" onClick={() => rolling && setRolling(false)}>
         <header>
           <div>
-            <h2>Battle for {nm(loc)}</h2>
+            <h2 id={head}>Battle for {nm(loc)}</h2>
             <small>{live.amphib ? "Amphibious assault · " : ""}{live.sea ? "Naval battle" : "Land battle"} · Round {live.round + (finished ? 0 : 1)}</small>
           </div>
           <label className="fastchk" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={fast} onChange={toggleFast} /> Skip animations</label>

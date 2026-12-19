@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 process.env.NODE_ENV = "test";
-process.env.DATABASE_URL = "postgres://game:game@localhost:5432/game_test";
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://game:game@localhost:5432/game_test";
 process.env.AUTH_RATE_LIMIT_PER_MIN = "1000";
 const { buildApp } = await import("./index");
 const { migrate, pool, exclusively, LOCK } = await import("./db");
@@ -76,6 +76,17 @@ describe("foundations", () => {
     // the web app calls the API under /api on the same origin
     expect(await call("GET", "/api/health")).toEqual({ status: 200, body: { ok: true } });
   });
+  it("migration ids are unique and ascending, and every 0.3.0 candidate 2 migration (10 on) is additive", () => {
+    const ids = MIGRATIONS.map((m) => m.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect([...ids].sort((a, b) => a - b)).toEqual(ids);
+    expect(ids.slice(-4)).toEqual([10, 11, 12, 13]); // #185, #190, #186, #192 in merge order
+    for (const m of MIGRATIONS.filter((x) => x.id >= 10)) {
+      // comments out; "alter column ... drop not null" (relaxing a constraint, old code still works) is the only drop
+      const sql = m.sql.replace(/--[^\n]*/g, "").replace(/alter column \w+ drop not null/gi, "");
+      expect(sql, `migration ${m.id}`).not.toMatch(/\b(drop|rename|truncate|delete\s+from|update\s+\w+\s+set)\b/i);
+    }
+  });
   it("re-running migrations is a no-op", async () => {
     expect(await migrate()).toBe(0);
     const { rows } = await pool.query("select id from schema_migrations order by id");
@@ -118,6 +129,25 @@ describe("privacy policy page", () => {
       expect(r.body).toContain("<title>Iron Tide privacy policy</title>");
       expect(r.body).toContain("<h1>Iron Tide privacy policy</h1>");
     }
+  });
+  it("serves docs/COMMUNITY.md as a page at /community", async () => {
+    for (const url of ["/community", "/community/", "/api/community"]) {
+      const r = await app.inject({ method: "GET", url });
+      expect(r.statusCode).toBe(200);
+      expect(r.headers["content-type"]).toMatch(/^text\/html/);
+      expect(r.body).toContain("<title>Iron Tide community rules</title>");
+      expect(r.body).toContain("<h1>Iron Tide community rules</h1>");
+      expect(r.body).toContain('<a href="mailto:moderation@irontide1942.com">moderation@irontide1942.com</a>');
+      expect(r.body).toContain('<a href="mailto:support@irontide1942.com">support@irontide1942.com</a>');
+      expect(r.body).not.toMatch(/<script/i);
+    }
+  });
+  it("keeps the community rules' Version line in step with COMMUNITY_VERSION, with a Changes entry for it", async () => {
+    const { COMMUNITY_VERSION } = await import("@game/engine");
+    const { findDoc } = await import("./privacy");
+    const md = (await import("node:fs")).readFileSync(findDoc("COMMUNITY")!, "utf8");
+    expect(/^Version: (\S+)$/m.exec(md)?.[1]).toBe(COMMUNITY_VERSION);
+    expect(md.slice(md.indexOf("## Changes"))).toContain(`- ${COMMUNITY_VERSION}:`);
   });
   it("renders the markdown it uses and escapes HTML", async () => {
     const { renderMarkdown } = await import("./privacy");

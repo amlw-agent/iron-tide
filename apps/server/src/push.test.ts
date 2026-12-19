@@ -1,7 +1,7 @@
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { generateKeyPairSync } from "node:crypto";
 process.env.NODE_ENV = "test";
-process.env.DATABASE_URL = "postgres://game:game@localhost:5432/game_test";
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://game:game@localhost:5432/game_test";
 process.env.AUTH_RATE_LIMIT_PER_MIN = "1000";
 const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 process.env.APNS_KEY = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -151,5 +151,78 @@ describe("chat push", () => {
     const [p] = await say(ann, "B", "team", long);
     expect(p!.aps.alert.body).toHaveLength(180);
     expect(p!.aps.alert.body.endsWith("…")).toBe(true);
+  });
+});
+
+describe("the request log", () => {
+  it("never records a push token or another player's account id from the path", async () => {
+    const lines: string[] = [];
+    const logged = await buildApp({ logStream: { write: (l: string) => { lines.push(l); } } });
+    await logged.ready();
+    const send = caller(logged);
+    try {
+      const cy = await signIn(logged, "cy@log.dev"), dee = await signIn(logged, "dee@log.dev");
+      const token = "c0ffee".repeat(8), other = "beef".repeat(10);
+      await send("POST", "/me/devices", cy.accessToken, { token, env: "sandbox" });
+      await send("POST", "/me/devices", cy.accessToken, { token: other, env: "sandbox" });
+      // the old path form, still used by installed builds, and the new body form both work
+      expect((await send("DELETE", `/me/devices/${token}`, cy.accessToken)).status).toBe(200);
+      expect((await send("DELETE", `/api/me/devices/${token}`, cy.accessToken)).status).toBe(200);
+      expect((await send("DELETE", "/me/devices", cy.accessToken, { token: other })).status).toBe(200);
+      expect((await pool.query("select count(*)::int as n from devices where token in ($1, $2)", [token, other])).rows[0].n).toBe(0);
+      await send("DELETE", `/friends/${dee.user.id}`, cy.accessToken);
+      await send("POST", `/friends/${dee.user.id}/accept`, cy.accessToken);
+      await send("DELETE", `/blocks/${dee.user.id}`, cy.accessToken);
+      await send("GET", `/users/search?handle=${dee.user.handle}`, cy.accessToken);
+      const urls = lines.map((l) => JSON.parse(l)).filter((e) => e.req).map((e) => e.req.url);
+      expect(urls).toContain("/me/devices/:token");
+      expect(urls.filter((u) => u === "/me/devices/:token")).toHaveLength(2); // the /api form is logged after the rewrite
+      expect(urls).toContain("/me/devices");
+      expect(urls).toContain("/friends/:id");
+      expect(urls).toContain("/friends/:id/accept");
+      expect(urls).toContain("/blocks/:id");
+      const all = lines.join("\n");
+      for (const secret of [token, other, dee.user.id, dee.user.handle, "dee@log.dev", "cy@log.dev"]) expect(all).not.toContain(secret);
+    } finally { await logged.close(); }
+  });
+});
+
+describe("[0.3.0 candidate 2] no push after the sign-in on that device has ended", () => {
+  const tokenOf = (n: number) => n.toString(16).padStart(2, "0").repeat(32);
+  const sentTo = async (userId: string) => { sent.length = 0; await pushUser(userId, { kind: "friends", title: "t", body: "b" }); return sent.map((x) => x.token); };
+  it("skips a device whose session has expired, keeps its token, and resumes once the player signs in there again", async () => {
+    const dee = await signIn(app, "dee@push.dev", "Dee");
+    await call("POST", "/me/devices", dee.accessToken, { token: tokenOf(0xd1) });
+    expect(await sentTo(dee.user.id)).toEqual([tokenOf(0xd1)]);
+    await pool.query("update sessions set access_expires_at = now() - interval '1 minute', refresh_expires_at = now() - interval '1 minute' where user_id = $1", [dee.user.id]);
+    expect(await sentTo(dee.user.id)).toEqual([]); // expired: nothing sent
+    expect((await pool.query("select count(*)::int n from devices where token = $1", [tokenOf(0xd1)])).rows[0].n).toBe(1); // kept
+    const again = await signIn(app, "dee@push.dev");
+    await call("POST", "/me/devices", again.accessToken, { token: tokenOf(0xd1) }); // the app registers on every sign-in
+    expect(await sentTo(dee.user.id)).toEqual([tokenOf(0xd1)]);
+  });
+  it("sends only to the devices that are still signed in when the player has several", async () => {
+    const eve = await signIn(app, "eve@push.dev", "Eve");
+    const phone = await signIn(app, "eve@push.dev");
+    await call("POST", "/me/devices", eve.accessToken, { token: tokenOf(0xe1) });
+    await call("POST", "/me/devices", phone.accessToken, { token: tokenOf(0xe2) });
+    expect((await sentTo(eve.user.id)).sort()).toEqual([tokenOf(0xe1), tokenOf(0xe2)].sort());
+    await pool.query("update sessions set refresh_expires_at = now() - interval '1 second' where id = (select session_id from devices where token = $1)", [tokenOf(0xe1)]);
+    expect(await sentTo(eve.user.id)).toEqual([tokenOf(0xe2)]);
+  });
+  it("sign-out, a ban and account deletion end the session, so nothing goes to that device", async () => {
+    const fay = await signIn(app, "fay@push.dev", "Fay");
+    await call("POST", "/me/devices", fay.accessToken, { token: tokenOf(0xf1) });
+    await call("POST", "/auth/logout", fay.accessToken, { refreshToken: fay.refreshToken });
+    expect(await sentTo(fay.user.id)).toEqual([]);
+    const gil = await signIn(app, "gil@push.dev", "Gil");
+    await call("POST", "/me/devices", gil.accessToken, { token: tokenOf(0xa1) });
+    const { banUser } = await import("./moderation");
+    await banUser(gil.user.id, "spam");
+    expect(await sentTo(gil.user.id)).toEqual([]);
+    const hal = await signIn(app, "hal@push.dev", "Hal");
+    await call("POST", "/me/devices", hal.accessToken, { token: tokenOf(0xb1) });
+    await call("DELETE", "/me", hal.accessToken);
+    expect(await sentTo(hal.user.id)).toEqual([]);
   });
 });

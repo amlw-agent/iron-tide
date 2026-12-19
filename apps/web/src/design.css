@@ -198,6 +198,11 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .rdie small { display: block; margin-top: 4px; font-size: 11px; color: var(--dim); }
 .rnote { margin: 0; font-size: 12.5px; color: var(--dim); line-height: 1.5; }
 .rtech { border-left: 3px solid; padding: 8px 12px; background: var(--ink-3); border-radius: 6px; display: flex; flex-direction: column; gap: 2px; } .rtech b { font-size: 14px; } .rtech span { font-size: 12.5px; color: var(--dim); }
+/* community rules: sign-in agreement line, About and notice links (brass on ink passes 4.5:1; Community.tsx) */
+.agree { max-width: 360px; margin: 14px 0 0; color: var(--dim); font-size: var(--fs-small); line-height: 1.5; }
+.agree a, .commnotice a, [aria-label="About and AI use"] a { color: var(--brass); text-decoration: underline; text-underline-offset: 2px; }
+.agree a:focus-visible, .commnotice a:focus-visible, [aria-label="About and AI use"] a:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; border-radius: 2px; }
+.commnotice:focus { outline: none; }
 
 /* victory points */
 .vphalo { fill: rgba(240,196,80,.38); }
@@ -255,13 +260,7 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .cell.tgt { stroke-width: calc(2.4px * var(--ik, 1)); stroke-dasharray: calc(6px * var(--ik, 1)) calc(4px * var(--ik, 1)); }
 .cell.bat { stroke-width: calc(2.6px * var(--ik, 1)); }
 
-/* narrower desktops and tablets: the phase tracker gets its own row instead of being squeezed to nothing between the title and buttons */
-@media (min-width: 801px) and (max-width: 1250px) {
-  .top { gap: 8px 14px; }
-  .phases { order: 4; flex: none; width: 100%; padding-bottom: 2px; scrollbar-width: none; }
-  .phases::-webkit-scrollbar { display: none; }
-  .stats { margin-left: auto; }
-}
+/* narrower screens: see "Header" in the legibility section at the end (compact phase tracker, overflow menu) */
 
 /* impassable borders and seasons */
 .barrier-line { fill: none; stroke: #7a4a2a; stroke-dasharray: 5 3; stroke-linecap: round; opacity: .85; }
@@ -390,3 +389,157 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .prow .dots { display: inline-flex; gap: 3px; }
 .online { color: #8fcf8a; }
 .avatar { display: inline-block; width: 1.4em; text-align: center; }
+
+/* account entry on the home screens (signed-in players) */
+.acctrow:empty { display: none; } .acctrow { margin: 14px 0 0; }
+button.acctbtn { font: 500 14px var(--ui); min-height: 36px; padding: 6px 14px; border: 1px solid var(--line); color: var(--text); background: var(--ink-3); }
+.sub button.acctbtn { font-style: normal; margin-left: 8px; vertical-align: middle; }
+.acctpanel { width: 100%; }
+
+/* ===== Legibility: text sizes, contrast and tap targets from the shared type tokens (--fs-*, --target) =====
+   Body text and controls at --fs-body (15px), secondary lines at --fs-small, nothing under --fs-micro; text on the dark
+   panels uses --text or --dim (AA contrast on every ink), never opacity fades. Loaded last, so it wins over the rules above. */
+html, body, #root { font-size: var(--fs-body); }
+button, select { font-size: var(--fs-small); min-height: var(--target); }
+.big { font-size: var(--fs-body); }
+.note, .panel p, .report, .tech, .log { font-size: var(--fs-small); }
+.st, .shoprow .st { font-size: var(--fs-small); color: var(--dim); }
+.own { opacity: 1; color: var(--dim); font-size: var(--fs-micro); }
+.hint { opacity: 1; color: var(--dim); font-size: var(--fs-micro); }
+.profile .hint { font-size: var(--fs-small); margin: 4px 0 8px; }
+.panel h3 { font-size: var(--fs-body); } .panel h3 small { font-size: var(--fs-micro); }
+.mrow .tx, .acrow .tx, .dturn li, .facrow, .plist li, .cmsg p, .mtorow { font-size: var(--fs-small); }
+.mrow em, .acrow em { opacity: 1; color: var(--dim); font-size: var(--fs-micro); }
+.movelist h5, .aircraft h5, .industry h5 { font-size: var(--fs-micro); opacity: 1; }
+.lossarmy > small { opacity: 1; font-size: var(--fs-micro); }
+.lossarmy .lt em { opacity: .85; font-size: var(--fs-micro); }
+.maplegend { font-size: var(--fs-micro); }
+.chips button, .dround button, .dround select, .facrow button, .cancelall, .mtohead .cancelall { font-size: var(--fs-micro); }
+.dwhy, .pips .cap, .dgo, .dseas i, .pchips, .plist small, .rnote, .dsel small { font-size: var(--fs-micro); }
+.dtype b, .dopt .dname { font-size: var(--fs-small); }
+.trailtoggle { opacity: 1; color: var(--dim); font-size: var(--fs-small); }
+.zpower { font-size: var(--fs-small); }
+/* targets: round steppers and row buttons are at least --target */
+.shoprow button, .step button, .mrow button, .lossarmy button, .mtorow button { width: var(--target); min-width: var(--target); height: var(--target); min-height: var(--target); font-size: 18px; }
+.mtbtns button { min-height: var(--target); min-width: var(--target); padding: 0 12px; font-size: var(--fs-small); }
+.step { gap: 6px; } .shoprow b, .step b { min-width: 24px; font-size: var(--fs-body); }
+.undo1 { min-height: 32px; font-size: var(--fs-micro); }
+
+/* purchase and territory rows: name over stats, steppers on the right, so nothing wraps in a narrow panel */
+.shoprow { grid-template-columns: 1fr auto auto auto; grid-template-areas: "un minus n plus" "st minus n plus"; gap: 2px 8px; padding: 8px 10px; }
+.shoprow .un { grid-area: un; font-size: var(--fs-body); } .shoprow .st { grid-area: st; }
+.shoprow > button:first-of-type { grid-area: minus; } .shoprow > b { grid-area: n; } .shoprow > button:last-of-type { grid-area: plus; }
+.urow { grid-template-columns: 34px 1fr auto; grid-template-areas: "pc un step" "pc st step"; gap: 2px 8px; }
+.urow .piece { grid-area: pc; } .urow .un { grid-area: un; } .urow .st { grid-area: st; } .urow .step { grid-area: step; }
+
+/* Header: one row on screens wider than a phone. The full phase strip and every labelled button only when there is room;
+   otherwise the current phase with a step counter, and the rest of the buttons in "More". */
+.top { flex-wrap: nowrap; min-height: 56px; }
+.who { min-width: 0; flex: 0 1 auto; } .who > div { min-width: 0; }
+.who b, .who small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who small { font-size: var(--fs-micro); color: var(--dim); }
+.phases li { font-size: var(--fs-micro); } .phases li.done { color: var(--dim); }
+.phasecompact { display: none; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; background: var(--ink-3); border: 1px solid var(--line); white-space: nowrap; flex: none; }
+.phasecompact b { font: 600 var(--fs-small) var(--ui); color: var(--brass); }
+.phasecompact small { color: var(--dim); font-size: var(--fs-micro); font-variant-numeric: tabular-nums; }
+.pdots { display: inline-flex; gap: 4px; } .pdots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); } .pdots i.done { background: var(--dim); } .pdots i.on { background: var(--brass); box-shadow: 0 0 0 2px #d6a94a40; }
+.stats { flex: none; white-space: nowrap; }
+.menu { flex: none; margin-left: auto; align-items: center; }
+.menu button { min-height: var(--target); min-width: var(--target); font-size: var(--fs-small); padding: 6px 12px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
+.menu .ico { vertical-align: -3px; }
+.moremenu { position: relative; display: none; }
+.morepop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; display: flex; flex-direction: column; gap: 4px; min-width: 230px; padding: 6px; background: var(--ink-2); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 20px 50px -12px #000; }
+.morepop button { justify-content: flex-start; text-align: left; width: 100%; font-size: var(--fs-body); }
+.syncing { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-micro); color: var(--brass); white-space: nowrap; flex: none; }
+/* read by screen readers only (the header's live "Waiting for server…") */
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* an advance already on its way: still focusable, presses are ignored until the server answers (remote.ts) */
+button[aria-busy="true"] { cursor: progress; opacity: .6; }
+.syncing i, .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; display: inline-block; }
+.note.loading { display: flex; align-items: center; gap: 8px; } .note.loading .spin { color: var(--brass); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.phases { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.phases.measure { visibility: hidden; height: 0; padding: 0; } /* keeps measuring the room it would have; the pill shows instead */
+.phasecompact.show { display: inline-flex; }
+@media (max-width: 1599px) { .menu .m-wide { display: none; } .moremenu { display: block; } }
+@media (max-width: 1099px) { .menu .lbl { display: none; } .menu button { padding: 6px 10px; } }
+@media (max-width: 800px) {
+  .phases { display: none; } .phasecompact { display: inline-flex; }
+  .top { flex-wrap: wrap; gap: 6px 10px; padding: 6px 10px; }
+  .who { order: 1; flex: 1 1 auto; } .menu { order: 2; } .phasecompact { order: 3; } .stats { order: 4; width: auto; flex: 1 1 auto; justify-content: flex-end; gap: 12px; }
+  .syncing { order: 5; }
+}
+
+/* the attack card is parchment: its primary button keeps the active power's fill (".plan button" painted it paper, so it read as disabled) */
+.plan button.primary { background: linear-gradient(color-mix(in srgb, var(--pc) 88%, #fff), var(--pc)); border-color: var(--pc); color: var(--active-power-ink, #231806); }
+.plan button.primary:disabled { background: #e3d7b4; border-color: #b9a771; color: #6b5a3a; filter: none; opacity: 1; }
+
+/* move-phase help in the side panel */
+.movehint { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--brass); border-radius: var(--r-sm); background: var(--ink-2); font-size: var(--fs-small); }
+.mhhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; } .mhhead b { font-size: var(--fs-small); }
+.mhhead button { min-height: 32px; padding: 2px 10px; font-size: var(--fs-micro); color: var(--dim); }
+.movehint ol { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 3px; color: var(--dim); }
+.movehint ol li.on { color: var(--text); font-weight: 600; } .movehint ol li.on::marker { color: var(--brass); }
+.mhlegend { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; color: var(--dim); font-size: var(--fs-micro); }
+.mhlegend li { display: flex; align-items: center; gap: 8px; } .mhlegend .mhnote { display: block; }
+.sw { flex: none; width: 22px; height: 14px; border-radius: 3px; background: #dcd0ae; border: 2px solid; }
+.sw.sel { border-color: #fff; } .sw.src { border-color: #1f9c58; } .sw.tgt { border: 2px dashed #d98a12; background: #ffd36b88; }
+button.movehint.closed { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 8px; text-align: left; min-height: var(--target); color: var(--text); font-weight: 500; }
+button.movehint.closed em { font-style: normal; color: var(--brass); font-size: var(--fs-micro); flex: none; }
+
+/* setup: wider, legible power list with expandable abilities, rule options in two columns when there is room */
+.setup { max-width: 880px; }
+.form { max-width: 460px; }
+.sub { font-size: 20px; }
+.setup .prow { grid-template-columns: 14px 1fr auto; grid-template-areas: "dot name sel" ". abil abil"; align-items: center; gap: 2px 10px; padding: 10px 0; }
+.setup .prow > i { grid-area: dot; } .setup .prow > select { grid-area: sel; } .setup .prow > .ability { grid-area: abil; }
+.setup .prow > .pname { grid-area: name; font-size: var(--fs-body); font-weight: 600; min-width: 0; } .setup .prow > .pname > small { font-weight: 400; color: var(--dim); font-size: var(--fs-small); }
+.setup button.ability { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 4px; padding: 4px 0; min-height: var(--target); background: none; border: 0; border-radius: 4px; text-align: left; font: 400 var(--fs-body)/1.45 var(--ui); color: var(--text); cursor: pointer; transform: none; }
+.setup button.ability:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+@media (max-width: 800px) { .setup button.ability { min-height: 44px; } }
+.setup button.ability:hover:not(:disabled) { background: none; color: var(--text); }
+.setup .ability .abtext { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setup .ability.open .abtext { white-space: normal; }
+@media (max-width: 600px) { .setup .ability:not(.open) .abtext { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } }
+.setup .ability b { color: var(--text); font-weight: 600; }
+.setup .ability .abmore { flex: none; color: var(--brass); font-size: var(--fs-small); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 4px 0 4px 8px; }
+.setup .toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 24px; color: var(--text); font-size: var(--fs-body); }
+.chk { min-height: 36px; } .chk input { width: 18px; height: 18px; }
+.optrow { align-content: start; }
+.optrow button.info { width: 32px; min-width: 32px; height: 32px; min-height: 32px; font-size: 15px; }
+.optrow .infotext { font-size: var(--fs-small); color: var(--text); margin: 0 0 6px 26px; }
+.resumecard { margin: 18px 0 8px; padding: 16px 18px; border: 1px solid var(--brass); border-radius: var(--r); background: linear-gradient(color-mix(in srgb, var(--brass) 12%, var(--ink-2)), var(--ink-2)); display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; }
+.resumecard small { display: block; font: 600 var(--fs-micro) var(--ui); letter-spacing: .1em; text-transform: uppercase; color: var(--brass); }
+.resumecard b { display: block; font-size: 17px; margin-top: 2px; } .resumecard .row { margin: 0; flex-wrap: wrap; }
+.newgame .sect { margin-top: 8px; }
+.row.wrap { flex-wrap: wrap; }
+
+/* online: an order that could not reach the server */
+.offlinebar { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: min(560px, calc(100vw - 24px)); padding: 10px 12px 10px 16px; background: var(--ink-3); border: 1px solid var(--line); border-left: 3px solid var(--bad); border-radius: var(--r); box-shadow: 0 16px 40px -10px #000; font-size: var(--fs-small); }
+.offlinebar button { flex: none; }
+
+/* phone-width sheet: once it is raised it sits above the map controls (zoom, legend), so nothing covers its rows */
+@media (max-width: 800px) { .panel.open { z-index: 14; } }
+.panel .barriernote { color: #f0a193; } /* the dark red was for parchment; on the ink panel it was unreadable */
+.timeleft { font-variant-numeric: tabular-nums; } .timeleft.urgent { color: var(--warn); font-weight: 700; } /* the turn's final minute */
+/* setup: Start stays pinned to the bottom of the window while the players and options scroll (iOS: SetupView footer) */
+.setup .startbar { position: sticky; bottom: 0; z-index: 5; margin: 8px -24px 0; padding: 12px 24px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--ink) 14px); display: flex; gap: 10px; align-items: center; }
+.setup .startbar .primary { min-width: 220px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.setup .startbar .primary:disabled { opacity: 1; cursor: progress; }
+
+/* Open games: a public lobby and its sides to join */
+.grow.open-lobby { grid-template-columns: 1fr; }
+.ol-sides { margin-top: 6px; display: flex; flex-direction: column; }
+.ol-side { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.ol-side .dots { display: inline-flex; gap: 3px; } .ol-side .dots i { width: 10px; height: 10px; border-radius: 50%; }
+.ol-side > span:nth-child(2) { flex: 1; } .ol-side small { color: var(--dim); } .ol-side button { padding: 4px 14px; }
+
+/* Report and Block host (OpenGameSafety.tsx) */
+.safety-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.safety-actions button { padding: 6px 8px; min-height: 32px; }
+.safety-dialog h2 { font: 700 20px var(--serif, serif); margin: 0; }
+.safety-dialog:focus-visible, .safety-reasons input:focus-visible, .safety-note textarea:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.safety-reasons { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.safety-note { display: flex; flex-direction: column; gap: 4px; }
+.safety-note textarea { resize: vertical; font: inherit; }
+.card.moderated { border-color: var(--brass); display: flex; flex-direction: column; gap: 4px; }

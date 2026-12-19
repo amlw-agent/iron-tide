@@ -32,8 +32,9 @@ The game is landscape only on every device. Layouts still follow the window size
 letterbox it.
 
 Layout follows the window size, the hinge state and the system's reserved regions, never the device model.
-Folded, the small outer screen has its own layout (`CoverView`): the map fills it, the forces in the tapped
-place are a tray of large tiles under the thumbs, and everything else opens in a card on the right. Open, it
+Folded, the small outer screen has its own layout (`CoverView`): it is never split between map and panel.
+Map phases keep the whole map with one command strip under the thumbs (`CoverStrip`); purchase, research and
+the end of the war take the whole screen (`CoverDecision`); questions mid-move float over the map. Open, it
 is the iPad layout with the side panel, clear of the system sidebar. Half open it keeps off the fold: held
 like a book the panel and the battle board take one page, stood like a laptop the map or the fight is above
 and the controls below.

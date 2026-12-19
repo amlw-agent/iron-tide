@@ -25,9 +25,20 @@ export async function notifyUser(userId: string, what: string, db: pg.Pool | pg.
   await db.query("select pg_notify('it_events', $1)", [JSON.stringify({ k: "user", id: userId, what })]);
 }
 
+/**
+ * Ask every device of one user to fetch the games it has open again, because what they may see changed without the
+ * game changing (a block or unblock: games.ts leaves blocked players' chat out of the view). Sent as the usual
+ * {type:"game", id} with no version, which clients treat as "reload" (iOS gameChanged; the web also reloads on the
+ * user event "blocks"). Only that user's sockets get it; the other players in those games hear nothing.
+ */
+export async function refreshUserGames(userId: string, db: pg.Pool | pg.PoolClient = pool) {
+  await db.query("select pg_notify('it_events', $1)", [JSON.stringify({ k: "usergames", id: userId })]);
+}
+
 function dispatch(ev: { k: string; id: string; v?: number; what?: string }) {
   if (ev.k === "game") for (const c of byGame.get(ev.id) ?? []) c.send({ type: "game", id: ev.id, version: ev.v });
   if (ev.k === "user") for (const c of byUser.get(ev.id) ?? []) c.send({ type: "user", what: ev.what });
+  if (ev.k === "usergames") for (const c of byUser.get(ev.id) ?? []) for (const g of c.games) c.send({ type: "game", id: g });
 }
 
 let listener: pg.Client | null = null;

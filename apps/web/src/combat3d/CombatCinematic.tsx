@@ -10,6 +10,7 @@ import { QUALITY, type Quality } from "./gfx";
 import { Stage } from "./stage";
 import { sfx } from "./sound";
 import type { Replay } from "./replay";
+import { useModal } from "../a11y/modal";
 import "./combat3d.css";
 
 export interface CinematicProps { replay: Replay; outcome?: string; onClose: () => void }
@@ -77,8 +78,11 @@ export function CombatCinematic({ replay, outcome, onClose }: CombatCinematicPro
   const atkCard = { side: "atk", name: atkName, col: atkCol, n: hud.atk, a: power("atk").a, d: power("atk").d };
   const defCard = { side: "def", name: defName, col: defCol, n: hud.def, a: power("def").a, d: power("def").d };
 
+  // Modal like every dialog (a11y/modal.ts); Escape and Space skip the scene through the handler above.
+  const box = useRef<HTMLDivElement>(null);
+  useModal(box, { initial: ".c3d-controls .primary" });
   return (
-    <div className="c3d" role="dialog" aria-label="Battle">
+    <div ref={box} tabIndex={-1} className="c3d" role="dialog" aria-modal="true" aria-label="Battle">
       {!ready && <div className="c3d-loading">Loading textures…</div>}
       {ready && <Canvas
         key={quality}

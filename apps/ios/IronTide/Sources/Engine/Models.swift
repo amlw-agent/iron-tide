@@ -17,6 +17,9 @@ struct Rules: Decodable, Sendable {
     let seaNames: [String: String]
     /// Online games: for each number of players, the powers in each side a host can pick.
     let onlineSplits: [String: [[String]]]
+    /// The community rules (docs/COMMUNITY.md, engine community.ts): links, the sign-in line and the notice version.
+    struct Community: Decodable, Sendable { let version, url, privacyUrl, agreement, supportEmail, reportEmail: String }
+    let community: Community
 }
 
 struct ViewModel: Decodable, Sendable {
@@ -41,13 +44,29 @@ struct GameVM: Decodable, Sendable {
     let report: WarReportVM
     /// Set while an online game (on the Iron Tide server) is open.
     let online: OnlineVM?
+    /// The VoiceOver move route, in the move phases of a human power (bridge.ts `routeView`).
+    let route: RouteVM?
+}
+
+/// Places with units to move and the picked units' destinations, with spoken labels (MoveRoute.swift).
+struct RouteVM: Decodable, Sendable, Equatable {
+    struct Stop: Decodable, Sendable, Equatable, Identifiable { let id, label: String }
+    struct Dest: Decodable, Sendable, Equatable, Identifiable { let id, name, label: String; let attack: Bool }
+    let stops: [Stop]
+    let dest: [Dest]
+    /// "3 infantry picked", or nil with nothing picked.
+    let picked: String?
+    /// The newest order as spoken ("Moved 1 infantry to Manchuria"), and how many orders there are (it changes per order).
+    let lastOrder: String?
+    let orders: Int
 }
 
 /// An online game as the bridge sees it (see bridge.ts `onlineView`).
 struct OnlineVM: Decodable, Sendable, Equatable {
     struct Waiting: Decodable, Sendable, Equatable { let player: String?; let power: String }
     /// A move waiting to be sent to the server, in order. `action` is the engine action as JSON; undo has none.
-    struct Outgoing: Decodable, Sendable, Equatable { let seq: Int; let kind, requestId: String; let action: String? }
+    /// A phase advance carries `expect` (JSON): where the game was, so the server ignores it if the game has moved on.
+    struct Outgoing: Decodable, Sendable, Equatable { let seq: Int; let kind, requestId: String; let action: String?; let expect: String? }
     let gameId, name, status: String
     let version: Int
     let holdsTurn: Bool
@@ -59,6 +78,13 @@ struct OnlineVM: Decodable, Sendable, Equatable {
     let mine: [String]
     let sending: Bool
     let outbox: [Outgoing]
+    /// A phase advance is on its way to the server: the advance buttons say so and ignore taps (bridge.ts advanceWait).
+    let advancing: Bool?
+    /// Milliseconds until advances are taken again; the store asks the bridge again then, so they never stay stuck.
+    let advanceWait: Double?
+    /// What to say if the queue can't reach the server (web: the offline bar; apps/web/src/offlineText.ts).
+    struct Offline: Decodable, Sendable, Equatable { let title, body: String }
+    let offline: Offline?
     /// Who controls each power (a player's name, or CPU).
     struct Roster: Decodable, Sendable, Equatable, Identifiable { let power, name, player: String; let you, cpu, joined: Bool; var id: String { power } }
     let roster: [Roster]?
@@ -152,6 +178,12 @@ struct PanelVM: Decodable, Sendable {
     let report: Report?
     struct PowerLuck: Decodable, Sendable, Identifiable { let power, name: String; let dice, hits: Int; let expected, luck: Double; var id: String { power } }
     let luck: [PowerLuck]?
+    /// Move-phase coach (engine moveHint, the same words as the web panel): steps, the current one, map highlight legend.
+    struct MoveHint: Decodable, Sendable {
+        struct Legend: Decodable, Sendable, Identifiable { let kind, text: String; var id: String { kind } }
+        let title: String; let step: Int; let steps: [String]; let legend: [Legend]; let note: String
+    }
+    let moveHint: MoveHint?
 }
 
 struct RetreatDest: Decodable, Sendable, Identifiable { let id, name: String }

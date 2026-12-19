@@ -3,6 +3,7 @@
 // Web counterpart: apps/web/src/Account.tsx.
 import AuthenticationServices
 import SwiftUI
+import UIKit
 
 /// What sign-in methods the server offers (email codes need a mail provider).
 private struct AuthConfig: Decodable { let email: Bool }
@@ -17,8 +18,18 @@ struct SignInView: View {
     @State private var emailOffered = false
     @State private var busy = false
     @State private var error: String?
+    /// Set when the server refuses sign-in because the account is suspended.
+    @State private var suspended: DeletionMethod?
 
     var body: some View {
+        if let suspended {
+            SuspendedView(method: suspended) { self.suspended = nil; codeSent = false; code = "" }
+        } else {
+            signInForm
+        }
+    }
+
+    private var signInForm: some View {
         NavigationStack {
             Form {
                 Section {
@@ -53,6 +64,9 @@ struct SignInView: View {
                     }
                 }
                 if let error { Section { Text(error).foregroundStyle(.red).font(.footnote) } }
+                if let community = service.store?.rules.community {
+                    Section { SignInAgreement(community: community) }
+                }
             }
             .navigationTitle("Sign in")
             .navigationBarTitleDisplayMode(.inline)
@@ -69,7 +83,10 @@ struct SignInView: View {
               let token = String(data: tokenData, encoding: .utf8) else { error = "Apple didn't return a sign-in token. Try again."; return }
         // Apple shares the name only on the very first sign-in, so pass it on
         let name = [cred.fullName?.givenName, cred.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
-        submit("/auth/apple", ["idToken": token, "nonce": nonce, "name": name, "device": ServerClient.device])
+        var body: [String: Any] = ["idToken": token, "nonce": nonce, "name": name, "device": ServerClient.device]
+        // The one-time authorization code lets the server revoke this sign-in if the account is deleted (Apple's rule).
+        if let codeData = cred.authorizationCode, let code = String(data: codeData, encoding: .utf8) { body["authorizationCode"] = code }
+        submit("/auth/apple", body, method: .apple)
     }
 
     private func start() {
@@ -81,9 +98,12 @@ struct SignInView: View {
         }
     }
 
-    private func verify() { submit("/auth/email/verify", ["email": email, "code": code, "device": ServerClient.device]) }
+    private func verify() {
+        submit("/auth/email/verify", ["email": email, "code": code, "device": ServerClient.device],
+               method: .email(email.trimmingCharacters(in: .whitespaces).lowercased()))
+    }
 
-    private func submit(_ path: String, _ body: [String: Any]) {
+    private func submit(_ path: String, _ body: [String: Any], method: DeletionMethod) {
         busy = true; error = nil
         Task {
             defer { busy = false }
@@ -91,6 +111,8 @@ struct SignInView: View {
                 let r: SignInResult = try await ServerClient.shared.call("POST", path, body)
                 service.completeSignIn(r)
                 dismiss()
+            } catch let e as ServerError where e.status == 403 && e.suspended {
+                suspended = method
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -102,8 +124,15 @@ struct AccountView: View {
     @State private var name = ""
     @State private var handle = ""
     @State private var message: String?
+    /// A name the server refused: the message is announced, focus goes back to the field, and a report link is offered.
+    @State private var refused: (field: String, tried: String, report: String)?
+    @FocusState private var focused: String?
+    @State private var appealOpen = false
+    @State private var appealNote: String?
+    @Environment(\.openURL) private var openURL
     @State private var confirmDelete = false
     @State private var deleteText = ""
+    @State private var showBlocked = false
 
     private static let avatars = ["anchor", "eagle", "star", "bear", "lion", "sun", "wings", "tank", "ship", "plane"]
 
@@ -111,11 +140,19 @@ struct AccountView: View {
         NavigationStack {
             Form {
                 if let me = service.account {
+                    if let shown = me.moderatedAs {
+                        Section {
+                            Label("A moderator changed how your name is shown", systemImage: "exclamationmark.shield").font(.subheadline.weight(.semibold))
+                            Text("Other players see you as \(shown). Your own name and handle are kept. Choose a new \(me.shown_name != nil && me.shown_handle != nil ? "name and handle" : me.shown_name != nil ? "name" : "handle") below; once it passes the language filter, everyone sees it instead.")
+                                .font(.footnote).foregroundStyle(Theme.dim)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
                     Section("Profile") {
-                        TextField("Name", text: $name).onSubmit { save(["name": name]) }
+                        TextField("Name", text: $name).focused($focused, equals: "name").onSubmit { save(["name": name]) }
                         HStack {
                             Text("@")
-                            TextField("handle", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit { save(["handle": handle]) }
+                            TextField("handle", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().focused($focused, equals: "handle").onSubmit { save(["handle": handle]) }
                         }
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {
@@ -127,8 +164,31 @@ struct AccountView: View {
                                 }
                             }
                         }
+                        if me.nameNeedsChange == true {
+                            Text("Your name or handle isn't allowed, so other players see it starred out. Please choose another.").font(.caption).foregroundStyle(.red)
+                        }
                         Button("Save name and handle") { save(["name": name, "handle": handle]) }
-                        if let message { Text(message).font(.caption).foregroundStyle(Theme.dim) }
+                        if let message { Text(message).font(.caption).foregroundStyle(refused == nil ? Theme.dim : .red) }
+                        if let r = refused {
+                            // An email the player sends themself. With no email app set up, opening it fails (or shows
+                            // an empty setup screen), so the address and text are also here to copy.
+                            DisclosureGroup("Think this is a mistake? Report it", isExpanded: $appealOpen) {
+                                Text("This is an email you send from your own email account to \(r.report), so the moderator sees your email address. It includes the name you tried. A person reads it; we can't promise when you'll hear back.")
+                                    .font(.caption)
+                                Button("Open my email app") {
+                                    guard let url = Self.reportURL(r) else { return }
+                                    openURL(url) { opened in
+                                        if !opened { note("No email app opened. Copy the address and the text below into any email.") }
+                                    }
+                                }
+                                Text(r.report).font(.caption.monospaced()).textSelection(.enabled)
+                                Button("Copy address") { UIPasteboard.general.string = r.report; note("Address copied.") }
+                                Text(Self.appealText(r.tried)).font(.caption).textSelection(.enabled)
+                                Button("Copy text") { UIPasteboard.general.string = Self.appealText(r.tried); note("Text copied.") }
+                                if let appealNote { Text(appealNote).font(.caption).foregroundStyle(Theme.dim) }
+                            }
+                            .font(.caption)
+                        }
                     }
                     Section {
                         Toggle("Team chat", isOn: Binding(get: { me.push_team_chat ?? true }, set: { v in save(["pushTeamChat": v]) })).tint(Theme.brass)
@@ -142,7 +202,23 @@ struct AccountView: View {
                         Toggle("Email me when it's my turn", isOn: Binding(get: { me.notify }, set: { v in save(["notify": v]) })).tint(Theme.brass)
                         Toggle("Share gameplay data", isOn: Binding(get: { me.share_analytics ?? true }, set: { v in save(["shareAnalytics": v]) })).tint(Theme.brass)
                     } footer: {
-                        Text("Gameplay data is the moves played (yours under a random id, never your name, email or device) and is used to balance the game and improve the CPU. Chat is never included.")
+                        Text("Gameplay data is the moves played and the result, stored under a random id, not your name or email. It covers your online games. A local game (solo or hotseat) is shared only when this and \"Share finished local games\" below are both on, and it also sends the platform and app version. Turning this off also stops sharing from this device; turning it on never turns this device on. It is used to balance the game and improve the CPU. Chat is never included.")
+                    }
+                    Section {
+                        SoloShareToggle(sharing: service.sharing)
+                        if let clash = soloClash(account: me.share_analytics != false) {
+                            Text(clash).font(.caption).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                        }
+                    } header: {
+                        Text("Local games on this device")
+                    }
+                    // The one Blocked players list (also opened from the chat's Safety menu): blocks made in chat, Open games
+                    // or a lobby, on any device. "You can unblock them in Account." in every block dialog points here.
+                    Section {
+                        Button("Blocked players (\(service.blocked.count))") { showBlocked = true }
+                            .accessibilityIdentifier("account.blockedPlayers")
+                    } footer: {
+                        Text("Players you blocked in chat, in Open games or in a lobby, on any of your devices. Unblock them here.")
                     }
                     Section {
                         Button("Sign out") { service.signOut(); dismiss() }
@@ -156,6 +232,7 @@ struct AccountView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
             .onAppear { name = service.account?.name ?? ""; handle = service.account?.handle ?? "" }
+            .sheet(isPresented: $showBlocked) { BlockedPlayersView(service: service) }
             .alert("Delete your account?", isPresented: $confirmDelete) {
                 TextField("Type your handle to confirm", text: $deleteText).textInputAutocapitalization(.never)
                 Button("Delete", role: .destructive) {
@@ -169,11 +246,49 @@ struct AccountView: View {
         .preferredColorScheme(.dark)
     }
 
+    /// This device's solo sharing is kept apart from the account's switch; a solo game is shared only when both are on.
+    private func soloClash(account on: Bool) -> String? {
+        switch (on, service.sharing.choice) {
+        case (true, .dont): "Sharing is off on this device, so local games played here aren't shared."
+        case (true, nil): "Sharing isn't chosen on this device yet, so local games played here aren't shared."
+        case (false, .share): "Gameplay sharing is off for your account, so local games aren't shared while you're signed in."
+        default: nil
+        }
+    }
+
     private func save(_ fields: [String: Any]) {
         message = nil
+        refused = nil
+        appealOpen = false
+        appealNote = nil
         Task {
             do { try await service.updateAccount(fields); message = "Saved." }
+            catch let e as ServerError where e.nameNotAllowed {
+                let field = e.field == "handle" ? "handle" : "name"
+                message = e.message
+                refused = (field, (fields[field] as? String) ?? "", e.report ?? "moderation@irontide1942.com")
+                focused = field
+                AccessibilityNotification.Announcement(e.message).post()
+            }
             catch { message = error.localizedDescription }
         }
+    }
+
+    /// Shown and read out (VoiceOver), for the copy buttons and a mail app that didn't open.
+    private func note(_ text: String) {
+        appealNote = text
+        AccessibilityNotification.Announcement(text).post()
+    }
+
+    /// The same text as the web (Account.tsx appealText): the refused name and room to say why it's fine.
+    static func appealText(_ tried: String) -> String { "I think this name was refused by mistake: \(tried)\n\nWhy it's fine (for example, it's my real name):\n" }
+
+    /// An email the player sends themself, like a chat report.
+    private static func reportURL(_ r: (field: String, tried: String, report: String)) -> URL? {
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = r.report
+        c.queryItems = [URLQueryItem(name: "subject", value: "Iron Tide refused my name"), URLQueryItem(name: "body", value: appealText(r.tried))]
+        return c.url
     }
 }

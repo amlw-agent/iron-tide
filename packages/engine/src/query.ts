@@ -580,6 +580,7 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
   if (moveTargets(s, u).has(to)) return null;
   if (u.type === "aa_gun") return "An Anti Air Gun never moves: it guards the territory where it is bought. A Mobile Anti Air Gun can travel and go with an assault.";
   if (d.dom === "air" && s.phase === "noncombat" && s.takenThisTurn?.includes(to)) return `${nm(to)} was captured this turn, so aircraft can't land there until next turn.`;
+  if (to === u.loc) return `Those units are already in ${nm(to)}. Pick a different territory, or tap it again to deselect.`;
   const r = reachable(s, u);
   if (s.phase === "combat_move" && isShellShip(u) && isSea(to) && r.has(to) && !hostileAt(s, to, team).length && coastRegions(to).some((l) => regionTeam(s, l) !== team))
     return `To shell a coast, pick the enemy territory itself: your ${u.type} sails to the nearest sea zone that can bombard it, and fires only when a landing goes in there.`;
@@ -612,8 +613,70 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
     if (block && s.toggles.impassable_borders) return `Blocked by the ${block.name}: ${block.why}`;
     if (isClosed(to)) return `${nm(to)} is sealed terrain; no army can stop there.`;
     if (!landNeighborsAll(u.loc).includes(to)) return `No border between ${nm(u.loc)} and ${nm(to)}.`;
+    const toTeam = regionTeam(s, to);
+    if (s.phase === "noncombat" && toTeam !== team) {
+      if (toTeam === "N") return `${nm(to)} is neutral. Entering neutral territory is an attack: do it in the attack-move phase${s.toggles.neutral_penalty ? " (the neutral attack penalty applies)" : ""}.`;
+      return `${nm(to)} is enemy territory. Entering it is an attack: do it in the attack-move phase.`;
+    }
+  }
+  if (d.dom === "air") {
+    const kind = u.type.replace(/_/g, " ");
+    const dist = airDistance(s, u, to);
+    if (dist !== null && dist > u.moves) return `${nm(to)} is ${dist} moves away for this ${kind}, which has ${u.moves} left this phase.`;
+    if (dist !== null && s.phase === "noncombat") { // within range, but no landing there
+      if (isClosed(to)) return `${nm(to)} is sealed terrain: aircraft can fly over it but not land there.`;
+      if (hostileAt(s, to, team).length) return `Enemy units hold ${nm(to)}, so the ${kind} can't land there.`;
+      if (!isSea(to) && regionTeam(s, to) !== team) return `${nm(to)} is ${regionTeam(s, to) === "N" ? "neutral" : "enemy"} territory, so the ${kind} can't land there in the support move.`;
+      if (isSea(to)) return `No friendly carrier with deck space is in ${nm(to)} or can sail there, so the ${kind} can't land there.`;
+    }
+  }
+  if (d.dom === "sea" && isSea(to) && !u.loadedOn) {
+    const kind = u.type.replace(/_/g, " ");
+    if (ICE_ZONES.has(to) && arcticFrozen(s)) return `${nm(to)} is frozen until spring: ships can sail out of the Arctic but not into it.`;
+    if (s.phase !== "combat_move" && hostileAt(s, to, team).length) return `Enemy ships hold ${nm(to)}; warships can enter it only in the attack-move phase.`;
+    // a closed canal that would have put it in range
+    const canal = RULES.canals.find((c) => !canalOpenFor(s, c, team) && (seaDistances(s, u.loc, team, c.id).get(to) ?? Infinity) <= u.moves);
+    if (canal) return `The way to ${nm(to)} goes through the ${canal.name}, which is ${s.toggles[canal.toggle] === false ? "off in this game" : `open only to the side holding ${nm(canal.requires_owner_of)}`}.`;
+    const from = seaDistances(s, u.loc, team), dist = from.get(to);
+    if (dist !== undefined && dist > u.moves) return `${nm(to)} is ${dist} moves away for this ${kind}, which has ${u.moves} left this phase.`;
+    if (dist !== undefined) {
+      // in range, so enemy ships on the way stop it: name the zones that sit on a route within range
+      const block = [...from.keys()].filter((z) => z !== u.loc && z !== to && hostileAt(s, z, team).length && from.get(z)! + (seaDistances(s, z, team).get(to) ?? Infinity) <= u.moves);
+      if (block.length) return `The way to ${nm(to)} is blocked by enemy ships in ${block.map(nm).join(" and ")}: ships can't sail through a zone that holds enemy ships.`;
+    }
   }
   return `${nm(to)} is out of reach for that unit this phase (distance, closed borders, or blocked terrain).`;
+}
+
+/** Fewest sea moves from `from` to every sea zone for a ship of `team`, ignoring movement left and enemy ships (the
+ * same edges as the sea search in `reachable`: ice and canals apply; `openCanal` counts that canal as open). Only used
+ * to word refusals. */
+function seaDistances(s: GameState, from: string, team: Team, openCanal?: string): Map<string, number> {
+  const seen = new Map<string, number>([[from, 0]]);
+  const queue = [from];
+  while (queue.length) {
+    const loc = queue.shift()!, c = seen.get(loc)!;
+    const ns = seaEdges(s, loc, team);
+    const extra = openCanal ? RULES.canals.find((k) => k.id === openCanal) : undefined;
+    if (extra) { const [a, b] = extra.link; if (loc === a) ns.push(b); else if (loc === b) ns.push(a); }
+    for (const n of ns) if (!seen.has(n)) { seen.set(n, c + 1); queue.push(n); }
+  }
+  return seen;
+}
+
+/** Fewest moves for aircraft `u` to fly to `to`, ignoring its movement left and where it could land (the same steps as
+ * the air search in `reachable`, overflying sealed terrain). Only used to word refusals; null when there is no route. */
+function airDistance(s: GameState, u: Unit, to: string): number | null {
+  const team = unitTeam(u) as Team;
+  const seen = new Map<string, number>([[u.loc, 0]]);
+  const queue: string[] = [u.loc];
+  while (queue.length) {
+    const loc = queue.shift()!, c = seen.get(loc)!;
+    if (loc === to) return c;
+    const ns = isSea(loc) ? [...seaEdges(s, loc, team, true), ...coastRegions(loc)] : [...landNeighborsAll(loc), ...regionCoast(loc)];
+    for (const n of ns) if (!seen.has(n)) { seen.set(n, c + 1); queue.push(n); }
+  }
+  return null;
 }
 
 /** Held facilities with capacity left that border sea zone `sea` (where a purchased ship could be placed). */

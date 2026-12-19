@@ -47,19 +47,43 @@ struct IronTideApp: App {
 struct RootView: View {
     let store: GameStore
     @Environment(\.scenePhase) private var scenePhase
+    /// The battle board (game.battle) or a battle scene (store.replay) is over the game screen.
+    static func battleCoversGame(battle: Bool, replay: Bool) -> Bool { battle || replay }
 
     var body: some View {
         ZStack {
             Theme.ink.ignoresSafeArea()
             if store.recovering {
                 RecoveryView(store: store)
+            } else if store.starting && !store.newWarArrived {
+                StartingWar() // Start was tapped: the engine is setting up the new war (never the old war or the home screen)
             } else if !store.atHome, let lobby = store.online.lobby {
                 ServerLobbyView(store: store, game: lobby)
             } else if let game = store.game, !store.atHome {
-                GameView(store: store, game: game)
+                // While the battle board or a battle scene covers the game, nothing behind it is reachable by VoiceOver on any
+                // layout (iPhone, iPad, the Duo open or folded with its cover strip and place card): `.isModal` alone does
+                // not keep VoiceOver out of the UIKit map and the cover's controls, so the game is hidden outright.
+                let covered = Self.battleCoversGame(battle: game.battle != nil, replay: store.replay != nil)
+                    || GameView.dialogCoversGame(game, sharing: nil)
+                // The top bar's controls (and the folded cover's status menu) are not drawn at all while something covers
+                // the game: hiding them from VoiceOver had no effect on them (candidates 1 and 2), so they make room for a
+                // same-size, accessibility-hidden placeholder instead (orchestrator decision, reversible). Nothing moves.
+                let barCovered = covered || (store.online.communityNoticeDue && !store.online.askSignIn && store.replay == nil)
+                GameView(store: store, game: game, barCovered: barCovered)
+                    // the first map takes a moment to build: keep "Setting up the war…" over it until it is up
+                    .task { try? await Task.sleep(for: .milliseconds(120)); store.gameShown() }
+                    .accessibilityHidden(covered)
+                // the game's research result and move-on confirmations ("Buy nothing this turn?"), beside the game so
+                // the game behind them can be hidden as above
+                GameView.dialogs(store: store, game: game).environment(\.activePower, game.header.active)
                 if let battle = game.battle, store.replay == nil {
+                    // modal for VoiceOver like every dialog; escape closes it like its ✕ (the battle stays pending)
                     BattleBoard(store: store, battle: battle)
+                        .accessibilityAddTraits(.isModal)
+                        .accessibilityAction(.escape) { store.send(["kind": "closeBattle"]) }
+                        .onAppear { AccessibilityNotification.ScreenChanged().post() } // VoiceOver re-reads: the game behind has gone
                 }
+                if store.starting { StartingWar() }
             } else if store.ready {
                 if store.online.launchChecked { HomeView(store: store).transition(.opacity) } else { LaunchWait() }
             } else {
@@ -69,6 +93,9 @@ struct RootView: View {
                 BattleCinematic(store: store, item: replay)
                     .id(replay.replay.key)
                     .transition(.opacity)
+            }
+            if store.online.communityNoticeDue, !store.online.askSignIn, store.replay == nil {
+                CommunityNoticeDialog(community: store.rules.community) { store.online.dismissCommunityNotice() }
             }
             if let toast = store.toast { toastView(toast) }
         }
@@ -121,6 +148,25 @@ private struct LaunchWait: View {
             Text("Checking for games waiting for you…").font(.caption).foregroundStyle(Theme.dim)
         }
         .foregroundStyle(Theme.text)
+    }
+}
+
+/// From Start until the new war is on screen (web: the setup's Start button reads the same words while it waits).
+struct StartingWar: View {
+    var body: some View {
+        ZStack {
+            Theme.ink.ignoresSafeArea()
+            VStack(spacing: 14) {
+                Text("IRON TIDE").font(.system(size: 32, weight: .bold, design: .serif)).kerning(5)
+                Rectangle().fill(Theme.brass).frame(width: 56, height: 2)
+                ProgressView().tint(Theme.brass)
+                Text("Setting up the war…").font(.subheadline).foregroundStyle(Theme.dim)
+            }
+            .foregroundStyle(Theme.text)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Setting up the war")
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }
 

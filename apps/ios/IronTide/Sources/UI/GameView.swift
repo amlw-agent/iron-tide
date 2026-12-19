@@ -5,6 +5,10 @@ import SwiftUI
 struct GameView: View {
     let store: GameStore
     let game: GameVM
+    /// RootView: the battle board, a battle scene or a dialog is over the game. The top bar's controls (and the rail's,
+    /// and the folded cover's status menu) are then not drawn: a same-size placeholder keeps the layout still.
+    var barCovered = false
+    @State private var barSize: CGSize = .zero
 
     @State private var barHeight: CGFloat = 56
     @State private var sheet: Sheet?
@@ -21,10 +25,25 @@ struct GameView: View {
     enum Sheet: String, Identifiable { case diary, report, chat, settings; var id: String { rawValue } }
     enum Drawer { case peek, half, full }
 
+    /// One of the game's own dialogs is up over it: a research result or a move-on confirmation (GameDialog; for
+    /// example purchase's "Buy nothing this turn?" with Skip purchase / Go back), or, when `sharing` is given, the
+    /// finished-war sharing question. RootView then hides the game (the adaptive layout, or the folded Duo's cover with
+    /// its strip and purchase screen) from VoiceOver, as under the battle board, for the first two, which it draws
+    /// beside the game (`dialogs`). `.isModal` on the dialog alone left the panel and the shop's steppers listed (#183's
+    /// XCUITest finding). The sharing question stays in GameView's overlay (its condition needs GameView's sheet state),
+    /// so for it only the UIKit map (MapView, which reads this live) leaves the tree.
+    static func dialogCoversGame(_ game: GameVM?, sharing: SoloSharing?) -> Bool {
+        guard let game else { return false }
+        if game.panel.researchResult != nil || game.panel.advanceAsk != nil { return true }
+        // the sharing question's own condition, as in GameView's overlay
+        guard let sharing, game.online == nil, game.header.winner != nil, let id = game.header.warId else { return false }
+        return sharing.askingFor == id || (sharing.awaitingAnswer && sharing.waitingWar == id)
+    }
+
     var body: some View {
         Group {
             // The foldable's small outer screen has a layout of its own.
-            if folded { CoverView(store: store, game: game, home: home, orderOwner: orderOwner, sheet: $sheet) } else { adaptive }
+            if folded { CoverView(store: store, game: game, home: home, orderOwner: orderOwner, sheet: $sheet, barCovered: barCovered) } else { adaptive }
         }
         .environment(\.activePower, game.header.active)
         .foldedState($folded)
@@ -56,8 +75,12 @@ struct GameView: View {
             }
         }
         .overlay {
-            if let r = game.panel.researchResult { ResearchDialog(r: r) { store.send(["kind": "closeResearch"]) } }
-            if let a = game.panel.advanceAsk { AdvanceDialog(ask: a, confirm: { store.send(["kind": "advanceConfirm"]) }, cancel: { store.send(["kind": "advanceCancel"]) }) }
+            // gameplay sharing asks once, after the finished war's report is closed (nothing is sent before the answer)
+            // (by itself only while the device choice isn't made; after that only from this war's own "Choose for this war")
+            if game.online == nil, game.header.winner != nil, sheet == nil, let id = game.header.warId,
+               store.online.sharing.askingFor == id || (store.online.sharing.awaitingAnswer && store.online.sharing.waitingWar == id) {
+                SoloShareDialog(sharing: store.online.sharing, warId: id).id("\(id)-\(store.online.sharing.askingFor ?? "")")
+            }
         }
         .onChange(of: game.header.winner) { _, w in
             // The war is over: open the war report first so it is not missed; Done goes back to the map
@@ -65,6 +88,8 @@ struct GameView: View {
         }
         .onAppear { if game.header.winner != nil, sheet == nil, !endReportShown { endReportShown = true; sheet = .report } }
         .onChange(of: sheet) { _, s in store.paused = s != nil }
+        // VoiceOver: the advance button just tapped is replaced by the next phase's, so say why taps wait (web: the header's live region)
+        .onChange(of: game.online?.advancing ?? false) { _, busy in if busy { AccessibilityNotification.Announcement("Waiting for server").post() } }
         .onDisappear { store.paused = false }
         .sheet(item: $sheet) { s in
             switch s {
@@ -74,6 +99,14 @@ struct GameView: View {
             case .settings: SettingsView(store: store, game: game) { sheet = nil }
             }
         }
+    }
+
+    /// The game's own move-on and research dialogs, drawn by RootView beside the game (as the battle board is), so the
+    /// game behind them can be hidden from VoiceOver: hiding from inside GameView, with the dialog in its overlay, had
+    /// no effect in the gate's XCUITest. Conditions are the ones the game's overlay used.
+    @ViewBuilder static func dialogs(store: GameStore, game: GameVM) -> some View {
+        if let r = game.panel.researchResult { ResearchDialog(r: r) { store.send(["kind": "closeResearch"]) } }
+        if let a = game.panel.advanceAsk { AdvanceDialog(ask: a, confirm: { store.send(["kind": "advanceConfirm"]) }, cancel: { store.send(["kind": "advanceCancel"]) }) }
     }
 
     private var adaptive: some View {
@@ -102,10 +135,15 @@ struct GameView: View {
                 MapView(store: store, vm: game.map, covered: covered, focus: store.focus, home: home, orderOwner: orderOwner)
                     .ignoresSafeArea()
 
-                TopBar(store: store, game: game, compact: geo.size.width < 700, short: geo.size.height < 500, sheet: $sheet, panelHidden: wide ? $panelHidden : nil, railed: rail)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+                if barCovered && barSize != .zero {
+                    // the same place and size, nothing in it: VoiceOver can't reach a control that isn't there
+                    Color.clear.frame(width: barSize.width, height: barSize.height).accessibilityHidden(true).allowsHitTesting(false)
+                } else {
+                    TopBar(store: store, game: game, compact: geo.size.width < 700, short: geo.size.height < 500, sheet: $sheet, panelHidden: wide ? $panelHidden : nil, railed: rail)
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { barSize = $0; barHeight = $0.height }
+                }
 
-                if rail {
+                if rail && !barCovered { // an overlay on the trailing strip: leaving it out moves nothing
                     RailView(store: store, game: game, sheet: $sheet, panelHidden: $panelHidden)
                         .frame(width: safe.trailing)
                         .padding(.top, max(safe.top, 0) + 120)
@@ -128,6 +166,7 @@ struct GameView: View {
                     let unlanded = game.panel.unlanded ?? []
                     EndTurnButton(title: game.header.phase == "combat_move" ? "Go to combat" : "Finish moves",
                                   warning: unlanded.isEmpty ? nil : "Lose \(unlanded.count) aircraft") { store.send(["kind": "endPhase"]) }
+                        .advanceBusy(store.advancing)
                         .frame(width: 170)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                         .padding(.trailing, max(safe.trailing, 8) + 8)

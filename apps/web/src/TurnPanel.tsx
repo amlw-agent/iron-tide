@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { canLand, def, plannedOrders, describeOrder, groupPlannedOrders, plannedOrderOdds, isSea, RULES, SEA_NAMES, unitById, type GameState, type Unit } from "@game/engine";
+import { canLand, def, moveHint, plannedOrders, describeOrder, groupPlannedOrders, plannedOrderOdds, isSea, RULES, SEA_NAMES, unitById, type GameState, type Unit } from "@game/engine";
 import type { Session } from "./store";
 import { OddsTriple } from "./BattleCalc";
+import { coachState } from "./selection";
 
 const NAME: Record<string, string> = { infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "Anti Air Gun", mobile_aa_gun: "Mobile Anti Air Gun", fighter: "Fighter", bomber: "Bomber", submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport" };
 const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -73,12 +74,40 @@ export function MoveList({ session, game, cancelAt, undo }: { session: Session; 
   );
 }
 
+/**
+ * An advance button while the last advance is on its way to the server (remote `advancing`): it stays focusable and
+ * clickable (presses are ignored by the online client), says it is busy, and the header's live region says
+ * "Waiting for server…". iOS: `advanceBusy` in PanelView.swift.
+ */
+export const busyAttrs = (busy?: boolean) => (busy ? { "aria-busy": true, "aria-disabled": true } as const : {});
+
 /** "Finish moves" that asks before aircraft are lost to fuel. */
-export function FinishMoves({ game, endPhase, label }: { game: GameState; endPhase: () => void; label: string }) {
+export function FinishMoves({ game, endPhase, label, busy }: { game: GameState; endPhase: () => void; label: string; busy?: boolean }) {
   const [ask, setAsk] = useState(false);
   const n = game.phase === "noncombat" ? unlandedAir(game).length : 0;
-  if (!n) return <button className="primary" onClick={endPhase}>{label}</button>;
+  if (!n) return <button className="primary" {...busyAttrs(busy)} onClick={endPhase}>{label}</button>;
   return ask
-    ? <div className="row"><div className="muted">Sail a carrier with free deck space to the aircraft to catch them, or they are lost.</div><button className="danger" onClick={() => { setAsk(false); endPhase(); }}>Yes, lose {n} aircraft</button><button onClick={() => setAsk(false)}>Go back</button></div>
-    : <button className="primary warnbtn" onClick={() => setAsk(true)}>{label} · {n} aircraft not landed</button>;
+    ? <div className="row"><div className="muted">Sail a carrier with free deck space to the aircraft to catch them, or they are lost.</div><button className="danger" {...busyAttrs(busy)} onClick={() => { setAsk(false); endPhase(); }}>Yes, lose {n} aircraft</button><button onClick={() => setAsk(false)}>Go back</button></div>
+    : <button className="primary warnbtn" {...busyAttrs(busy)} onClick={() => setAsk(true)}>{label} · {n} aircraft not landed</button>;
+}
+
+const HINT_KEY = "ironTide.moveHint";
+/** Move-phase coach (wording from the engine's moveHint, shared with iOS): three numbered steps with the current one lit,
+ * and what the map highlights mean. Collapses to one line; the choice is remembered on this device. */
+export function MoveHint({ game, selected, picked, planning }: { game: GameState; selected: string | null; picked: Unit[]; planning: boolean }) {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(HINT_KEY) !== "closed"; } catch { return true; } });
+  const toggle = () => { const v = !open; setOpen(v); try { localStorage.setItem(HINT_KEY, v ? "open" : "closed"); } catch { /* private mode */ } };
+  const { canMoveHere, source } = coachState(game, selected, picked); // shared with iOS (selection.ts)
+  const h = moveHint({ phase: game.phase === "noncombat" ? "noncombat" : "combat_move", selected: !!selected, canMoveHere, picked: picked.length, planning, verb: "Click", source });
+  if (!open) return <button type="button" className="movehint closed" onClick={toggle} aria-expanded={false} title="Show how to move and what the map highlights mean"><span>{h.step}. {h.steps[h.step - 1]}</span><em>Help</em></button>;
+  return (
+    <div className="movehint" role="note" aria-label="How to move">
+      <div className="mhhead"><b>{h.title}</b><button type="button" onClick={toggle} aria-expanded aria-label="Hide the move help">Hide</button></div>
+      <ol>{h.steps.map((t, k) => <li key={k} className={k + 1 === h.step ? "on" : k + 1 < h.step ? "done" : ""}>{t}</li>)}</ol>
+      <ul className="mhlegend" aria-label="Map highlights">
+        {h.legend.map((l) => <li key={l.kind}><i className={`sw ${l.kind}`} />{l.text}</li>)}
+        <li className="mhnote">{h.note}</li>
+      </ul>
+    </div>
+  );
 }

@@ -1,0 +1,35 @@
+/* Report and block: chat message actions, the two dialogs and the blocked players list. Colours are design tokens.
+   Every control is at least 44px tall and nothing depends on hover, so mouse, keyboard and touch reach the same things. */
+.cmsg.acts { grid-template-columns: 10px 1fr auto; border-radius: var(--r-sm); padding: 2px 0 2px 4px; }
+.cmsg.acts:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
+.cmsg .who2 { margin-left: 6px; color: var(--brass); font-size: 11.5px; }
+.cmsg .mact { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 18px; line-height: 1; background: transparent; border-color: transparent; color: var(--dim); }
+.cmsg .mact[aria-expanded="true"], .cmsg .mact:focus-visible { border-color: var(--line); color: var(--text); }
+.cmenu { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+.cmenu button { min-height: 44px; padding: 0 14px; }
+.cmenu .done { align-self: center; color: var(--dim); font-size: var(--fs-small, 12.5px); min-height: 44px; display: inline-flex; align-items: center; }
+
+.sfmodal { z-index: 60; }
+.sfbox { max-height: calc(100vh - 32px); overflow-y: auto; }
+.sfbox .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.sfbox .row button, .sfbox .sfbtn { min-height: 44px; }
+.sfquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line); color: var(--text); background: var(--ink-3); border-radius: var(--r-sm); overflow-wrap: anywhere; }
+.sfreasons { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.sfreasons legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+.sfreason { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 6px; border-radius: var(--r-sm); cursor: pointer; }
+.sfreason input { width: 20px; height: 20px; margin: 0; accent-color: var(--brass); }
+.sfreason:has(input:checked) { background: var(--ink-3); }
+.sfdetail { font-weight: 600; }
+.sfdetailbox { width: 100%; box-sizing: border-box; font: inherit; color: var(--text); background: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; resize: vertical; }
+.sfdetailbox:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.sfcount { color: var(--dim); font-size: var(--fs-micro, 11px); margin-top: -8px; }
+.sfpoints { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
+.sfok { margin: 0; font-size: 15px; line-height: 1.5; }
+.sferr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #f0a193; }
+.sferr p { margin: 0; flex: 1 1 100%; }
+.sferr button, .sfbtn { min-height: 44px; }
+.sfbtn { display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--text); text-decoration: none; }
+
+.blocked { display: flex; flex-direction: column; gap: 8px; }
+.blocked .brow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.blocked .brow button { min-height: 44px; }

@@ -35,6 +35,20 @@
                ReferencedContainer = "container:IronTide.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "CC47621664296ADCAB9D8803"
+               BuildableName = "IronTideUITests.xctest"
+               BlueprintName = "IronTideUITests"
+               ReferencedContainer = "container:IronTide.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -61,6 +75,17 @@
                BlueprintIdentifier = "26EB9358F5C8C558212F2B90"
                BuildableName = "IronTideTests.xctest"
                BlueprintName = "IronTideTests"
+               ReferencedContainer = "container:IronTide.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "CC47621664296ADCAB9D8803"
+               BuildableName = "IronTideUITests.xctest"
+               BlueprintName = "IronTideUITests"
                ReferencedContainer = "container:IronTide.xcodeproj">
             </BuildableReference>
          </TestableReference>

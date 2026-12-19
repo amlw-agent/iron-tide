@@ -1,14 +1,15 @@
 // The public privacy policy page (https://irontide1942.com/privacy), rendered from docs/PRIVACY.md, the only copy.
+// The community rules (/community, docs/COMMUNITY.md) use the same renderer: see registerCommunityRoute.
 import type { FastifyInstance } from "fastify";
 import { chrome } from "@game/design";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** PRIVACY_FILE, or PRIVACY.md beside the bundle (the Docker image), or docs/PRIVACY.md in the repo (dev, tests). */
-function findPolicy(): string | null {
+/** NAME_FILE, or NAME.md beside the bundle (the Docker image), or docs/NAME.md in the repo (dev, tests). */
+export function findDoc(name: "PRIVACY" | "COMMUNITY"): string | null {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const candidates = [process.env.PRIVACY_FILE, path.join(here, "PRIVACY.md"), path.join(here, "../../../docs/PRIVACY.md")];
+  const candidates = [process.env[`${name}_FILE`], path.join(here, `${name}.md`), path.join(here, `../../../docs/${name}.md`)];
   return candidates.find((p): p is string => !!p && fs.existsSync(p)) ?? null;
 }
 
@@ -45,8 +46,8 @@ export function renderMarkdown(md: string): string {
   return out.join("\n");
 }
 
-export function privacyPage(md: string): string {
-  const title = /^#\s+(.*)$/m.exec(md)?.[1]?.trim() ?? "Privacy policy";
+export function privacyPage(md: string, fallbackTitle = "Privacy policy"): string {
+  const title = /^#\s+(.*)$/m.exec(md)?.[1]?.trim() ?? fallbackTitle;
   const c = chrome;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -70,12 +71,18 @@ ${renderMarkdown(md)}
 </main></body></html>`;
 }
 
-export function registerPrivacyRoute(app: FastifyInstance) {
-  const file = findPolicy();
-  const html = file ? privacyPage(fs.readFileSync(file, "utf8")) : null;
+/** Serves a markdown document from docs/ as a page at /route and /route/ (404 if the file isn't there). */
+function registerDocRoute(app: FastifyInstance, route: string, name: "PRIVACY" | "COMMUNITY", fallbackTitle: string) {
+  const file = findDoc(name);
+  const html = file ? privacyPage(fs.readFileSync(file, "utf8"), fallbackTitle) : null;
   const handler = async (_req: unknown, reply: import("fastify").FastifyReply) => html
     ? reply.type("text/html; charset=utf-8").header("cache-control", "public, max-age=3600").send(html)
     : reply.code(404).send({ error: "not found" });
-  app.get("/privacy", handler);
-  app.get("/privacy/", handler);
+  app.get(route, handler);
+  app.get(`${route}/`, handler);
 }
+
+export function registerPrivacyRoute(app: FastifyInstance) { registerDocRoute(app, "/privacy", "PRIVACY", "Privacy policy"); }
+
+/** The community rules page (https://irontide1942.com/community), rendered from docs/COMMUNITY.md, the only copy. */
+export function registerCommunityRoute(app: FastifyInstance) { registerDocRoute(app, "/community", "COMMUNITY", "Community rules"); }

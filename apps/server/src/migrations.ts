@@ -197,7 +197,8 @@ export const MIGRATIONS: Migration[] = [
     id: 6,
     name: "gameplay analytics and idempotent actions",
     sql: `
-      -- Gameplay analytics: what was played, never who (a random analytics_id, no device data, no chat).
+      -- Gameplay analytics: what was played, under a random analytics_id (never a name, email or chat). Solo uploads also
+      -- keep the platform and app version, and a signed-out upload a random install id (the columns below).
       alter table users add column share_analytics boolean not null default true;
       create table analytics_games (
         id text primary key,                     -- online:<game id> | solo:<client id>
@@ -258,5 +259,179 @@ export const MIGRATIONS: Migration[] = [
         sent_at timestamptz not null default now(),
         primary key (user_id, game_id, channel)
       );`,
+  },
+  {
+    id: 9,
+    name: "report delivery, bans and Sign in with Apple revocation",
+    sql: `
+      -- Whether the moderator was told about a report. Reports filed before this are 'unknown' and are never re-sent.
+      alter table chat_reports add column notify_state text not null default 'unknown'; -- pending | retrying | sent | no_provider | failed | unknown
+      alter table chat_reports alter column notify_state set default 'pending';
+      alter table chat_reports add column notify_attempts int not null default 0;
+      alter table chat_reports add column next_notify_at timestamptz;
+      alter table chat_reports add column notified_at timestamptz;
+      alter table chat_reports add column last_error text;            -- "provider status 503", "network error": never message text or addresses
+      alter table chat_reports add column resolved_at timestamptz;
+      alter table chat_reports add column resolution text;
+      create index chat_reports_notify_idx on chat_reports(next_notify_at) where notify_state in ('pending', 'retrying', 'no_provider');
+
+      -- Bans, set by an operator with "node server.mjs moderation ban". The user row stays so an unban restores everything.
+      create table bans (
+        id bigserial primary key,
+        user_id uuid references users(id) on delete set null,
+        handle text,                              -- at the time of the ban, for the operator's listing; cleared if the account is deleted
+        reason text not null,                     -- the moderator's words: no personal data
+        created_at timestamptz not null default now(),
+        expires_at timestamptz,                   -- null: until lifted
+        lifted_at timestamptz,
+        report_id bigint references chat_reports(id) on delete set null
+      );
+      create index bans_user_idx on bans(user_id);
+      -- The sign-in identities a ban blocks (apple / google subject, or provider 'email' with a verified address), so the
+      -- same Apple ID, Google account or address can't come back as a new account. Only a sha256 of each is kept
+      -- (auth.ts banHash), so the table holds no readable subject or address and still outlives a deleted account.
+      create table ban_identities (
+        ban_id bigint not null references bans(id) on delete cascade,
+        provider text not null,
+        subject_hash text not null,
+        primary key (ban_id, provider, subject_hash)
+      );
+      create index ban_identities_lookup_idx on ban_identities(provider, subject_hash);
+
+      -- Sign in with Apple refresh tokens, kept only so account deletion can revoke them (encrypted, never returned or logged).
+      create table apple_tokens (
+        user_id uuid not null references users(id) on delete cascade,
+        client_id text not null,                  -- the audience the sign-in came from: the bundle id (iOS) or the Services ID (web)
+        token_enc text not null,
+        key_id text not null,                     -- the Sign in with Apple key that encrypted it
+        created_at timestamptz not null default now(),
+        primary key (user_id, client_id)
+      );
+      -- Revocations still owed to Apple after an account was deleted (no link to the person).
+      create table apple_revocations (
+        id bigserial primary key,
+        client_id text not null,
+        token_enc text not null,
+        key_id text not null,
+        attempts int not null default 0,
+        next_at timestamptz not null default now(),
+        last_error text,
+        created_at timestamptz not null default now()
+      );`,
+  },
+  {
+    id: 10,
+    name: "ban reason categories and retention",
+    sql: `
+      -- A ban keeps a category, not free text; the moderator's words go in an optional note that is cleared with the
+      -- account. Additive only (candidate 2): the old "reason" column stays, now optional, so code from before this
+      -- migration still works after a rollback. Bans made before this keep their text in "reason" (read as the note,
+      -- moderation.ts coalesce(note, reason)) with category 'other'; the default stays so older code can still insert.
+      alter table bans add column reason_category text not null default 'other'
+        check (reason_category in ('harassment', 'hate', 'spam', 'cheating', 'other'));
+      alter table bans add column note text;
+      alter table bans alter column reason drop not null;`,
+  },
+  {
+    id: 11,
+    name: "used ID tokens",
+    sql: `
+      -- Apple and Google ID tokens already used to delete a suspended account (sha256 of the token, never the token), kept
+      -- until the token itself expires, so the same token can't be used twice.
+      create table used_id_tokens (
+        token_hash text primary key,
+        expires_at timestamptz not null
+      );
+      create index used_id_tokens_expires_idx on used_id_tokens(expires_at);`,
+  },
+  {
+    id: 12,
+    name: "hiding single chat messages",
+    sql: `
+      -- What operators did to content ("node server.mjs moderation hide-message"), for audit. Ids and a reason category
+      -- only: never message text or a player's personal data. No foreign key on the game, so the record outlives it.
+      create table if not exists moderation_actions (
+        id bigserial primary key,
+        action text not null,                     -- hide_message | unhide_message
+        operator text not null,                   -- who ran it: --operator, or the OS user
+        game_id uuid,
+        message_id int,
+        reason text not null,                     -- a category (chat-moderation.ts HIDE_REASONS / UNHIDE_REASONS)
+        report_id bigint references chat_reports(id) on delete set null,
+        created_at timestamptz not null default now()
+      );
+      create index if not exists moderation_actions_target_idx on moderation_actions(game_id, message_id);
+      -- Messages hidden from every game view. The game state keeps only the placeholder; the original text is kept here,
+      -- for an appeal, until the retention period passes (the purge job, off by default, then sets it to null).
+      create table hidden_messages (
+        game_id uuid not null references games(id) on delete cascade,
+        message_id int not null,
+        original_text text,                       -- null once purged
+        sender_power text not null,
+        channel text not null,
+        hidden_at timestamptz not null default now(),
+        action_id bigint not null references moderation_actions(id),
+        purged_at timestamptz,
+        primary key (game_id, message_id)
+      );
+      create index hidden_messages_purge_idx on hidden_messages(hidden_at) where original_text is not null;`,
+  },
+  {
+    id: 13,
+    name: "name overrides and reports about names and games",
+    sql: `
+      -- The moderation audit (migration 12 creates it first; "if not exists" keeps this safe in either order). It holds ids, a reason category and the operator's name, never a name or message text. A target_id or
+      -- game_id is a user or game uuid with no foreign key: it points at that account (or at the game, and through its
+      -- seats at its players) for as long as the account or game exists, and stays after either is deleted.
+      create table if not exists moderation_actions (
+        id bigserial primary key,
+        action text not null,                     -- hide_message | unhide_message | override_name | clear_override
+        operator text not null,                   -- who ran it (--operator), or 'player' when a rename cleared an override
+        game_id uuid,
+        message_id int,
+        reason text not null,                     -- a category, never free text
+        report_id bigint references chat_reports(id) on delete set null,
+        created_at timestamptz not null default now()
+      );
+      alter table moderation_actions add column if not exists target_type text;  -- user | game (name overrides)
+      alter table moderation_actions add column if not exists target_id uuid;
+      alter table moderation_actions add column if not exists override_id bigint;
+
+      -- A neutral name shown in place of a player's name or handle, or a game's name ("node server.mjs moderation
+      -- override-name"). The original stays where it is (users.name, users.handle, games.name), untouched; clearing the
+      -- override shows it again. One override in force per target. It holds the target's uuid, the neutral text, a reason
+      -- category and the operator's name. No foreign key: the row stays after the account or game is deleted, and its
+      -- uuid then matches no row here.
+      create table name_overrides (
+        id bigserial primary key,
+        target_type text not null check (target_type in ('user', 'game')),
+        target_id uuid not null,
+        field text not null default 'both' check (field in ('name', 'handle', 'both')), -- what of a user it covers (a game: 'name')
+        shown_name text,                          -- shown in place of the name (null: the name is not covered)
+        shown_handle text,                        -- shown in place of the handle: 'player-1234' (a hyphen, so never a real handle)
+        reason text not null,                     -- a category (name-overrides.ts OVERRIDE_REASONS)
+        operator text not null,
+        report_id bigint references chat_reports(id) on delete set null,
+        created_at timestamptz not null default now(),
+        cleared_at timestamptz,
+        cleared_by text,                          -- the operator, or 'player' (they picked a new name that passed the filter)
+        clear_reason text
+      );
+      create unique index name_overrides_active_idx on name_overrides(target_type, target_id) where cleared_at is null;
+      -- What every view reads: a copy of the override in force (null when none), kept in step by name-overrides.ts in the same
+      -- transaction as name_overrides.
+      alter table users add column shown_name text;
+      alter table users add column shown_handle text;
+      alter table games add column shown_name text;
+
+      -- Reports about a player's name or a game (Open games and the lobby), in the same table and delivery as chat reports.
+      alter table chat_reports add column target_type text not null default 'message'
+        check (target_type in ('message', 'player_name', 'game_name', 'game_other'));
+      -- One report per reporter per target: the reported player for a name, the game otherwise. Indexed on the existing
+      -- reported_id and game_id columns, so account and game deletion (on delete set null) also clear the target.
+      create unique index chat_reports_dedupe_idx on chat_reports
+        (reporter_id, (target_type = 'player_name'), (case when target_type = 'player_name' then reported_id else game_id end))
+        where target_type <> 'message';
+      create index chat_reports_reporter_idx on chat_reports(reporter_id, created_at) where target_type <> 'message';`,
   },
 ];

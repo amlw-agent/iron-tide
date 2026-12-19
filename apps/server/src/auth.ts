@@ -2,12 +2,48 @@ import crypto from "node:crypto";
 import type { FastifyRequest } from "fastify";
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import type pg from "pg";
+import { filterName } from "@game/engine";
 import { pool } from "./db";
+import { startingName } from "./names";
 
-export interface User { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics: boolean; push_team_chat: boolean; push_global_chat: boolean }
-export const USER_COLS = "u.id, u.email, u.name, u.handle, u.avatar, u.notify, u.share_analytics, u.push_team_chat, u.push_global_chat";
+export interface User {
+  id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics: boolean; push_team_chat: boolean; push_global_chat: boolean;
+  /** A moderator's neutral name and handle in force (name-overrides.ts), or null. Others see these; name and handle stay the player's own. */
+  shown_name?: string | null; shown_handle?: string | null;
+}
+export const USER_COLS = "u.id, u.email, u.name, u.handle, u.avatar, u.notify, u.share_analytics, u.push_team_chat, u.push_global_chat, u.shown_name, u.shown_handle";
 
-export class AuthError extends Error { constructor(public status: number, m: string) { super(m); } }
+/** `extra` goes into the error response next to `error` (e.g. `suspended: true`, so the apps can offer deletion). */
+export class AuthError extends Error { constructor(public status: number, m: string, public extra?: Record<string, unknown>) { super(m); } }
+
+// ---------- bans (set by an operator: see moderation.ts) ----------
+
+/** SQL: true while ban `b` is in force. */
+export const BAN_ACTIVE = "b.lifted_at is null and (b.expires_at is null or b.expires_at > now())";
+export const BANNED_MESSAGE = "This account has been suspended for breaking the Iron Tide community rules. To ask about it or have the account deleted, email support@irontide1942.com.";
+export const bannedError = () => new AuthError(403, BANNED_MESSAGE, { suspended: true });
+/** True if the account has a ban in force. */
+export async function isBanned(userId: string, db: pg.Pool | pg.PoolClient = pool): Promise<boolean> {
+  const { rowCount } = await db.query(`select 1 from bans b where b.user_id = $1 and ${BAN_ACTIVE}`, [userId]);
+  return !!rowCount;
+}
+/**
+ * How a banned identity is kept: sha256 of "iron-tide-ban:<provider>:<subject>" (email subjects lowercased), so a ban
+ * can match a sign-in without the table holding readable subjects or addresses. Unkeyed on purpose (no secret to
+ * manage), so someone with database access could test whether a *known* address is banned; Apple and Google subjects
+ * are opaque random ids and can't be guessed.
+ */
+export const banHash = (provider: string, subject: string) =>
+  sha256(`iron-tide-ban:${provider}:${provider === "email" ? subject.toLowerCase() : subject}`);
+
+/** True if a ban in force blocks this sign-in identity, or its verified email address. */
+async function identityBanned(db: pg.PoolClient, id: VerifiedIdentity, email: string | null): Promise<boolean> {
+  const { rowCount } = await db.query(
+    `select 1 from ban_identities i join bans b on b.id = i.ban_id
+      where ${BAN_ACTIVE} and ((i.provider = $1 and i.subject_hash = $2) or (i.provider = 'email' and i.subject_hash = $3))`,
+    [id.provider, banHash(id.provider, id.subject), email && id.emailVerified ? banHash("email", email) : null]);
+  return !!rowCount;
+}
 
 // ---------- passwords (legacy: accounts made before Apple/Google/email-code sign-in) ----------
 
@@ -54,7 +90,8 @@ export async function refreshSession(refreshToken: string): Promise<Tokens | nul
   const { rows } = await pool.query(
     `update sessions set access_hash = $2, refresh_hash = $3, access_expires_at = now() + make_interval(secs => $4),
             refresh_expires_at = now() + make_interval(secs => $5), last_used_at = now()
-      where refresh_hash = $1 and refresh_expires_at > now() returning id`,
+      where refresh_hash = $1 and refresh_expires_at > now()
+        and not exists (select 1 from bans b where b.user_id = sessions.user_id and ${BAN_ACTIVE}) returning id`,
     [sha256(refreshToken), sha256(accessToken), sha256(next), ACCESS_TTL_S, REFRESH_TTL_S]);
   return rows[0] ? { accessToken, refreshToken: next, expiresIn: ACCESS_TTL_S, sessionId: rows[0].id } : null;
 }
@@ -69,6 +106,7 @@ export async function sessionFromToken(token: string): Promise<{ user: User; ses
   const { rows } = await pool.query(
     `update sessions s set last_used_at = now() from users u
       where s.access_hash = $1 and s.access_expires_at > now() and u.id = s.user_id
+        and not exists (select 1 from bans b where b.user_id = u.id and ${BAN_ACTIVE})
       returning s.id as session_id, ${USER_COLS}`, [sha256(token)]);
   if (!rows[0]) return null;
   const { session_id, ...user } = rows[0];
@@ -85,11 +123,14 @@ export function normalizeHandle(h: string): string | null {
   const x = h.trim().toLowerCase();
   return HANDLE_RE.test(x) ? x : null;
 }
-/** A free handle based on a name, e.g. "Ann Smith" -> "annsmith_4821". */
+/** A free handle based on a name, e.g. "Ann Smith" -> "annsmith_4821". Never one the name filter rejects. */
 async function freeHandle(db: pg.PoolClient, name: string): Promise<string> {
-  const base = (name.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 14) || "player").padEnd(3, "0");
+  const squeezed = (name.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 14) || "player").padEnd(3, "0");
+  // Words run together can spell something the separate words didn't ("Tusk Ankle"), so the base is checked again.
+  const base = filterName(squeezed).clean ? squeezed : "player";
   for (let i = 0; i < 20; i++) {
     const h = `${base}_${crypto.randomInt(1000, 10000)}`;
+    if (!filterName(h).clean) continue;
     const { rowCount } = await db.query("select 1 from users where handle = $1", [h]);
     if (!rowCount) return h;
   }
@@ -98,24 +139,34 @@ async function freeHandle(db: pg.PoolClient, name: string): Promise<string> {
 
 // ---------- identities: find or create the account behind a verified sign-in ----------
 
-export interface VerifiedIdentity { provider: "apple" | "google" | "email"; subject: string; email: string | null; emailVerified: boolean; name?: string | null }
+export interface VerifiedIdentity {
+  provider: "apple" | "google" | "email"; subject: string; email: string | null; emailVerified: boolean; name?: string | null;
+  /** The token's audience (Apple: the bundle id for iOS sign-ins, the Services ID for web ones). */
+  audience?: string;
+  /** When the ID token expires (Apple and Google). */
+  expiresAt?: Date;
+}
 
 /**
  * The account for this identity. A new identity whose verified email matches an existing account is linked to it,
- * so signing in with Apple, Google or an emailed code reaches the same account.
+ * so signing in with Apple, Google or an emailed code reaches the same account. A banned identity, a banned verified
+ * address or a banned account is refused (403) before anything is created or linked.
  */
 export async function accountFor(id: VerifiedIdentity): Promise<{ user: User; created: boolean }> {
   const db = await pool.connect();
   try {
     await db.query("begin");
     const email = id.email?.toLowerCase() ?? null;
+    if (await identityBanned(db, id, email)) throw bannedError();
     let userId: string | null = (await db.query("select user_id from identities where provider=$1 and subject=$2", [id.provider, id.subject])).rows[0]?.user_id ?? null;
     let created = false;
     if (!userId && email && id.emailVerified) {
       userId = (await db.query("select id from users where email = $1", [email])).rows[0]?.id ?? null;
     }
+    if (userId && await isBanned(userId, db)) throw bannedError();
     if (!userId) {
-      const name = (id.name?.trim() || email?.split("@")[0] || "Player").slice(0, 40);
+      // Apple's or Google's name, else the email's local part; a neutral "Player 1234" if the name filter rejects it.
+      const name = startingName((id.name?.trim() || email?.split("@")[0] || "Player").slice(0, 40));
       const { rows } = await db.query("insert into users (email, name, handle) values ($1, $2, $3) returning id",
         [email && id.emailVerified ? email : null, name, await freeHandle(db, name)]);
       userId = rows[0].id as string;
@@ -170,7 +221,19 @@ export async function verifyIdToken(p: "apple" | "google", token: string, nonce?
   if (!payload.sub) throw new AuthError(401, "That sign-in didn't verify. Try again.");
   const verified = payload.email_verified === true || payload.email_verified === "true";
   return { provider: p, subject: String(payload.sub), email: typeof payload.email === "string" ? payload.email : null, emailVerified: verified,
-    name: typeof payload.name === "string" ? payload.name : null };
+    name: typeof payload.name === "string" ? payload.name : null, audience: Array.isArray(payload.aud) ? payload.aud[0] : payload.aud,
+    expiresAt: payload.exp ? new Date(payload.exp * 1000) : undefined };
+}
+
+/**
+ * Use an ID token once: true the first time, false if it was already used (a replay). Only sha256 of the token is kept,
+ * until the token expires; expired entries are cleared on the way.
+ */
+export async function claimIdToken(token: string, expiresAt: Date | undefined): Promise<boolean> {
+  await pool.query("delete from used_id_tokens where expires_at < now()");
+  const { rowCount } = await pool.query("insert into used_id_tokens (token_hash, expires_at) values ($1, $2) on conflict do nothing",
+    [sha256(token), expiresAt ?? new Date(Date.now() + 3600_000)]);
+  return !!rowCount;
 }
 
 // ---------- emailed sign-in codes ----------

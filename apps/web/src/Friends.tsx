@@ -30,14 +30,26 @@ const who = (f: Friend) => <span><span className="avatar">{AVATARS[f.avatar] ?? 
 export function FriendsPanel({ data, open }: { data: ReturnType<typeof useFriends>; open: (id: string) => void }) {
   const [handle, setHandle] = useState("");
   const [msg, setMsg] = useState("");
+  /** The handle a "Request sent" message is about: the message follows the request once the lists change. */
+  const [sent, setSent] = useState<{ handle: string; seen: boolean } | null>(null);
   const add = async () => {
-    setMsg("");
+    setMsg(""); setSent(null);
+    const h = handle.trim().replace(/^@/, "");
     try {
-      const r = await api<{ status: string }>("POST", "/friends", { handle });
-      setMsg(r.status === "accepted" ? `You and @${handle.replace(/^@/, "")} are now friends.` : `Request sent to @${handle.replace(/^@/, "")}.`);
+      const r = await api<{ status: string }>("POST", "/friends", { handle: h });
+      setMsg(r.status === "accepted" ? `You and @${h} are now friends.` : `Request sent to @${h}.`);
+      if (r.status !== "accepted") setSent({ handle: h.toLowerCase(), seen: false });
       setHandle(""); void data.reload();
     } catch (e: any) { setMsg(e.message); }
   };
+  // accepted (live update or the next refresh): say so; declined or cancelled: drop the stale "Request sent"
+  useEffect(() => {
+    if (!sent) return;
+    const is = (f: Friend) => f.handle.toLowerCase() === sent.handle;
+    if (data.friends.some(is)) { setMsg(`You and @${sent.handle} are now friends.`); setSent(null); }
+    else if (data.outgoing.some(is)) { if (!sent.seen) setSent({ ...sent, seen: true }); }
+    else if (sent.seen) { setMsg(""); setSent(null); }
+  }, [data.friends, data.outgoing, sent]);
   const act = async (method: string, path: string) => { setMsg(""); try { await api(method, path); } catch (e: any) { setMsg(e.message); } void data.reload(); };
   return <>
     {data.invites.length > 0 && <>

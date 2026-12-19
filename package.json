@@ -19,6 +19,7 @@
     "scenarios:record": "pnpm --filter @game/scenarios record",
     "scenarios:check-ios-bundle": "node packages/scenarios/check-bundle.mjs",
     "screenshots:web": "node scripts/screenshots-web.mjs screenshots/web",
+    "a11y:open-games": "node scripts/a11y-open-games.mjs",
     "parity": "pnpm tokens:check && pnpm typecheck && pnpm test && pnpm ios:assets:check && pnpm scenarios:check-ios-bundle",
     "ios:assets:check": "node scripts/check-ios-assets.mjs"
   },

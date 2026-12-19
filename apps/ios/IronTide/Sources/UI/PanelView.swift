@@ -11,6 +11,9 @@ struct PanelView: View {
     var showsReports = true
     /// Opens the war report sheet once the war is over.
     var onReport: (() -> Void)? = nil
+    /// Only the questions waiting for an answer (victory pending, attack plan, which transport, which landing to
+    /// shell): the folded Duo shows these alone over the map and keeps everything else in its strip.
+    var promptsOnly = false
     @State private var reportWar: FinishedWar?
 
     var body: some View {
@@ -19,6 +22,7 @@ struct PanelView: View {
                 if let pending = game.header.vpPending, !pending.isEmpty { pendingCard(pending) }
                 if let plan = game.panel.plan { planCard(plan) }
                 if let ask = game.panel.boardAsk { boardAskCard(ask) }
+                if promptsOnly { if game.hasCombatChoices { Card { combatChoices } } } else
                 if showsLocation, prefersLocationFirst, let loc = game.panel.location { locationCard(loc); phaseCard }
                 else { phaseCard; if showsLocation, let loc = game.panel.location { locationCard(loc) } }
             }
@@ -70,6 +74,12 @@ struct PanelView: View {
             }
             if let onReport { Button("War report", action: onReport).buttonStyle(.brass) }
             Button("New game") { store.send(["kind": "quit"]) }.buttonStyle(.brassProminent)
+            if game.online == nil, let id = game.header.warId, store.online.sharing.waitingWar == id, let label = store.online.sharing.label(of: id) {
+                Text("This war (\(label)) hasn't been shared: you haven't answered for it.").font(.caption).foregroundStyle(Theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Choose for this war") { store.online.sharing.remind(id) }.buttonStyle(.brass)
+                    .accessibilityLabel("Choose whether to share this war: \(label)")
+            }
         }
         .fullScreenCover(item: $reportWar) { w in ReportDocumentView(title: "\(store.powerName(w.power)) war report", html: w.html ?? "") { reportWar = nil } }
     }
@@ -90,6 +100,7 @@ struct PanelView: View {
             } }
             if game.header.human {
                 if !game.panel.help.isEmpty { Text(game.panel.help).font(.footnote).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true) }
+                if let hint = game.panel.moveHint { MoveHintCard(hint: hint) }
                 controls
             }
         }
@@ -109,7 +120,7 @@ struct PanelView: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110))], spacing: 8) {
             ForEach(game.panel.research ?? []) { r in
                 Button { store.send(["kind": "research", "attempts": r.n]) } label: { Text(r.title).frame(maxWidth: .infinity) }
-                    .buttonStyle(.brass).disabled(!r.enabled)
+                    .buttonStyle(.brass).disabled(!r.enabled).advanceBusy(store.advancing)
             }
         }
     }
@@ -117,6 +128,7 @@ struct PanelView: View {
     private func purchase(_ shop: PanelVM.Shop) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { store.send(["kind": "endPhase"]) } label: { Text("Done buying").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
+                .advanceBusy(store.advancing)
             Text("Bought \(shop.reserve) of \(shop.capacity) · \(shop.room) more can be deployed").font(.caption).foregroundStyle(Theme.dim)
             ForEach(shop.rows) { row in
                 // wide: one line; in a narrow card (the folded Duo's) the stepper drops under the name
@@ -168,21 +180,9 @@ struct PanelView: View {
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
                 }.buttonStyle(.brass)
             }
-            ForEach(game.panel.bombard ?? []) { c in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(c.ship) can shell only one landing. Choose which, before any battle is fought:").font(.caption).foregroundStyle(Theme.dim)
-                    HStack { ForEach(c.options) { o in Button(o.name) { store.send(["kind": "bombardTarget", "shipId": c.shipId, "loc": o.loc]) }.buttonStyle(.brass(on: c.pick == o.loc)) } }
-                }
-            }
-            ForEach(game.panel.raidLog ?? []) { r in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Bombing raid on \(r.name)").font(.caption.bold())
-                    Text(r.text).font(.caption).foregroundStyle(r.lost ? Theme.bad : Theme.dim)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            ForEach(game.panel.raids ?? []) { r in Button("Bombing raid on the facility at \(r.name)") { store.send(["kind": "raid", "unitId": r.unitId]) }.buttonStyle(.brass) }
+            combatChoices
             Button { store.send(["kind": "endPhase"]) } label: { Text(battles.isEmpty ? "Continue" : "Resolve battles first").frame(maxWidth: .infinity) }
-                .buttonStyle(.brassProminent).disabled(!battles.isEmpty)
+                .buttonStyle(.brassProminent).disabled(!battles.isEmpty).advanceBusy(store.advancing)
         }
     }
 
@@ -225,7 +225,7 @@ struct PanelView: View {
                 .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.brass.opacity(0.6)))
                 ForEach(d.options) { o in deployRow(o, ship: sel.ship) }
             }
-            EndTurnButton(title: "End turn", warning: nil) { store.send(["kind": "endPhase"]) }
+            EndTurnButton(title: "End turn", warning: nil) { store.send(["kind": "endPhase"]) }.advanceBusy(store.advancing)
         }
     }
 
@@ -287,11 +287,30 @@ VStack(alignment: .leading, spacing: 6) {
         }
     }
 
+    /// Shelling targets to pick, bombing raids to launch and their results: shared by the panel and the folded cover.
+    @ViewBuilder private var combatChoices: some View {
+            ForEach(game.panel.bombard ?? []) { c in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(c.ship) can shell only one landing. Choose which, before any battle is fought:").font(.caption).foregroundStyle(Theme.dim)
+                    HStack { ForEach(c.options) { o in Button(o.name) { store.send(["kind": "bombardTarget", "shipId": c.shipId, "loc": o.loc]) }.buttonStyle(.brass(on: c.pick == o.loc)) } }
+                }
+            }
+            ForEach(game.panel.raidLog ?? []) { r in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Bombing raid on \(r.name)").font(.caption.bold())
+                    Text(r.text).font(.caption).foregroundStyle(r.lost ? Theme.bad : Theme.dim)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(game.panel.raids ?? []) { r in Button("Bombing raid on the facility at \(r.name)") { store.send(["kind": "raid", "unitId": r.unitId]) }.buttonStyle(.brass) }
+    }
+
     private var moves: some View {
         VStack(alignment: .leading, spacing: 8) {
             let unlanded = game.panel.unlanded ?? []
             EndTurnButton(title: game.header.phase == "combat_move" ? "Go to combat" : "Finish moves",
                           warning: unlanded.isEmpty ? nil : "Yes, lose \(unlanded.count) aircraft") { store.send(["kind": "endPhase"]) }
+                .advanceBusy(store.advancing)
+            if showsLocation, let route = game.route { MoveRouteView(store: store, route: route, selected: game.map.selected) }
             if !unlanded.isEmpty {
                 Text("Aircraft still to land").font(.caption.weight(.semibold)).foregroundStyle(Theme.bad)
                 Text("Sail a carrier with free deck space to the aircraft to catch them, or they are lost.").font(.caption2).foregroundStyle(Theme.dim)
@@ -507,4 +526,65 @@ struct EndTurnButton: View {
             Button { if warning == nil { action() } else { asking = true } } label: { Text(title).frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
         }
     }
+}
+
+extension View {
+    /// An advance button (Done buying, Go to combat, End turn, research) while the last advance is on its way to the
+    /// server: it stays focusable and tappable (the bridge ignores the extra taps), is dimmed, and VoiceOver reads
+    /// "Waiting for server" with it. GameView also announces it once. Web: busyAttrs in apps/web/src/TurnPanel.tsx.
+    func advanceBusy(_ busy: Bool) -> some View {
+        opacity(busy ? 0.6 : 1)
+            .accessibilityValue(busy ? Text("Waiting for server") : Text(verbatim: ""))
+    }
+}
+
+/// Move-phase coach: numbered steps with the current one lit and what the map highlights mean (web: MoveHint in
+/// apps/web/src/TurnPanel.tsx; the words come from the engine's moveHint). Collapses to one line; the choice is remembered.
+struct MoveHintCard: View {
+    let hint: PanelVM.MoveHint
+    @AppStorage("moveHintOpen") private var open = true
+
+    var body: some View {
+        if !open {
+            Button { open = true } label: {
+                HStack {
+                    Text("\(hint.step). \(hint.steps.indices.contains(hint.step - 1) ? hint.steps[hint.step - 1] : "")").font(.footnote.weight(.medium)).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
+                    Spacer(minLength: 6)
+                    Text("Help").font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
+                }.frame(minHeight: 36)
+            }.buttonStyle(.plain)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(hint.title).font(.footnote.weight(.semibold))
+                    Spacer()
+                    Button("Hide") { open = false }.font(.caption).buttonStyle(.brass)
+                }
+                ForEach(Array(hint.steps.enumerated()), id: \.offset) { i, t in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("\(i + 1).").foregroundStyle(i + 1 == hint.step ? Theme.brass : Theme.dim)
+                        Text(t).foregroundStyle(i + 1 == hint.step ? Theme.text : Theme.dim).fontWeight(i + 1 == hint.step ? .semibold : .regular)
+                    }.font(.footnote).fixedSize(horizontal: false, vertical: true)
+                }
+                Divider().overlay(Theme.line)
+                ForEach(hint.legend) { l in
+                    HStack(spacing: 8) {
+                        RoundedRectangle(cornerRadius: 3).fill(swatchFill(l.kind))
+                            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(swatch(l.kind), style: StrokeStyle(lineWidth: 2, dash: l.kind == "tgt" ? [4, 2] : [])))
+                            .frame(width: 22, height: 14)
+                        Text(l.text).font(.caption).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Text(hint.note).font(.caption).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .background(Theme.ink2, in: .rect(cornerRadius: 8))
+            .overlay(alignment: .leading) { Rectangle().fill(Theme.brass).frame(width: 3) }
+            .clipShape(.rect(cornerRadius: 8))
+        }
+    }
+
+    // the same colours the map uses for these highlights (MapRenderer)
+    private func swatch(_ k: String) -> Color { k == "src" ? Color(hex: "#1f9c58") : k == "tgt" ? Color(hex: "#d98a12") : .white }
+    private func swatchFill(_ k: String) -> Color { k == "tgt" ? Color(hex: "#ffd36b").opacity(0.55) : Color(hex: "#dcd0ae") }
 }

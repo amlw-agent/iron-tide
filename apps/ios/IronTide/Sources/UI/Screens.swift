@@ -5,6 +5,8 @@ import Charts
 struct SetupView: View {
     let store: GameStore
     @State private var controllers: [String: String] = [:]
+    /// The power whose ability is shown in full (web: the expandable ability on the setup screen).
+    @State private var openAbility: String?
     @State private var toggles = ["research": true, "power_abilities": true, "loot": true, "neutral_penalty": true,
                                   "panama_canal": true, "suez_canal": true, "impassable_borders": true, "arctic_winter": true]
 
@@ -29,26 +31,27 @@ struct SetupView: View {
                 }
                 Card {
                     ForEach(store.rules.powers) { p in
-                        HStack {
-                            Circle().fill(Color(hex: p.color)).frame(width: 12, height: 12)
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(p.name).font(.subheadline).lineLimit(1).minimumScaleFactor(0.85)
-                                Text(p.team).font(.caption2).foregroundStyle(Theme.dim)
-                                if toggles["power_abilities"] ?? true, let ab = store.rules.abilities.first(where: { $0.id == p.id }) {
-                                    Text("\(ab.name). \(ab.text)").font(.caption2).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Circle().fill(Color(hex: p.color)).frame(width: 12, height: 12)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(p.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                                    Text(p.team).font(.caption).foregroundStyle(Theme.dim)
                                 }
+                                Spacer()
+                                Picker(p.name, selection: Binding(get: { controllers[p.id] ?? "human" }, set: { controllers[p.id] = $0 })) {
+                                    Text("Human").tag("human")
+                                    Text("Bot").tag("bot")
+                                }.pickerStyle(.segmented).frame(width: 128)
                             }
-                            Spacer()
-                            Picker(p.name, selection: Binding(get: { controllers[p.id] ?? "human" }, set: { controllers[p.id] = $0 })) {
-                                Text("Human").tag("human")
-                                Text("Bot").tag("bot")
-                            }.pickerStyle(.segmented).frame(width: 128)
+                            if toggles["power_abilities"] ?? true, let ab = store.rules.abilities.first(where: { $0.id == p.id }) {
+                                abilityRow(ab, open: openAbility == p.id) { openAbility = openAbility == p.id ? nil : p.id }
+                            }
                         }
                     }
                 }
                     }
                     VStack(alignment: .leading, spacing: 18) {
-                Button { start(controllers) } label: { Text("Start game").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
                 HStack {
                     Button { controllers = [:] } label: { Text("Hotseat (all human)").frame(maxWidth: .infinity) }.buttonStyle(.brass)
                     Button { controllers = Dictionary(uniqueKeysWithValues: store.rules.powers.filter { $0.id != "G" }.map { ($0.id, "bot") }) } label: {
@@ -67,6 +70,7 @@ struct SetupView: View {
                         }
                     }
                 }
+                SoloShareToggle(sharing: store.online.sharing).font(.subheadline)
                 Text("Coastlines and borders: Natural Earth (public domain). Textures: Poly Haven (CC0).").font(.caption2).foregroundStyle(Theme.dim)
                     }
                 }
@@ -75,6 +79,9 @@ struct SetupView: View {
                 .frame(maxWidth: columns ? 1000 : 560)
                 .frame(maxWidth: .infinity)
             }
+            // Start is pinned under the scrolling options, so it is on screen in any sheet size (iPad page sheets
+            // are taller than wide, which puts the options in one column). Web: the setup's sticky start bar.
+            .safeAreaInset(edge: .bottom, spacing: 0) { startBar(compact: columns) }
         }
         .background(Theme.ink)
         .overlay(alignment: .topTrailing) {
@@ -82,9 +89,50 @@ struct SetupView: View {
         }
     }
 
+    private func startBar(compact: Bool) -> some View {
+        Button { start(controllers) } label: {
+            HStack(spacing: 10) {
+                if store.starting { ProgressView().tint(Theme.ink) }
+                Text(store.starting ? "Setting up the war…" : "Start game")
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.brassProminent)
+        .disabled(store.starting)
+        .accessibilityIdentifier("startGame")
+        .frame(maxWidth: 560)
+        .padding(.horizontal, compact ? 16 : 24).padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(Theme.ink.opacity(0.96))
+        .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+    }
+
     private func start(_ c: [String: String]) {
+        guard !store.starting else { return }
         let all = Dictionary(uniqueKeysWithValues: store.rules.powers.map { ($0.id, c[$0.id] ?? "human") })
         store.newGame(controllers: all, toggles: toggles)
+    }
+
+    /// A power's ability: name and a two-line summary that opens to the full text. Body-size text in the main colour, a
+    /// 44 pt row, and VoiceOver reads the whole ability with its expanded or collapsed state.
+    private func abilityRow(_ ab: Rules.Ability, open: Bool, toggle: @escaping () -> Void) -> some View {
+        Button(action: toggle) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                (Text(ab.name + ".").fontWeight(.semibold) + Text(" " + ab.text))
+                    .font(.subheadline).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
+                    .lineLimit(open ? nil : 2).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Text(open ? "Less" : "More").font(.subheadline.weight(.semibold)).underline().foregroundStyle(Theme.brass)
+            }
+            .frame(maxWidth: .infinity, minHeight: Tokens.minTarget + 4, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(ab.name). \(ab.text)")
+        .accessibilityValue(open ? "Expanded" : "Collapsed")
+        .accessibilityHint(open ? "Shows less" : "Shows the full ability")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -186,6 +234,7 @@ struct SettingsView: View {
                     Toggle("Play battle scenes", isOn: Binding(get: { game.header.watch3d }, set: { store.send(["kind": "setWatch3d", "on": $0]) }))
                     Toggle("Animated dice (2D board)", isOn: $animatedDice)
                 }
+                if game.online == nil { Section("Gameplay sharing") { SoloShareToggle(sharing: store.online.sharing) } }
                 Section {
                     if game.online != nil {
                         Button("Close game") { done(); store.online.closed(); store.send(["kind": "quit"]) }

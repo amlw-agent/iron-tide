@@ -18,6 +18,12 @@ struct MapView: UIViewRepresentable {
         let v = AtlasView(rules: store.rules)
         v.onTap = { [weak store] loc in store?.tap(loc) }
         v.onOrder = { [weak store] from, to in store?.send(["kind": "order", "from": from, "to": to]) }
+        // read live by the accessibility getters below: SwiftUI's .accessibilityHidden on the game screen does not reach
+        // this UIKit view, and updateUIView is not re-run when the battle board or a dialog opens
+        v.underBattle = { [weak store] in
+            store.map { RootView.battleCoversGame(battle: $0.game?.battle != nil, replay: $0.replay != nil)
+                || GameView.dialogCoversGame($0.game, sharing: $0.online.sharing) } ?? false
+        }
         return v
     }
 
@@ -33,6 +39,19 @@ struct MapView: UIViewRepresentable {
 }
 
 final class AtlasView: MTKView, UIGestureRecognizerDelegate {
+    /// True while the battle board, a battle scene or one of the game's dialogs (GameView.dialogCoversGame) covers the
+    /// game: the map then leaves the accessibility tree
+    /// (VoiceOver, XCUITest), like the SwiftUI game screen RootView hides. Read live: SwiftUI's host lists this view
+    /// as a child whatever its flags say, and caches nothing here, so the label goes too (gate log for 309c21b).
+    var underBattle: () -> Bool = { false }
+    override var isAccessibilityElement: Bool { get { !underBattle() } set { } }
+    override var accessibilityElementsHidden: Bool { get { underBattle() } set { } }
+    override var accessibilityLabel: String? { get { underBattle() ? nil : "World map" } set { } }
+    override var accessibilityHint: String? { get { underBattle() ? nil : "To choose territories and destinations, use Units to move in the panel." } set { } }
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { underBattle() ? nil : [UIAccessibilityCustomAction(name: "Recentre map") { [weak self] _ in self?.recentre(); return true }] }
+        set { }
+    }
     private(set) var renderer: MapRenderer?
     var onTap: ((String?) -> Void)?
     var onOrder: ((String, String) -> Void)?
@@ -40,7 +59,10 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
     var orderOwner: String?
     var covered: UIEdgeInsets = .zero {
         // folding partly moves the chrome without changing the window's size
-        didSet { if covered != oldValue, !userMoved, laidOut != .zero { frameWholeFront() } }
+        didSet {
+            guard covered != oldValue, laidOut != .zero else { return }
+            if !userMoved { frameWholeFront() } else if let renderer { renderer.camera = clamp(renderer.camera).wrapped(world: world.x); renderer.rebuildOverlay(); setNeedsDisplay() } // re-apply the bounds to the new room
+        }
     }
     private let rules: Rules
     private var drawing: String?
@@ -84,8 +106,8 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         readout.isHidden = true
         addSubview(readout)
 
-        isAccessibilityElement = true
-        accessibilityLabel = "World map"
+        // accessibility: "World map", a hint to the move route and the "Recentre map" action (the web map's Recentre
+        // button and 0 key) are the getters at the top of the class, so they leave while a battle covers the game
         registerForTraitChanges([UITraitDisplayScale.self]) { (v: AtlasView, _) in v.setNeedsLayout() }
     }
 
@@ -157,6 +179,9 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         home = loc
         if !userMoved, laidOut != .zero { frameWholeFront() }
     }
+
+    /// Back to the starting view, which then follows resizes again (the VoiceOver "Recentre map" action).
+    @objc func recentre() { userMoved = false; frameWholeFront() }
 
     private func frameWholeFront() {
         guard let renderer else { return }

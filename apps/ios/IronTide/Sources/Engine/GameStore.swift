@@ -20,6 +20,10 @@ final class GameStore {
     }
     /// A solo war is saved on this device and can be resumed from the home screen.
     private(set) var soloSaved = false
+    /// From Start until the new war is on screen: the setup's Start button is disabled and "Setting up the war…" shows,
+    /// instead of the home screen (or the previous war) sitting there for the seconds the first map takes to build.
+    private(set) var starting = false
+    private var startWait = 0
     /// Bumped to ask the map to fly to a location.
     private(set) var focus: (loc: String, n: Int)?
 
@@ -34,6 +38,11 @@ final class GameStore {
     @ObservationIgnored private var botTask: Task<Void, Never>?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var inFlight = 0
+    @ObservationIgnored private var advanceGate = AdvanceTapGate()
+    @ObservationIgnored private var advanceTask: Task<Void, Never>?
+
+    /// Online, a phase advance is on its way to the server (advance buttons say "Waiting for server").
+    var advancing: Bool { game?.online?.advancing ?? false }
 
     private static let saveURL = URL.documentsDirectory.appending(path: "ironTide.save.json")
 
@@ -66,6 +75,7 @@ final class GameStore {
         UserDefaults.standard.set(true, forKey: Self.unfinishedKey)
         send(["kind": "load", "data": data]) { [weak self] in
             self?.inFlight -= 1
+            if let s = self, s.startWait > 0 { s.startWait -= 1 }
             self?.recovering = true
             self?.ready = true
         }
@@ -92,6 +102,7 @@ final class GameStore {
     }
 
     func send(_ event: [String: any Sendable], failed: (@MainActor @Sendable () -> Void)? = nil) {
+        guard advanceGate.allow(event["kind"] as? String, at: .now) else { return } // a double tap on Done buying, End turn...
         inFlight += 1
         engine.send(event, failed: failed) { [weak self] view in self?.apply(view) }
     }
@@ -106,18 +117,35 @@ final class GameStore {
     func focus(on loc: String) { focus = (loc, (focus?.n ?? 0) + 1) }
     func tap(_ loc: String?) { send(loc.map { ["kind": "tap", "loc": $0] } ?? ["kind": "tap"]) }
 
+    /// How the sharing question names a finished war: the human power(s), the result, the round and the day (web: describeWar).
+    func warLabel(_ g: GameVM?) -> String {
+        guard let g else { return "" }
+        let humans = rules.powers.filter { g.controllers[$0.id] == "human" }.map(\.name)
+        let result = g.header.winner == "draw" ? "a draw" : g.header.winner.map { "\($0) won" } ?? "unfinished"
+        return "\(humans.isEmpty ? "CPU only" : humans.joined(separator: ", ")), \(result) in round \(g.header.round), \(Date().formatted(date: .abbreviated, time: .omitted))"
+    }
+
     func power(_ id: String) -> Rules.Power? { rules.powers.first { $0.id == id } }
     func color(_ id: String) -> Color { Color(hex: power(id)?.color ?? "#9a8f6c") }
     func powerName(_ id: String) -> String { power(id)?.name ?? "Neutral" }
 
     private func apply(_ view: ViewModel) {
         inFlight -= 1
+        if startWait > 0 { startWait -= 1 }
         ready = true
         game = view.game
         if let f = view.finished { profile.add(f) }
-        if let t = view.telemetry { online.uploadSolo(t) }
+        if let t = view.telemetry { online.uploadSolo(t, label: warLabel(view.game)) }
         if view.game == nil { atHome = true }
         online.sync(view.game?.online)
+        // the bridge holds advances while one is on its way, for at most a few seconds: ask again when that ends
+        advanceTask?.cancel()
+        if let ms = view.game?.online?.advanceWait, ms > 0 {
+            advanceTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(Int(ms) + 20))
+                if !Task.isCancelled { self?.send(["kind": "refresh"]) }
+            }
+        }
         if view.replay?.replay.key != replay?.replay.key { replay = view.replay }
         // an online game lives on the server and never sends a save, so the solo save is left alone
         if let save = view.save { try? save.write(to: Self.saveURL, atomically: true, encoding: .utf8); soloSaved = !save.isEmpty }
@@ -152,20 +180,66 @@ final class GameStore {
     // MARK: - New games
 
     func newGame(controllers: [String: String], toggles: [String: Bool], seed: Int = .random(in: 1..<1_000_000_000)) {
+        starting = true
+        startWait = inFlight + 1 // views arrive in the order events were sent: this many more, and the new war is in
         atHome = false
-        send(["kind": "newGame", "seed": seed, "controllers": controllers, "toggles": toggles])
+        send(["kind": "newGame", "seed": seed, "controllers": controllers, "toggles": toggles]) { [weak self] in
+            self?.inFlight -= 1
+            self?.startWait = 0
+            self?.starting = false
+            self?.show("Couldn't start the war. Try again.")
+            self?.atHome = true
+        }
     }
 
-    /// `-demo solo|hotseat|battle` starts straight into a game; used for simulator testing.
+    /// The new war's first view has arrived (the game screen can be built under the "Setting up the war…" screen).
+    var newWarArrived: Bool { startWait == 0 }
+
+    /// The game screen is up with the new war: the "Setting up the war…" screen goes.
+    func gameShown() { if starting, newWarArrived { starting = false } }
+
+    /// `-demo solo|hotseat|battle` starts straight into a game, `-demo setup` opens the new-game screen; for simulator testing.
     private static func applyLaunchArguments(_ store: GameStore) {
         #if DEBUG
         guard let demo = UserDefaults.standard.string(forKey: "demo") else { return }
         if demo == "home" { store.online.loadDemoRows(); return }
+        if demo == "setup" { return } // HomeView opens the new-game screen
         let ids = store.rules.powers.map(\.id)
         let controllers = Dictionary(uniqueKeysWithValues: ids.map { ($0, demo == "hotseat" || $0 == "J" ? "human" : "bot") })
         store.recovering = false
         store.newGame(controllers: controllers, toggles: [:], seed: 1942)
+        // `-demoEvents '[{"kind":"tap","loc":"manchu_steppe"},…]'`: bridge events played after the demo starts (flat values
+        // only), so a simulator screenshot can show a given moment of a turn.
+        let args = ProcessInfo.processInfo.arguments // read raw: the defaults domain would parse the JSON as a property list
+        if let i = args.firstIndex(of: "-demoEvents"), i + 1 < args.count, case let json = args[i + 1],
+           let list = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] {
+            for e in list {
+                var event: [String: any Sendable] = [:]
+                for (k, v) in e {
+                    if let n = v as? NSNumber { event[k] = CFGetTypeID(n) == CFBooleanGetTypeID() ? n.boolValue : n.intValue } else if let s = v as? String { event[k] = s }
+                }
+                store.send(event)
+            }
+        }
         #endif
+    }
+
+}
+
+/// Drops a second tap on a button that moves the game to its next phase (Done buying, Go to combat, End turn, research,
+/// the "move on?" confirm) within `gap` seconds of the first, so a double tap never skips a phase. Every other event,
+/// including buying (+ three times buys three), always goes through. Online, the bridge also waits for the server's
+/// answer before taking another advance (bridge.ts advanceWait); web: remote.ts advanceTiming.
+struct AdvanceTapGate {
+    static let kinds: Set<String> = ["endPhase", "advanceConfirm", "research"]
+    var gap: TimeInterval = 0.6
+    private var last: [String: Date] = [:]
+
+    mutating func allow(_ kind: String?, at now: Date) -> Bool {
+        guard let kind, Self.kinds.contains(kind) else { return true }
+        if let t = last[kind], now.timeIntervalSince(t) >= 0, now.timeIntervalSince(t) < gap { return false }
+        last[kind] = now
+        return true
     }
 }
 

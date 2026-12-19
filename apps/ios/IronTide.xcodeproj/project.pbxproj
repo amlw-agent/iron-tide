@@ -66,6 +66,7 @@
 		2BDC89AF61A22B19BB4C683F /* Dialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0C9E909D2E81E154BCA049 /* Dialog.swift */; };
 		2BFEC1945B1D2FFFDAB76211 /* Battle2DView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E5BC77EE900C93968DDF356 /* Battle2DView.swift */; };
 		2C4BC494BA22266D3A1DAAB1 /* tiger-1.usdz in Resources */ = {isa = PBXBuildFile; fileRef = EEED15B769796863A3A25895 /* tiger-1.usdz */; };
+		34A8B3F6C838DAC42D7906BE /* SuspendedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F24475DD01E1C529C192DB15 /* SuspendedViews.swift */; };
 		34C4FD24C28EDB4CEFE656D8 /* env_biomes.json in Resources */ = {isa = PBXBuildFile; fileRef = 6D9C9E10BB078AA19059C70D /* env_biomes.json */; };
 		35274EDF0B6E33183BCEAC17 /* b2d_bg_alpine_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 0BE8F0CAACE978AE8BEED592 /* b2d_bg_alpine_coast.jpg */; };
 		36260461B896A6767179B24E /* b2d_G_transport_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = A69E36999FE47A4A8BA99D29 /* b2d_G_transport_r.webp */; };
@@ -126,12 +127,15 @@
 		60EB8D734324AF3B8B22D15E /* b2d_A_tank_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2D9FF6E70E8D1032B21FC20C /* b2d_A_tank_l.webp */; };
 		62421E4DC95F39A471119265 /* b2d_bg_tropical_island.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A6113D4CF5265D2B11C47075 /* b2d_bg_tropical_island.jpg */; };
 		63BF69BC99A57E3581750D8F /* b2d_J_infantry_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1744D393606CAF40D7B5E627 /* b2d_J_infantry_l.webp */; };
+		66CFFA5AB4C5F6D2614E08E1 /* SoloSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E828BD599A2DB714A4C0F8B /* SoloSharing.swift */; };
 		6754F492D59CFC60D9AF74E0 /* env_water_normal.png in Resources */ = {isa = PBXBuildFile; fileRef = 110BF253E9E3A649B85D30AF /* env_water_normal.png */; };
+		68F7F094945298A69791BE39 /* SoloSharingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370590BCFDDB8C1AC035C726 /* SoloSharingTests.swift */; };
 		69BB1D730F93A864DEA14AA4 /* b2d_bg_jungle_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 0C5CE182427F07BA94A72FD2 /* b2d_bg_jungle_coast.jpg */; };
 		69DE453A37C92066890FA944 /* b2d_A_artillery_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6902B31AAB34DF127F0F16F0 /* b2d_A_artillery_r.webp */; };
 		6A10F2FBFA7BF689A4AE2905 /* b2d_R_submarine_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 0AD4A15771810BF194C42297 /* b2d_R_submarine_l.webp */; };
 		6A9E573E957737799205DE92 /* b2d_bg_snow.jpg in Resources */ = {isa = PBXBuildFile; fileRef = EF4E44E36EA476C8F949CD5A /* b2d_bg_snow.jpg */; };
 		6C50346CE0926121AFC1B159 /* b2d_R_carrier_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 7D23069F805EEFCAA054D838 /* b2d_R_carrier_l.webp */; };
+		6C7BFA1C91FAF19DD8FFBDD9 /* BattleBoardModalUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19D46D239074836F994C5D0C /* BattleBoardModalUITests.swift */; };
 		6ED840278E2C998EF47CA2DD /* b2d_R_battleship_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 272F48762C99D9969C381BB7 /* b2d_R_battleship_l.webp */; };
 		701B146681707A5B81F20EEE /* piece_G_artillery.png in Resources */ = {isa = PBXBuildFile; fileRef = 344717051D911CE195DB9BE0 /* piece_G_artillery.png */; };
 		70821CBFD115711D5D9F3A33 /* BattleCinematic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83DD0E68A8684D89E6CDCBB0 /* BattleCinematic.swift */; };
@@ -139,7 +143,9 @@
 		71982DE4E7F53AE981446C64 /* ground_coast_sand_01.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4E97B2B8DD66C27B0241323 /* ground_coast_sand_01.jpg */; };
 		722C5BBD70D3209910F63982 /* b2d_G_destroyer_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 10AB6BF8DC81489E07DEB86A /* b2d_G_destroyer_l.webp */; };
 		72EF31A078020E3E97307DDC /* BattleDirector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B85E0D64035DC10378940A3D /* BattleDirector.swift */; };
+		732FA8ED986E4FA05717E6C6 /* MoveRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E51B329A2B1EBB074DA6E746 /* MoveRouteTests.swift */; };
 		73A34F0C4E2AC17C2F43CC46 /* b2d_B_submarine_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = FA4744BCC456851E023980C8 /* b2d_B_submarine_l.webp */; };
+		74CFC2ABCEE8A3EF880E7719 /* CoverStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE8B4E1923AA1752145CD3F1 /* CoverStrip.swift */; };
 		7561DF0D969EA4FC0832BBF8 /* piece_R_bomber.png in Resources */ = {isa = PBXBuildFile; fileRef = 59E3E22FE346B0D94DA04ACE /* piece_R_bomber.png */; };
 		75F66EB8B19E51FCAF6BA49C /* MapRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 249675EEB5F53B7BFD4C1390 /* MapRenderer.swift */; };
 		76EB07938AE66AF13F2D457E /* piece_A_transport.png in Resources */ = {isa = PBXBuildFile; fileRef = B283471935AFD0D4A6E0B9DB /* piece_A_transport.png */; };
@@ -240,6 +246,7 @@
 		BCDB4A14572D5CF18153AAA5 /* b2d_B_cruiser_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = C1688B09B242912E30111930 /* b2d_B_cruiser_r.webp */; };
 		BD185ADB69B00E56C8866802 /* piece_A_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = DB3F9A57914481033C0B23E0 /* piece_A_submarine.png */; };
 		BDC5914E00E168D5F782FBBD /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 265E718A5ACA1EEB414B66B1 /* AboutView.swift */; };
+		BE600D75C8C5865EDF50E499 /* CoverDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A4907E456676B3A675C7F8 /* CoverDecision.swift */; };
 		BE6E7843180B7FE2AE9E5096 /* piece_B_destroyer.png in Resources */ = {isa = PBXBuildFile; fileRef = 7A7813EC0BCED971801DCC00 /* piece_B_destroyer.png */; };
 		BF313B1C963D8067F1E2E975 /* b2d_bg_red_desert.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 593EEF317B41765F2385A5BC /* b2d_bg_red_desert.jpg */; };
 		BF9C5EE80B6574795EA0D404 /* b2d_J_aa_gun_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2DEC8F6C6FE5E41A58136A05 /* b2d_J_aa_gun_r.webp */; };
@@ -291,6 +298,7 @@
 		E3822377D161C2FBC56CB403 /* piece_G_submarine.png in Resources */ = {isa = PBXBuildFile; fileRef = 35A59BCA0DA22B3789982774 /* piece_G_submarine.png */; };
 		E49645182D1794F2F60655A9 /* b2d_R_aa_gun_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = E2FE5418F49FDA04CFEA0E39 /* b2d_R_aa_gun_l.webp */; };
 		E4D97F6BEE5ADCFDAF742F41 /* PanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ECB2A54C845DD74CE120555 /* PanelView.swift */; };
+		E52F1EF95936FA971C3AD3AF /* MoveRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E866CC0CBBFAAB6A28C1E21 /* MoveRoute.swift */; };
 		E598FD75EEC40AB97E9430B4 /* piece_J_bomber.png in Resources */ = {isa = PBXBuildFile; fileRef = C80BAB9E9295E33A6010A45E /* piece_J_bomber.png */; };
 		E6A2DC16B4318AC27DA8B966 /* b2d_bg_tundra_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 025A29D50A87B79D31CD71EA /* b2d_bg_tundra_coast.jpg */; };
 		E81D90A489D1DA3C27793E4C /* piece_G_bomber.png in Resources */ = {isa = PBXBuildFile; fileRef = 69C4C9601C1ADDFF7C10B48B /* piece_G_bomber.png */; };
@@ -298,6 +306,7 @@
 		EA62D70557078172336CFF1C /* GameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE94DA2F5478D0B5DF64D5C1 /* GameStore.swift */; };
 		EAAC8B562609D71C81CE896A /* b2d_J_bomber_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 3F3C699F82E02A0E4BE36E18 /* b2d_J_bomber_r.webp */; };
 		EB10A7E09176442922F31482 /* b2d_bg_temperate_forest_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 5A48CF2A5B0EAD6216B81560 /* b2d_bg_temperate_forest_coast.jpg */; };
+		EB62D1D7391858ADFDC61CA6 /* SuspendedDeletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAE387D30EDCCC74C5711B4D /* SuspendedDeletionTests.swift */; };
 		EBF2B07BC255CF381EE2190C /* Fold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BF35A1A37C6813BE1E70DAA /* Fold.swift */; };
 		ED5A389A090FE17FD328C799 /* piece_R_artillery.png in Resources */ = {isa = PBXBuildFile; fileRef = 580713834943FF97262F5B42 /* piece_R_artillery.png */; };
 		ED8E56410F60D37F9BDAE461 /* piece_G_fighter.png in Resources */ = {isa = PBXBuildFile; fileRef = 71C17661E05DF78C870BE5F5 /* piece_G_fighter.png */; };
@@ -316,6 +325,7 @@
 		F9E29F148EECD56877686F8D /* b2d_R_transport_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1BA3A3F8A1A277DFED497CBF /* b2d_R_transport_r.webp */; };
 		FA6363A1C96D082D9F26A621 /* b2d_sprites.json in Resources */ = {isa = PBXBuildFile; fileRef = EC2903D7CAF5DFBFE46C87BA /* b2d_sprites.json */; };
 		FAA669A5D5BD263B4490C0AD /* b2d_B_infantry_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 5C677C20527C7E44B13BF66A /* b2d_B_infantry_l.webp */; };
+		FB5C01880C6D0C0580BFAE85 /* BattleBoardAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B85281BE03FB59152A1CB3 /* BattleBoardAccessibilityTests.swift */; };
 		FBF519064E76F9647D01A65C /* b2d_B_aa_gun_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 4FA7A2B742DA6CB05781E507 /* b2d_B_aa_gun_r.webp */; };
 		FC3E708DFB94E821F7C9F7B0 /* b2d_A_transport_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 23B3F5A762FA9FA66B3A34A1 /* b2d_A_transport_l.webp */; };
 		FD7D527C1E4C1F69EE2FD932 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6E0242C80B5693D272C1B75 /* Theme.swift */; };
@@ -324,6 +334,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		4887AD1A3BBE622C881E7433 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B1A6E93227FF522110998E51 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D44B476C19E162D546FF5C34;
+			remoteInfo = IronTide;
+		};
 		F1C8EC5266D3C114D2A73DC2 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = B1A6E93227FF522110998E51 /* Project object */;
@@ -359,6 +376,7 @@
 		0C5CE182427F07BA94A72FD2 /* b2d_bg_jungle_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_jungle_coast.jpg; sourceTree = "<group>"; };
 		0DBD81B6F912878AC9AEC8EF /* piece_G_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_carrier.png; sourceTree = "<group>"; };
 		0E477C9BE3B0FA78DD9EA2DF /* piece_N_battleship.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_battleship.png; sourceTree = "<group>"; };
+		0E828BD599A2DB714A4C0F8B /* SoloSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoloSharing.swift; sourceTree = "<group>"; };
 		0E9D1F60AFEFA9687A7A4EF4 /* b2d_N_battleship_l.webp */ = {isa = PBXFileReference; path = b2d_N_battleship_l.webp; sourceTree = "<group>"; };
 		0ECB2A54C845DD74CE120555 /* PanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelView.swift; sourceTree = "<group>"; };
 		0F51E588C7CFA93166262C28 /* piece_A_destroyer.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_destroyer.png; sourceTree = "<group>"; };
@@ -376,6 +394,7 @@
 		1856DA6A5684852FD32BAC8A /* b2d_G_infantry_l.webp */ = {isa = PBXFileReference; path = b2d_G_infantry_l.webp; sourceTree = "<group>"; };
 		18C6A406E09E799DA22C4E79 /* b2d_bg_arid_mountain_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_arid_mountain_coast.jpg; sourceTree = "<group>"; };
 		18E9D9DFFE580FC23E3FFB70 /* b2d_R_aa_gun_r.webp */ = {isa = PBXFileReference; path = b2d_R_aa_gun_r.webp; sourceTree = "<group>"; };
+		19D46D239074836F994C5D0C /* BattleBoardModalUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BattleBoardModalUITests.swift; sourceTree = "<group>"; };
 		1A7D8B714C9457B2AB7B9C50 /* piece_N_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_carrier.png; sourceTree = "<group>"; };
 		1B932E59ABAE08ED72373BD2 /* b2d_G_cruiser_r.webp */ = {isa = PBXFileReference; path = b2d_G_cruiser_r.webp; sourceTree = "<group>"; };
 		1BA3A3F8A1A277DFED497CBF /* b2d_R_transport_r.webp */ = {isa = PBXFileReference; path = b2d_R_transport_r.webp; sourceTree = "<group>"; };
@@ -415,6 +434,7 @@
 		35A6D2E39EF6575D23C0FEF0 /* piece_J_destroyer.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_destroyer.png; sourceTree = "<group>"; };
 		35F0D4C7A7192B8F9F9E1BCD /* b2d_R_destroyer_l.webp */ = {isa = PBXFileReference; path = b2d_R_destroyer_l.webp; sourceTree = "<group>"; };
 		3615674381C6477C8986D6A3 /* Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tokens.swift; sourceTree = "<group>"; };
+		370590BCFDDB8C1AC035C726 /* SoloSharingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoloSharingTests.swift; sourceTree = "<group>"; };
 		37177EE5687E1E3EEF80599B /* b2d_bg_stony_steppe_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_stony_steppe_coast.jpg; sourceTree = "<group>"; };
 		3814D01AEC89E2612913489F /* b2d_G_aa_gun_r.webp */ = {isa = PBXFileReference; path = b2d_G_aa_gun_r.webp; sourceTree = "<group>"; };
 		399CFE710486294AD177C78E /* b2d_N_artillery_r.webp */ = {isa = PBXFileReference; path = b2d_N_artillery_r.webp; sourceTree = "<group>"; };
@@ -525,6 +545,7 @@
 		9B9A1F7E2EDA5C5630671B3D /* b2d_N_fighter_r.webp */ = {isa = PBXFileReference; path = b2d_N_fighter_r.webp; sourceTree = "<group>"; };
 		9D0B6079DBD61D7385DCD0CE /* piece_J_transport.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_transport.png; sourceTree = "<group>"; };
 		9E2771FAF80B444DA1D2B202 /* map.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = map.json; sourceTree = "<group>"; };
+		9E866CC0CBBFAAB6A28C1E21 /* MoveRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoveRoute.swift; sourceTree = "<group>"; };
 		9EC34837B5F3115BEC205E62 /* b2d_A_infantry_l.webp */ = {isa = PBXFileReference; path = b2d_A_infantry_l.webp; sourceTree = "<group>"; };
 		9F212365AD43DDF4BB9360D7 /* piece_A_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_carrier.png; sourceTree = "<group>"; };
 		A02E38BD78A599F252FFE14D /* b2d_bg_desert.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_desert.jpg; sourceTree = "<group>"; };
@@ -573,6 +594,7 @@
 		BE7077DCE45C25777DC513EE /* sherman.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = sherman.usdz; sourceTree = "<group>"; };
 		C011FBB699BF1F4A7FDDF121 /* piece_N_transport.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_transport.png; sourceTree = "<group>"; };
 		C1688B09B242912E30111930 /* b2d_B_cruiser_r.webp */ = {isa = PBXFileReference; path = b2d_B_cruiser_r.webp; sourceTree = "<group>"; };
+		C1B85281BE03FB59152A1CB3 /* BattleBoardAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BattleBoardAccessibilityTests.swift; sourceTree = "<group>"; };
 		C3025A02624D386A8813C354 /* b2d_A_submarine_l.webp */ = {isa = PBXFileReference; path = b2d_A_submarine_l.webp; sourceTree = "<group>"; };
 		C4877F0849E30F0C0DD98EFE /* b2d_A_bomber_r.webp */ = {isa = PBXFileReference; path = b2d_A_bomber_r.webp; sourceTree = "<group>"; };
 		C4E97B2B8DD66C27B0241323 /* ground_coast_sand_01.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_coast_sand_01.jpg; sourceTree = "<group>"; };
@@ -584,6 +606,7 @@
 		C9F8E3009EBA419C453B1B14 /* b2d_J_transport_l.webp */ = {isa = PBXFileReference; path = b2d_J_transport_l.webp; sourceTree = "<group>"; };
 		CA0C9E909D2E81E154BCA049 /* Dialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dialog.swift; sourceTree = "<group>"; };
 		CBCD8EC4E19D930FDC7129F8 /* b2d_G_cruiser_l.webp */ = {isa = PBXFileReference; path = b2d_G_cruiser_l.webp; sourceTree = "<group>"; };
+		CE8B4E1923AA1752145CD3F1 /* CoverStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverStrip.swift; sourceTree = "<group>"; };
 		CE94DA2F5478D0B5DF64D5C1 /* GameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameStore.swift; sourceTree = "<group>"; };
 		CF2626BBD790D9405F1F2D0B /* b2d_R_artillery_l.webp */ = {isa = PBXFileReference; path = b2d_R_artillery_l.webp; sourceTree = "<group>"; };
 		CF9A6640CA7511970DDC84A9 /* b2d_J_carrier_l.webp */ = {isa = PBXFileReference; path = b2d_J_carrier_l.webp; sourceTree = "<group>"; };
@@ -600,6 +623,7 @@
 		D72E22951787CD53F779D3B3 /* b2d_bg_stony_steppe.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_stony_steppe.jpg; sourceTree = "<group>"; };
 		D7FE418575B9435C3BEA9531 /* IronTideApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IronTideApp.swift; sourceTree = "<group>"; };
 		D921F7D5FD2C06FA6D1B198D /* piece_J_fighter.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_fighter.png; sourceTree = "<group>"; };
+		DAE387D30EDCCC74C5711B4D /* SuspendedDeletionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuspendedDeletionTests.swift; sourceTree = "<group>"; };
 		DAECF56FCA14FD6110549300 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		DAF856C8CE3D65431062D83D /* piece_R_battleship.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_R_battleship.png; sourceTree = "<group>"; };
 		DB3F9A57914481033C0B23E0 /* piece_A_submarine.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_submarine.png; sourceTree = "<group>"; };
@@ -615,6 +639,7 @@
 		E2FE5418F49FDA04CFEA0E39 /* b2d_R_aa_gun_l.webp */ = {isa = PBXFileReference; path = b2d_R_aa_gun_l.webp; sourceTree = "<group>"; };
 		E35F5608260E8F8237D6149C /* piece_J_cruiser.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_cruiser.png; sourceTree = "<group>"; };
 		E375D528742BD4A091F7391D /* ServerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerClient.swift; sourceTree = "<group>"; };
+		E51B329A2B1EBB074DA6E746 /* MoveRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoveRouteTests.swift; sourceTree = "<group>"; };
 		E78541E2FEE00904DE4736E0 /* b2d_R_cruiser_l.webp */ = {isa = PBXFileReference; path = b2d_R_cruiser_l.webp; sourceTree = "<group>"; };
 		E812FE89936C746AE572DA44 /* b2d_B_artillery_l.webp */ = {isa = PBXFileReference; path = b2d_B_artillery_l.webp; sourceTree = "<group>"; };
 		EC2903D7CAF5DFBFE46C87BA /* b2d_sprites.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = b2d_sprites.json; sourceTree = "<group>"; };
@@ -629,12 +654,15 @@
 		F0C167C9A010710CE597EB58 /* piece_N_infantry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_infantry.png; sourceTree = "<group>"; };
 		F12FA9F23377548C9D83C6F3 /* b2d_B_bomber_r.webp */ = {isa = PBXFileReference; path = b2d_B_bomber_r.webp; sourceTree = "<group>"; };
 		F1404D3E284DB8B5FBE0D6D1 /* RulebookView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulebookView.swift; sourceTree = "<group>"; };
+		F24475DD01E1C529C192DB15 /* SuspendedViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuspendedViews.swift; sourceTree = "<group>"; };
 		F292DED43ABD911F3322563E /* t-34.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = "t-34.usdz"; sourceTree = "<group>"; };
+		F3A4907E456676B3A675C7F8 /* CoverDecision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverDecision.swift; sourceTree = "<group>"; };
 		F4649AEB92198AAD5260C29F /* piece_A_tank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_tank.png; sourceTree = "<group>"; };
 		F491EA7893EE09E2F7CAF3A4 /* b2d_N_destroyer_l.webp */ = {isa = PBXFileReference; path = b2d_N_destroyer_l.webp; sourceTree = "<group>"; };
 		F51C4105B7485D02A7776928 /* b2d_N_artillery_l.webp */ = {isa = PBXFileReference; path = b2d_N_artillery_l.webp; sourceTree = "<group>"; };
 		F5EA035444EC64CFB528688F /* b2d_N_transport_r.webp */ = {isa = PBXFileReference; path = b2d_N_transport_r.webp; sourceTree = "<group>"; };
 		F5F7EEE9B67BAA2195A0D294 /* ground_snow_02.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_snow_02.jpg; sourceTree = "<group>"; };
+		F62C68CBF408F4BF431AE8AB /* IronTideUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = IronTideUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F65BBAAAA0CA42F9A9862D92 /* SpriteAtlas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpriteAtlas.swift; sourceTree = "<group>"; };
 		F7012C26C847F06DECE830E4 /* ground_brown_mud_dry.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_brown_mud_dry.jpg; sourceTree = "<group>"; };
 		F7C1AE22938940D0C8888554 /* b2d_G_bomber_l.webp */ = {isa = PBXFileReference; path = b2d_G_bomber_l.webp; sourceTree = "<group>"; };
@@ -781,6 +809,8 @@
 				566DE2B43714EB38E7CEB6AD /* OnlineService.swift */,
 				47A27E2CC8CD8305128E6FF4 /* OnlineViews.swift */,
 				E375D528742BD4A091F7391D /* ServerClient.swift */,
+				0E828BD599A2DB714A4C0F8B /* SoloSharing.swift */,
+				F24475DD01E1C529C192DB15 /* SuspendedViews.swift */,
 			);
 			path = Online;
 			sourceTree = "<group>";
@@ -790,6 +820,7 @@
 			children = (
 				25E4BA4C77142B9B724B30B3 /* IronTide.app */,
 				07EF5C87B5F3B0F527D70BC9 /* IronTideTests.xctest */,
+				F62C68CBF408F4BF431AE8AB /* IronTideUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -824,6 +855,14 @@
 				D7FE418575B9435C3BEA9531 /* IronTideApp.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		6D8C6C2CEC95FC4C81E8C848 /* IronTideUITests */ = {
+			isa = PBXGroup;
+			children = (
+				19D46D239074836F994C5D0C /* BattleBoardModalUITests.swift */,
+			);
+			path = IronTideUITests;
 			sourceTree = "<group>";
 		};
 		8071CAA283A627F8144DD278 /* env */ = {
@@ -874,8 +913,12 @@
 		AAD2652D2E09F6F8D583860C /* IronTideTests */ = {
 			isa = PBXGroup;
 			children = (
+				C1B85281BE03FB59152A1CB3 /* BattleBoardAccessibilityTests.swift */,
 				09820B04FB2DF7F38A463270 /* IronTideTests.swift */,
+				E51B329A2B1EBB074DA6E746 /* MoveRouteTests.swift */,
 				8F6BAFC9A2B826DEA2CFC4C6 /* OnlineTests.swift */,
+				370590BCFDDB8C1AC035C726 /* SoloSharingTests.swift */,
+				DAE387D30EDCCC74C5711B4D /* SuspendedDeletionTests.swift */,
 			);
 			path = IronTideTests;
 			sourceTree = "<group>";
@@ -886,6 +929,7 @@
 				55A5F8FECF9877355CA2C36F /* Licensed */,
 				350FC23E9A1566A11C0347A1 /* scenarios */,
 				AAD2652D2E09F6F8D583860C /* IronTideTests */,
+				6D8C6C2CEC95FC4C81E8C848 /* IronTideUITests */,
 				48C5DBDB59FDCBC599245055 /* Resources */,
 				1321267D27095C7CFA773C84 /* Sources */,
 				9AAA8AE4B0CFF1642C039213 /* Frameworks */,
@@ -910,11 +954,14 @@
 				265E718A5ACA1EEB414B66B1 /* AboutView.swift */,
 				AF68B581420E10D97A9DBC85 /* ChatView.swift */,
 				80AF19A59E9574A131064D83 /* Coin.swift */,
+				F3A4907E456676B3A675C7F8 /* CoverDecision.swift */,
+				CE8B4E1923AA1752145CD3F1 /* CoverStrip.swift */,
 				FB2597A7D06844383E9C5CFB /* CoverView.swift */,
 				CA0C9E909D2E81E154BCA049 /* Dialog.swift */,
 				4BF35A1A37C6813BE1E70DAA /* Fold.swift */,
 				280E95237364569AA0C98278 /* GameView.swift */,
 				DAECF56FCA14FD6110549300 /* HomeView.swift */,
+				9E866CC0CBBFAAB6A28C1E21 /* MoveRoute.swift */,
 				5C0472712C98E958480C2831 /* MoveTray.swift */,
 				0ECB2A54C845DD74CE120555 /* PanelView.swift */,
 				EF5DC4493D18EEE3B198B3BB /* ProfileView.swift */,
@@ -1146,6 +1193,24 @@
 			productReference = 07EF5C87B5F3B0F527D70BC9 /* IronTideTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		CC47621664296ADCAB9D8803 /* IronTideUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0A94C59F7310157795084D1D /* Build configuration list for PBXNativeTarget "IronTideUITests" */;
+			buildPhases = (
+				D8CA936381D38889198873A5 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				88D071B4A75EEC9200E6DB4A /* PBXTargetDependency */,
+			);
+			name = IronTideUITests;
+			packageProductDependencies = (
+			);
+			productName = IronTideUITests;
+			productReference = F62C68CBF408F4BF431AE8AB /* IronTideUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		D44B476C19E162D546FF5C34 /* IronTide */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 4161C02BA9E5A222E18382F6 /* Build configuration list for PBXNativeTarget "IronTide" */;
@@ -1172,10 +1237,14 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1600;
+				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					26EB9358F5C8C558212F2B90 = {
 						DevelopmentTeam = K2D5T4JT6T;
+					};
+					CC47621664296ADCAB9D8803 = {
+						DevelopmentTeam = K2D5T4JT6T;
+						TestTargetID = D44B476C19E162D546FF5C34;
 					};
 					D44B476C19E162D546FF5C34 = {
 						DevelopmentTeam = K2D5T4JT6T;
@@ -1198,6 +1267,7 @@
 			targets = (
 				D44B476C19E162D546FF5C34 /* IronTide */,
 				26EB9358F5C8C558212F2B90 /* IronTideTests */,
+				CC47621664296ADCAB9D8803 /* IronTideUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -1509,6 +1579,8 @@
 				72EF31A078020E3E97307DDC /* BattleDirector.swift in Sources */,
 				788E873D1FEC4B488E9F93B8 /* ChatView.swift in Sources */,
 				4E31A8CC151B3D796F10F9F0 /* Coin.swift in Sources */,
+				BE600D75C8C5865EDF50E499 /* CoverDecision.swift in Sources */,
+				74CFC2ABCEE8A3EF880E7719 /* CoverStrip.swift in Sources */,
 				1035C46F1C0594CD370E22F7 /* CoverView.swift in Sources */,
 				2BDC89AF61A22B19BB4C683F /* Dialog.swift in Sources */,
 				2B6DE1B9EEBE8AB2238B0BF8 /* EngineHost.swift in Sources */,
@@ -1523,6 +1595,7 @@
 				D7168E5D0E36081AC73A71FA /* MapView.swift in Sources */,
 				1C72BD9CCA94C87473BCBD69 /* ModelLibrary.swift in Sources */,
 				3E8FB47FDF930406782FB437 /* Models.swift in Sources */,
+				E52F1EF95936FA971C3AD3AF /* MoveRoute.swift in Sources */,
 				9BAD6039AD4905A967029443 /* MoveTray.swift in Sources */,
 				9745A3990820AF7925D61FFD /* OnlineService.swift in Sources */,
 				B186BC969FF00CD97006CE27 /* OnlineViews.swift in Sources */,
@@ -1532,7 +1605,9 @@
 				104E86758B1BDA85DDCC90B3 /* RulebookView.swift in Sources */,
 				595CAB62368E686A0B56EE0E /* Screens.swift in Sources */,
 				603CE52E18751800194EC07B /* ServerClient.swift in Sources */,
+				66CFFA5AB4C5F6D2614E08E1 /* SoloSharing.swift in Sources */,
 				F4F3CC3747C797998DFC4B26 /* SpriteAtlas.swift in Sources */,
+				34A8B3F6C838DAC42D7906BE /* SuspendedViews.swift in Sources */,
 				FD7D527C1E4C1F69EE2FD932 /* Theme.swift in Sources */,
 				DCA3438BE5BC1793AD06A974 /* Tokens.swift in Sources */,
 			);
@@ -1542,14 +1617,31 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FB5C01880C6D0C0580BFAE85 /* BattleBoardAccessibilityTests.swift in Sources */,
 				AC1C4350B5F3C6FFB718AC1D /* IronTideTests.swift in Sources */,
+				732FA8ED986E4FA05717E6C6 /* MoveRouteTests.swift in Sources */,
 				EFBDE92C2E5F8EB7673642AE /* OnlineTests.swift in Sources */,
+				68F7F094945298A69791BE39 /* SoloSharingTests.swift in Sources */,
+				EB62D1D7391858ADFDC61CA6 /* SuspendedDeletionTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D8CA936381D38889198873A5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6C7BFA1C91FAF19DD8FFBDD9 /* BattleBoardModalUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		88D071B4A75EEC9200E6DB4A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D44B476C19E162D546FF5C34 /* IronTide */;
+			targetProxy = 4887AD1A3BBE622C881E7433 /* PBXContainerItemProxy */;
+		};
 		C97FE123ECB6A8AB79CBFB3B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = D44B476C19E162D546FF5C34 /* IronTide */;
@@ -1629,7 +1721,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -1641,6 +1733,22 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
+		};
+		5B2586902AEE6907583391BB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.johntyler.irontide.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = IronTide;
+			};
+			name = Release;
 		};
 		5C5AF210A818E2B0B2E92471 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -1710,7 +1818,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1738,6 +1846,22 @@
 			};
 			name = Release;
 		};
+		B6832B81AFDF6C5E5C536CA5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.johntyler.irontide.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = IronTide;
+			};
+			name = Debug;
+		};
 		BAD081AD0958B33321B4EA12 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1762,6 +1886,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		0A94C59F7310157795084D1D /* Build configuration list for PBXNativeTarget "IronTideUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B6832B81AFDF6C5E5C536CA5 /* Debug */,
+				5B2586902AEE6907583391BB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		0C3903DADA5B2ED654A1DDE0 /* Build configuration list for PBXProject "IronTide" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

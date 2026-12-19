@@ -9,7 +9,7 @@ settings:
     SWIFT_VERSION: "5.0"
     GENERATE_INFOPLIST_FILE: YES
     CURRENT_PROJECT_VERSION: 8
-    MARKETING_VERSION: 0.2.0
+    MARKETING_VERSION: 0.3.0
     TARGETED_DEVICE_FAMILY: "1,2"
     # John's signing team, so regenerating the project keeps it
     DEVELOPMENT_TEAM: K2D5T4JT6T
@@ -85,11 +85,23 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.johntyler.irontide.tests
+  # XCUITest: drives the real app through the accessibility tree (what VoiceOver and Full Keyboard Access see)
+  IronTideUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: IronTideUITests
+    dependencies:
+      - target: IronTide
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.johntyler.irontide.uitests
 schemes:
   IronTide:
     build:
       targets:
         IronTide: all
         IronTideTests: [test]
+        IronTideUITests: [test]
     test:
-      targets: [IronTideTests]
+      targets: [IronTideTests, IronTideUITests]

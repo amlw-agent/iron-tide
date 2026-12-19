@@ -1080,6 +1080,117 @@ describe("border refusals and real borders", () => {
     expect(whyCantMove(s, u, "gobi_khanate")).toMatch(/Sayan Mountains/);
     expect(whyCantMove(s, u, "volga")).toMatch(/No border between Siberia and Volga/);
   });
+
+  // Wording only: these two refusals used to read "No border between Manchuria and Manchuria" and the generic
+  // "out of reach". What is legal must not change, so each test also pins the legal moves.
+  const at = (phase: "combat_move" | "noncombat", p: PowerId, loc: string, toggles: Partial<Record<"neutral_penalty", boolean>> = {}) => {
+    const s = { ...newGame(1942, toggles), active: p, phase } as ReturnType<typeof newGame>;
+    const u = s.units.find((x) => x.loc === loc && x.owner === p && x.type === "infantry")!;
+    u.moves = 1; // a fresh game hands out movement when the move phase begins
+    return { s, u };
+  };
+  it("says a stack is already where it is, instead of 'no border between X and X'", () => {
+    for (const phase of ["combat_move", "noncombat"] as const) {
+      const { s, u } = at(phase, "J", "manchu_steppe");
+      expect(whyCantMove(s, u, "manchu_steppe")).toBe("Those units are already in Manchuria. Pick a different territory, or tap it again to deselect.");
+      expect(moveTargets(s, u).has("manchu_steppe")).toBe(false);
+      expect(() => apply(s, { type: "move", unitIds: [u.id], to: "manchu_steppe" })).toThrow();
+    }
+  });
+  it("explains that entering neutral ground in the support move is an attack (still refused)", () => {
+    const { s, u } = at("noncombat", "B", "raj");
+    expect(s.owners.iranian_plateau).toBe("N");
+    expect(whyCantMove(s, u, "iranian_plateau")).toBe("Iran is neutral. Entering neutral territory is an attack: do it in the attack-move phase (the neutral attack penalty applies).");
+    expect(moveTargets(s, u).has("iranian_plateau")).toBe(false);
+    expect(reachable(s, u).has("iranian_plateau")).toBe(false);
+    expect(() => apply(s, { type: "move", unitIds: [u.id], to: "iranian_plateau" })).toThrow();
+    const off = at("noncombat", "B", "raj", { neutral_penalty: false });
+    expect(whyCantMove(off.s, off.u, "iranian_plateau")).toBe("Iran is neutral. Entering neutral territory is an attack: do it in the attack-move phase.");
+    // the attack-move phase is unchanged: Iran is a target there
+    const cm = at("combat_move", "B", "raj");
+    expect(moveTargets(cm.s, cm.u).has("iranian_plateau")).toBe(true);
+    expect(whyCantMove(cm.s, cm.u, "iranian_plateau")).toBeNull();
+  });
+  const ukFighter = () => {
+    const s = { ...newGame(1942, {}), active: "B" as PowerId, phase: "noncombat" } as ReturnType<typeof newGame>;
+    const f = s.units.find((x) => x.loc === "brit_isles" && x.owner === "B" && x.type === "fighter")!;
+    f.moves = 4;
+    return { s, f };
+  };
+  it("says how far an aircraft is short, instead of the generic 'out of reach' (UK fighter to Egypt)", () => {
+    const { s, f } = ukFighter();
+    const r = reachable(s, f), mt = moveTargets(s, f);
+    expect(r.has("nile_delta")).toBe(false);
+    expect(mt.has("nile_delta")).toBe(false);
+    expect(r.get("muscovy")?.cost).toBe(3);
+    const why = whyCantMove(s, f, "nile_delta")!;
+    expect(why).toBe("Egypt is 5 moves away for this fighter, which has 4 left this phase.");
+    expect(Number(why.match(/is (\d+) moves/)![1])).toBeGreaterThan(4);
+    // wording only: the legal moves are the same after asking
+    expect([...reachable(s, f).keys()].sort()).toEqual([...r.keys()].sort());
+  });
+  it("says why an aircraft in range can't land (enemy-held Egypt in the support move)", () => {
+    const { s, f } = ukFighter();
+    const dist = Number(whyCantMove(s, f, "nile_delta")!.match(/is (\d+) moves/)![1]);
+    f.moves = dist;
+    expect(reachable(s, f).has("nile_delta")).toBe(true); // friendly Egypt in range: a legal landing
+    expect(whyCantMove(s, f, "nile_delta")).toBeNull();
+    s.owners = { ...s.owners, nile_delta: "G" };
+    s.units = s.units.filter((u) => u.loc !== "nile_delta");
+    expect(reachable(s, f).has("nile_delta")).toBe(false);
+    expect(moveTargets(s, f).has("nile_delta")).toBe(false);
+    expect(whyCantMove(s, f, "nile_delta")).toBe("Egypt is enemy territory, so the fighter can't land there in the support move.");
+    expect(whyCantMove(s, f, "sahara")).toBe("Sahara is sealed terrain: aircraft can fly over it but not land there.");
+  });
+  const ukShip = (loc: string, mod?: (s: ReturnType<typeof newGame>) => void) => {
+    const s = { ...newGame(1942, {}), active: "B" as PowerId, phase: "noncombat" } as ReturnType<typeof newGame>;
+    mod?.(s);
+    const u = s.units.find((x) => x.owner === "B" && x.type === "destroyer" && x.loc === loc)!;
+    u.moves = 3;
+    return { s, u };
+  };
+  /** whyCantMove only words the refusal: the legal moves before and after asking are identical and exclude `to`. */
+  const refused = (s: ReturnType<typeof newGame>, u: ReturnType<typeof newGame>["units"][number], to: string) => {
+    const before = JSON.stringify([...moveTargets(s, u)]);
+    expect(reachable(s, u).has(to)).toBe(false);
+    const why = whyCantMove(s, u, to);
+    expect(JSON.stringify([...moveTargets(s, u)])).toBe(before);
+    return why;
+  };
+  it("warships: enemy ships in the destination during the support move (UK destroyer to Mid-Atlantic)", () => {
+    const { s, u } = ukShip("ne_atl");
+    expect(refused(s, u, "mid_atl")).toBe("Enemy ships hold Mid-Atlantic; warships can enter it only in the attack-move phase.");
+  });
+  it("warships: enemy ships blocking the only route in range", () => {
+    const { s, u } = ukShip("med_e", (g) => {
+      g.units = g.units.filter((x) => !(x.loc === "med_e" && x.owner === "G"));
+      g.units.push({ ...g.units.find((x) => x.owner === "G" && x.type === "destroyer")!, id: "gblock", loc: "med_c" });
+    });
+    expect(refused(s, u, "med_w")).toBe("The way to W. Mediterranean is blocked by enemy ships in C. Mediterranean: ships can't sail through a zone that holds enemy ships.");
+  });
+  it("warships: distance", () => {
+    const { s, u } = ukShip("ne_atl");
+    expect(refused(s, u, "caribbean_sea")).toMatch(/^Caribbean Sea is \d+ moves away for this destroyer, which has 3 left this phase\.$/);
+  });
+  it("warships: a closed canal", () => {
+    const held = ukShip("med_e", (g) => { g.units = g.units.filter((x) => !(x.loc === "med_e" && x.owner === "G")); g.owners = { ...g.owners, nile_delta: "G" }; });
+    expect(refused(held.s, held.u, "red_sea")).toBe("The way to Red Sea goes through the Suez Canal, which is open only to the side holding Egypt.");
+    const off = ukShip("med_e", (g) => { g.units = g.units.filter((x) => !(x.loc === "med_e" && x.owner === "G")); g.toggles = { ...g.toggles, suez_canal: false }; });
+    expect(refused(off.s, off.u, "red_sea")).toBe("The way to Red Sea goes through the Suez Canal, which is off in this game.");
+  });
+  it("warships: the frozen Arctic", () => {
+    const { s, u } = ukShip("norwegian", (g) => {
+      g.round = [...Array(16).keys()].map((i) => i + 1).find((r) => seasonOf(r).winter)!;
+      g.units.find((x) => x.owner === "B" && x.type === "destroyer" && x.loc === "ne_atl")!.loc = "norwegian";
+    });
+    expect(refused(s, u, "arctic")).toBe("Barents & Kara is frozen until spring: ships can sail out of the Arctic but not into it.");
+  });
+  it("explains that entering enemy ground in the support move is an attack", () => {
+    const { s, u } = at("noncombat", "J", "manchu_steppe");
+    expect(s.owners.kamchatka).toBe("R");
+    expect(whyCantMove(s, u, "kamchatka")).toBe("Russian Far East is enemy territory. Entering it is an attack: do it in the attack-move phase.");
+    expect(moveTargets(s, u).has("kamchatka")).toBe(false);
+  });
 });
 
 describe("land borders follow real geography", () => {

@@ -9,7 +9,7 @@ struct HomeView: View {
     @State private var leaving: OnlineService.Row?
 
     private enum HomeSheet: String, Identifiable {
-        case solo, new, list, about
+        case solo, new, list, about, account
         var id: String { rawValue }
     }
 
@@ -30,6 +30,10 @@ struct HomeView: View {
                         Rectangle().fill(Theme.brass).frame(width: 40, height: 2)
                         Spacer()
                         if service.loading { ProgressView().controlSize(.small) }
+                        if let me = service.account {
+                            Button { sheet = .account } label: { Label("@\(me.handle) · Account", systemImage: "person.crop.circle").font(.caption) }
+                                .foregroundStyle(Theme.dim).accessibilityLabel("Account and sign out")
+                        }
                         Button { sheet = .about } label: { Label("About / AI use", systemImage: "info.circle").font(.caption) }.foregroundStyle(Theme.dim)
                     }
                     layout {
@@ -44,6 +48,8 @@ struct HomeView: View {
             }
         }
         .background(Theme.ink)
+        // `-demo setup` opens the new-game screen (simulator checks of the setup layout, e.g. at the largest text sizes)
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "setup" { sheet = .solo } }
         .overlay {
             if let row = leaving {
                 ConfirmDialog(title: "Leave this game?", message: "You drop out of the match and it comes off your list. Other players are told you have left.", confirm: "Leave game",
@@ -55,7 +61,8 @@ struct HomeView: View {
             case .solo: SetupView(store: store) { sheet = nil }
             case .new: OnlineLobbyView(store: store) { sheet = nil }
             case .list: OnlineListView(store: store) { sheet = nil }
-            case .about: AboutView { sheet = nil }
+            case .about: AboutView(community: store.rules.community) { sheet = nil }
+            case .account: AccountView(service: store.online)
             }
         }
     }
@@ -67,7 +74,15 @@ struct HomeView: View {
         let waiting = service.rows.filter { !$0.yourTurn && !$0.finished }
         VStack(alignment: .leading, spacing: 12) {
             label(mine.isEmpty ? "YOUR MOVE" : "YOUR MOVE (\(mine.count))", color: Theme.brass)
-            if mine.isEmpty {
+            if mine.isEmpty && service.signedIn && !service.listLoaded {
+                // no false "nothing is waiting" while the first list is still on its way
+                Card {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("Loading your games…").font(.system(.headline, design: .serif))
+                    }
+                }
+            } else if mine.isEmpty {
                 Card {
                     Text("Nothing is waiting for you.").font(.system(.headline, design: .serif))
                     Text(emptyNote(service)).font(.caption).foregroundStyle(Theme.dim)
@@ -170,6 +185,9 @@ struct HomeView: View {
                 Button { sheet = .list } label: { Text("All online games and friends").frame(maxWidth: .infinity) }.buttonStyle(.brass)
                 Text(service.account.map { "Signed in as @\($0.handle). Online games work across iPhone, iPad and the web." } ?? "Online games work across iPhone, iPad and the web. Sign in with Apple to play.")
                     .font(.caption2).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                if service.signedIn {
+                    Button { sheet = .account } label: { Label("Account and sign out", systemImage: "person.crop.circle").frame(maxWidth: .infinity) }.buttonStyle(.brass)
+                }
             }
             // after the games and the start buttons, so your move and one-tap Play stay first
             ProfileCard(store: store)
