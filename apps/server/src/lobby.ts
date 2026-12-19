@@ -18,12 +18,29 @@ const APP_URL = () => process.env.APP_URL ?? "http://localhost:5173";
 const need = async (req: FastifyRequest): Promise<User> => { const s = await sessionFromRequest(req); if (!s) throw new AuthError(401, "Sign in first"); return s.user; };
 const UUID = /^[0-9a-f-]{36}$/;
 /**
- * Requests a minute one address may make to GET /lobbies/open. The apps ask far less: the web app every 20 s per
- * visible tab (3 a minute, none while the tab is hidden) plus Refresh clicks at most every 2 s; iOS only when the
- * screen opens or the player pulls or taps Refresh. Three tabs and two iPhones behind one address come to about 15 a
- * minute. A 429 makes both apps wait out Retry-After (web: openPoll.ts; iOS: OnlineService.loadOpenLobbies).
+ * GET /lobbies/open is limited per signed-in player, not per address, so many players behind one address (school
+ * wifi, an office, a carrier's CGNAT) never throttle each other. The apps ask far less than this: the web app every
+ * 20 s per visible tab (3 a minute, none while hidden) plus Refresh at most every 2 s; iOS only when the screen opens
+ * or on pull or Refresh. One account on three tabs and two iPhones comes to about 15 a minute, 45 with Refresh
+ * clicked nonstop. A 429 makes both apps wait out Retry-After (web: openPoll.ts; iOS: OpenGamesThrottle).
  */
 export const OPEN_LOBBIES_PER_MIN = () => Number(process.env.OPEN_LOBBIES_RATE_LIMIT_PER_MIN ?? 60);
+/** A looser backstop per address (the global limit's default), for requests without a valid session and for floods. */
+export const OPEN_LOBBIES_PER_IP_PER_MIN = () => Number(process.env.OPEN_LOBBIES_RATE_LIMIT_PER_IP_PER_MIN ?? 300);
+/**
+ * The rate-limit key for a request: "user:<id>" for a valid access token (a read-only lookup; the route signs the
+ * player in again as usual), else "ip:<address>". Runs before the route, so it never trusts the token blindly: a
+ * made-up token falls back to the address.
+ */
+async function playerKey(req: FastifyRequest): Promise<string> {
+  const h = req.headers.authorization;
+  if (h?.startsWith("Bearer ")) {
+    const hash = crypto.createHash("sha256").update(h.slice(7)).digest("hex");
+    const { rows: [s] } = await pool.query("select user_id from sessions where access_hash = $1 and access_expires_at > now()", [hash]);
+    if (s) return `user:${s.user_id}`;
+  }
+  return `ip:${req.ip}`;
+}
 /** The most lobbies GET /lobbies/open returns, newest first. */
 export const OPEN_LOBBIES_CAP = 50;
 const tooMany = () => Object.assign(new Error("Too many requests. Try again in a moment."), { statusCode: 429 });
@@ -250,9 +267,16 @@ export function registerLobbyRoutes(app: FastifyInstance) {
    * Public lobbies with a free seat that this player could join (not their own, not a blocked host, still open for
    * joining: see listing.ts), newest first, optionally only for one player count. Each lists its groups so the player
    * can pick a side. At most OPEN_LOBBIES_CAP, newest first (no paging: neither app shows more).
-   * Its own limit, per address, instead of the global 300 a minute: see OPEN_LOBBIES_PER_MIN.
+   * Its own limits instead of the global one: per player (OPEN_LOBBIES_PER_MIN) and a looser one per address.
    */
-  app.get("/lobbies/open", { config: { rateLimit: { max: OPEN_LOBBIES_PER_MIN(), timeWindow: "1 minute", errorResponseBuilder: tooMany } } },
+  const ipBackstop = app.createRateLimit({ max: OPEN_LOBBIES_PER_IP_PER_MIN(), timeWindow: "1 minute", keyGenerator: (req) => `open-lobbies-ip:${req.ip}` });
+  app.get("/lobbies/open", {
+    config: { rateLimit: { max: OPEN_LOBBIES_PER_MIN(), timeWindow: "1 minute", keyGenerator: playerKey, errorResponseBuilder: tooMany } },
+    onRequest: async (req, reply) => {
+      const r = await ipBackstop(req);
+      if (!r.isAllowed && r.isExceeded) { reply.header("retry-after", r.ttlInSeconds); throw tooMany(); }
+    },
+  },
     async (req: FastifyRequest<{ Querystring: { players?: string } }>) => {
     const me = await need(req);
     const n = Number(req.query.players);
