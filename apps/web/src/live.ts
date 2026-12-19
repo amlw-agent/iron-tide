@@ -26,12 +26,12 @@ function connect() {
   sock.onopen = () => send({ type: "auth", token: getToken() });
   sock.onmessage = (e) => {
     let m: any; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.type === "ready") { ready = true; retry = 0; for (const id of games.keys()) send({ type: "subscribe", game: id }); }
+    if (m.type === "ready") { setReady(true); retry = 0; for (const id of games.keys()) send({ type: "subscribe", game: id }); }
     else if (m.type === "game") for (const f of games.get(m.id) ?? []) f(m.version);
     else if (m.type === "user") for (const f of users) f(m.what);
   };
   sock.onclose = () => {
-    if (ws === sock) { ws = null; ready = false; }
+    if (ws === sock) { ws = null; setReady(false); }
     if (!games.size && !users.size) return;
     // The access token may have expired: the next api() call refreshes it; reconnect with backoff either way.
     timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** retry++));
@@ -40,10 +40,14 @@ function connect() {
 function maybeClose() {
   if (games.size || users.size) return;
   if (timer) clearTimeout(timer);
-  ws?.close(); ws = null; ready = false;
+  ws?.close(); ws = null; setReady(false);
 }
 
 export const connected = () => ready;
+const statusL = new Set<(up: boolean) => void>();
+const setReady = (up: boolean) => { if (ready === up) return; ready = up; for (const f of statusL) f(up); };
+/** Called when the live connection comes up or drops (the header shows "Reconnecting…" while it is down). */
+export function watchStatus(f: (up: boolean) => void): () => void { statusL.add(f); return () => { statusL.delete(f); }; }
 
 /** Call `f` whenever the game changes on the server. Returns the unsubscribe function. */
 export function watchGame(id: string, f: GameListener): () => void {

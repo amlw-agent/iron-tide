@@ -90,6 +90,7 @@ struct PanelView: View {
             } }
             if game.header.human {
                 if !game.panel.help.isEmpty { Text(game.panel.help).font(.footnote).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true) }
+                if let hint = game.panel.moveHint { MoveHintCard(hint: hint) }
                 controls
             }
         }
@@ -507,4 +508,55 @@ struct EndTurnButton: View {
             Button { if warning == nil { action() } else { asking = true } } label: { Text(title).frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
         }
     }
+}
+
+/// Move-phase coach: numbered steps with the current one lit and what the map highlights mean (web: MoveHint in
+/// apps/web/src/TurnPanel.tsx; the words come from the engine's moveHint). Collapses to one line; the choice is remembered.
+struct MoveHintCard: View {
+    let hint: PanelVM.MoveHint
+    @AppStorage("moveHintOpen") private var open = true
+
+    var body: some View {
+        if !open {
+            Button { open = true } label: {
+                HStack {
+                    Text("\(hint.step). \(hint.steps.indices.contains(hint.step - 1) ? hint.steps[hint.step - 1] : "")").font(.footnote.weight(.medium)).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
+                    Spacer(minLength: 6)
+                    Text("Help").font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
+                }.frame(minHeight: 36)
+            }.buttonStyle(.plain)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(hint.title).font(.footnote.weight(.semibold))
+                    Spacer()
+                    Button("Hide") { open = false }.font(.caption).buttonStyle(.brass)
+                }
+                ForEach(Array(hint.steps.enumerated()), id: \.offset) { i, t in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("\(i + 1).").foregroundStyle(i + 1 == hint.step ? Theme.brass : Theme.dim)
+                        Text(t).foregroundStyle(i + 1 == hint.step ? Theme.text : Theme.dim).fontWeight(i + 1 == hint.step ? .semibold : .regular)
+                    }.font(.footnote).fixedSize(horizontal: false, vertical: true)
+                }
+                Divider().overlay(Theme.line)
+                ForEach(hint.legend) { l in
+                    HStack(spacing: 8) {
+                        RoundedRectangle(cornerRadius: 3).fill(swatchFill(l.kind))
+                            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(swatch(l.kind), style: StrokeStyle(lineWidth: 2, dash: l.kind == "tgt" ? [4, 2] : [])))
+                            .frame(width: 22, height: 14)
+                        Text(l.text).font(.caption).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Text(hint.note).font(.caption).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .background(Theme.ink2, in: .rect(cornerRadius: 8))
+            .overlay(alignment: .leading) { Rectangle().fill(Theme.brass).frame(width: 3) }
+            .clipShape(.rect(cornerRadius: 8))
+        }
+    }
+
+    // the same colours the map uses for these highlights (MapRenderer)
+    private func swatch(_ k: String) -> Color { k == "src" ? Color(hex: "#1f9c58") : k == "tgt" ? Color(hex: "#d98a12") : .white }
+    private func swatchFill(_ k: String) -> Color { k == "tgt" ? Color(hex: "#ffd36b").opacity(0.55) : Color(hex: "#dcd0ae") }
 }

@@ -143,7 +143,9 @@ export function useGame() {
   return { session, act, undo, cancelAt, start, quit, toast, say, setController, isBot };
 }
 
-export interface RemoteInfo { mine: PowerId[]; names: Record<PowerId, string | null>; deadline: string | null; inviteCode?: string; onExit: () => void }
+export interface RemoteInfo { mine: PowerId[]; names: Record<PowerId, string | null>; deadline: string | null; inviteCode?: string; onExit: () => void; /** Orders sent and not yet answered by the server. */ pending?: number;
+  /** False while the live connection is down (it reconnects by itself). */ live?: boolean;
+  /** An order could not reach the server: it is kept, and `retry` sends it again (applied once on the server). */ offline?: { retry: () => void } | null }
 export interface GameApi {
   session: Session | null; act: (a: Action, quiet?: boolean) => boolean; undo: () => void; cancelAt?: (i: number | number[], onLoadCancelled?: (transportId: string, game: GameState) => void) => boolean; quit: () => void;
   toast: string | null; say: (m: string) => void; setController: (p: PowerId, c: Controller) => void; isBot: boolean;

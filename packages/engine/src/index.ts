@@ -14,7 +14,7 @@ export { powerProfit, type PowerProfit } from "./profit";
 export { battleLuck, powerLuck, type Luck, type BattleLuck } from "./luck";
 export { armiesAt, effectiveLossOrder, defaultLossOrder, submergeable, defenderShouldDive } from "./combat";
 export { revealTech, knownTech, TECH_NAME, TECH_INFO, techText } from "./reveal";
-export { OPTION_INFO, POWER_ABILITIES, CAPITAL_RULE, optionInfo, type OptionKey } from "./info";
+export { OPTION_INFO, POWER_ABILITIES, CAPITAL_RULE, optionInfo, moveHint, type OptionKey, type MoveHint } from "./info";
 export { note as _note, CHAT_MAX } from "./engine";
 export { botTurn, botAction, DEFAULT_STYLE, type BotStyle } from "./ai";
 export { idleAdvance, type IdleAdvance, plannedOrders, plannedOrderOdds, type OrderOdds, cancelOrder, cancelOrders, canCancelOrders, describeOrder, droppedSummary, groupPlannedOrders, stackKey, cargoText, autoLoadOptions, autoLoadActions, pickAutoLoad, moveLegs, type MoveLeg, type PlannedOrder, type CancelResult, type OrderGroup, type ChainRole, type AutoLoadOption } from "./orders";

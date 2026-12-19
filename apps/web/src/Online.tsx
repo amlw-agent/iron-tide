@@ -20,7 +20,7 @@ export function Root() {
     if (!getToken()) { setMe(null); return; }
     api<{ user: Me }>("GET", "/me").then((r) => setMe(r.user)).catch(() => { setTokens(null); setMe(null); });
   }, []);
-  if (screen.kind === "local") return <LocalApp />;
+  if (screen.kind === "local") return <LocalApp askResume onOnline={() => setScreen({ kind: "home" })} />;
   if (me === undefined) return <div className="setup"><p className="sub">Loading…</p></div>;
   if (!me) return <SignIn invited={!!params.get("join")} onDone={setMe} onLocal={() => setScreen({ kind: "local" })} />;
   if (screen.kind === "game") return <OnlineGame id={screen.id} onExit={() => { history.replaceState(null, "", "/"); setScreen({ kind: "home" }); }} />;
@@ -29,13 +29,14 @@ export function Root() {
 
 function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => void; open: (id: string) => void; local: () => void }) {
   const [games, setGames] = useState<Summary[]>([]);
+  const [loaded, setLoaded] = useState(false); // no "No games yet" before the list has come back
   const [code, setCode] = useState(params.get("join") ?? "");
   const [err, setErr] = useState("");
   const [creating, setCreating] = useState(false);
   const [account, setAccount] = useState(false);
   const [findN, setFindN] = useState(2);
   const friendData = useFriends();
-  const load = () => api<{ games: Summary[] }>("GET", "/games").then((r) => setGames(r.games)).catch((e) => setErr(e.message));
+  const load = () => api<{ games: Summary[] }>("GET", "/games").then((r) => setGames(r.games)).catch((e) => setErr(e.message)).finally(() => setLoaded(true));
   useEffect(() => { void load(); const stop = watchUser(() => void load()); const t = setInterval(load, 30000); return () => { stop(); clearInterval(t); }; }, []);
   useEffect(() => { if (params.get("join")) void join(params.get("join")!); /* eslint-disable-next-line */ }, []);
   const join = async (c: string) => {
@@ -58,7 +59,8 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
       <select value={findN} onChange={(e) => setFindN(Number(e.target.value))}>{[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} players</option>)}</select>
       <button onClick={async () => { setErr(""); try { const r = await api<{ id: string }>("POST", "/matchmaking", { players: findN }); open(r.id); } catch (e: any) { setErr(e.message); } }}>Find a game</button></div>
     <h3 className="sect">Your games</h3>
-    {!games.length && <p className="note">No games yet. Create one or join with an invite code.</p>}
+    {!loaded && !games.length && <p className="note loading" role="status"><span className="spin" aria-hidden />Loading your games…</p>}
+    {loaded && !games.length && <p className="note">No games yet. Create one or join with an invite code.</p>}
     <div className="glist">{games.map((g) => (
       <button key={g.id} className={`grow ${yourTurn(g) ? "mine" : ""}`} onClick={() => open(g.id)}>
         <b>{g.name}</b>

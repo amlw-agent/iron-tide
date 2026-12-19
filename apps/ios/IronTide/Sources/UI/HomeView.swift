@@ -72,7 +72,15 @@ struct HomeView: View {
         let waiting = service.rows.filter { !$0.yourTurn && !$0.finished }
         VStack(alignment: .leading, spacing: 12) {
             label(mine.isEmpty ? "YOUR MOVE" : "YOUR MOVE (\(mine.count))", color: Theme.brass)
-            if mine.isEmpty {
+            if mine.isEmpty && service.signedIn && !service.listLoaded {
+                // no false "nothing is waiting" while the first list is still on its way
+                Card {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("Loading your games…").font(.system(.headline, design: .serif))
+                    }
+                }
+            } else if mine.isEmpty {
                 Card {
                     Text("Nothing is waiting for you.").font(.system(.headline, design: .serif))
                     Text(emptyNote(service)).font(.caption).foregroundStyle(Theme.dim)

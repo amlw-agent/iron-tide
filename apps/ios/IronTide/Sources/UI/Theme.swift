@@ -14,6 +14,8 @@ enum Theme {
     static let paperInk = Color(hex: Tokens.paperInk)
     static let good = Color(hex: Tokens.good)
     static let bad = Color(hex: Tokens.bad)
+    /// Mild warning (a turn's final minute).
+    static let warn = Color(hex: Tokens.warn)
     /// Dice: a hit is green and a miss red, the same on web and iOS.
     static let hit = Color(hex: "#2f9e4f")
     static let miss = Color(hex: "#b23a35")
