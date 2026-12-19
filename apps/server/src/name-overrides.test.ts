@@ -321,3 +321,35 @@ describe("privacy", () => {
       expect(all).not.toContain(secret);
   });
 });
+
+describe("an override with #188's output masking (combined names.ts)", () => {
+  it("override first, masking after; clearing shows a clean name again, and a failing one only starred out", async () => {
+    const bad = `Big ${r13("fyhg")}`; // a stored name the name filter refuses (stored directly: PATCH /me would refuse it)
+    const eve = await signIn(app, "eve@names.dev", "Eve");
+    await pool.query("update users set name = $2 where id = $1", [eve.user.id, bad]);
+    const g = (await call("POST", "/lobbies", eve.accessToken, { name: "Eve war", players: 2, public: true })).body.id;
+    await call("POST", "/lobbies/join", ben.accessToken, { gameId: g });
+    const seat = async (viewer: S) => (await call("GET", `/games/${g}`, viewer.accessToken)).body.seats.find((s: any) => s.userId === eve.user.id);
+    // before any override: #188 stars it out for others, the owner sees it as stored and is asked for a new one
+    expect((await seat(ben)).userName).toBe(`Big ${"*".repeat(4)}`);
+    expect((await call("GET", "/me", eve.accessToken)).body.user.nameNeedsChange).toBe(true);
+    // the override replaces the display string for everyone (the owner too); masking leaves the neutral text alone
+    expect((await mod("override-name", "user", eve.user.id, "--reason", "offensive", "--field", "name", "--operator", "john")).code).toBe(0);
+    const neutral = (await pool.query("select shown_name from users where id = $1", [eve.user.id])).rows[0].shown_name;
+    expect((await seat(ben)).userName).toBe(neutral);
+    expect((await seat(eve)).userName).toBe(neutral);
+    // cleared while the stored name still fails: others see the masked form, never the raw name; the owner is prompted
+    expect((await mod("clear-override", "user", eve.user.id, "--operator", "john")).code).toBe(0);
+    expect((await seat(ben)).userName).toBe(`Big ${"*".repeat(4)}`);
+    expect(JSON.stringify((await call("GET", "/friends", ben.accessToken)).body)).not.toContain(r13("fyhg"));
+    const me = (await call("GET", "/me", eve.accessToken)).body;
+    expect(me).toMatchObject({ user: { name: bad, nameNeedsChange: true }, nameOverride: null });
+    // the stored name now passes (renamed out of band, e.g. by an older client): clearing shows it as it is
+    expect((await mod("override-name", "user", eve.user.id, "--reason", "offensive", "--field", "name", "--operator", "john")).code).toBe(0);
+    await pool.query("update users set name = 'Eve Stone' where id = $1", [eve.user.id]);
+    expect((await mod("clear-override", "user", eve.user.id, "--operator", "john")).code).toBe(0);
+    expect((await seat(ben)).userName).toBe("Eve Stone");
+    expect((await call("GET", "/me", eve.accessToken)).body.user.nameNeedsChange).toBe(false);
+  });
+});
+
