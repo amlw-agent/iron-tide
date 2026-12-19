@@ -8,6 +8,21 @@ on:
   pull_request:
     paths: ["apps/ios/**", "packages/**", "scripts/ci-ios.sh", ".github/workflows/ios.yml"]
 jobs:
+  # the project file xcodegen makes from project.yml, to commit when project.yml or the source list changed
+  project:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && cd apps/ios && xcodegen
+      - run: git status --short apps/ios
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xcodeproj
+          path: |
+            apps/ios/IronTide.xcodeproj/project.pbxproj
+            apps/ios/IronTide/Info.plist
+            apps/ios/IronTide/IronTide.entitlements
   ios:
     runs-on: macos-latest
     timeout-minutes: 75
