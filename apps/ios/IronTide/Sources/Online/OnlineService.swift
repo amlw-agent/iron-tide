@@ -425,7 +425,7 @@ final class OnlineService: NSObject {
                 }
                 inFlight = nil
                 show(data, id: vm.gameId, ack: next.seq, reveal: false)
-            } catch let e as ServerError where e.status == 0 {
+            } catch let e as ServerError where e.status <= 0 { // 0: no answer; -1: never sent
                 // no connection: keep the move and offer Retry (the request id makes a repeat safe)
                 inFlight = nil
                 sendFailed = true

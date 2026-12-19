@@ -48,6 +48,14 @@ enum SuspendedCopy {
     static let done = "Done"
     static let retry = "Try again"
     static let working = "Deleting your account…"
+    static let checkStatus = "Check status"
+    static let unknownTitle = "We couldn't confirm whether your account was deleted"
+    static let unknownBody = "The request may have gone through before the connection dropped. Check status to find out; you'll confirm it's you again first."
+    static let statusTitle = "Check whether your account was deleted"
+    static let statusApple = "Confirm it's you with Apple to check."
+    static let statusEmail = "We'll email a code to confirm it's you, then check."
+    static let notDeleted = "Your account was not deleted. You can try again."
+    static let checking = "Checking…"
 }
 
 struct SuspendedFailure: Equatable { let message: String; let retry: Bool }
@@ -55,7 +63,9 @@ struct SuspendedFailure: Equatable { let message: String; let retry: Bool }
 /// The flow, apart from the views so it can be unit-tested. Proofs and the request are injected.
 @MainActor @Observable
 final class SuspendedDeletion {
-    enum Step: Equatable { case notice, explain, confirm, working, deleted, failed(SuspendedFailure) }
+    /// `unknown`: the request was sent but no answer came back (or a 5xx did), so it may have been deleted; `status`: proving
+    /// the identity again to check, without deleting.
+    enum Step: Equatable { case notice, explain, confirm, working, deleted, failed(SuspendedFailure), unknown, status }
     static let confirmWord = "DELETE"
 
     let method: DeletionMethod
@@ -68,19 +78,22 @@ final class SuspendedDeletion {
     private let proveApple: () async throws -> (idToken: String, nonce: String)
     private let startEmail: (String) async throws -> Void
     private let send: ([String: Any]) async throws -> Void
+    private let status: ([String: Any]) async throws -> String
     private let clearSession: () -> Void
 
     init(method: DeletionMethod,
          proveApple: @escaping () async throws -> (idToken: String, nonce: String),
          startEmail: @escaping (String) async throws -> Void,
          send: @escaping ([String: Any]) async throws -> Void,
+         status: @escaping ([String: Any]) async throws -> String,
          clearSession: @escaping () -> Void) {
-        self.method = method; self.proveApple = proveApple; self.startEmail = startEmail; self.send = send; self.clearSession = clearSession
+        self.method = method; self.proveApple = proveApple; self.startEmail = startEmail; self.send = send; self.status = status; self.clearSession = clearSession
     }
 
     var typedOK: Bool { typed.trimmingCharacters(in: .whitespaces) == Self.confirmWord }
+    var checking: Bool { step == .status }
     var canDelete: Bool {
-        guard typedOK, step == .confirm else { return false }
+        guard step == .status || (typedOK && step == .confirm) else { return false }
         if case .email = method { return codeSent && code.count == 6 }
         return true
     }
@@ -92,22 +105,27 @@ final class SuspendedDeletion {
         case .explain: step = .notice
         case .confirm: step = .explain; resetProof()
         case .failed: step = .notice; resetProof()
+        case .status: step = .unknown; resetProof()
+        case .unknown: step = .notice
         default: break
         }
     }
     func retry() { if case .failed(let f) = step, f.retry { step = .confirm; resetProof() } }
+    /// From `unknown`: prove the identity again and ask whether the deletion went through. Never a blind retry.
+    func askStatus() { if step == .unknown { step = .status; resetProof() } }
     private func resetProof() { code = ""; codeSent = false; proofError = nil }
 
     func sendCode() async {
-        guard case .email(let email) = method, typedOK else { return }
+        guard case .email(let email) = method, typedOK || step == .status else { return }
         proofError = nil
         do { try await startEmail(email); codeSent = true }
-        catch { proofError = Self.failure(error).message }
+        catch { proofError = (error as? ServerError)?.status == 429 ? Self.failure(status: 429, code: nil).message : "We couldn't send the code. Check your connection and try again." }
     }
 
-    /// Proves the identity again (never with the refused sign-in's token) and deletes.
+    /// Proves the identity again (never with the refused sign-in's token) and deletes, or, from `status`, only checks.
     func deletePermanently() async {
         guard canDelete else { return }
+        let checkOnly = step == .status
         var body: [String: Any]
         switch method {
         case .apple:
@@ -117,8 +135,24 @@ final class SuspendedDeletion {
             body = ["provider": "email", "email": email, "code": code]
         }
         step = .working
+        if checkOnly {
+            do {
+                switch try await status(body) {
+                case "deleted": clearSession(); step = .deleted
+                case "exists": step = .failed(.init(message: SuspendedCopy.notDeleted, retry: true))
+                default: step = .failed(Self.failure(status: 404, code: "not_found"))
+                }
+            } catch { step = .unknown } // the check itself failed: still unknown
+            return
+        }
         do { try await send(body); clearSession(); step = .deleted }
-        catch { step = .failed(Self.failure(error)) }
+        catch {
+            let e = error as? ServerError
+            // the answer was lost after sending, or a 5xx: it may have committed, so the outcome is unknown
+            if e == nil || e!.status == 0 || e!.status >= 500 { step = .unknown }
+            else if e!.status == 404 && e!.code == "already_deleted" { clearSession(); step = .deleted }
+            else { step = .failed(Self.failure(error)) }
+        }
     }
 
     /// The copy for each way it can fail, and whether trying again is safe (a retry always proves again).
@@ -128,13 +162,14 @@ final class SuspendedDeletion {
     }
     static func failure(status: Int, code: String?) -> SuspendedFailure {
         switch (status, code) {
-        case (0, _): return .init(message: "Can't reach the Iron Tide server, so nothing was deleted. Check your connection and try again.", retry: true)
-        case (404, _): return .init(message: "There's no account for that sign-in, so nothing was deleted. It may have been deleted already.", retry: false)
-        case (409, "in_progress"): return .init(message: "A deletion for this account is already under way. Wait a moment, then try again.", retry: true)
+        // Only refusals before the deletion transaction, or a request never sent, may say nothing was deleted.
+        case (-1, _): return .init(message: "You're offline, so nothing was sent and nothing was deleted. Check your connection and try again.", retry: true)
+        case (404, _): return .init(message: "There's no account for that sign-in, so there's nothing to delete.", retry: false)
+        case (409, "in_progress"): return .init(message: "A deletion for this account is already under way. Wait a moment, then check again.", retry: true)
         case (409, _): return .init(message: "This account isn't suspended. Sign in and use Account > Delete account instead.", retry: false)
-        case (429, _): return .init(message: "Too many attempts. Wait a minute, then try again.", retry: true)
+        case (429, _): return .init(message: "Too many attempts, so nothing was sent. Wait a minute, then try again.", retry: true)
         case (400, _), (401, _): return .init(message: "We couldn't confirm it was you, so nothing was deleted. Try again.", retry: true)
-        default: return .init(message: "Something went wrong on our side, and nothing was deleted. Try again in a moment.", retry: true)
+        default: return .init(message: SuspendedCopy.unknownTitle, retry: false)
         }
     }
 }
@@ -183,6 +218,10 @@ struct SuspendedView: View {
             proveApple: { try await reauth.run() },
             startEmail: { email in _ = try await ServerClient.shared.post("/auth/email/start", ["email": email]) },
             send: { body in _ = try await ServerClient.shared.post("/auth/delete-suspended", body) },
+            status: { body in
+                let d = try await ServerClient.shared.post("/auth/delete-suspended/status", body)
+                return ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["status"] as? String ?? "none"
+            },
             clearSession: { ServerClient.shared.setTokens(access: nil, refresh: nil) }))
         self.done = done
     }
@@ -221,6 +260,15 @@ struct SuspendedView: View {
                     if model.step == .working {
                         Section { ProgressView(SuspendedCopy.working) }
                     }
+                    if model.step == .unknown {
+                        Section {
+                            Label(SuspendedCopy.unknownTitle, systemImage: "questionmark.circle").font(.headline)
+                            Text(SuspendedCopy.unknownBody)
+                            Button(SuspendedCopy.checkStatus) { model.askStatus() }
+                                .accessibilityHint("Confirm it's you again to find out whether your account was deleted")
+                            Button(SuspendedCopy.cancel) { model.cancel() }
+                        }
+                    }
                     if case .failed(let f) = model.step {
                         Section {
                             Label(f.message, systemImage: "xmark.octagon").accessibilityLabel("Not deleted. \(f.message)")
@@ -232,7 +280,8 @@ struct SuspendedView: View {
             }
             .navigationTitle(model.step == .deleted ? SuspendedCopy.doneTitle : SuspendedCopy.title)
             .navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: Binding(get: { model.step == .confirm }, set: { if !$0, model.step == .confirm { model.cancel() } })) {
+            .sheet(isPresented: Binding(get: { model.step == .confirm || model.step == .status },
+                                        set: { if !$0, model.step == .confirm || model.step == .status { model.cancel() } })) {
                 ConfirmDeletionSheet(model: model)
             }
         }
@@ -264,17 +313,21 @@ private struct ConfirmDeletionSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text(isEmail ? SuspendedCopy.confirmEmail : SuspendedCopy.confirmApple)
-                    Text("\(SuspendedCopy.finality) \(SuspendedCopy.notLifted)").font(.footnote)
-                    TextField(SuspendedCopy.typeLabel, text: $model.typed)
-                        .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                        .focused($typing)
-                        .accessibilityLabel(SuspendedCopy.typeLabel)
+                    if model.checking {
+                        Text(isEmail ? SuspendedCopy.statusEmail : SuspendedCopy.statusApple)
+                    } else {
+                        Text(isEmail ? SuspendedCopy.confirmEmail : SuspendedCopy.confirmApple)
+                        Text("\(SuspendedCopy.finality) \(SuspendedCopy.notLifted)").font(.footnote)
+                        TextField(SuspendedCopy.typeLabel, text: $model.typed)
+                            .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                            .focused($typing)
+                            .accessibilityLabel(SuspendedCopy.typeLabel)
+                    }
                 }
                 if case .email(let email) = model.method {
                     Section {
                         if !model.codeSent {
-                            Button(SuspendedCopy.sendCode) { Task { await model.sendCode() } }.disabled(!model.typedOK)
+                            Button(SuspendedCopy.sendCode) { Task { await model.sendCode() } }.disabled(!model.typedOK && !model.checking)
                         } else {
                             Text(SuspendedCopy.codeSent(email)).font(.footnote)
                             TextField(SuspendedCopy.codeLabel, text: $model.code).keyboardType(.numberPad).textContentType(.oneTimeCode)
@@ -286,13 +339,19 @@ private struct ConfirmDeletionSheet: View {
                     Section { Label(e, systemImage: "exclamationmark.triangle").accessibilityLabel("Not deleted. \(e)") }
                 }
                 Section {
-                    Button(SuspendedCopy.deletePermanently, role: .destructive) { Task { await model.deletePermanently() } }
-                        .disabled(!model.canDelete)
-                        .accessibilityHint(model.canDelete ? "Deletes your account. This can't be undone." : "Type DELETE first")
+                    if model.checking {
+                        Button(SuspendedCopy.checkStatus) { Task { await model.deletePermanently() } }
+                            .disabled(!model.canDelete)
+                            .accessibilityHint("Confirms it's you and checks whether your account was deleted. It doesn't delete anything.")
+                    } else {
+                        Button(SuspendedCopy.deletePermanently, role: .destructive) { Task { await model.deletePermanently() } }
+                            .disabled(!model.canDelete)
+                            .accessibilityHint(model.canDelete ? "Deletes your account. This can't be undone." : "Type DELETE first")
+                    }
                     Button(SuspendedCopy.cancel) { model.cancel() }
                 }
             }
-            .navigationTitle(SuspendedCopy.confirmTitle)
+            .navigationTitle(model.checking ? SuspendedCopy.statusTitle : SuspendedCopy.confirmTitle)
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { typing = true }
         }

@@ -108,6 +108,10 @@ final class ServerClient {
         if let t = accessToken { req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization") }
         let (data, resp): (Data, URLResponse)
         do { (data, resp) = try await URLSession.shared.data(for: req) }
+        catch let e as URLError where [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed].contains(e.code) {
+            // no connection was made, so the request was never sent (-1); other errors may come after the server acted (0)
+            throw ServerError(status: -1, message: "Can't reach the Iron Tide server. Check your connection.")
+        }
         catch { throw ServerError(status: 0, message: "Can't reach the Iron Tide server. Check your connection.") }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401, retry, hasSession, !path.hasPrefix("/auth/") {
