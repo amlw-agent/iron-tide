@@ -1,5 +1,8 @@
 // Accessibility check of the web "Share finished local games?" prompt (apps/web/src/SoloSharing.tsx): a real modal dialog,
-// focus moves in, Tab and Shift-Tab stay inside, both answers look the same, Escape is neither answer, nothing uploads.
+// focus moves in, Tab and Shift-Tab stay inside, the page behind is inert (no control outside the dialog is reachable by
+// keyboard or in the accessibility tree), both answers look the same, Escape is neither answer, nothing uploads, and
+// focus returns afterwards. A second run checks per-war consent with the inert prompt: Escape, then the generic Settings
+// switch on, sends nothing for the put-off war; Share on that war's own question then sends it exactly once.
 // Usage from the repo root: node scripts/check-share-prompt.mjs   (CHROMIUM_PATH=<an installed Chromium> if Playwright's
 // pinned build isn't downloaded, e.g. ~/Library/Caches/ms-playwright/chromium_headless_shell-1243/.../chrome-headless-shell)
 import { chromium } from "playwright";
@@ -15,6 +18,28 @@ const base = `http://localhost:${PORT}/`;
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? "PASS" : "FAIL"} ${what}`); if (!ok) failed++; };
+// Controls outside the open dialog that the keyboard or a screen reader could still reach (none while it is modal).
+const reachableOutside = (page) => page.evaluate(() => {
+  const d = document.querySelector('[role="dialog"][aria-modal="true"]');
+  const sel = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
+  return Array.from(document.querySelectorAll(sel)).filter((el) => !d.contains(el) && !el.closest("[inert]") && !el.closest('[aria-hidden="true"]'))
+    .map((el) => el.getAttribute("aria-label") || el.textContent.trim().slice(0, 30) || el.tagName);
+});
+// The controls a screen reader can reach, from Chromium's own accessibility tree (CDP), which leaves out inert content
+// (Playwright's aria snapshot does not). Returns their names; while the prompt is open they must all be the dialog's.
+const CONTROL = new Set(["button", "link", "switch", "checkbox", "combobox", "textbox", "slider", "menuitem", "DisclosureTriangle", "tab", "radio", "spinbutton"]);
+async function screenReaderControls(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+  await cdp.detach();
+  return nodes.filter((n) => !n.ignored && CONTROL.has(n.role?.value)).map((n) => `${n.role.value} "${n.name?.value ?? ""}"`);
+}
+const seedWar = (page, id) => page.evaluate(async ([engine, id]) => {
+  const { newGame, POWERS } = await import(engine);
+  const controllers = Object.fromEntries(POWERS.map((p) => [p, p === "G" ? "human" : "bot"]));
+  const game = { ...newGame(5, {}), winner: "Axis", winReason: "Test win" };
+  localStorage.setItem("ironTide.save.v1", JSON.stringify({ id, game, history: [], acts: [], controllers, seed: 5, toggles: {}, startControllers: controllers, log: [], logOk: true, rev: 3 }));
+}, [`/@fs${join(ROOT, "packages/engine/src/index.ts")}`, id]);
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const uploads = [];
@@ -47,6 +72,12 @@ try {
   check((await dlg.textContent()).includes("Future local games: follow your choice"), "the scope line for later games is shown");
   check((await dlg.textContent()).includes("The war that just ended: Germany, Axis won in round 1"), "the question names the war it is about");
   check(await dlg.evaluate((el) => document.activeElement === el), "focus moved into the dialog (onto the dialog itself, neither button)");
+  const behind = await reachableOutside(page);
+  check(behind.length === 0, `the page behind is inert: ${behind.length} controls outside the dialog reachable${behind.length ? ` (${behind.slice(0, 6).join(", ")})` : ""}`);
+  const srCtl = await screenReaderControls(page);
+  const mine = ['button "Share"', `button "Don't share"`, 'link "Privacy policy"'];
+  check(srCtl.length >= 4 && mine.every((c) => srCtl.includes(c)) && srCtl.every((c) => mine.includes(c) || /details/i.test(c)),
+    `Chromium's accessibility tree lists only the dialog's controls: ${srCtl.join(", ")}`);
   const share = dlg.getByRole("button", { name: "Share", exact: true }), dont = dlg.getByRole("button", { name: "Don't share" });
   check(await share.count() === 1 && await dont.count() === 1, "both buttons present and labelled");
   const look = (b) => b.evaluate((el) => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return [s.backgroundColor, s.color, s.fontWeight, s.fontSize, s.borderColor, Math.round(r.width), Math.round(r.height), el.className].join("|"); });
@@ -95,6 +126,8 @@ try {
 
   await page.keyboard.press("Escape");
   check(await dlg.count() === 0, "Escape closes the prompt");
+  check(await page.evaluate(() => document.querySelectorAll("[inert]").length) === 0, "closing releases the page (nothing left inert)");
+  check(await page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body && !document.activeElement.closest(".soloprompt")), `focus returns to the page: ${await page.evaluate(() => document.activeElement?.getAttribute("aria-label") || document.activeElement?.textContent?.trim().slice(0, 30) || document.activeElement?.tagName)}`);
   const st = await page.evaluate(() => [localStorage.getItem("ironTide.soloSharing"), JSON.parse(localStorage.getItem("ironTide.soloShareWars") ?? "{}").wtest5]);
   check(st[0] === null && st[1] === "ask", `Escape is neither answer: choice=${st[0]}, war=${st[1]}`);
   const again = page.getByRole("button", { name: "Choose for this war" });
@@ -107,6 +140,44 @@ try {
   check(st2[0] === "dont" && st2[1] === "never" && st2[2] === null, `Don't share recorded: ${st2.join(", ")}`);
   check(await dlg.count() === 0 && await again.count() === 0, "prompt and reminder gone after answering");
   check(uploads.length === 0, `nothing uploaded (${uploads.length} requests)`);
+
+  // Per-war consent with the inert prompt: put off (Escape), then the generic switch on, then that war's own question.
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const p2 = await ctx2.newPage();
+  const sent = [];
+  await p2.route("**/telemetry/**", (route) => { sent.push(route.request().url()); route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }); });
+  await p2.addInitScript(() => { try { localStorage.setItem("ironTide.watch3d", "0"); } catch {} });
+  await p2.goto(base, { waitUntil: "networkidle" });
+  await seedWar(p2, "wtest6");
+  await p2.reload({ waitUntil: "networkidle" });
+  await p2.getByRole("button", { name: "← Back to the map" }).click();
+  const q1 = p2.getByRole("dialog", { name: "Share finished local games?" });
+  await q1.waitFor({ timeout: 5000 });
+  check((await reachableOutside(p2)).length === 0, "consent run: the page behind the first question is inert");
+  await p2.keyboard.press("Escape");
+  const wars2 = () => p2.evaluate(() => [localStorage.getItem("ironTide.soloSharing"), JSON.parse(localStorage.getItem("ironTide.soloShareWars") ?? "{}").wtest6]);
+  check(JSON.stringify(await wars2()) === JSON.stringify([null, "ask"]), `consent run: Escape is neither answer (${await wars2()})`);
+  // the generic switch in the game's settings drawer (Players, rulebook, new game)
+  const more = p2.getByRole("button", { name: "More" });
+  if (await more.isVisible()) { await more.click(); await p2.getByRole("menuitem", { name: /Players, rulebook, new game/ }).click(); }
+  else await p2.getByRole("button", { name: "Settings and new game" }).click();
+  const sw2 = p2.getByRole("switch", { name: "Share finished local games" });
+  await sw2.check();
+  await p2.keyboard.press("Escape"); // close the drawer
+  await p2.waitForTimeout(1500);
+  const afterGeneric = await wars2();
+  check(afterGeneric[0] === "share" && afterGeneric[1] === "ask" && sent.length === 0, `consent run: a generic Share doesn't release the put-off war (choice=${afterGeneric[0]}, war=${afterGeneric[1]}, ${sent.length} uploads)`);
+  await p2.getByRole("button", { name: "Choose for this war" }).click();
+  const q2 = p2.getByRole("dialog", { name: "Share this war?" });
+  await q2.waitFor({ timeout: 3000 });
+  const behind2 = await reachableOutside(p2);
+  check(behind2.length === 0, `consent run: the page behind "Share this war?" is inert (${behind2.length} reachable)`);
+  await q2.getByRole("button", { name: "Share this war", exact: true }).click();
+  await p2.waitForFunction(() => JSON.parse(localStorage.getItem("ironTide.soloShareWars") ?? "{}").wtest6 === "done", null, { timeout: 8000 }).catch(() => {});
+  await p2.waitForTimeout(1500);
+  const end2 = await wars2();
+  check(end2[0] === "share" && end2[1] === "done" && sent.length === 1, `consent run: Share on the war's own question sends it exactly once (war=${end2[1]}, ${sent.length} uploads)`);
+  await ctx2.close();
 } finally {
   await browser.close();
   vite.kill();

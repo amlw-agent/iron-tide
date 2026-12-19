@@ -1,6 +1,7 @@
 // Asking before finished local games (solo and hotseat) are shared, and the switch to change it later (rules in
 // telemetry.ts). iOS twin: SoloShareDialog and SoloShareToggle in SoloSharing.swift. Keep the wording the same on both.
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { useModal } from "./a11y/modal";
 import { answerWar, onSoloSharing, setSoloChoice, soloChoice, warLabel, warShare, type SoloChoice } from "./telemetry";
 import "./SoloSharing.css";
 
@@ -50,28 +51,18 @@ export function SoloShareSwitch() {
 export function SoloSharePrompt({ warId, onClose }: { warId: string; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const title = useId(), body = useId();
-  const [before] = useState(() => document.activeElement as HTMLElement | null);
   const [general] = useState(() => soloChoice() === null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsId = useId();
   const label = warLabel(warId);
-  useEffect(() => {
-    box.current?.focus();
-    return () => { before?.focus?.(); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The shared modal (a11y/modal.ts): focus starts on the dialog itself (neither answer), Tab and Shift-Tab stay inside,
+  // the rest of the page is inert for the keyboard and screen readers, Escape closes it with no answer, and focus goes
+  // back to the control that was focused before. Only the focus handling moved here; the answers below are unchanged.
+  useModal(box, { onEscape: onClose, initial: box });
   if (!label) return null; // a war the question can't name is never offered
-  const keys = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); return; }
-    if (e.key !== "Tab") return;
-    const f = Array.from(box.current?.querySelectorAll<HTMLElement>("button, summary, a[href]") ?? []);
-    if (!f.length) return;
-    const first = f[0]!, last = f[f.length - 1]!, at = document.activeElement;
-    if (e.shiftKey && (at === first || at === box.current)) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && (at === last || !box.current?.contains(at))) { e.preventDefault(); first.focus(); }
-  };
   const choose = (c: "share" | "dont") => { answerWar(warId, c); if (general) setSoloChoice(c); onClose(); };
   return <div className="rmodal soloprompt">
-    <div ref={box} className="rbox" role="dialog" aria-modal="true" aria-labelledby={title} aria-describedby={body} tabIndex={-1} onKeyDown={keys}>
+    <div ref={box} className="rbox" role="dialog" aria-modal="true" aria-labelledby={title} aria-describedby={body} tabIndex={-1}>
       <div className="rhead"><span className="rbadge">Gameplay sharing</span><h3 id={title}>{general ? SHARE_TITLE : WAR_TITLE}</h3></div>
       <div id={body}>
         <p className="soloprompt-war"><b>{general ? "The war that just ended:" : "This war:"}</b> {label}</p>

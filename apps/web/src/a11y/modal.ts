@@ -4,7 +4,8 @@
 // iOS twin: GameDialog / .modalOverlay in Dialog.swift (accessibilityAddTraits(.isModal) and accessibilityAction(.escape)).
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
-export const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+// `summary` is a native tab stop (a <details> toggle); without it a Tab from one would jump back to the first stop.
+export const FOCUSABLE = 'a[href], button:not([disabled]), summary, input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
 /** Where Tab (or Shift-Tab) goes from `at` inside a dialog whose tab stops are `stops` (in document order).
  * Returns null when the browser's own move stays inside (no wrap needed). Pure: unit tested in modal.test.ts. */
