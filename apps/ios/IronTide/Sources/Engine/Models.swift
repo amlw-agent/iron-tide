@@ -26,6 +26,8 @@ struct ViewModel: Decodable, Sendable {
     let save: String?
     /// Set once, the moment a war ends: the record and report document for the profile (see Profile.swift).
     let finished: FinishedWar?
+    /// Set once when a solo war ends: its seed, settings and moves for gameplay sharing (JSON, sent as is).
+    let telemetry: String?
 }
 
 struct GameVM: Decodable, Sendable {
@@ -37,37 +39,27 @@ struct GameVM: Decodable, Sendable {
     let diary: DiaryVM
     let chat: ChatVM
     let report: WarReportVM
-    /// Set while a Game Center match is open.
+    /// Set while an online game (on the Iron Tide server) is open.
     let online: OnlineVM?
 }
 
-/// A Game Center match as the bridge sees it (see bridge.ts `onlineView`).
+/// An online game as the bridge sees it (see bridge.ts `onlineView`).
 struct OnlineVM: Decodable, Sendable, Equatable {
     struct Waiting: Decodable, Sendable, Equatable { let player: String?; let power: String }
-    struct Handoff: Decodable, Sendable, Equatable { let over: Bool; let to: Int; let data, message: String; let outcomes: [String] }
-    let matchId: String
+    /// A move waiting to be sent to the server, in order. `action` is the engine action as JSON; undo has none.
+    struct Outgoing: Decodable, Sendable, Equatable { let seq: Int; let kind, requestId: String; let action: String? }
+    let gameId, name, status: String
+    let version: Int
     let holdsTurn: Bool
-    let me, players: Int
+    let players: Int
     let turnHours: Double
     let waitingFor: Waiting?
-    /// Soft deadline, milliseconds since 1970. Never enforced.
+    /// When the turn passes automatically (the server enforces it), milliseconds since 1970.
     let deadline: Double?
     let mine: [String]
-    let handoff: Handoff?
-    /// The state after the latest committed action, present in the one view that follows it (live spectating).
-    let live: String?
-    let liveSeq: Int?
-    /// Set while the match is still a pre-game lobby: nobody plays until the host starts it or every seat has joined.
-    struct Lobby: Decodable, Sendable, Equatable {
-        struct Seat: Decodable, Sendable, Equatable, Identifiable { let seat: Int; let powers: [String]; let name: String?; let you: Bool; let state: String; var id: Int { seat } }
-        /// End of the join window, milliseconds since 1970. Soft: nothing happens by itself when it passes.
-        let deadline: Double
-        let hours: Double
-        let canStart, full: Bool
-        let seats: [Seat]
-    }
-    let lobby: Lobby?
-    /// Who controls each power (a joined player's Game Center name, or CPU).
+    let sending: Bool
+    let outbox: [Outgoing]
+    /// Who controls each power (a player's name, or CPU).
     struct Roster: Decodable, Sendable, Equatable, Identifiable { let power, name, player: String; let you, cpu, joined: Bool; var id: String { power } }
     let roster: [Roster]?
 }
@@ -204,14 +196,14 @@ struct BattleVM: Decodable, Sendable {
 }
 
 struct ChatVM: Decodable, Sendable {
-    /// Online games: the beta notice that chat only moves when a turn ends. KNOWN-ISSUE(GA).
+    /// A notice shown over the chat (none at present; kept for the bridge's shape).
     let note: String?
     let canSend: Bool
     struct Speaker: Decodable, Sendable, Identifiable { let id, name: String }
-    /// `seat` and `author` (Game Center name) are set for online games, so a message can be reported or its sender blocked.
-    struct Message: Decodable, Sendable, Identifiable { let id, round: Int; let power, channel, text: String; let own: Bool; let seat: Int?; let author: String?; let player: String? }
-    /// Everyone else in the online match (for reporting or blocking a player who has not written anything).
-    struct Player: Decodable, Sendable, Identifiable { let seat: Int; let alias: String; var id: Int { seat } }
+    /// `author` (the sender's name) is set for other players' messages online, so a message can be reported or its sender blocked.
+    struct Message: Decodable, Sendable, Identifiable { let id, round: Int; let power, channel, text: String; let own: Bool; let author: String?; let player: String? }
+    /// Everyone else in the online game, by the first power they play (for blocking a player who has not written anything).
+    struct Player: Decodable, Sendable, Identifiable { let power: String; let alias: String; var id: String { power } }
     let players: [Player]
     /// Where reports go (shared with the web through the engine).
     let reportEmail: String

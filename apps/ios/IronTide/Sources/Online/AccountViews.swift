@@ -1,0 +1,171 @@
+// Signing in to the Iron Tide account (Sign in with Apple, or an emailed code) and the account screen.
+// The same account works on the web, so a game can be started on the phone and finished in a browser.
+// Web counterpart: apps/web/src/Account.tsx.
+import AuthenticationServices
+import SwiftUI
+
+/// What sign-in methods the server offers (email codes need a mail provider).
+private struct AuthConfig: Decodable { let email: Bool }
+
+struct SignInView: View {
+    let service: OnlineService
+    @Environment(\.dismiss) private var dismiss
+    @State private var nonce = ServerClient.makeNonce()
+    @State private var email = ""
+    @State private var code = ""
+    @State private var codeSent = false
+    @State private var emailOffered = false
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    SignInWithAppleButton(.signIn) { req in
+                        nonce = ServerClient.makeNonce()
+                        req.requestedScopes = [.fullName, .email]
+                        req.nonce = ServerClient.sha256Hex(nonce)
+                    } onCompletion: { result in
+                        switch result {
+                        case .success(let auth): apple(auth)
+                        case .failure(let e):
+                            if (e as? ASAuthorizationError)?.code != .canceled { error = e.localizedDescription }
+                        }
+                    }
+                    .signInWithAppleButtonStyle(.white)
+                    .frame(height: 46)
+                    .disabled(busy)
+                } footer: {
+                    Text("Your account keeps your games, friends and record, and works on iPhone, iPad and the web. Iron Tide never sees your Apple password, and you can hide your email from us.")
+                }
+                if emailOffered {
+                    Section("Or use your email") {
+                        if !codeSent {
+                            TextField("Email", text: $email).keyboardType(.emailAddress).textContentType(.emailAddress)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            Button("Email me a code") { start() }.disabled(busy || !email.contains("@"))
+                        } else {
+                            TextField("6-digit code", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode)
+                            Button("Sign in") { verify() }.disabled(busy || code.count < 6)
+                            Button("Use a different email") { codeSent = false; code = "" }.font(.caption)
+                        }
+                    }
+                }
+                if let error { Section { Text(error).foregroundStyle(.red).font(.footnote) } }
+            }
+            .navigationTitle("Sign in")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Cancel") { dismiss() } }
+            .task {
+                if let c: AuthConfig = try? await ServerClient.shared.call("GET", "/auth/config") { emailOffered = c.email }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func apple(_ auth: ASAuthorization) {
+        guard let cred = auth.credential as? ASAuthorizationAppleIDCredential, let tokenData = cred.identityToken,
+              let token = String(data: tokenData, encoding: .utf8) else { error = "Apple didn't return a sign-in token. Try again."; return }
+        // Apple shares the name only on the very first sign-in, so pass it on
+        let name = [cred.fullName?.givenName, cred.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
+        submit("/auth/apple", ["idToken": token, "nonce": nonce, "name": name, "device": ServerClient.device])
+    }
+
+    private func start() {
+        busy = true; error = nil
+        Task {
+            defer { busy = false }
+            do { _ = try await ServerClient.shared.post("/auth/email/start", ["email": email]); codeSent = true }
+            catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func verify() { submit("/auth/email/verify", ["email": email, "code": code, "device": ServerClient.device]) }
+
+    private func submit(_ path: String, _ body: [String: Any]) {
+        busy = true; error = nil
+        Task {
+            defer { busy = false }
+            do {
+                let r: SignInResult = try await ServerClient.shared.call("POST", path, body)
+                service.completeSignIn(r)
+                dismiss()
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+struct AccountView: View {
+    let service: OnlineService
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var handle = ""
+    @State private var message: String?
+    @State private var confirmDelete = false
+    @State private var deleteText = ""
+
+    private static let avatars = ["anchor", "eagle", "star", "bear", "lion", "sun", "wings", "tank", "ship", "plane"]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let me = service.account {
+                    Section("Profile") {
+                        TextField("Name", text: $name).onSubmit { save(["name": name]) }
+                        HStack {
+                            Text("@")
+                            TextField("handle", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit { save(["handle": handle]) }
+                        }
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(Self.avatars, id: \.self) { a in
+                                    Button { save(["avatar": a]) } label: {
+                                        Text(avatar(a)).font(.title2).frame(width: 40, height: 40)
+                                            .background(me.avatar == a ? Theme.brass.opacity(0.35) : Theme.ink3, in: .rect(cornerRadius: 8))
+                                    }.buttonStyle(.plain).accessibilityLabel(a)
+                                }
+                            }
+                        }
+                        Button("Save name and handle") { save(["name": name, "handle": handle]) }
+                        if let message { Text(message).font(.caption).foregroundStyle(Theme.dim) }
+                    }
+                    Section {
+                        Toggle("Email me when it's my turn", isOn: Binding(get: { me.notify }, set: { v in save(["notify": v]) })).tint(Theme.brass)
+                        Toggle("Share gameplay data", isOn: Binding(get: { me.share_analytics ?? true }, set: { v in save(["shareAnalytics": v]) })).tint(Theme.brass)
+                    } footer: {
+                        Text("Gameplay data is the moves played (yours under a random id, never your name, email or device) and is used to balance the game and improve the CPU. Chat is never included.")
+                    }
+                    Section {
+                        Button("Sign out") { service.signOut(); dismiss() }
+                        Button("Delete account", role: .destructive) { confirmDelete = true }
+                    } footer: {
+                        Text("Deleting removes your account, friends and online record. In games you're playing, the CPU takes over your side.")
+                    }
+                }
+            }
+            .navigationTitle("Account")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() } }
+            .onAppear { name = service.account?.name ?? ""; handle = service.account?.handle ?? "" }
+            .alert("Delete your account?", isPresented: $confirmDelete) {
+                TextField("Type your handle to confirm", text: $deleteText).textInputAutocapitalization(.never)
+                Button("Delete", role: .destructive) {
+                    if deleteText.replacingOccurrences(of: "@", with: "") == service.account?.handle { service.deleteAccount(); dismiss() }
+                    else { message = "The handle didn't match, so nothing was deleted." }
+                    deleteText = ""
+                }
+                Button("Cancel", role: .cancel) { deleteText = "" }
+            } message: { Text("This can't be undone. Type @\(service.account?.handle ?? "") to confirm.") }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func save(_ fields: [String: Any]) {
+        message = nil
+        Task {
+            do { try await service.updateAccount(fields); message = "Saved." }
+            catch { message = error.localizedDescription }
+        }
+    }
+}

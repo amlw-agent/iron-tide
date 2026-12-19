@@ -1,25 +1,55 @@
 import XCTest
 @testable import IronTide
 
-/// Online play (Game Center). The hand-off and seat logic is tested in the engine and bridge (packages/engine/src/match.test.ts,
-/// apps/web/src/online-bridge.test.ts); these check the Swift side that cannot run there.
+/// Online play on the Iron Tide server. The server and the bridge are tested on Linux (apps/server, apps/web/src/online-bridge.test.ts);
+/// these check the Swift side that cannot run there: decoding what the server and the bridge send, and the Apple nonce.
 final class OnlineTests: XCTestCase {
-    private let start = Date(timeIntervalSince1970: 1_000_000)
-
-    func testRemindersMatchTheEngine() {
-        let ms = start.timeIntervalSince1970 * 1000
-        XCTAssertEqual(OnlineService.reminderDates(startedAtMs: ms, turnHours: 24, now: start).map(\.hoursLeft), [12, 6, 1])
-        XCTAssertEqual(OnlineService.reminderDates(startedAtMs: ms, turnHours: 6, now: start).map(\.hoursLeft), [1])
-        XCTAssertTrue(OnlineService.reminderDates(startedAtMs: ms, turnHours: 24, now: start.addingTimeInterval(25 * 3600)).isEmpty)
-        XCTAssertEqual(OnlineService.reminderDates(startedAtMs: ms, turnHours: 24, now: start.addingTimeInterval(19 * 3600)).map(\.hoursLeft), [1])
+    func testAppleNonceIsHashedForApple() {
+        // Apple gets the SHA-256 (hex) of the nonce, the server the nonce itself (apps/server/src/auth.ts checks they match)
+        XCTAssertEqual(ServerClient.sha256Hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        XCTAssertEqual(ServerClient.makeNonce().count, 64)
+        XCTAssertNotEqual(ServerClient.makeNonce(), ServerClient.makeNonce())
     }
 
-    func testMatchDataSurvivesCompression() throws {
-        let json = String(repeating: "{\"unit\":\"infantry\",\"n\":3}", count: 4000)
-        let blob = try XCTUnwrap(OnlineService.deflate(json))
-        XCTAssertLessThan(blob.count, json.utf8.count / 5)
-        XCTAssertEqual(OnlineService.inflate(blob), json)
-        XCTAssertNil(OnlineService.inflate(Data("not zlib".utf8)))
+    func testServerTimesParse() {
+        XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48.037Z"))
+        XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48Z"))
+        XCTAssertNil(OnlineService.date("yesterday"))
+    }
+
+    func testLobbyDecodesFromTheServer() throws {
+        let json = """
+        {"id":"g1","name":"Friday war","status":"lobby","version":1,"winner":null,"inviteCode":"abc123","hostId":"u1","deadline":null,
+         "mine":["J","G"],"canUndo":false,"config":{"seed":5,"toggles":{"research":true,"turn_limit":12},"turnHours":24,"players":2,"groups":[["J","G"],["B","A","R"]]},
+         "seats":[{"power":"J","kind":"human","userName":"Ann","handle":"ann_1","userId":"u1","cpuFill":false},{"power":"B","kind":"open","userName":null,"handle":null,"userId":null,"cpuFill":false}],
+         "state":null}
+        """
+        let g = try JSONDecoder().decode(ServerGame.self, from: Data(json.utf8))
+        XCTAssertEqual(g.config.groups?.count, 2)
+        XCTAssertEqual(g.seats.first?.userName, "Ann")
+        XCTAssertEqual(g.config.turnHours, 24)
+    }
+
+    /// The bridge's view of an online game, end to end in JavaScriptCore: queued moves come back with ids for the server.
+    @MainActor func testBridgeQueuesMovesForTheServer() throws {
+        let engine = EngineHost()
+        let state = try XCTUnwrap(engine.debugNewGameState(seed: 7))
+        let view = """
+        {"id":"g1","name":"Test","status":"active","version":1,"winner":null,"deadline":null,"mine":["J","G"],"canUndo":false,
+         "config":{"turnHours":24,"groups":[["J","G"],["B","A","R"]]},"seats":[],"state":\(state)}
+        """
+        let exp = expectation(description: "views")
+        engine.send(["kind": "serverView", "view": view], failed: nil) { _ in }
+        engine.send(["kind": "endPhase"], failed: nil) { _ in }
+        engine.send(["kind": "advanceConfirm"], failed: nil) { vm in
+            let o = vm.game?.online
+            XCTAssertEqual(o?.gameId, "g1")
+            XCTAssertGreaterThanOrEqual(o?.outbox.count ?? 0, 1)
+            XCTAssertEqual(o?.outbox.first?.kind, "action")
+            XCTAssertTrue(o?.outbox.first?.action?.contains("endPhase") ?? false)
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 10)
     }
 
     @MainActor func testRulesOfferTheOnlineSides() {
@@ -29,28 +59,5 @@ final class OnlineTests: XCTestCase {
             XCTAssertEqual(sides.count, Int(n))
             XCTAssertEqual(Set(sides.flatMap { $0 }).count, rules.powers.count)
         }
-    }
-
-    @MainActor func testBlocksPersistOnThePhone() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "blocks-test"))
-        defaults.removePersistentDomain(forName: "blocks-test")
-        let list = BlockList(defaults: defaults)
-        list.block(id: "G:1", alias: "Rival")
-        XCTAssertTrue(list.isBlocked("G:1"))
-        XCTAssertFalse(list.isBlocked("G:2"))
-        XCTAssertFalse(list.isBlocked(nil))
-        XCTAssertTrue(BlockList(defaults: defaults).isBlocked("G:1"))
-        list.unblock(id: "G:1")
-        XCTAssertFalse(BlockList(defaults: defaults).isBlocked("G:1"))
-    }
-
-    func testReportIsAnEmailDraftWithAliasAndMessage() throws {
-        let url = try XCTUnwrap(ReportMail.url(to: "jt@johntyler.nyc", alias: "Rival & Co", message: "bad words", round: 3, channel: "all"))
-        XCTAssertEqual(url.scheme, "mailto")
-        let c = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
-        XCTAssertEqual(c.path, "jt@johntyler.nyc")
-        let body = ReportMail.body(of: url)
-        XCTAssertTrue(body.contains("Rival & Co"))
-        XCTAssertTrue(body.contains("bad words"))
     }
 }

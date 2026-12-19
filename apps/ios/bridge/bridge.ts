@@ -8,38 +8,36 @@ import {
   zonePowerLines, canLand, unitById, plannedOrders, describeOrder, cancelOrder, cancelOrders, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, botDefenderDive, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, CAPITALS, CAPITAL_NAMES, CAPITAL_RULE, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, boardingChoices, stackKey, cargoText, moveLegs, botChatter, visibleChat, filterText, isClean, FILTER_MESSAGE, REPORT_EMAIL, diaryView, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
-import {
-  newMatch, decodeMatch, encodeMatch, roles as matchRoles, handoff as matchHandoff, softDeadline, reminderTimes, lobbyDeadline, lobbyFull, startLobby, turnSummary, ownerIndex, MatchError, buildGroups, matchSplits,
-  type MatchEnvelope, type MatchSetup,
-  defaultLossOrder,
-} from "../../../packages/engine/src/index";
+import { matchSplits, defaultLossOrder } from "../../../packages/engine/src/index";
 import { buildWarReportHtml, makeFinishedWar, pickViewer } from "../../../packages/warbook/src/index";
 import world from "../../web/src/data/world.json";
-import { runScenario } from "../../../packages/scenarios/src/run";
+import { runScenario, stateDigest } from "../../../packages/scenarios/src/run";
 import { powerColors } from "../../../packages/design/src/tokens";
 import { freshBattleScene, markPlayed, type Replay } from "../../web/src/combat3d/replay";
 import { buildScene2D, type Scene2D } from "../../web/src/battle2d/scene2d";
 
-/** "remote" is a power another player runs on their own device: this device only watches it. */
+/** "remote" is a power another player (or the server's CPU) runs: this device only watches it. */
 type Controller = "human" | "bot" | "remote";
-/**
- * A Game Center match (see packages/engine/src/match.ts and docs/GAME-CENTER.md). Game Center holds the saved game, so an
- * online session never writes the local save file.
- * KNOWN-ISSUE(GA): beta only. The whole match, including chat, hidden research and the dice seed, is on every player's device.
- */
-interface Online {
-  matchId: string; env: MatchEnvelope; me: number; joined: boolean[]; holdsTurn: boolean; names: string[];
-  /** Per participant from Game Center: "joined", "invited", "declined" or "open" (nobody asked yet). */
-  states: string[];
-  /** Set when the turn must pass on: the bytes for Game Center, where to, and the short message the next player sees. */
-  handoff: { over: boolean; to: number; data: string; message: string; env: MatchEnvelope } | null;
-  /** Live spectating: the state after the latest committed action, uploaded mid-turn so the waiting players can watch.
-   *  Chat is left out (it moves only at end of turn). `live` is set for one view, `liveSeq` counts uploads. */
-  liveDirty: boolean; live: string | null; liveSeq: number;
+/** An online game's seat as the server sends it (apps/server/src/games.ts `view`). */
+interface ServerSeat { power: PowerId; kind: "open" | "human" | "bot"; userName: string | null; handle?: string | null; userId?: string | null; cpuFill?: boolean }
+interface ServerView {
+  id: string; name: string; status: "lobby" | "active" | "finished"; version: number; winner: string | null; deadline: string | null;
+  mine: PowerId[]; canUndo: boolean; config: { turnHours: number; groups?: PowerId[][] }; seats: ServerSeat[]; state: GameState | null;
 }
-interface Session { /** Names this war in the profile (the match id online); solo wars get one at the start and keep it in the save. */ warId?: string; /** The finished war has been handed to the app for the profile. */ recorded?: boolean; game: GameState; history: GameState[]; acts: Action[]; controllers: Record<PowerId, Controller>; online?: Online }
-/** KNOWN-ISSUE(GA): chat travels inside the match data, so it only moves when a turn ends. Say so wherever chat shows. */
-const CHAT_NOTE = "During the beta, chat is an end-of-turn messaging system: your messages are sent when you end your turn. It will be developed further in future releases.";
+/** A move waiting for the app to send it to the server, in order. `action` is the engine action; undo has none. */
+interface Outgoing { seq: number; kind: "action" | "undo"; action?: Action; requestId: string }
+/**
+ * An online game on our server (apps/server). The server is authoritative and rolls every die: this device applies the
+ * moves that need no dice at once so play feels instant, queues every move for the app to send, and takes the server's
+ * state whenever nothing is left to send. Online games never write the local save.
+ */
+interface Online { gameId: string; view: ServerView; outbox: Outgoing[]; seq: number; tag: string }
+/** Moves only the server can resolve (dice). Nothing else is played until its answer arrives. */
+const SERVER_ONLY = new Set(["fight", "retreat", "raid", "research"]);
+/** Gameplay sharing (apps/server/src/analytics.ts): how a solo war began and every move since, never chat. */
+type LogEntry = Action | { type: "$controllers"; controllers: Record<string, Controller> };
+interface Record_ { seed: number; toggles: Record<string, boolean | number>; start: Record<PowerId, Controller>; log: LogEntry[]; ok: boolean }
+interface Session { /** Names this war in the profile (the game id online); solo wars get one at the start and keep it in the save. */ warId?: string; /** The finished war has been handed to the app for the profile. */ recorded?: boolean; game: GameState; history: GameState[]; acts: Action[]; controllers: Record<PowerId, Controller>; online?: Online; rec?: Record_ }
 interface UI {
   selected: string | null; picked: string[]; mode: "move" | "uk"; deployUnit: UnitType | null; deployHub: string | null;
   build: boolean; raidMode: boolean; plan: string | null; boardAsk: string | null; planOrder: UnitType[] | null; battle: string | null; watch3d: boolean; battleView: "2d" | "3d";
@@ -95,17 +93,17 @@ function watchBattles() {
 
 function act(a: Action, quiet = false): boolean {
   const cur = session!;
-  if (cur.online && !cur.online.holdsTurn) { if (!quiet) say("It isn't your turn."); return false; }
+  if (cur.online) return actOnline(cur, cur.online, a, quiet);
   try {
     const game = botDefenderDive(apply(cur.game, a), a, (p) => cur.controllers[p] === "bot");
-    if (a.type === "chat") { cur.game = game; dirty = true; return true; } // talk never touches undo, as on the web
+    if (a.type === "chat") { cur.game = game; dirty = true; return true; } // talk never touches undo (nor the shared log), as on the web
     let history = NO_UNDO.has(a.type) ? [] : [...cur.history.slice(-40), cur.game];
     if (a.type === "endPhase" && game.active !== cur.game.active) history = [];
     cur.acts = history.length ? [...cur.acts, a].slice(-history.length) : [];
     cur.history = history;
     cur.game = game;
     dirty = true;
-    if (cur.online) cur.online.liveDirty = true;
+    cur.rec?.log.push(a);
     watchBattles();
     return true;
   } catch (e) {
@@ -114,6 +112,48 @@ function act(a: Action, quiet = false): boolean {
   }
 }
 
+const holdsTurn = (o: Online) => o.view.status === "active" && !session!.game.winner && o.view.mine.includes(session!.game.active);
+const waitingOnDice = (o: Online) => o.outbox.some((x) => x.kind === "undo" || (x.action && SERVER_ONLY.has(x.action.type)));
+
+function actOnline(cur: Session, o: Online, a: Action, quiet: boolean): boolean {
+  if (a.type !== "chat" && !holdsTurn(o)) { if (!quiet) say("It isn't your turn."); return false; }
+  if (a.type !== "chat" && waitingOnDice(o)) { if (!quiet) say("Waiting for the server…"); return false; }
+  if (!SERVER_ONLY.has(a.type)) {
+    try { cur.game = apply(cur.game, a); }
+    catch (e) { if (!quiet) say(e instanceof EngineError ? e.message : "Something went wrong"); return false; }
+  }
+  o.seq += 1;
+  o.outbox.push({ seq: o.seq, kind: "action", action: a, requestId: `${o.tag}-${o.seq}` });
+  return true;
+}
+
+/** Opens (or refreshes) an online game from the server's view of it. */
+function openServerGame(v: ServerView, ack: number) {
+  const o = session?.online?.gameId === v.id ? session.online : null;
+  if (o) {
+    o.outbox = o.outbox.filter((x) => x.seq > ack);
+    o.view = { ...v, state: o.view.state };
+    if (o.outbox.length || !v.state) return; // later moves are still on their way: keep showing them
+    o.view.state = v.state;
+    session!.game = v.state;
+    session!.controllers = serverControllers(v);
+    watchBattles();
+    return;
+  }
+  if (!v.state) { say("This game hasn't started yet."); return; }
+  session = { warId: v.id, game: v.state, history: [], acts: [], controllers: serverControllers(v), online: { gameId: v.id, view: v, outbox: [], seq: 0, tag: Date.now().toString(36) } };
+  const { watch3d, battleView } = ui; ui = freshUI(); ui.watch3d = watch3d; ui.battleView = battleView; replays = [];
+  played = new Map(); markPlayed(session.game, played);
+  lastTurn = null; dirty = false;
+}
+const serverControllers = (v: ServerView) => Object.fromEntries(POWERS.map((p) => [p, v.mine.includes(p) ? "human" : "remote"])) as Record<PowerId, Controller>;
+
+/** Undo in a solo war takes the latest move off the shared log too (never a controller change: those stay in effect). */
+function dropLastMove(s: Session) {
+  const log = s.rec?.log;
+  if (!log) return;
+  for (let i = log.length - 1; i >= 0; i--) if (log[i]!.type !== "$controllers") { log.splice(i, 1); return; }
+}
 const clearPick = () => { ui.picked = []; ui.mode = "move"; ui.plan = null; ui.boardAsk = null; ui.planOrder = null; };
 
 function targetsFor(game: GameState, picked: Unit[]): Set<string> {
@@ -235,25 +275,34 @@ function chatView(game: GameState) {
   const team = as ? teamOfPower(as) : null;
   const msgs = as ? visibleChat(game, team!) : (game.chat ?? []).filter((m) => m.channel === "all");
   return {
-    note: session!.online ? CHAT_NOTE : null, canSend: !session!.online || session!.online.holdsTurn,
+    note: null, canSend: !session!.online || session!.online.view.mine.length > 0,
     speakers: sp.map((id) => ({ id, name: RULES.factions[id].name })), as, team, max: CHAT_MAX,
     unread: msgs.filter((m) => m.id > ui.chatSeen && !sp.includes(m.from)).length,
     last: msgs[msgs.length - 1]?.id ?? 0,
     // Incoming text goes through the same word filter as outgoing, so a modified client cannot get past it.
-    // `seat` and `author` say which Game Center player sent it (online only), for Report and Block on the phone.
+    // Online, `author` is the player who sent it (null for the CPU), so a message can be reported or its sender blocked.
     messages: msgs.slice(-200).map((m) => {
-      const o = session!.online, seat = o ? ownerIndex(o.env.setup, m.from) : -1;
+      const seat = seatOf(m.from);
       return { id: m.id, round: m.round, power: m.from, channel: m.channel, text: filterText(m.text).masked, own: sp.includes(m.from),
-        seat: seat >= 0 ? seat : null, author: o && seat >= 0 ? o.names[seat] || null : null,
+        author: seat?.kind === "human" && !sp.includes(m.from) ? seat.userName : null,
         // who is talking, for display: the human who controls this power, or CPU
-        player: o && seat >= 0 ? (o.joined[seat] ? o.names[seat] || `Player ${seat + 1}` : "CPU") : null };
+        player: seat ? (seat.kind === "human" ? seat.userName ?? "Player" : "CPU") : null };
     }),
-    // Everyone else in the online match, so a player can be reported or blocked even before they have said anything.
-    players: session!.online ? session!.online.names.map((name, seat) => ({ seat, alias: name })).filter((p) => p.seat !== session!.online!.me && p.alias) : [],
+    // Everyone else in the online game, so a player can be reported or blocked even before they have said anything.
+    players: otherPlayers(),
     reportEmail: REPORT_EMAIL,
     // Why the last message was refused (word filter), and how many messages this device has sent: the sheet keeps the text until the count moves.
     error: ui.chatError, sent: (game.chat ?? []).filter((m) => sp.includes(m.from)).length,
   };
+}
+const seatOf = (p: PowerId): ServerSeat | null => session?.online?.view.seats.find((s) => s.power === p) ?? null;
+/** The other people in an online game, once each (by the first power they hold). */
+function otherPlayers() {
+  const o = session?.online;
+  if (!o) return [];
+  const seen = new Set<string>();
+  return o.view.seats.filter((s) => s.kind === "human" && s.userId && !o.view.mine.includes(s.power) && !seen.has(s.userId) && seen.add(s.userId))
+    .map((s) => ({ power: s.power, alias: s.userName ?? (s.handle ? `@${s.handle}` : "Player") }));
 }
 /** Who held the turn when we last looked, so a bot can speak as its turn passes (local games only). */
 let lastTurn: { p: PowerId; round: number } | null = null;
@@ -266,121 +315,53 @@ function botTalk() {
   if (say) act(say, true);
 }
 
-/** Opens a Game Center match. `keep` keeps the open screens when the same match is refreshed. */
-function startOnline(matchId: string, env: MatchEnvelope, me: number, joined: boolean[], holdsTurn: boolean, names: string[], keep: boolean, states?: string[]) {
-  const same = keep && session?.online?.matchId === matchId;
-  const controllers = matchRoles(env.setup, me, joined, holdsTurn, !!env.lobby);
-  const st = states ?? joined.map((j) => (j ? "joined" : "open"));
-  session = { warId: matchId, game: env.state, history: [], acts: [], controllers, online: { matchId, env, me, joined, holdsTurn, names, states: st, handoff: null, liveDirty: false, live: null, liveSeq: 0 } };
-  if (!same) { const { watch3d, battleView } = ui; ui = freshUI(); ui.watch3d = watch3d; ui.battleView = battleView; replays = []; }
-  played = new Map(); markPlayed(session.game, played);
-  lastTurn = null; dirty = false;
-  lobbyAutoStart();
-}
-
-/** The host's phone starts the game by itself once every invited player has joined. */
-function lobbyAutoStart() {
-  const o = session?.online;
-  if (o?.env.lobby && o.holdsTurn && o.me === 0 && lobbyFull(o.joined, o.env.setup)) lobbyBegin();
-}
-
-/** Ends the lobby: play begins. Empty seats are played by bots (or by their player when they arrive). */
-function lobbyBegin() {
-  const o = session!.online!;
-  o.env = startLobby(o.env, Date.now());
-  session!.controllers = matchRoles(o.env.setup, o.me, o.joined, o.holdsTurn, false);
-  o.liveDirty = true; // Game Center gets the started game so every joined phone leaves the lobby
-}
-
-/** After any move: if the turn now belongs to another joined player, prepare what Game Center needs to pass it. */
-function stageHandoff() {
-  const o = session?.online;
-  if (!session || !o || !o.holdsTurn || o.handoff || o.env.lobby) return;
-  const h = matchHandoff(o.env.setup, session.game, o.me, o.joined);
-  if (!h) return;
-  const env = { ...o.env, state: session.game, turnStartedAt: Date.now(), turnNo: o.env.turnNo + 1 };
-  const message = h.over ? `The war is over: ${String(session.game.winner)} win.` : `${turnSummary(env)}.`;
-  o.handoff = { over: h.over, to: h.over ? -1 : h.to, data: encodeMatch(env), message, env };
-}
-
-/** After a committed action mid-turn: package the state so far (without new chat) for the waiting players to watch. */
-function stageLive() {
-  const o = session?.online;
-  if (!session || !o) return;
-  if (!o.liveDirty || !o.holdsTurn || o.handoff) { if (o.handoff) o.liveDirty = false; return; }
-  o.liveDirty = false;
-  o.live = encodeMatch({ ...o.env, state: { ...session.game, chat: o.env.state.chat } });
-  o.liveSeq += 1;
-}
-
-/** Per participant when the war is over: "won", "lost" or "tied" (each side's team is the team of its first power). */
-function outcomes(o: Online): string[] {
-  const w = session!.game.winner;
-  return o.env.setup.groups.map((g) => (!w ? "tied" : w === "draw" ? "tied" : RULES.factions[g[0]!].team === w ? "won" : "lost"));
-}
-
 function onlineView(o: Online) {
-  const g = session!.game;
-  const ownerName = (power: PowerId) => { const i = ownerIndex(o.env.setup, power); return o.joined[i] ? o.names[i] || `Player ${i + 1}` : null; };
-  const now = Date.now();
+  const g = session!.game, v = o.view;
+  const groups = v.config.groups ?? POWERS.map((p) => [p]);
+  const holds = holdsTurn(o);
+  const active = seatOf(g.active);
   return {
-    matchId: o.matchId, holdsTurn: o.holdsTurn, me: o.me, players: o.env.setup.groups.length, turnHours: o.env.setup.turnHours,
-    waitingFor: o.holdsTurn || g.winner ? null : { player: ownerName(g.active), power: RULES.factions[g.active].name },
-    deadline: g.winner ? null : softDeadline(o.env), reminders: o.holdsTurn && !g.winner ? reminderTimes(o.env, now) : [],
-    mine: POWERS.filter((q) => session!.controllers[q] === "human"),
-    open: o.joined.map((j, i) => (j ? null : i)).filter((i) => i !== null),
-    live: o.live, liveSeq: o.liveSeq,
-    lobby: o.env.lobby ? { deadline: lobbyDeadline(o.env.lobby), hours: o.env.lobby.joinHours, canStart: o.holdsTurn && o.me === 0, full: lobbyFull(o.joined, o.env.setup),
-      seats: o.env.setup.groups.map((g, i) => ({ seat: i, powers: g.map((p) => RULES.factions[p].name), name: o.names[i] || null, you: i === o.me, state: i === o.me ? "joined" : o.joined[i] ? "joined" : o.states[i] ?? "open" })) } : null,
-    roster: POWERS.map((p) => { const i = ownerIndex(o.env.setup, p); const j = !!o.joined[i]; return { power: p, name: RULES.factions[p].name, player: j ? o.names[i] || `Player ${i + 1}` : session!.controllers[p] === "bot" ? "CPU" : o.names[i] || "Open seat", you: i === o.me, cpu: !j && session!.controllers[p] === "bot", joined: j }; }),
-    handoff: o.handoff ? { over: o.handoff.over, to: o.handoff.to, data: o.handoff.data, message: o.handoff.message, outcomes: outcomes(o) } : null,
+    gameId: o.gameId, name: v.name, status: v.status, version: v.version, holdsTurn: holds, players: groups.length, turnHours: v.config.turnHours,
+    waitingFor: holds || g.winner || v.status !== "active" ? null : { player: active?.kind === "human" ? active.userName : "CPU", power: RULES.factions[g.active].name },
+    deadline: g.winner || !v.deadline ? null : Date.parse(v.deadline),
+    mine: v.mine,
+    sending: o.outbox.length > 0,
+    outbox: o.outbox.map((x) => ({ seq: x.seq, kind: x.kind, requestId: x.requestId, action: x.action ? JSON.stringify(x.action) : null })),
+    roster: POWERS.map((p) => { const st = seatOf(p); const human = st?.kind === "human"; return { power: p, name: RULES.factions[p].name, player: human ? st!.userName ?? "Player" : "CPU", you: v.mine.includes(p), cpu: !human, joined: human }; }),
   };
+}
+
+/** The solo war's record for gameplay sharing, once it is over (the app uploads it; see telemetry in GameStore.swift). */
+function telemetryOf(s: Session) {
+  const r = s.rec;
+  if (!r || !r.ok || s.online) return null;
+  return { id: s.warId, seed: r.seed, toggles: r.toggles, controllers: r.start, actions: r.log, finalDigest: stateDigest({ ...s.game, chat: undefined } as GameState), finished: !!s.game.winner };
 }
 
 function handle(e: any) {
   if (e.kind === "newGame" || e.kind === "load") lastTurn = null;
   if (e.kind === "newGame") {
     const controllers = e.controllers as Record<PowerId, Controller>;
-    session = { warId: `w${Date.now().toString(36)}${e.seed}`, game: newGame(e.seed >>> 0, e.toggles ?? {}), history: [], acts: [], controllers };
+    session = { warId: `w${Date.now().toString(36)}${e.seed}`, game: newGame(e.seed >>> 0, e.toggles ?? {}), history: [], acts: [], controllers,
+      rec: { seed: e.seed >>> 0, toggles: e.toggles ?? {}, start: { ...controllers }, log: [], ok: true } };
     const { watch3d, battleView } = ui; ui = freshUI(); ui.watch3d = watch3d; ui.battleView = battleView; replays = []; played = new Map(); dirty = true; return;
   }
-  if (e.kind === "lobbyStart" && session?.online?.env.lobby) {
-    const o = session.online;
-    if (o.holdsTurn && o.me === 0) lobbyBegin();
+  if (e.kind === "serverView") {
+    try { openServerGame((typeof e.view === "string" ? JSON.parse(e.view) : e.view) as ServerView, Number(e.ack) || 0); }
+    catch { say("Couldn't open this game."); }
     return;
   }
-  if (e.kind === "onlineNew") {
-    try {
-      const players = e.players | 0;
-      const setup: MatchSetup = { seed: e.seed >>> 0, toggles: e.toggles ?? {}, turnHours: Number(e.turnHours) || 24, groups: buildGroups(players, e.hostGroup | 0), auto: !!e.auto };
-      const lobby = Number(e.lobbyHours) > 0 && !setup.auto ? { joinHours: Number(e.lobbyHours) } : undefined;
-      startOnline(String(e.matchId ?? ""), newMatch(setup, Date.now(), lobby), 0, (e.joined as boolean[]) ?? setup.groups.map((_, i) => i === 0), true, (e.names as string[]) ?? [], false, e.states as string[] | undefined);
-      if (session?.online?.env.lobby) session.online.liveDirty = true; // save the lobby to Game Center so invited players can see it
-    } catch (err) { say(err instanceof MatchError || err instanceof Error ? err.message : "Couldn't start the match."); }
-    return;
-  }
-  if (e.kind === "onlineLoad") {
-    try {
-      const env = decodeMatch(String(e.data));
-      // a refresh that raced with a newer local change (the lobby just ended): keep the newer one
-      const mine = session?.online;
-      if (mine && mine.matchId === String(e.matchId ?? "") && mine.holdsTurn && mine.env.turnNo > env.turnNo) return;
-      startOnline(String(e.matchId ?? ""), env, e.me | 0, (e.joined as boolean[]) ?? [], !!e.holdsTurn, (e.names as string[]) ?? [], true, e.states as string[] | undefined);
-    } catch (err) { say(err instanceof MatchError ? err.message : "Couldn't open this match."); }
-    return;
-  }
-  if (e.kind === "onlineSent" && session?.online) {
-    const o = session.online;
-    if (o.handoff) { o.env = o.handoff.env; o.handoff = null; }
-    o.holdsTurn = false;
-    session.controllers = matchRoles(o.env.setup, o.me, o.joined, false);
+  if (e.kind === "serverFailed" && session?.online) {
+    // the server refused a move (or it never arrived): drop what is queued; the app loads the game again
+    session.online.outbox = [];
+    if (e.message) say(String(e.message));
     return;
   }
   if (e.kind === "load") {
     try {
       const s = JSON.parse(e.data);
       if (s.rev !== SAVE_REV || s.game?.version !== 1) { say("Your saved game is from an older version. Start a new one."); return; }
-      session = { warId: s.warId, game: s.game, history: [], acts: [], controllers: s.controllers };
+      session = { warId: s.warId, game: s.game, history: [], acts: [], controllers: s.controllers, rec: s.rec };
       ui = freshUI(); ui.watch3d = s.watch3d ?? true; ui.battleView = ENABLE_3D_BATTLES && s.battleView === "3d" ? "3d" : "2d"; replays = []; played = new Map();
       markPlayed(session.game, played);
     } catch { say("Couldn't read the saved game."); }
@@ -454,16 +435,24 @@ function handle(e: any) {
     case "raid": act({ type: "raid", unitId: e.unitId }); break;
     case "bombardTarget": act({ type: "bombardTarget", shipId: e.shipId, loc: e.loc }); break;
     case "undo": {
+      const o = session.online;
+      if (o) {
+        // online, the server keeps the history: ask it, and show its answer
+        if (holdsTurn(o) && o.view.canUndo && !o.outbox.length) { o.seq += 1; o.outbox.push({ seq: o.seq, kind: "undo", requestId: `${o.tag}-${o.seq}` }); clearPick(); }
+        break;
+      }
       const prev = session.history.pop();
-      if (prev) { session.game = { ...prev, chat: session.game.chat }; session.acts.pop(); clearPick(); dirty = true; if (session.online) session.online.liveDirty = true; }
+      if (prev) { session.game = { ...prev, chat: session.game.chat }; session.acts.pop(); clearPick(); dirty = true; dropLastMove(session); }
       break;
     }
     case "cancelOrder": {
       if (!human()) break;
+      if (session.online) { say("Use Undo to take back moves in an online game."); break; }
       try {
         const r = e.indices ? cancelOrders(session.game, session.history, session.acts, e.indices) : cancelOrder(session.game, session.history, session.acts, e.index);
         const before = session.game;
-        session.game = r.game; session.history = r.history; session.acts = r.acts; clearPick(); dirty = true; if (session.online) session.online.liveDirty = true;
+        session.game = r.game; session.history = r.history; session.acts = r.acts; clearPick(); dirty = true;
+        if (session.rec) session.rec.ok = false; // the turn was rewritten: the move list no longer replays exactly
         const back = r.returnTo ? unitById(r.game, r.returnTo) : null;
         if (back) ui.selected = back.loc; // back to the load step: the transport's zone, with auto-load offered
         if (r.dropped.length) say(droppedSummary(before, r.dropped));
@@ -500,14 +489,14 @@ function handle(e: any) {
     case "chatSeen": ui.chatSeen = Math.max(ui.chatSeen, e.id | 0); break;
     case "chatSend": {
       const as = chatPower(), text = String(e.text ?? "").trim().slice(0, CHAT_MAX);
-      if (session.online && !session.online.holdsTurn) { say("You can write when it's your turn. Messages are sent when you end your turn."); break; }
+      if (session.online && !session.online.view.mine.length) { say("Only players in this game can write."); break; }
       ui.chatError = null;
       if (as && text && !isClean(text)) { ui.chatError = FILTER_MESSAGE; dirty = true; break; }
       if (as && text) act({ type: "chat", from: as, channel: e.channel === "team" ? "team" : "all", text }, true);
       break;
     }
     case "replayDone": replays.shift(); break;
-    case "setController": if (session.online) break; session.controllers[e.power as PowerId] = e.controller; dirty = true; break;
+    case "setController": if (session.online) break; session.controllers[e.power as PowerId] = e.controller; session.rec?.log.push({ type: "$controllers", controllers: { [e.power]: e.controller } }); dirty = true; break;
     case "setWatch3d": ui.watch3d = e.on; if (!e.on) replays = []; dirty = true; break;
     case "setBattleView": ui.battleView = ENABLE_3D_BATTLES && e.view === "3d" ? "3d" : "2d"; dirty = true; break;
     case "quit": dirty = !session.online; session = null; ui = freshUI(); replays = []; break;
@@ -749,7 +738,8 @@ function view() {
         season: season.label, winter: season.winter, phase: game.phase, phaseLabel: PHASE_LABEL[game.phase],
         phases: Object.keys(PHASE_LABEL).filter((x) => game.toggles.research || x !== "research").map((x) => ({ id: x, label: PHASE_LABEL[x] })),
         credits: game.credits[p], income: incomeOf(game, p), axis: vpOf(game, "Axis"), allies: vpOf(game, "Allies"), vpTarget: game.toggles.victory_vp,
-        human: me, bot: !game.winner && session.controllers[p] === "bot", canUndo: me && session.history.length > 0,
+        human: me, bot: !game.winner && session.controllers[p] === "bot",
+        canUndo: me && (session.online ? session.online.view.canUndo && !session.online.outbox.length : session.history.length > 0),
         vpPending: game.vpPending ?? [], winner: game.winner, winReason: game.winReason ?? null, warId: game.winner ? warIdOf(session) : null, watch3d: ui.watch3d, battleView: ui.battleView,
       },
       controllers: session.controllers,
@@ -834,14 +824,18 @@ export function dispatch(json: string): string {
   if (e.kind === "rules") return JSON.stringify(rules());
   // parity check: replay a recorded scenario (packages/scenarios) on this platform and report the digests
   if (e.kind === "scenario") return JSON.stringify(runScenario(e.scenario));
-  try { handle(e); botTalk(); stageHandoff(); stageLive(); } catch (err) { say(String((err as Error)?.message ?? err)); }
+  // tests: a fresh game's state, standing in for the server's view of a game
+  if (e.kind === "newGameState") return JSON.stringify(newGame(e.seed >>> 0, e.toggles ?? {}));
+  try { handle(e); if (!session?.online) botTalk(); } catch (err) { say(String((err as Error)?.message ?? err)); }
   const out: any = view();
-  if (session?.online) session.online.live = null;
-  if (session?.game.winner && !session.recorded) { const f = finishedWar(session); session.recorded = true; if (f) out.finished = f; }
+  if (session?.game.winner && !session.recorded) {
+    const f = finishedWar(session); session.recorded = true; if (f) out.finished = f;
+    const t = telemetryOf(session); if (t) out.telemetry = JSON.stringify(t);
+  }
   if (dirty) {
     dirty = false;
-    // an online match lives in Game Center, so it never touches the local save (that belongs to single-player)
-    if (!session?.online) out.save = session ? JSON.stringify({ rev: SAVE_REV, warId: session.warId, game: session.game, controllers: session.controllers, watch3d: ui.watch3d, battleView: ui.battleView }) : "";
+    // an online game lives on the server, so it never touches the local save (that belongs to single-player)
+    if (!session?.online) out.save = session ? JSON.stringify({ rev: SAVE_REV, warId: session.warId, game: session.game, controllers: session.controllers, rec: session.rec, watch3d: ui.watch3d, battleView: ui.battleView }) : "";
   }
   return JSON.stringify(out);
 }

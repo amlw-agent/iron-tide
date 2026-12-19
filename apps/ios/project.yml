@@ -49,22 +49,24 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         # keeps the lock on iPadOS 26 and earlier, and App Store Connect asks for it without all orientations
         UIRequiresFullScreen: true
-        # online play (Game Center): Apple's friend picker asks for this before showing a friend list
-        NSGKFriendListUsageDescription: Find friends to invite to an online game of Iron Tide.
-    # Game Center needs the paid team (K2D5T4JT6T) and the Game Center capability on the app id
+        # the Iron Tide server for online play (apps/server): staging for Debug builds, production for Release (see IRONTIDE_SERVER)
+        IronTideServer: $(IRONTIDE_SERVER)
+    # Sign in with Apple and push ("your turn") need the paid team (K2D5T4JT6T); automatic signing adds them to the app id
     entitlements:
       path: IronTide/IronTide.entitlements
       properties:
-        com.apple.developer.game-center: true
-        # Game Center's turn banners arrive over APNs. App Store Connect export re-signs this as production.
+        com.apple.developer.applesignin: [Default]
+        # turn and invitation notifications from our server. App Store Connect export re-signs this as production.
         aps-environment: development
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.johntyler.irontide
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.board-games
+        IRONTIDE_SERVER: https://server-production-86b77396.up.railway.app
       configs:
         Debug:
+          IRONTIDE_SERVER: https://server-staging-1a4c516f.up.railway.app
           # give simulator builds the phone's 1 MB main-thread stack (the simulator's default is 8 MB), so a
           # view tree too deep for a phone crashes in tests and on the simulator, not first on someone's iPhone
           "ENABLE_DEBUG_DYLIB[sdk=iphonesimulator*]": NO

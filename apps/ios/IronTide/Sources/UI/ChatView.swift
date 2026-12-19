@@ -10,14 +10,11 @@ struct ChatView: View {
     @State private var channel = "all"
     @State private var text = ""
     @FocusState private var typing: Bool
-    @Environment(\.openURL) private var openURL
-    /// What the player is about to report (a message, or just a player), awaiting their OK.
-    @State private var reporting: Report?
+    /// The message the player is about to report, awaiting a reason and their OK.
+    @State private var reporting: ChatVM.Message?
+    @State private var reason = ""
     @State private var showBlocked = false
-    @State private var copied: String?
-
-    struct Report: Identifiable { let id = UUID(); let alias: String; let message: ChatVM.Message? }
-    private var blocks: BlockList { store.online.blocks }
+    private var online: Bool { game.online != nil }
     /// A phone held sideways: with the keyboard up there is room for about a line, so the channel picker moves into
     /// the title bar and the helper text goes, leaving the rest of the height to the messages.
     @Environment(\.verticalSizeClass) private var vSize
@@ -25,17 +22,14 @@ struct ChatView: View {
 
     private var chat: ChatVM { game.chat }
     private var teamLabel: String { chat.team == "Allies" ? "Allies" : "Axis" }
-    /// Messages from players blocked on this phone are not shown at all.
-    private var shown: [ChatVM.Message] {
-        chat.messages.filter { $0.channel == channel && !(($0.seat.flatMap { store.online.playerID(seat: $0) }).map(blocks.isBlocked) ?? false) }
-    }
+    /// Messages from blocked players never arrive: the server leaves them out for every device of the blocker.
+    private var shown: [ChatVM.Message] { chat.messages.filter { $0.channel == channel } }
     private var canSend: Bool { chat.canSend && chat.as != nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 if !short { channelPicker.padding(.horizontal, 12).padding(.vertical, 8) }
-                // Online beta: KNOWN-ISSUE(GA), chat only moves when a turn ends
                 if let note = chat.note {
                     Text(note).font(.caption).foregroundStyle(Theme.brass).padding(.horizontal, 14).padding(.vertical, 6)
                         .frame(maxWidth: .infinity, alignment: .leading).background(Theme.ink3)
@@ -88,21 +82,19 @@ struct ChatView: View {
                         } label: { Label("Speaking as \(chat.as.map(store.powerName) ?? "…")", systemImage: "person.wave.2") }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) { safetyButton }
+                if online { ToolbarItem(placement: .topBarTrailing) { safetyButton } }
                 ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) }
             }
         }
         .preferredColorScheme(.dark)
-        .confirmationDialog("Report \(reporting?.alias ?? "player")?", isPresented: Binding(get: { reporting != nil }, set: { if !$0 { reporting = nil } }), titleVisibility: .visible, presenting: reporting) { r in
-            Button("Open email draft") { sendReport(r) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("This opens an email to the developer with the player's Game Center name\(reporting?.message == nil ? "" : " and the message"). Nothing is sent until you press Send in Mail.")
+        .alert("Report this message?", isPresented: Binding(get: { reporting != nil }, set: { if !$0 { reporting = nil } }), presenting: reporting) { m in
+            TextField("What happened (optional)", text: $reason)
+            Button("Send report") { sendReport(m) }
+            Button("Cancel", role: .cancel) { reason = "" }
+        } message: { m in
+            Text("The message from \(m.author ?? "this player") goes to the moderator, who can remove players who break the rules.")
         }
-        .alert("No email app is set up", isPresented: Binding(get: { copied != nil }, set: { if !$0 { copied = nil } })) {
-            Button("OK") {}
-        } message: { Text("The report was copied. Paste it into an email to \(chat.reportEmail).") }
-        .sheet(isPresented: $showBlocked) { BlockedPlayersView(blocks: blocks) }
+        .sheet(isPresented: $showBlocked) { BlockedPlayersView(service: store.online) }
         .onAppear(perform: markSeen)
         .onChange(of: chat.last) { markSeen() }
         .onChange(of: chat.sent) { text = "" }
@@ -111,36 +103,26 @@ struct ChatView: View {
     // MARK: Report and block
 
     @ViewBuilder private func safetyMenu(for m: ChatVM.Message) -> some View {
-        if !m.own, let alias = m.author, let seat = m.seat, let id = store.online.playerID(seat: seat) {
-            Button { reporting = Report(alias: alias, message: m) } label: { Label("Report message", systemImage: "exclamationmark.bubble") }
-            Button(role: .destructive) { blocks.block(id: id, alias: alias) } label: { Label("Block \(alias)", systemImage: "hand.raised") }
+        if online, !m.own, let alias = m.author {
+            Button { reporting = m } label: { Label("Report message", systemImage: "exclamationmark.bubble") }
+            Button(role: .destructive) { store.online.block(power: m.power) } label: { Label("Block \(alias)", systemImage: "hand.raised") }
         }
     }
 
-    /// Report or block anyone in the match (even before they have said anything), and see who is blocked.
+    /// Block anyone in the game (even before they have said anything), and see who is blocked.
     private var safetyButton: some View {
         Menu {
             ForEach(chat.players) { p in
-                if let id = store.online.playerID(seat: p.seat) {
-                    Menu(p.alias) {
-                        Button { reporting = Report(alias: p.alias, message: nil) } label: { Label("Report player", systemImage: "exclamationmark.bubble") }
-                        if blocks.isBlocked(id) {
-                            Button { blocks.unblock(id: id) } label: { Label("Unblock", systemImage: "hand.raised.slash") }
-                        } else {
-                            Button(role: .destructive) { blocks.block(id: id, alias: p.alias) } label: { Label("Block", systemImage: "hand.raised") }
-                        }
-                    }
-                }
+                Button(role: .destructive) { store.online.block(power: p.power) } label: { Label("Block \(p.alias)", systemImage: "hand.raised") }
             }
-            Button { showBlocked = true } label: { Label("Blocked players (\(blocks.entries.count))", systemImage: "list.bullet") }
+            Button { showBlocked = true } label: { Label("Blocked players (\(store.online.blocked.count))", systemImage: "list.bullet") }
         } label: { Label("Safety", systemImage: "shield") }
     }
 
-    private func sendReport(_ r: Report) {
-        guard let url = ReportMail.url(to: chat.reportEmail, alias: r.alias, message: r.message.map(\.text), round: r.message?.round, channel: r.message?.channel) else { return }
-        openURL(url) { accepted in
-            if !accepted { UIPasteboard.general.string = ReportMail.body(of: url); copied = r.alias }
-        }
+    private func sendReport(_ m: ChatVM.Message) {
+        let why = reason
+        reason = ""
+        Task { store.show(await store.online.report(messageId: m.id, reason: why)) }
     }
 
     private var channelPicker: some View {
@@ -203,26 +185,26 @@ struct ChatBadge: View {
     }
 }
 
-/// Everyone this phone has blocked, with a way to undo it.
+/// Everyone this account has blocked, with a way to undo it.
 struct BlockedPlayersView: View {
-    let blocks: BlockList
+    let service: OnlineService
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             List {
-                if blocks.entries.isEmpty {
+                if service.blocked.isEmpty {
                     Text("You have not blocked anyone.").foregroundStyle(Theme.dim)
                 }
-                ForEach(blocks.entries) { e in
+                ForEach(service.blocked) { p in
                     HStack {
-                        Text(e.alias)
+                        VStack(alignment: .leading) { Text(p.name); Text("@\(p.handle)").font(.caption).foregroundStyle(Theme.dim) }
                         Spacer()
-                        Button("Unblock") { blocks.unblock(id: e.id) }
+                        Button("Unblock") { service.unblock(p) }
                     }
                 }
                 Section {} footer: {
-                    Text("Blocked players' chat is hidden and their invitations are declined. Game Center can still match you with them by chance; you can also block them in Apple's Game Center settings.")
+                    Text("Blocked players' chat is hidden on all your devices. They can't send you friend requests or invitations, and Find a game never puts you together.")
                 }
             }
             .navigationTitle("Blocked players")

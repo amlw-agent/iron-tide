@@ -17,7 +17,7 @@ Plan: **TestFlight external beta first** (lighter Beta App Review, up to 10,000 
 - [x] Bundle id `com.johntyler.irontide`, landscape only, iPhone + iPad, iOS 18 minimum
 - [x] 1024x1024 app icon, no transparency
 - [x] `ITSAppUsesNonExemptEncryption = false` (no custom crypto), category Board Games
-- [x] No network code, no permission-prompt APIs, so no usage-description strings needed (the online beta adds Game Center and a notification prompt: see "Online beta" below)
+- [x] Network use is the Iron Tide server only (online play, gameplay sharing). Permission prompt: notifications, asked after signing in (see "Online play" below)
 - [ ] Bump `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` (build number must increase on every upload)
 - [ ] Release archive builds clean with Xcode 27 (check current SDK floor on Apple's news page before upload)
 - [ ] Add a privacy manifest (`PrivacyInfo.xcprivacy`) if any required-reason API is used (C to audit)
@@ -57,25 +57,21 @@ Draft beta description: "Iron Tide is an original WWII grand-strategy board game
 ## Deploy rule
 After any merge to main: republish the preview artifact, pull main in ~/AA1942, reinstall on John's devices.
 
-## Online beta (Game Center): setup and checks
-- [ ] (J) App Store Connect > the app > Game Center: enable it (no leaderboards or achievements needed). Allow about 30 minutes for Apple to recognise it.
-- [ ] (C) After `xcodegen`, confirm the Game Center capability is on the app id and `IronTide.entitlements` is in the target. Personal Team signing is not enough for Game Center: use the paid team.
-- [ ] (J) Two sandbox Game Center accounts, signed in under Settings > Game Center on each phone.
-- [ ] (Mac thread) On TestFlight builds, check: friend invitation through the matchmaker, the matchmaker creating a match we can open, the turn notification on a locked phone, reminders appearing after the turn is seen, finishing a match, Find a game pairing two phones, the friends list and add-friend sheet.
-- [ ] Update the App Store Connect privacy answers and `docs/PRIVACY.md` (Game Center, local notifications). The app still sends nothing to us.
+## Online play (our server): setup and checks
+Online play runs on the Iron Tide server (docs/SERVER.md): Debug builds use staging, Release builds production.
+- [ ] (C) After `xcodegen`, confirm Sign in with Apple and Push Notifications are on the app id (automatic signing with `-allowProvisioningUpdates` adds them) and that `IronTide.entitlements` has `com.apple.developer.applesignin` and `aps-environment`.
+- [ ] (J) Push: create an APNs key (Apple Developer > Keys, "Apple Push Notifications service"), then set `APNS_KEY_ID`, `APNS_TEAM_ID` (K2D5T4JT6T) and `APNS_KEY` (the .p8 text) on the Railway production service. Until then, players get turn emails (if email is set up) and see their turns when they open the app.
+- [ ] (J) Email: set a mail provider key on Railway (see SERVER.md) to turn on email sign-in codes and turn emails in production. Sign in with Apple works without it.
+- [ ] (Mac thread) On TestFlight builds, check: Sign in with Apple, a friend request between two accounts, an invitation into a lobby, the game starting when both sides join, a move on the phone appearing in a browser signed in as the other player within a few seconds, chat both ways, Report and Block, finishing a turn on the web that was started on the phone.
+- [ ] Update the App Store Connect privacy answers to match `docs/PRIVACY.md` and `PrivacyInfo.xcprivacy`: Contact Info > Email Address, Name; Identifiers > User ID; User Content > Other User Content (chat); Usage Data > Gameplay Content (analytics and app functionality). All linked to the user, none used for tracking.
 
 ## Chat safety (App Store guideline 1.2)
-Built (2026-12-16): word filter (`packages/engine/src/data/wordfilter.json`, ROT13-encoded, shared by web and iOS), Report (an email draft to jt@johntyler.nyc that the player sends themselves, so the privacy label stays "Data Not Collected"), Block (local list; hides chat, declines invitations, flags matches). Game Center has no API to stop a blocked player being matched by automatch, so say so honestly in review notes and tell reviewers where Report and Block are (Chat > Safety menu, or long-press a message).
+Word filter (`packages/engine/src/data/wordfilter.json`, shared by web, iOS and the server). Report: long-press a message > Report message; it goes to the server, is stored and emailed to the moderator (MODERATOR_EMAIL, default jt@johntyler.nyc). Block: Chat > Safety > Block, or long-press a message; blocks are kept on the server, so the blocked player's chat is hidden on every device and they can't friend, invite or be matched with the blocker.
 - [ ] (J) App Store Connect > App Information / TestFlight: feedback email jt@johntyler.nyc, contact name John Tyler. Beta App Review contact info also asks for a phone number (seen only by Apple reviewers, never shown to testers).
-- [ ] In the review notes, state the report address and that reports are handled by email within 24 hours. Someone must actually read that inbox and act on reports (remove or ban is limited to what Game Center allows: report the player to Apple).
+- [ ] In the review notes, say where Report and Block are, that reports are reviewed within 24 hours, and that the moderator can delete offending accounts. Provide a demo account (an email-code account, once email is set up) or ask reviewers to use Sign in with Apple.
 
 ## Before general availability (multiplayer)
-
-Everything here is accepted for the friends-only beta (John, 2026-12-15) and **must be fixed or explicitly re-accepted before the app is generally available**. Search the code for `KNOWN-ISSUE(GA)`. Details in [GAME-CENTER.md](GAME-CENTER.md).
-- [ ] **Chat is not private and only moves when a turn ends.** It travels inside the match data, so the other side can read it by inspecting the data, and only the player whose turn it is can write. The chat screen (not the lobby) tells players it is an end-of-turn messaging system that will be developed further. Likely fix: Game Center exchanges (sent only to teammates, usable off turn) or a server.
-- [ ] **Hidden research and the dice seed are readable** on every device, and the next dice are predictable. Needs a server that holds the game, or a redesign.
-- [ ] **Deadlines are soft.** Game Center stores no turn timeout and only the current player can end a turn, so a late player stalls the match. A hard limit, the 12 hour grace and a bot playing a skipped turn need a server timer plus push.
-- [ ] **Reminders (12, 6, 1 hour) are local notifications** and exist only after the phone has seen the turn. Reliable ones need a server push.
-- [ ] **Spectators** are not built. Game Center has none.
-- [ ] **Web has no multiplayer** (accepted exception in PARITY.md).
-- [ ] Automatch may fill a seat with a stranger in the matchmaker: decide whether to allow it.
+- [ ] Push notifications set up in production (APNs key above).
+- [ ] Spectators are not built.
+- [ ] Find a game pairs strangers: decide whether to keep it open or friends-only.
+- [ ] Moderator tools beyond email (ban a handle, remove a message) are manual SQL for now.

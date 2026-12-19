@@ -10,6 +10,7 @@ import { mailer } from "./mailer";
 import { AuthError, sessionFromRequest, type User } from "./auth";
 import { eitherBlocked } from "./safety";
 import { notifyUser, onlineHere } from "./realtime";
+import { pushUser } from "./push";
 import { HttpError, loadSeats, startGame, viewFor, withGame, type GameRow, type SeatRow } from "./games";
 
 const APP_URL = () => process.env.APP_URL ?? "http://localhost:5173";
@@ -102,6 +103,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
       }
       await pool.query("insert into friendships (a, b) values ($1, $2) on conflict do nothing", [me.id, u.id]);
       await notifyUser(u.id, "friends");
+      await pushUser(u.id, { kind: "friends", title: "Friend request", body: `${me.name} (@${me.handle}) wants to be friends` }).catch(() => {});
       const { rows: [f] } = await pool.query("select status from friendships where a = $1 and b = $2", [me.id, u.id]);
       return { status: f.status };
     });
@@ -167,6 +169,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
         return { g, pick };
       });
       await notifyUser(to.id, "invite");
+      await pushUser(to.id, { kind: "invite", game: out.g.id, title: "Game invitation", body: `${me.name} invited you to play ${out.pick.label} in "${out.g.name}"` }).catch(() => {});
       if (to.email && to.notify) await mailer.send({ to: to.email, subject: `${me.name} invited you to "${out.g.name}"`,
         text: `${me.name} (@${me.handle}) invited you to play ${out.pick.label} in "${out.g.name}".\n\nOpen Iron Tide to accept: ${APP_URL()}/?game=${out.g.id}` }).catch(() => {});
       return { ok: true, group: out.pick.index };
@@ -268,6 +271,7 @@ async function createLobby(me: User, b: { name: string; players: number; hostGro
     if (grp >= groups.length) continue;
     await pool.query("insert into game_invites (game_id, from_user, to_user, grp) values ($1,$2,$3,$4) on conflict do nothing", [id, me.id, friend, grp]);
     await notifyUser(friend, "invite");
+    await pushUser(friend, { kind: "invite", game: id, title: "Game invitation", body: `${me.name} invited you to "${b.name}"` }).catch(() => {});
   }
   return { id, inviteCode: code, groups };
 }

@@ -28,7 +28,7 @@ final class GameStore {
         didSet { if paused { botTask?.cancel() } else { scheduleBot() } }
     }
 
-    /// Online play (Game Center). Created once; people who only play solo never trigger its sign-in.
+    /// Online play (the Iron Tide server). Created once; people who only play solo are never asked to sign in.
     @ObservationIgnored let online = OnlineService()
     @ObservationIgnored private let engine = EngineHost()
     @ObservationIgnored private var botTask: Task<Void, Never>?
@@ -115,10 +115,11 @@ final class GameStore {
         ready = true
         game = view.game
         if let f = view.finished { profile.add(f) }
+        if let t = view.telemetry { online.uploadSolo(t) }
         if view.game == nil { atHome = true }
         online.sync(view.game?.online)
         if view.replay?.replay.key != replay?.replay.key { replay = view.replay }
-        // an online match lives in Game Center and never sends a save, so the solo save is left alone
+        // an online game lives on the server and never sends a save, so the solo save is left alone
         if let save = view.save { try? save.write(to: Self.saveURL, atomically: true, encoding: .utf8); soloSaved = !save.isEmpty }
         if let t = view.toast {
             toast = t
@@ -141,8 +142,9 @@ final class GameStore {
 
     func goHome() { atHome = true }
 
-    /// Back into the saved solo war. An online match may have replaced it in the engine, so it is loaded again from the save.
+    /// Back into the saved solo war. An online game may have replaced it in the engine, so it is loaded again from the save.
     func resumeSolo() {
+        online.closed()
         atHome = false
         if game == nil || game?.online != nil { load() }
     }

@@ -229,4 +229,18 @@ export const MIGRATIONS: Migration[] = [
         primary key (game_id, request_id)
       );`,
   },
+  {
+    id: 7,
+    name: "push devices",
+    sql: `
+      create table devices (
+        token text primary key,
+        user_id uuid not null references users(id) on delete cascade,
+        session_id uuid references sessions(id) on delete cascade, -- signing out of that session forgets the device
+        env text not null default 'production',
+        created_at timestamptz not null default now(),
+        last_seen timestamptz not null default now()
+      );
+      create index devices_user_idx on devices(user_id);`,
+  },
 ];
