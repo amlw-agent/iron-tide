@@ -201,6 +201,28 @@ final class OnlineTests: XCTestCase {
         XCTAssertNil(buy.body["expect"])
     }
 
+    /// The offline banner and toast say what is waiting (the bridge's words, shared with the web offline bar).
+    @MainActor func testOfflineWordsFollowTheQueue() async throws {
+        XCTAssertEqual(OnlineService.offlineNote(nil), "You're offline. Reconnect, then tap Retry.")
+        XCTAssertEqual(OnlineService.offlineNote(.init(title: "You're offline.", body: "Your undo may not have reached the server.")),
+                       "You're offline. Your undo may not have reached the server.")
+        let engine = EngineHost()
+        let state = try XCTUnwrap(engine.debugNewGameState(seed: 7))
+        let view = """
+        {"id":"g1","name":"Test","status":"active","version":1,"winner":null,"deadline":null,"mine":["J","G"],"canUndo":false,
+         "config":{"turnHours":24,"groups":[["J","G"],["B","A","R"]]},"seats":[],"state":\(state)}
+        """
+        let exp = expectation(description: "views")
+        engine.send(["kind": "serverView", "view": view], failed: nil) { vm in
+            XCTAssertTrue(vm.game?.online?.offline?.body.hasPrefix("Nothing is waiting") ?? false) // nothing queued: no "move wasn't sent"
+        }
+        engine.send(["kind": "chatSend", "text": "hello", "channel": "all"], failed: nil) { vm in
+            XCTAssertTrue(vm.game?.online?.offline?.body.hasPrefix("Your message may not have reached the server") ?? false)
+            exp.fulfill()
+        }
+        await fulfillment(of: [exp], timeout: 10)
+    }
+
     func testAdvanceTapGateDropsADoubleTapButNotRepeatBuys() {
         var gate = AdvanceTapGate()
         let t = Date(timeIntervalSince1970: 1_000)

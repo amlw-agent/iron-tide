@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apply, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 import { api, ApiError, NetworkError } from "./api";
 import { clearGameOutboxes, loadOutbox, saveOutbox, type StoredOrder } from "./outboxStore";
+import { firstUnsent, offlineText } from "./offlineText";
 import { connected, watchGame, watchStatus, watchUser } from "./live";
 import { seatAuthor, type ChatSafety } from "./safety";
 import type { GameApi, RemoteInfo, Session, Controller } from "./store";
@@ -176,6 +177,6 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   const gameApi: GameApi = { session, act, undo, quit: onExit, toast, say, setController: () => {}, isBot: false };
   // Report and block: only another human player's seat (never yours, the CPU's or an empty one)
   const safety: ChatSafety | undefined = view ? { gameId: id, authorOf: (p) => seatAuthor(view.seats, view.mine, p), reload } : undefined;
-  const remote: RemoteInfo = { mine: view?.mine ?? [], names, deadline: view?.deadline ?? null, inviteCode: view?.inviteCode, onExit, pending, advancing, live, offline: offline ? { retry } : null, safety };
+  const remote: RemoteInfo = { mine: view?.mine ?? [], names, deadline: view?.deadline ?? null, inviteCode: view?.inviteCode, onExit, pending, advancing, live, offline: offline ? { retry, ...offlineText(firstUnsent(outbox.current[0]), outbox.current.length) } : null, safety };
   return { api: gameApi, remote, view, reload };
 }

@@ -477,7 +477,10 @@ struct OnlineBanner: View {
         HStack(spacing: 8) {
             Image(systemName: "person.2.wave.2").font(.caption)
             TimelineView(.periodic(from: .now, by: 1)) { tl in
-                if let s = finalSeconds(tl.date) {
+                if store.online.sendFailed {
+                    // what is waiting, so Retry is understood (same words as the web offline bar)
+                    Text(OnlineService.offlineNote(online.offline)).font(.caption).lineLimit(compact ? 1 : 2).minimumScaleFactor(0.85)
+                } else if let s = finalSeconds(tl.date) {
                     Text(finalMinute(s)).font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(Theme.warn).lineLimit(1)
                 } else {
                     Text(text).font(.caption).lineLimit(compact ? 1 : 2).minimumScaleFactor(0.85)

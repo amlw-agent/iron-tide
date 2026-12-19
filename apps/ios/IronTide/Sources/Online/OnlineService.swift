@@ -581,7 +581,7 @@ final class OnlineService: NSObject {
                 inFlight = nil
                 sendFailed = true
                 store?.send(["kind": "serverOffline"]) // the advance buttons work again; the move stays queued for Retry
-                store?.show("You're offline. Your move wasn't sent: reconnect, then tap Retry.") // same words as the web offline bar
+                store?.show(Self.offlineNote(vm.offline)) // same words as the web offline bar
             } catch {
                 inFlight = nil
                 store?.send(["kind": "serverFailed", "message": error.localizedDescription])
@@ -598,6 +598,12 @@ final class OnlineService: NSObject {
         var body: [String: Any] = ["action": action, "requestId": next.requestId]
         if let e = next.expect, let expect = try? JSONSerialization.jsonObject(with: Data(e.utf8)) { body["expect"] = expect }
         return ("/games/\(game)/action", body)
+    }
+
+    /// The offline toast: the bridge's words for what is waiting (undo, message or moves), or a plain line from an older bundle.
+    nonisolated static func offlineNote(_ o: OnlineVM.Offline?) -> String {
+        guard let o else { return "You're offline. Reconnect, then tap Retry." }
+        return "\(o.title) \(o.body)"
     }
 
     func retry() {

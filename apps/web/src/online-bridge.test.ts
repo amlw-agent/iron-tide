@@ -157,6 +157,27 @@ describe("online advances through the bridge: a double tap moves on once", () =>
     expect(v.game.online.outbox.filter((x: any) => JSON.parse(x.action).type === "buy")).toHaveLength(3);
   });
 
+  it("gives the app the offline words for what is queued (undo, moves, nothing)", () => {
+    let v = send({ kind: "serverView", view: viewOf(start, ["J", "G"]) });
+    expect(v.game.online.offline.body).toMatch(/^Nothing is waiting to be sent/);
+    v = send({ kind: "buy", unit: "infantry" });
+    expect(v.game.online.offline.body).toMatch(/^Your move may not have reached the server/);
+    v = send({ kind: "buy", unit: "infantry" });
+    expect(v.game.online.offline.body).toMatch(/^Your last 2 orders may not have reached/);
+    // the server takes both; then the player undoes
+    const s2 = apply(apply(start, { type: "buy", unit: "infantry", n: 1 }), { type: "buy", unit: "infantry", n: 1 });
+    send({ kind: "serverView", view: viewOf(s2, ["J", "G"], 3, { canUndo: true }), ack: 2 });
+    v = send({ kind: "undo" });
+    expect(v.game.online.outbox[0].kind).toBe("undo");
+    expect(v.game.online.offline).toEqual({ title: "You're offline.", body: "Your undo may not have reached the server. Retry sends it again; it is undone only once." });
+  });
+
+  it("the iOS unit test's sequence: a chat message queued with no seats listed (OnlineTests.testOfflineWordsFollowTheQueue)", () => {
+    send({ kind: "serverView", view: { ...viewOf(newGame(7), ["J", "G"]), seats: [] } });
+    const v = send({ kind: "chatSend", text: "hello", channel: "all" });
+    expect(v.game.online.offline.body).toMatch(/^Your message may not have reached the server/);
+  });
+
   it("repeat buys are never held back", () => {
     send({ kind: "serverView", view: viewOf(start, ["J", "G"]) });
     let v: any;

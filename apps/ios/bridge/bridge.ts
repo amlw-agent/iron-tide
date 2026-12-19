@@ -17,6 +17,7 @@ import { powerColors } from "../../../packages/design/src/tokens";
 import { freshBattleScene, markPlayed, type Replay } from "../../web/src/combat3d/replay";
 import { buildScene2D, type Scene2D } from "../../web/src/battle2d/scene2d";
 import { cancelSelection, coachState, tapRefusal, turnKey } from "../../web/src/selection";
+import { firstUnsent, offlineText } from "../../web/src/offlineText";
 
 /** "remote" is a power another player (or the server's CPU) runs: this device only watches it. */
 type Controller = "human" | "bot" | "remote";
@@ -352,6 +353,8 @@ function onlineView(o: Online) {
     // a phase advance is on its way: advance buttons say "Waiting for server" and ignore taps; the app asks again
     // (kind "refresh") after advanceWait ms so the buttons come back even if no answer arrives
     advancing: advanceWait(o) > 0, advanceWait: advanceWait(o) || null,
+    // what the banner and the toast say if the queue can't reach the server (same words as the web offline bar)
+    offline: offlineText(firstUnsent(o.outbox[0]), o.outbox.length),
     roster: POWERS.map((p) => { const st = seatOf(p); const human = st?.kind === "human"; return { power: p, name: RULES.factions[p].name, player: human ? seatName(st) ?? "Player" : "CPU", you: v.mine.includes(p), cpu: !human, joined: human }; }),
   };
 }
