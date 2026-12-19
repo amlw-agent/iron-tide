@@ -5,6 +5,7 @@ import { api, ApiError, getToken, setTokens, type SignedIn } from "./api";
 import { SuspendedScreen, type Provers } from "./Suspended";
 import type { Method } from "./suspendedFlow";
 import { BlockedPlayers } from "./Blocked";
+import { clearOutboxes } from "./outboxStore";
 import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
 import { SoloShareSwitch, useSoloChoice } from "./SoloSharing";
@@ -54,8 +55,9 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
   // Set when the server refuses sign-in because the account is suspended (403 with suspended: true).
   const [suspended, setSuspended] = useState<Method | null>(null);
 
-  // A new account saw the agreement line on this screen, so it does not get the existing-player notice.
-  const finish = async (r: SignInResult) => { setTokens(r); if (r.created) markCommunitySeen(r.user.id); await uploadLocalProfile(); onDone(r.user); };
+  // A new account saw the agreement line on this screen, so it does not get the existing-player notice. Another account
+  // in this tab never sees (or sends) the orders a previous one left unsent (#197).
+  const finish = async (r: SignInResult) => { clearOutboxes(r.user.id); setTokens(r); if (r.created) markCommunitySeen(r.user.id); await uploadLocalProfile(); onDone(r.user); };
   const run = async (f: () => Promise<void>, method?: Method) => {
     setErr(""); setBusy(true);
     try { await f(); }
