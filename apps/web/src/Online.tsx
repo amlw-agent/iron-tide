@@ -7,6 +7,7 @@ import { watchUser } from "./live";
 import { useRemoteGame, type GameView } from "./remote";
 import { Game, App as LocalApp } from "./App";
 import { powerColor } from "./MapView";
+import { SafetyButtons } from "./OpenGameSafety";
 
 interface Summary { id: string; name: string; status: string; turn_deadline: string | null; active: string | null; round: string | null; mine: PowerId[]; winner: string | null }
 
@@ -138,6 +139,7 @@ function OpenLobbies({ open }: { open: (id: string) => void }) {
       <div key={l.id} className="grow open-lobby">
         <b>{l.name}</b>
         <span>{l.players} players · {turnTime(l.turnHours)} per turn · Research {l.toggles.research === false ? "off" : "on"}{l.host.handle ? ` · hosted by @${l.host.handle}` : ""}</span>
+        <SafetyButtons target={{ id: l.id, name: l.name, hostHandle: l.host.handle }} onBlocked={() => void load()} />
         <div className="ol-sides">{l.groups.map((g) => (
           <div key={g.index} className="ol-side"><span className="dots">{g.powers.map((p) => <i key={p} style={{ background: powerColor(p) }} />)}</span>
             <span>{g.label}</span>
@@ -158,6 +160,7 @@ function OnlineGame({ id, onExit }: { id: string; onExit: () => void }) {
 
 function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise<void>; onExit: () => void }) {
   const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
   const { friends } = useFriends();
   const link = `${location.origin}/?join=${view.inviteCode}`;
   const groups: PowerId[][] = view.config.groups ?? POWERS.map((p) => [p]); // older games: one seat per power
@@ -166,6 +169,7 @@ function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise
   const holder = (powers: PowerId[]) => view.seats.find((s) => powers.includes(s.power) && s.kind === "human");
   const seated = new Set(view.seats.map((s) => s.userId).filter(Boolean));
   const openGroups = groups.map((g, i) => ({ g, i })).filter(({ g }) => !holder(g));
+  const host = view.seats.find((s) => s.userId && s.userId === view.hostId);
   return <div className="setup wide">
     <h1>{view.name}</h1>
     <p className="sub">Waiting for players · {groups.length} players · {view.config.turnHours >= 1 ? `${view.config.turnHours}h` : `${Math.round(view.config.turnHours * 60)}m`} per turn · Research {view.config.toggles.research === false ? "off" : "on"} · {view.config.public ? "Public" : "Invite only"}</p>
@@ -182,6 +186,9 @@ function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise
           <button onClick={() => call("/invites", { userId: f.id })}>Invite</button></div>))}
     </div>}
     {err && <div className="formerr">{err}</div>}
+    {!isHost && host && <div className="row"><span className="note">Something wrong with this game or its host?</span>
+      <SafetyButtons target={{ id: view.id, name: view.name, hostHandle: host.handle ?? null }} onBlocked={() => setNote("Blocked. You're still in this game; leave it if you'd rather not play.")} /></div>}
+    {note && <p className="note" role="status">{note}</p>}
     <div className="row">
       {isHost && <button className="primary big" onClick={() => call("/start-now")}>{openGroups.length ? "Start now (CPU plays empty seats)" : "Start game"}</button>}
       <button onClick={async () => { await call("/leave"); onExit(); }}>{isHost ? "Cancel game" : "Leave"}</button>

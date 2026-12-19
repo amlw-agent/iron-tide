@@ -41,6 +41,8 @@ struct OpenLobby: Decodable, Sendable, Identifiable, Equatable {
     let groups: [Side]
 }
 struct BlockedPlayer: Decodable, Sendable, Identifiable, Equatable { let id, handle, name: String }
+/// The answer to a report from Open games or the lobby (`duplicate`: this player already reported it).
+struct ReportAnswer: Decodable, Sendable { let ok: Bool?; let duplicate: Bool? }
 
 private struct MeResponse: Decodable { let user: Account }
 private struct IdResponse: Decodable { let id: String }
@@ -387,6 +389,25 @@ final class OnlineService: NSObject {
         guard let id = current else { return "Open the game first." }
         do { _ = try await api.post("/games/\(id)/report", ["messageId": messageId, "reason": reason]); return "Thanks. The report was sent to the moderator." }
         catch { return error.localizedDescription }
+    }
+
+    /// Reports a game from Open games or the lobby: its host's name, its name, or something else. Returns the line to show.
+    func reportGame(_ gameId: String, reason: ReportReason, note: String) async -> String {
+        do {
+            let r: ReportAnswer = try await api.call("POST", "/games/\(gameId)/report-name", Self.reportBody(reason: reason, note: note))
+            return SafetyText.reportResult(duplicate: r.duplicate == true)
+        } catch { return error.localizedDescription }
+    }
+    nonisolated static func reportBody(reason: ReportReason, note: String) -> [String: Any] {
+        let n = String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(SafetyText.noteLimit))
+        return n.isEmpty ? ["reason": reason.rawValue] : ["reason": reason.rawValue, "note": n]
+    }
+    /// Blocks the host of a game (Open games or the lobby): their games leave Open games and Find a game, as with any block.
+    func blockHost(of gameId: String) {
+        Task {
+            do { _ = try await api.post("/blocks", ["game": gameId]); store?.show("Blocked."); refresh(); loadOpenLobbies() }
+            catch { store?.show(error.localizedDescription) }
+        }
     }
 
     // MARK: - Opening a game
