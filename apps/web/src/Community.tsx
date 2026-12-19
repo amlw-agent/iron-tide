@@ -1,7 +1,8 @@
 // Community rules on the web: the line under the sign-in buttons, the About links, and the one-time notice for players
 // who signed in before the rules existed (or before the current version). iOS counterpart: CommunityViews.swift.
 // The rules themselves are docs/COMMUNITY.md, served at /community; the version and links come from the engine.
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { useModal } from "./a11y/modal";
 import { COMMUNITY_URL, COMMUNITY_VERSION, PRIVACY_URL, REPORT_EMAIL, SIGN_IN_AGREEMENT } from "@game/engine";
 
 /** Storage key for the rules version this account has been shown on this browser. */
@@ -34,34 +35,10 @@ export function SignInAgreement() {
   return <p className="agree">{before}<CommunityLink />{middle}<PrivacyLink />{after}</p>;
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/** Modal dialog behaviour: focus moves in, Tab stays inside, Escape closes, focus goes back to where it was. */
-export function useModal(box: React.RefObject<HTMLElement | null>, onClose: () => void) {
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    const el = box.current;
-    (el?.querySelector<HTMLElement>("[data-autofocus]") ?? el?.querySelector<HTMLElement>(FOCUSABLE) ?? el)?.focus();
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); close.current(); return; }
-      if (e.key !== "Tab" || !el) return;
-      const f = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE));
-      if (!f.length) { e.preventDefault(); return; }
-      const first = f[0]!, last = f[f.length - 1]!;
-      if (e.shiftKey && (document.activeElement === first || !el.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && (document.activeElement === last || !el.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
-    };
-    document.addEventListener("keydown", key, true);
-    return () => { document.removeEventListener("keydown", key, true); if (before?.isConnected) before.focus(); };
-  }, [box]);
-}
-
 /** The one-time "We've added Community rules" notice. Notice only: OK (or Escape) dismisses it and nothing is sent. */
 export function CommunityNotice({ onClose }: { onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
-  useModal(box, onClose);
+  useModal(box, { onEscape: onClose }); // #183: focus in and trapped, page behind inert, Escape dismisses, focus returns
   return (
     <div className="rmodal" onClick={onClose}>
       <div ref={box} className="rbox commnotice" role="dialog" aria-modal="true" aria-labelledby="commnotice-title" aria-describedby="commnotice-body"

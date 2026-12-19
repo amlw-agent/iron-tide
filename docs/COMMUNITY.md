@@ -23,17 +23,29 @@ tolerance for objectionable content and abusive players.
 
 - Chat messages with language from our word filter are refused (you are asked to reword them), and any such words that
   reach a screen are starred out.
-- Every report is stored and emailed to our moderator, with the message, the game and your reason.
-- Blocking a player hides their chat from you on every device, ends any friendship, stops them finding you by handle or
-  sending you friend requests, and keeps either of you from joining a game the other hosts.
+- Every report is stored and emailed to our moderator, with what you reported, the game and your reason. You can
+  report a chat message, and in Open games or a lobby the host's name, the game's name or something else about the game.
+  A report hides or changes nothing by itself: a moderator reads it and decides.
+- A moderator can remove a single chat message: everyone then sees "[message removed by a moderator]" in its place.
+- A moderator can show a neutral name (such as "Player 4821") in place of an offensive name, handle or game name. The
+  player is told in Account and can choose a new name that passes the word filter.
+- A moderator can suspend an account. A suspended player can't sign in or play, and can delete their account from the
+  sign-in screen.
+- Blocking a player hides their chat from you on every device, ends any friendship, stops either of you finding the
+  other by handle or sending friend requests or invites, and keeps either of you from joining a game the other hosts,
+  including through Find a game. You could still meet in a game someone else hosts.
 
 ## Report or block a player
 
 - **iPhone and iPad:** in a game's chat, touch and hold a message, then choose **Report message** or **Block**. The
   **Safety** button at the top of the chat blocks anyone in the game, even before they say anything, and lists the
   players you have blocked.
-- **Web:** there is no Report or Block button in the web chat yet. Email moderation@irontide1942.com with the game's
-  name, the player's handle and what happened.
+- **Web:** in a game's chat, use the actions button on another player's message (or focus the message and press Enter
+  or Space), then choose **Report message** or **Block**. You can block a player there once they have written in the
+  chat. **Blocked players** in Account lists the players you have blocked, with **Unblock**.
+- **Open games and lobbies (iPhone, iPad and web):** **Report** reports the host's name, the game's name or something
+  else about the game, and **Block host** blocks the host.
+- **iPhone and iPad:** **Account > Blocked players** also lists the players you have blocked.
 - **Anywhere:** email moderation@irontide1942.com to report a player or something you saw.
 
 ## Contact
