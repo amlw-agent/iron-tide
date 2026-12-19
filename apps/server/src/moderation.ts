@@ -235,7 +235,7 @@ async function messageCmd(hide: boolean, pos: string[], opt: Record<string, stri
   try {
     const r = await (hide ? hideMessage : unhideMessage)(gameId, Number(msg), { reason, operator, reportId });
     out(hide
-      ? `Hid message ${msg} in game ${gameId.toLowerCase()} (moderation action #${r.actionId}, ${reason}). Every player now sees "[message removed by a moderator]"; game version ${r.version}.`
+      ? `Hid message ${msg} in game ${gameId.toLowerCase()} (moderation action #${r.actionId}, ${reason}). Players see "[message removed by a moderator]" when their game next refreshes (open games are told now; a device with moves stuck offline keeps the old text until it reconnects and its moves are answered); game version ${r.version}.`
       : `Restored message ${msg} in game ${gameId.toLowerCase()} (moderation action #${r.actionId}, ${reason}); game version ${r.version}.`);
     if (hide && reportId !== undefined) out(`Report #${reportId} marked actioned.`);
     return 0;

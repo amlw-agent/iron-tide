@@ -151,7 +151,7 @@ run where someone already has access to the Railway project, so it adds no new w
 | `unban <handle\|userId>` | lift the ban; they can sign in to the same account again |
 | `list-bans [--all]` | bans in force (or all, with lifted and expired ones) |
 | `delete-account <handle\|userId> (--confirm-email <address> \| --no-email-check)` | delete an account on the player's emailed request (below); any ban stays |
-| `hide-message <gameId> <messageId> --reason <category> [--report <id>] [--operator <name>]` | remove one chat message from every player's view (below); `--report` also marks that report actioned |
+| `hide-message <gameId> <messageId> --reason <category> [--report <id>] [--operator <name>]` | remove one chat message from every player's view, from their next refresh (below); `--report` also marks that report actioned |
 | `unhide-message <gameId> <messageId> [--reason <category>] [--report <id>] [--operator <name>]` | put a hidden message back, while its original is still kept |
 | `list-hidden [--all]` | hidden messages, ids and dates only (read-only) |
 | `show-hidden <gameId> <messageId>` | one hidden message with its original, for an appeal or a rollback (read-only) |
@@ -242,6 +242,18 @@ message can't be reported again.
   timer drops originals hidden more than `MODERATION_RETENTION_DAYS` (default 90) days ago, leaving the row (ids,
   sender power, channel, dates) with no text; it logs only a count. A purged message can no longer be restored. While
   the purge is off, originals stay until it is turned on.
+- **When it leaves each screen.** The server stops serving the text at once. Each device drops it on its next refresh
+  of the game, which normally follows the live event straight away. What was measured (synthetic tests with a mock
+  transport, `chat-moderation.test.ts` and `apps/web/src/moderation-remote.test.ts`):
+  - A device with nothing in flight: on the live event (or, with the socket down, the next 15 s poll on the web).
+  - A device whose move is in flight: when that move is answered, if the answer already includes the hide. If the
+    move reached the server before the hide, the web re-checks after the answer; the iOS app does not yet (it drops a
+    live event that arrives while a move is in flight), so there the text stays until the next game event or until the
+    game is reopened.
+  - A device whose move is **stalled or offline**: the original text **stays on that device** until it reconnects and
+    its queue is acknowledged (iOS: after the player taps Retry; web: the next poll or live event after it is back
+    online). It is never sent again from the server, and other connected devices show the placeholder on their next
+    refresh. Pushes already delivered to a phone can't be recalled.
 - Moves are not refused because of a hide. Neither app pins a move to a game version (web sends `{action}`, iOS
   `{action, requestId}`), so the version bump can't make the server refuse one. A caller that does send `version` and
   gets "The game has moved on; refreshing" fetches the game and sends the move again; a retry with the same

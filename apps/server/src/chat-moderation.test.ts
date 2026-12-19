@@ -271,6 +271,174 @@ describe("a hide racing a player's move", () => {
   });
 });
 
+describe("iOS: a hide while A's queued move is on a slow or broken connection", () => {
+  // The real bridge (apps/ios/bridge/bridge.ts, what the app runs) and the real server, joined by a model of
+  // OnlineService.swift's queue (sync / retry / gameChanged / reload, lines cited below) over a mock transport.
+  // The path is not a literal so the server's typecheck doesn't pull the bridge into its program.
+  const bridgePath = new URL("../../ios/bridge/bridge.ts", import.meta.url).href;
+  let dispatch: (json: string) => string;
+  beforeAll(async () => { dispatch = (await import(/* @vite-ignore */ bridgePath)).dispatch; });
+  const send = (e: object) => JSON.parse(dispatch(JSON.stringify(e)));
+
+  /** Mock transport: "ok", "down" (fails before the server), or a gate that holds the move until delivered and answered. */
+  function transport(log: string[]) {
+    let mode: "ok" | "down" = "ok";
+    let gate: { toServer: Promise<void>; toClient: Promise<boolean>; served: () => void } | null = null;
+    const offline = () => Object.assign(new Error("Can't reach the Iron Tide server. Check your connection."), { status: 0 });
+    return {
+      set mode(m: "ok" | "down") { mode = m; log.push(`net ${m}`); },
+      hold() {
+        let deliver!: () => void, answer!: (lose: boolean) => void, served!: () => void;
+        const servedP = new Promise<void>((r) => (served = r));
+        gate = { toServer: new Promise((r) => (deliver = r)), toClient: new Promise((r) => (answer = r)), served };
+        return { deliver: async () => { deliver(); await servedP; }, answer: () => answer(false), drop: () => answer(true) };
+      },
+      async request(method: "GET" | "POST", url: string, token: string, body?: object) {
+        if (mode === "down") { log.push(`${method} ${url} failed: offline`); throw offline(); }
+        const g = method === "POST" ? gate : null;
+        if (g) { gate = null; await g.toServer; }
+        const r = await call(method, url, token, body);
+        if (g) { g.served(); if (await g.toClient) { log.push(`${method} answer lost`); throw offline(); } }
+        if (r.status !== 200) throw Object.assign(new Error(r.body.error), { status: r.status });
+        return r.body;
+      },
+    };
+  }
+
+  /** OnlineService.swift, the parts that send moves and take views. */
+  function iosClient(gameId: string, token: string, net: ReturnType<typeof transport>, log: string[]) {
+    const c = {
+      inFlight: null as number | null, sendFailed: false, toasts: [] as string[], version: -1,
+      vm: () => send({ kind: "noop" }).game?.online,
+      // show(_:id:ack:reveal:) (OnlineService.swift 377): remember the version, hand the view to the bridge, then sync.
+      show(view: any, ack: number) { c.version = view.version; send({ kind: "serverView", view, ack }); log.push(`view v${view.version} ack ${ack}`); void c.sync(); },
+      // load / reload (365-375)
+      async reload() { try { c.show(await net.request("GET", `/games/${gameId}`, token), 0); } catch (e: any) { c.toasts.push(e.message); } },
+      // gameChanged (393-397): ignored while a move is in flight
+      gameChanged(v: number) { if (v === c.version) return; if (c.inFlight !== null) { log.push(`live v${v} ignored (in flight)`); return; } void c.reload(); },
+      // sync (412-438): one move at a time, in order, with its requestId
+      async sync() {
+        const o = c.vm();
+        const next = o?.outbox?.[0];
+        if (c.inFlight !== null || c.sendFailed || !next) return;
+        c.inFlight = next.seq;
+        try {
+          const view = await net.request("POST", `/games/${gameId}/action`, token, { action: JSON.parse(next.action), requestId: next.requestId });
+          c.inFlight = null;
+          c.show(view, next.seq);
+        } catch (e: any) {
+          c.inFlight = null;
+          if (e.status === 0) { c.sendFailed = true; c.toasts.push(e.message); log.push("send failed: Retry shown"); }
+          else { send({ kind: "serverFailed", message: e.message }); c.toasts.push(e.message); void c.reload(); }
+        }
+      },
+      // retry (441-444): the Retry button in the game banner
+      retry() { c.sendFailed = false; log.push("Retry tapped"); return c.sync(); },
+    };
+    return c;
+  }
+
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5)); };
+  async function setup(tag: string) {
+    const g = (await call("POST", "/games", ann.accessToken, { name: `iOS ${tag}`, power: "J", toggles: { research: false }, seats: { G: "bot", R: "bot" } })).body;
+    await call("POST", "/games/join", ben.accessToken, { code: g.inviteCode, power: "B" });
+    await call("POST", "/games/join", cy.accessToken, { code: g.inviteCode, power: "A" });
+    await call("POST", `/games/${g.id}/start`, ann.accessToken);
+    const m = (await call("POST", `/games/${g.id}/action`, ben.accessToken, { action: { type: "chat", from: "B", channel: "all", text: "zebra-ios" } })).body.state.chat.at(-1);
+    const log: string[] = [];
+    const net = transport(log);
+    send({ kind: "quit" });
+    const a = iosClient(g.id, ann.accessToken, net, log);
+    await a.reload();
+    await settle();
+    const seen = () => { const v = send({ kind: "noop" }).game; return { chat: v.chat.messages.map((x: any) => x.text), queued: v.online.outbox.length, sending: v.online.sending }; };
+    const reserve = async () => (await pool.query("select jsonb_array_length(state->'reserve'->'J') as n from games where id = $1", [g.id])).rows[0].n as number;
+    const applied = async (prefix: string) => (await pool.query("select count(*)::int as n from action_requests where game_id = $1 and request_id like $2", [g.id, `${prefix}%`])).rows[0].n as number;
+    return { id: g.id as string, m, log, net, a, seen, reserve, applied };
+  }
+
+  it("slow line: the placeholder shows when the queued move is answered", async () => {
+    const t = await setup("slow");
+    expect(t.seen()).toEqual({ chat: ["zebra-ios"], queued: 0, sending: false });
+    const line = t.net.hold();
+    send({ kind: "buy", unit: "infantry" }); // the app then calls sync with the new view
+    void t.a.sync();
+    const r = await hideMessage(t.id, t.m.id, { reason: "spam", operator: "op-test" });
+    t.a.gameChanged(r.version); // the live event: ignored, the move is in flight
+    expect(t.seen()).toEqual({ chat: ["zebra-ios"], queued: 1, sending: true }); // what A sees while stalled
+    await line.deliver();
+    line.answer();
+    await settle();
+    expect(t.seen()).toEqual({ chat: [REMOVED_TEXT], queued: 0, sending: false });
+    expect(await t.reserve()).toBe(1);
+    expect(t.a.toasts).toEqual([]);
+    expect(t.log.filter((l) => !l.startsWith("net"))).toEqual(["view v" + (r.version - 1) + " ack 0", `live v${r.version} ignored (in flight)`, `view v${r.version + 1} ack 1`]);
+  });
+
+  it("slow line, move reaches the server before the hide: the old text stays until the next game event (gap)", async () => {
+    const t = await setup("late");
+    const line = t.net.hold();
+    send({ kind: "buy", unit: "infantry" });
+    void t.a.sync();
+    await line.deliver(); // the server applies the move ...
+    const r = await hideMessage(t.id, t.m.id, { reason: "spam", operator: "op-test" }); // ... then the operator hides
+    t.a.gameChanged(r.version); // ignored: in flight (OnlineService.gameChanged, 395)
+    line.answer(); // the answer predates the hide
+    await settle();
+    expect(t.seen()).toEqual({ chat: ["zebra-ios"], queued: 0, sending: false }); // nothing more arrives by itself
+    // the next game event (any move or message by anyone) brings it
+    await call("POST", `/games/${t.id}/action`, cy.accessToken, { action: { type: "chat", from: "A", channel: "all", text: "later" } });
+    t.a.gameChanged(r.version + 1);
+    await settle();
+    expect(t.seen().chat).toEqual([REMOVED_TEXT, "later"]);
+    expect(await t.reserve()).toBe(1);
+  });
+
+  it("answer lost, then offline: the old text stays until reconnect and Retry; the move is applied once", async () => {
+    const t = await setup("drop");
+    const line = t.net.hold();
+    send({ kind: "buy", unit: "infantry" });
+    void t.a.sync();
+    await line.deliver(); // the server applies the move ...
+    const r = await hideMessage(t.id, t.m.id, { reason: "spam", operator: "op-test" }); // ... then the operator hides
+    t.net.mode = "down";
+    line.drop(); // the answer is lost and the line goes down
+    await settle();
+    expect(t.seen()).toEqual({ chat: ["zebra-ios"], queued: 1, sending: true });
+    expect(t.a.sendFailed).toBe(true);
+    expect(t.a.toasts).toEqual(["Can't reach the Iron Tide server. Check your connection."]);
+    t.a.gameChanged(r.version); // a live event (or a reconnect's refresh) while still offline
+    await settle();
+    expect(t.seen().chat).toEqual(["zebra-ios"]);
+    t.net.mode = "ok";
+    t.a.gameChanged(r.version); // back online: the refresh arrives, but the queue isn't acknowledged, so the bridge keeps the local view
+    await settle();
+    expect(t.seen()).toEqual({ chat: ["zebra-ios"], queued: 1, sending: true });
+    await t.a.retry(); // the player taps Retry: the same requestId, which the server already applied
+    await settle();
+    expect(t.seen()).toEqual({ chat: [REMOVED_TEXT], queued: 0, sending: false });
+    expect(await t.reserve()).toBe(1); // at most once
+    expect(await t.applied("")).toBe(1);
+  });
+
+  it("offline before the move reached the server: Retry sends it once, then the placeholder shows", async () => {
+    const t = await setup("down");
+    t.net.mode = "down";
+    send({ kind: "buy", unit: "infantry" });
+    await t.a.sync();
+    expect(t.a.sendFailed).toBe(true);
+    await hideMessage(t.id, t.m.id, { reason: "spam", operator: "op-test" });
+    expect(t.seen()).toEqual({ chat: ["zebra-ios"], queued: 1, sending: true });
+    t.net.mode = "ok";
+    await t.a.retry();
+    await settle();
+    expect(t.seen()).toEqual({ chat: [REMOVED_TEXT], queued: 0, sending: false });
+    expect(await t.reserve()).toBe(1);
+    await t.a.retry(); // a second tap: nothing queued, nothing sent
+    expect(await t.reserve()).toBe(1);
+  });
+});
+
 describe("list-hidden and show-hidden (rollback and appeal)", () => {
   it("are read-only, show the original only in show-hidden, and drive the rollback", async () => {
     const t = await table("rollback");

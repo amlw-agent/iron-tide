@@ -11,7 +11,7 @@ import type { ChatMessage, GameState } from "@game/engine";
 import { pool } from "./db";
 import { withGame, type GameRow } from "./games";
 
-/** What every player sees in place of a hidden message. */
+/** What players see in place of a hidden message, from their next refresh of the game. */
 export const REMOVED_TEXT = "[message removed by a moderator]";
 /** A chat message as stored by the server: `removed` is only ever set by a moderator. */
 export type StoredMessage = ChatMessage & { removed?: true };
