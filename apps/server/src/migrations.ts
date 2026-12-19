@@ -197,7 +197,8 @@ export const MIGRATIONS: Migration[] = [
     id: 6,
     name: "gameplay analytics and idempotent actions",
     sql: `
-      -- Gameplay analytics: what was played, never who (a random analytics_id, no device data, no chat).
+      -- Gameplay analytics: what was played, under a random analytics_id (never a name, email or chat). Solo uploads also
+      -- keep the platform and app version, and a signed-out upload a random install id (the columns below).
       alter table users add column share_analytics boolean not null default true;
       create table analytics_games (
         id text primary key,                     -- online:<game id> | solo:<client id>
