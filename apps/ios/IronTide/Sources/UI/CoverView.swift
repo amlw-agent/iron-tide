@@ -10,6 +10,9 @@ struct CoverView: View {
     let home: String?
     let orderOwner: String?
     @Binding var sheet: GameView.Sheet?
+    /// RootView: something covers the game, so the status menu (war records, chat, settings) is not drawn (GameView.barCovered).
+    var barCovered = false
+    @State private var topRowSize: CGSize = .zero
     /// The player looked at the map during a full-screen phase.
     @State private var peekMap = false
     /// Orders and full details for the selected place, in a sheet.
@@ -45,7 +48,11 @@ struct CoverView: View {
                 }
 
                 VStack(spacing: 8) {
-                    topRow
+                    if barCovered && topRowSize != .zero {
+                        Color.clear.frame(width: topRowSize.width, height: topRowSize.height).accessibilityHidden(true).allowsHitTesting(false)
+                    } else {
+                        topRow.onGeometryChange(for: CGSize.self) { $0.size } action: { topRowSize = $0 }
+                    }
                     Spacer(minLength: 0)
                     if !fullScreen { mapExtras.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, prompting ? promptWidth + 8 : 0) }
                     CoverStrip(store: store, game: game, onOrders: { details = true })

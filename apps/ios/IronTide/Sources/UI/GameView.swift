@@ -5,6 +5,10 @@ import SwiftUI
 struct GameView: View {
     let store: GameStore
     let game: GameVM
+    /// RootView: the battle board, a battle scene or a dialog is over the game. The top bar's controls (and the rail's,
+    /// and the folded cover's status menu) are then not drawn: a same-size placeholder keeps the layout still.
+    var barCovered = false
+    @State private var barSize: CGSize = .zero
 
     @State private var barHeight: CGFloat = 56
     @State private var sheet: Sheet?
@@ -39,7 +43,7 @@ struct GameView: View {
     var body: some View {
         Group {
             // The foldable's small outer screen has a layout of its own.
-            if folded { CoverView(store: store, game: game, home: home, orderOwner: orderOwner, sheet: $sheet) } else { adaptive }
+            if folded { CoverView(store: store, game: game, home: home, orderOwner: orderOwner, sheet: $sheet, barCovered: barCovered) } else { adaptive }
         }
         .environment(\.activePower, game.header.active)
         .foldedState($folded)
@@ -131,10 +135,15 @@ struct GameView: View {
                 MapView(store: store, vm: game.map, covered: covered, focus: store.focus, home: home, orderOwner: orderOwner)
                     .ignoresSafeArea()
 
-                TopBar(store: store, game: game, compact: geo.size.width < 700, short: geo.size.height < 500, sheet: $sheet, panelHidden: wide ? $panelHidden : nil, railed: rail)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+                if barCovered && barSize != .zero {
+                    // the same place and size, nothing in it: VoiceOver can't reach a control that isn't there
+                    Color.clear.frame(width: barSize.width, height: barSize.height).accessibilityHidden(true).allowsHitTesting(false)
+                } else {
+                    TopBar(store: store, game: game, compact: geo.size.width < 700, short: geo.size.height < 500, sheet: $sheet, panelHidden: wide ? $panelHidden : nil, railed: rail)
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { barSize = $0; barHeight = $0.height }
+                }
 
-                if rail {
+                if rail && !barCovered { // an overlay on the trailing strip: leaving it out moves nothing
                     RailView(store: store, game: game, sheet: $sheet, panelHidden: $panelHidden)
                         .frame(width: safe.trailing)
                         .padding(.top, max(safe.top, 0) + 120)

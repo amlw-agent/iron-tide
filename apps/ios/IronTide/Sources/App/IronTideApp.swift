@@ -63,11 +63,16 @@ struct RootView: View {
                 // While the battle board or a battle scene covers the game, nothing behind it is reachable by VoiceOver on any
                 // layout (iPhone, iPad, the Duo open or folded with its cover strip and place card): `.isModal` alone does
                 // not keep VoiceOver out of the UIKit map and the cover's controls, so the game is hidden outright.
-                GameView(store: store, game: game)
+                let covered = Self.battleCoversGame(battle: game.battle != nil, replay: store.replay != nil)
+                    || GameView.dialogCoversGame(game, sharing: nil)
+                // The top bar's controls (and the folded cover's status menu) are not drawn at all while something covers
+                // the game: hiding them from VoiceOver had no effect on them (candidates 1 and 2), so they make room for a
+                // same-size, accessibility-hidden placeholder instead (orchestrator decision, reversible). Nothing moves.
+                let barCovered = covered || (store.online.communityNoticeDue && !store.online.askSignIn && store.replay == nil)
+                GameView(store: store, game: game, barCovered: barCovered)
                     // the first map takes a moment to build: keep "Setting up the war…" over it until it is up
                     .task { try? await Task.sleep(for: .milliseconds(120)); store.gameShown() }
-                    .accessibilityHidden(Self.battleCoversGame(battle: game.battle != nil, replay: store.replay != nil)
-                                         || GameView.dialogCoversGame(game, sharing: nil))
+                    .accessibilityHidden(covered)
                 // the game's research result and move-on confirmations ("Buy nothing this turn?"), beside the game so
                 // the game behind them can be hidden as above
                 GameView.dialogs(store: store, game: game).environment(\.activePower, game.header.active)
