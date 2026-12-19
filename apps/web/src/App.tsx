@@ -24,6 +24,7 @@ import { SoloSharePrompt, SoloShareReminder, SoloShareSwitch, useAwaitingAnswer,
 import { PIECE_W, PIECE_H } from "./pieces";
 import { Diary } from "./Diary";
 import { Rulebook } from "./Rulebook";
+import { CommunityLink, PrivacyLink, ReportEmailLink } from "./Community";
 import { Report as WarReport } from "./Report";
 import { LossLine, LuckLine } from "./BattleBoard";
 import { Chat } from "./Chat";
@@ -798,7 +799,6 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
 
 /** About / AI use disclosure. Keep the wording in step with AboutView.swift (iOS). */
 const ABOUT_EMAIL = "support@irontide1942.com";
-const PRIVACY_URL = "https://irontide1942.com/privacy";
 function AboutPanel({ onClose }: { onClose: () => void }) {
   // Modal (a11y/modal.ts): focus starts on the heading so a screen reader reads from the top; Escape closes; focus returns to the About button.
   const box = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null), headId = useId();
@@ -810,7 +810,8 @@ function AboutPanel({ onClose }: { onClose: () => void }) {
       <p>I built Iron Tide with Claude, an AI assistant made by Anthropic. I am a hobbyist war strategy gamer, and I have played video and board strategy games for more than 20 years, including Axis &amp; Allies, Stellaris, the Total War series, Age of Empires II and IV, and countless tabletop games.</p>
       <p>I used AI because I am one person making this in my spare time. I have put real thought and care into the mechanics and the balance, and I believe long-time players of tabletop grand strategy games will find it compelling.</p>
       <p>Feedback is welcome. Email me at <a href={`mailto:${ABOUT_EMAIL}`}>{ABOUT_EMAIL}</a>.</p>
-      <p>How Iron Tide handles your data: <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy policy</a>.</p>
+      <p>How Iron Tide handles your data: <PrivacyLink />.</p>
+      <p>Playing online with other people: <CommunityLink />. To report a player, email <ReportEmailLink />.</p>
       <p className="note" style={{ fontSize: 12, opacity: 0.7 }}>The games named above are my influences. Iron Tide is an original game and is not affiliated with them.</p>
       <button className="primary" onClick={onClose}>Close</button>
     </div>

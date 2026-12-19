@@ -122,6 +122,8 @@ final class OnlineService: NSObject {
     private(set) var sending = false
     /// Setting this shows the sign-in sheet; `afterSignIn` runs once it succeeds.
     var askSignIn = false
+    /// This account has not been shown the current community rules on this device: show the one-time notice.
+    private(set) var communityNoticeDue = false
 
     @ObservationIgnored weak var store: GameStore?
     @ObservationIgnored private let api = ServerClient.shared
@@ -190,6 +192,8 @@ final class OnlineService: NSObject {
     func completeSignIn(_ r: SignInResult) {
         api.setTokens(access: r.accessToken, refresh: r.refreshToken)
         askSignIn = false
+        // a new account saw the agreement line on the sign-in screen, so it doesn't get the existing-player notice
+        if r.created == true { markCommunitySeen(r.user.id) }
         didSignIn(r.user)
         uploadProfileOnce()
         let next = afterSignIn; afterSignIn = nil
@@ -199,6 +203,7 @@ final class OnlineService: NSObject {
     private func didSignIn(_ user: Account) {
         account = user
         signInNote = nil
+        communityNoticeDue = UserDefaults.standard.string(forKey: Self.communityKey(user.id)) != communityVersion
         UserDefaults.standard.set(true, forKey: "onlineUsed")
         live.start()
         refresh()
@@ -228,6 +233,7 @@ final class OnlineService: NSObject {
         live.stop()
         poller?.cancel()
         account = nil
+        communityNoticeDue = false
         rows = []; friends = []; incoming = []; outgoing = []; invites = []; blocked = []
         listLoaded = false
         lobby = nil
@@ -235,6 +241,20 @@ final class OnlineService: NSObject {
         launchChecked = true
         if store?.game?.online != nil { store?.send(["kind": "quit"]); store?.goHome() }
         sharing.flush()
+    }
+
+    // MARK: - Community rules notice (local only: it records that the notice was shown, not an acceptance)
+
+    /// UserDefaults key for the rules version this account has been shown on this device. Web: `communityKey` in Community.tsx.
+    static func communityKey(_ userId: String) -> String { "ironTide.communitySeen.\(userId)" }
+    private var communityVersion: String? { store?.rules.community.version }
+    private func markCommunitySeen(_ userId: String) {
+        guard let v = communityVersion else { return }
+        UserDefaults.standard.set(v, forKey: Self.communityKey(userId))
+    }
+    func dismissCommunityNotice() {
+        if let id = account?.id { markCommunitySeen(id) }
+        communityNoticeDue = false
     }
 
     func updateAccount(_ fields: [String: Any]) async throws {

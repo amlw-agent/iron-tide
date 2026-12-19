@@ -16,6 +16,8 @@ COPY --from=build /repo/apps/server/dist/server.mjs ./server.mjs
 COPY --from=build /repo/build/web ./web
 # the privacy policy page (/privacy) is rendered from this, the only copy
 COPY --from=build /repo/docs/PRIVACY.md ./PRIVACY.md
+# the community rules page (/community), likewise
+COPY --from=build /repo/docs/COMMUNITY.md ./COMMUNITY.md
 USER node
 EXPOSE 3001
 CMD ["node", "server.mjs"]

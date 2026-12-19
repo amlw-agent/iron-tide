@@ -1,5 +1,6 @@
 // Sign-in (Apple, Google, emailed code) and the account panel (handle, avatar, devices, delete) for online play.
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { markCommunitySeen, SignInAgreement } from "./Community";
 import { api, ApiError, getToken, setTokens, type SignedIn } from "./api";
 import { SuspendedScreen, type Provers } from "./Suspended";
 import type { Method } from "./suspendedFlow";
@@ -51,7 +52,8 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
   // Set when the server refuses sign-in because the account is suspended (403 with suspended: true).
   const [suspended, setSuspended] = useState<Method | null>(null);
 
-  const finish = async (r: SignInResult) => { setTokens(r); await uploadLocalProfile(); onDone(r.user); };
+  // A new account saw the agreement line on this screen, so it does not get the existing-player notice.
+  const finish = async (r: SignInResult) => { setTokens(r); if (r.created) markCommunitySeen(r.user.id); await uploadLocalProfile(); onDone(r.user); };
   const run = async (f: () => Promise<void>, method?: Method) => {
     setErr(""); setBusy(true);
     try { await f(); }
@@ -128,6 +130,7 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
       <button className="primary big" type="submit" disabled={busy || (step === "email" ? !email.includes("@") : code.length !== 6)}>{step === "email" ? "Email me a code" : "Sign in"}</button>
       {step === "code" && <button type="button" className="linkish" onClick={() => { setStep("email"); setCode(""); }}>Use a different email</button>}
     </form>
+    <SignInAgreement />
     <div className="row"><button onClick={onLocal}>Play locally (hotseat or vs bots)</button></div>
   </div>;
 }

@@ -119,6 +119,25 @@ describe("privacy policy page", () => {
       expect(r.body).toContain("<h1>Iron Tide privacy policy</h1>");
     }
   });
+  it("serves docs/COMMUNITY.md as a page at /community", async () => {
+    for (const url of ["/community", "/community/", "/api/community"]) {
+      const r = await app.inject({ method: "GET", url });
+      expect(r.statusCode).toBe(200);
+      expect(r.headers["content-type"]).toMatch(/^text\/html/);
+      expect(r.body).toContain("<title>Iron Tide community rules</title>");
+      expect(r.body).toContain("<h1>Iron Tide community rules</h1>");
+      expect(r.body).toContain('<a href="mailto:moderation@irontide1942.com">moderation@irontide1942.com</a>');
+      expect(r.body).toContain('<a href="mailto:support@irontide1942.com">support@irontide1942.com</a>');
+      expect(r.body).not.toMatch(/<script/i);
+    }
+  });
+  it("keeps the community rules' Version line in step with COMMUNITY_VERSION, with a Changes entry for it", async () => {
+    const { COMMUNITY_VERSION } = await import("@game/engine");
+    const { findDoc } = await import("./privacy");
+    const md = (await import("node:fs")).readFileSync(findDoc("COMMUNITY")!, "utf8");
+    expect(/^Version: (\S+)$/m.exec(md)?.[1]).toBe(COMMUNITY_VERSION);
+    expect(md.slice(md.indexOf("## Changes"))).toContain(`- ${COMMUNITY_VERSION}:`);
+  });
   it("renders the markdown it uses and escapes HTML", async () => {
     const { renderMarkdown } = await import("./privacy");
     const html = renderMarkdown("## Hi\n\n- **Bold** `code`\n  more\n\nMail a@b.com or see https://x.dev/p. <script>");
