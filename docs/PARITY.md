@@ -45,7 +45,8 @@ real drift: fix the platform, not the scenario.
 ## Player profile and war reports
 
 Both platforms keep a profile of finished wars on the device only (web `localStorage`, iOS `Documents/ironTide.profile.json`);
-the profile itself is not uploaded (a signed-in player's results are copied to the account once; see docs/PRIVACY.md). The home screen shows wins, losses, the record as
+the profile itself is not uploaded (a signed-in player's results are copied to the account once; see docs/PRIVACY.md). The home card's wording says which applies (web
+`profileWhere`, iOS `ProfileCard.whereKept`). The home screen shows wins, losses, the record as
 each alliance and each power, and the last five wars; the profile sits below the start buttons so games waiting for your
 move and one-tap Play stay first. A war's record and its report document come from shared code:
 
