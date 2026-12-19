@@ -41,9 +41,9 @@ and which outside services handle it.
   moderator]" in its place, on their next refresh of the game, and a chat notification for it that has not gone out yet
   is not sent. We keep the original text, the sender's power, the channel and the time, apart from the game, so the
   removal can be appealed and undone. We also record each removal and restore: the game and message number, a reason
-  category, the report it followed, the time and the moderator's name (never the message text). The original stays until
-  it is restored, or the game is deleted. A purge that would drop originals 90 days after the removal exists in the
-  server but is **off: it is not active and that period is not approved.** A device that is offline when a message is
+  category, the report it followed, the time and the moderator's name (never the message text). The original is deleted
+  90 days after the removal (after that the removal can no longer be undone), or earlier if the message is restored or
+  the game is deleted. A device that is offline when a message is
   removed keeps showing the old text until it reconnects and its unsent moves are answered.
 - **Notifications.** Turn and end-of-war notifications and emails contain the game's name, the round, the power whose turn
   it is or the winner (and how the war ended), and a link; turn emails also give the deadline, a reminder before it and a
@@ -186,12 +186,11 @@ data has no expiry date, and it is not removed when you delete your account.
   below).
 - Suspensions: kept after they end or are lifted, as a record of past moderation. If the suspended account is deleted,
   the suspension stays without the account id, handle or note, keeping the category, the dates, the report number and
-  the hashed sign-in ids, so the suspension still applies to those ids until it ends or is lifted. These have no deletion
-  step. A purge that would delete suspensions 90 days after they end or are lifted (with their hashed sign-in ids) exists
-  in the server but is **off: it is not active and that period is not approved.**
-- Removed chat messages: the original is kept until the message is restored or the game is deleted; the records of
-  removals and restores, and of neutral names from a moderator, have no deletion step (see "Removed messages" and
-  "Neutral names from a moderator"). The 90-day purge of originals is **not active and not approved.**
+  the hashed sign-in ids, so the suspension still applies to those ids until it ends or is lifted. A suspension is
+  deleted, with its hashed sign-in ids, 90 days after it ends or is lifted.
+- Removed chat messages: the original is deleted 90 days after the removal, or earlier if the message is restored or the
+  game is deleted; the records of removals and restores, and of neutral names from a moderator, have no deletion step
+  (see "Removed messages" and "Neutral names from a moderator").
 - Sign in with Apple token (once switched on): until you delete your account, when it is revoked and deleted. If Apple
   can't be reached at that moment, your account is still deleted and the encrypted token is kept, without any link to
   you, only so the server can retry the revocation. It is deleted once Apple confirms, or after about two hours of
@@ -317,3 +316,5 @@ This policy is published at https://irontide1942.com/privacy.
   the hashed one-use confirmations; the name appeal email; the community-rules notice and unsent web moves kept on the
   device. Says that the proposed 90-day purges of ended suspensions and of removed messages' originals are not active
   and not approved.
+- 2026-12-19 (0.3.0 external beta): The 90-day deletions are now switched on: a suspension is deleted 90 days after it
+  ends or is lifted, and a removed message's original 90 days after the removal.

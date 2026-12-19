@@ -1,6 +1,7 @@
 // Accounts: sign-in (Apple, Google, emailed code, legacy password), sessions per device, the account itself,
 // account deletion and the player's profile of finished wars.
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
+import { isReviewAccount, reviewCodeMatches } from "./reviewlogin";
 import type pg from "pg";
 import { POWERS, RULES, type GameState, type PowerId, type Team } from "@game/engine";
 import { makeFinishedWar, pickViewer, summarize, type FinishedWar } from "@game/warbook";
@@ -59,6 +60,7 @@ export function registerAccountRoutes(app: FastifyInstance) {
       const email = req.body.email.trim().toLowerCase();
       if (!EMAIL_RE.test(email)) throw new AuthError(400, "Enter a valid email");
       if (mailer.name === "outbox" && process.env.NODE_ENV === "production") throw new AuthError(503, "Email sign-in isn't available yet. Use Sign in with Apple.");
+      if (isReviewAccount(email)) { console.log("auth: review account sign-in requested (no email sent)"); return { ok: true }; }
       const code = await issueEmailCode(email);
       await mailer.send({ to: email, subject: `Your Iron Tide sign-in code: ${code}`,
         text: `Your sign-in code is ${code}\n\nIt works for ${CODE_TTL_MIN} minutes. If you didn't ask for it, ignore this email.` });
@@ -69,7 +71,9 @@ export function registerAccountRoutes(app: FastifyInstance) {
     async (req: FastifyRequest<{ Body: { email: string; code: string; device?: DeviceInfo } }>, reply: FastifyReply) => {
       await emailLimited(req, reply);
       const email = req.body.email.trim().toLowerCase();
-      if (!(await consumeEmailCode(email, req.body.code))) throw new AuthError(401, "That code is wrong or has expired. Ask for a new one.");
+      const review = isReviewAccount(email);
+      if (!(review ? reviewCodeMatches(email, req.body.code) : await consumeEmailCode(email, req.body.code))) throw new AuthError(401, "That code is wrong or has expired. Ask for a new one.");
+      if (review) console.log("auth: review account signed in");
       const { user, created } = await accountFor({ provider: "email", subject: email, email, emailVerified: true });
       return signedIn(await createSession(user.id, req.body.device), user, created);
     });

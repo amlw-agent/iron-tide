@@ -243,7 +243,7 @@ async function deleteCmd(ref: string | undefined, opt: Record<string, string | t
   return 0;
 }
 
-// ---------- retention of ended bans (proposal B2: off unless BAN_RETENTION_PURGE=1 or run by an operator) ----------
+// ---------- retention of ended bans (B2, approved 19 Dec 2026: on in production and staging with BAN_RETENTION_PURGE=1) ----------
 
 export const banRetentionDays = () => {
   const n = Number(process.env.BAN_RETENTION_DAYS ?? 90);
@@ -261,7 +261,7 @@ export async function purgeEndedBans(days: number, dryRun: boolean): Promise<num
   const { rowCount } = await pool.query(`delete from bans b where ${ENDED_BEFORE}`, [days]); // ban_identities cascade
   return rowCount ?? 0;
 }
-/** Timer job: does nothing unless BAN_RETENTION_PURGE=1 is set (it is not set anywhere). */
+/** Timer job: does nothing unless BAN_RETENTION_PURGE=1 is set (it is, on Railway; see docs/SERVER.md). */
 export async function scheduledBanPurge(): Promise<number> {
   if (process.env.BAN_RETENTION_PURGE !== "1") return 0;
   const n = await purgeEndedBans(banRetentionDays(), false);

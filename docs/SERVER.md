@@ -51,6 +51,8 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 | `APPLE_SIGNIN_KEY_ID`, `APPLE_SIGNIN_KEY`, `APPLE_TEAM_ID` | optional; turn on Sign in with Apple token revocation (see below) |
 | `MODERATION_PURGE` | `on` turns on the purge of hidden chat messages' originals (see [Removing a message](#removing-a-message)); off when unset |
 | `MODERATION_RETENTION_DAYS` | optional, default 90: how long a hidden message's original is kept before that purge drops it |
+| `BAN_RETENTION_PURGE` | `1` turns on deleting bans 90 days (`BAN_RETENTION_DAYS`) after they end; set on staging and production |
+| `REVIEW_LOGIN`, `REVIEW_LOGIN_UNTIL` | App Review demo accounts only, off unless both are set (see [App Review accounts](#app-review-accounts)) |
 
 Secrets are set in Railway only, never committed.
 
@@ -304,7 +306,7 @@ Write notes without personal data.
   Each Apple or Google ID token works once here (`used_id_tokens`, a sha256 until the token expires); one deletion runs
   per account at a time (advisory lock), and the deletion is one transaction. Screens: web `Suspended.tsx`, iOS
   `SuspendedViews.swift`, with the same copy.
-- *Retention of ended bans.* With `BAN_RETENTION_PURGE=1` (not set anywhere) the timer deletes bans that were lifted or
+- *Retention of ended bans.* With `BAN_RETENTION_PURGE=1` (set on staging and production since 19 Dec 2026, when John approved the 90 days) the timer deletes bans that were lifted or
   expired more than `BAN_RETENTION_DAYS` (default 90) days ago: the row, its hashed identities, handle, category and
   note. Bans in force are never deleted. Without the flag only the operator can run it (`purge-ended-bans --apply`).
 
@@ -341,7 +343,7 @@ message can't be reported again.
 - `list-hidden [--all]` lists hidden messages (game id, message number, date, sender power, channel, action, category,
   report, and what retention will do), without text. `show-hidden <gameId> <messageId>` shows one with its original and
   every action on it. Both only read.
-- Retention: the original is kept until it is purged. The purge is **off by default**: with `MODERATION_PURGE=on`, the
+- Retention: the original is kept until it is purged. The purge is off unless `MODERATION_PURGE=on`, which is set on staging and production (approved 19 Dec 2026, 90 days); with it, the
   timer drops originals hidden more than `MODERATION_RETENTION_DAYS` (default 90) days ago, leaving the row (ids,
   sender power, channel, dates) with no text; it logs only a count. A purged message can no longer be restored. While
   the purge is off, originals stay until it is turned on.
@@ -564,3 +566,20 @@ oldest key (players who haven't signed in since the first rotation) become unrea
 `OnlineViews.swift` (new game, lobby, list, banner). The bridge (`apps/ios/bridge/bridge.ts`, `serverView`) plays moves without
 dice at once and queues them; the app sends them in order with a `requestId`, so a retry after a dropped connection is safe.
 Debug builds use staging and Release builds production (`IRONTIDE_SERVER` in `project.yml`; `-server <url>` overrides it).
+
+## App Review accounts
+
+Beta App Review and App Review need to reach online play, but email codes go to the player's inbox. Two variables give
+reviewers demo accounts (`reviewlogin.ts`); without both, nothing changes:
+
+| Variable | Value |
+| --- | --- |
+| `REVIEW_LOGIN` | a secret, set by John: `review1@irontide1942.com=<6 digits>;review2@irontide1942.com=<6 digits>` |
+| `REVIEW_LOGIN_UNTIL` | an ISO date, e.g. `2027-01-31`; after it the accounts stop working |
+
+- Only `@irontide1942.com` addresses and 6-digit codes are accepted (both apps' code fields take exactly 6 digits).
+- Such an address gets no email: `/auth/email/start` answers as usual without sending, and `/auth/email/verify`
+  takes the fixed code. Five wrong codes in an hour lock that account for the rest of the hour, in memory.
+- The logs say only `auth: review account sign-in requested` / `signed in`, never the address or the code.
+- Give the addresses and codes to Apple in App Store Connect (Test Information, Sign-in information), and remove both
+  variables once review is done. The accounts can then be deleted from the app like any other.
