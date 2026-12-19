@@ -42,6 +42,8 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 | `APPLE_SERVICE_ID` | Apple Services ID for web sign-in; unset hides the Apple button |
 | `GOOGLE_WEB_CLIENT_ID` | Google OAuth web client id; unset hides the Google button |
 | `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID` | optional extra Google audiences |
+| `MODERATOR_EMAIL` | optional; where chat reports are emailed (default the engine's `REPORT_EMAIL`) |
+| `APPLE_SIGNIN_KEY_ID`, `APPLE_SIGNIN_KEY`, `APPLE_TEAM_ID` | optional; turn on Sign in with Apple token revocation (see below) |
 
 Secrets are set in Railway only, never committed.
 
@@ -53,6 +55,8 @@ Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual depl
 - Logs carry method, path (no query string) and status only: no IPs, user agents or auth headers.
 - The client IP is used in memory for rate limiting and never stored.
 - Session tokens are stored as sha256 hashes.
+- Sign in with Apple refresh tokens are stored encrypted and are never returned or logged. Delivery and revocation
+  errors are recorded and logged as a status or error kind only.
 
 ## Accounts (`src/accounts.ts`, `src/auth.ts`)
 
@@ -65,7 +69,7 @@ Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual depl
   `PATCH /me` takes `name`, `handle`, `avatar`, `notify`, `shareAnalytics`, `pushTeamChat` and `pushGlobalChat`; `/me`
   returns them as `notify`, `share_analytics`, `push_team_chat` (default true) and `push_global_chat` (default false). `DELETE /me` removes
   the person: lobbies they host are cancelled, the CPU takes their seats in running games (their turn passes at the
-  next timer tick), finished games keep the result without the link, another player becomes host.
+  next timer tick), finished games keep the result without the link, another player becomes host. Sign in with Apple tokens are revoked first when that is configured (below).
 - Profile: `GET /me/profile` (wars + `summarize` from `packages/warbook`). Devices upload their local record once
   (`POST /me/profile/wars`, no report documents); online games are added when they finish.
 - Before iOS ships this, `docs/PRIVACY.md` and the App Store privacy label must be rewritten: the server stores the
@@ -86,9 +90,64 @@ Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual depl
 
 ## Chat safety (`src/safety.ts`)
 
-`POST /games/:id/report {messageId, reason}` stores a report (`chat_reports`) and emails `MODERATOR_EMAIL`
-(default the engine's `REPORT_EMAIL`). `POST /blocks` (by user id, handle, or the game and power a player holds),
+`POST /games/:id/report {messageId, reason}` stores a report (`chat_reports`) and answers once it is stored, then emails
+`MODERATOR_EMAIL` (default the engine's `REPORT_EMAIL`) in the background; see [Moderation](#moderation) for delivery and
+what to do next. `POST /blocks` (by user id, handle, or the game and power a player holds),
 `GET /blocks`, `DELETE /blocks/:id`: a blocked player's messages are left out of every game view sent to you.
+
+## Moderation (`src/safety.ts`, `src/moderation.ts`)
+
+There are no moderation HTTP routes and no admin accounts. Moderation is a set of operator commands in the server bundle,
+run where someone already has access to the Railway project, so it adds no new way in:
+
+    railway ssh --service server --environment production
+    node server.mjs moderation <command>          # inside the container (/app/server.mjs)
+    # from a checkout instead: railway run --service server --environment production -- \
+    #   pnpm --filter @game/server exec tsx src/index.ts moderation <command>   (needs a DATABASE_URL reachable from your Mac)
+    # against the local dev database: pnpm --filter @game/server exec tsx src/index.ts moderation <command>
+
+| Command | Does |
+| --- | --- |
+| `list-reports [--all]` | open reports (or all), newest first: number, date, email state, sender and reporter handles, game, message text, reason |
+| `show-report <id>` | one report in full, the sender's earlier reports and bans, and the exact `ban` and `resolve-report` commands to copy |
+| `resolve-report <id> [--dismiss] [--note "..."]` | close it as actioned (or dismissed), with an optional note |
+| `ban <handle\|userId> --reason "..." [--days N] [--report <id>]` | suspend a player (below); `--report` also marks that report actioned |
+| `unban <handle\|userId>` | lift the ban; they can sign in to the same account again |
+| `list-bans [--all]` | bans in force (or all, with lifted and expired ones) |
+
+Output carries handles, report text, reasons and dates only: never email addresses, IPs or Apple/Google subjects.
+
+**How a report arrives.** A player reports a message in a game. The row in `chat_reports` is committed first and the
+player is told it was sent. The server then emails the moderator (`Iron Tide chat report #<id>`, with the handles, the
+message, the reason and the `show-report` command). Delivery is tracked per report (`notify_state`, `notify_attempts`,
+`notified_at`, `last_error`):
+
+- `sent`: the mail provider accepted it.
+- `retrying`: the provider failed. The timer loop (every 15 s, under the same advisory lock as turn timers, so one
+  instance does it) tries again after 1, 2, 4 ... 64 minutes. `last_error` holds only `provider status 503`, `timed out`
+  or a network error code.
+- `failed`: 8 attempts failed. The server logs `moderation: chat report #<id> could not be emailed to the moderator
+  after 8 attempts (...)` (in Railway's logs; no message text, emails or IPs). Look at it with `list-reports`.
+- `no_provider`: no real mail provider is configured (`EMAIL_PROVIDER`/`EMAIL_API_KEY` unset), so the mail only went to
+  the `outbox` table and nobody was told. These are sent for real by the timer once a provider is set.
+- `unknown`: reports filed before delivery was tracked; never re-sent.
+
+**How to look at it.** `list-reports` shows every open report; `show-report <id>` shows one with the sender's history.
+Check `list-reports` now and then even with email working, and always after a `could not be emailed` log line.
+
+**How to ban.** `ban <handle> --reason "..." --report <id>`. In one transaction it records the ban, blocks every sign-in
+identity the account has (its Apple and Google subjects, its emailed-code addresses and its verified email), hands their
+seats over exactly as account deletion does (lobbies they host are cancelled, other lobby seats open, the CPU takes their
+powers in running games and their turn passes at the next timer tick, another player becomes host), and deletes their
+sessions (so their push devices go too). Finished games keep their record. After that:
+
+- signing in as that account, or with any blocked identity (including a new account made with the same Apple ID,
+  Google account or verified address), is refused with 403 "This account has been suspended for breaking the Iron Tide
+  community rules.";
+- any session that somehow survived is rejected where sessions are checked (`sessionFromToken`, `refreshSession`).
+
+A ban with `--days` runs out by itself. `unban` lifts it; their old seats stay with the CPU. If a banned account is
+deleted (directly in the database, since they can't sign in), the ban and its blocked identities stay, unlinked.
 
 ## Friends, lobbies and Find a game (`src/lobby.ts`)
 
@@ -142,6 +201,33 @@ never hold up the response. Players with the game open on a socket still get the
 the app hides it instead).
 Off until these Railway variables are set: `APNS_KEY_ID`, `APNS_TEAM_ID` (K2D5T4JT6T), `APNS_KEY` (the .p8 key text;
 `\n` escapes are accepted). A token Apple reports as dead (410 or 400) is deleted.
+
+## Sign in with Apple token revocation (`src/apple.ts`)
+
+Apple expects an app with Sign in with Apple to revoke the person's tokens when they delete their account. At sign-in
+both apps send Apple's one-time `authorizationCode` with the identity token (iOS from `ASAuthorizationAppleIDCredential`,
+the web from the Apple JS `authorization.code`, plus its redirect URI). When configured, the server exchanges the code at
+`https://appleid.apple.com/auth/token` (in the background; sign-in never waits on or fails because of it) and keeps the
+refresh token in `apple_tokens`, encrypted with AES-256-GCM under a key derived from `APPLE_SIGNIN_KEY`, with the
+audience it came from (`client_id`: the bundle id for iOS sign-ins, `APPLE_SERVICE_ID` for web ones). It is never
+returned by an API or logged. `DELETE /me` calls `https://appleid.apple.com/auth/revoke` before deleting. If Apple fails,
+the account is deleted anyway and the token moves to `apple_revocations` (no link to the person), which the timer retries
+with backoff; after 8 attempts the token is dropped and `apple: gave up revoking ...` is logged.
+
+Off until these Railway variables are set; without them nothing is exchanged, stored or revoked and deletion is as before:
+
+| Variable | Value |
+| --- | --- |
+| `APPLE_SIGNIN_KEY_ID` | the Key ID of a **Sign in with Apple** key (a separate key from the APNs one) |
+| `APPLE_SIGNIN_KEY` | that key's .p8 text (`\n` escapes are accepted) |
+| `APPLE_TEAM_ID` | the team id (K2D5T4JT6T); falls back to `APNS_TEAM_ID` |
+| `APPLE_BUNDLE_ID`, `APPLE_SERVICE_ID` | already set for sign-in; they are the two `client_id`s |
+
+To turn it on, John creates the key in Apple Developer: Certificates, Identifiers & Profiles, Keys, +, name it, tick
+**Sign in with Apple**, Configure, choose the primary App ID `com.johntyler.irontide` (the Services ID is grouped under
+it), Save, Register, download the .p8 once, and note the Key ID. Then set the variables above. Only sign-ins after that
+store a token: accounts that signed in before are deleted without a revocation until they sign in again. Replacing the
+key makes tokens stored under the old one unreadable (they are dropped at deletion and logged).
 
 ## iOS client
 
