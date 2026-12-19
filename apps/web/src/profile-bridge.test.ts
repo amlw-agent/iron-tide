@@ -1,7 +1,7 @@
 // A finished war reaches the profile on both platforms: the iOS bridge hands over the record and report document once.
 import { describe, expect, it } from "vitest";
 import { apply, botAction, newGame, type GameState } from "@game/engine";
-import { dispatch } from "../../ios/bridge/bridge";
+import { dispatch } from "../../../packages/bridge/src/bridge";
 
 const send = (e: object) => JSON.parse(dispatch(JSON.stringify(e)));
 function finishedGame(): GameState {

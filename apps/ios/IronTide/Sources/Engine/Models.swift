@@ -1,4 +1,4 @@
-// The view model produced by bridge/bridge.ts. Field names match its JSON one for one.
+// The view model produced by packages/bridge/src/bridge.ts. Field names match its JSON one for one.
 import Foundation
 
 struct Rules: Decodable, Sendable {

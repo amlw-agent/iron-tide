@@ -1,6 +1,6 @@
 // Map selection: what a tap, a cancelled attack plan or a turn change does to the selected territory and the picked
 // units. UI state only, no rules (legality and the refusal wording are the engine's). Shared by the web game (App.tsx)
-// and the iOS bridge (apps/ios/bridge/bridge.ts), so both behave the same.
+// and the iOS bridge (packages/bridge/src/bridge.ts), so both behave the same.
 import { RULES, SEA_NAMES, def, whyCantMove, type GameState, type Unit } from "@game/engine";
 
 /** Tapping a place where picked units already stand reselects it (the pick is cleared); it is never a move to itself. */

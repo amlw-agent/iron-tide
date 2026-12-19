@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { apply, botDefenderDive, newGame, POWERS, type GameState, type PowerId } from "@game/engine";
 import { beforeEach } from "vitest";
 import { stateDigest } from "@game/scenarios";
-import { dispatch } from "../../ios/bridge/bridge";
+import { dispatch } from "../../../packages/bridge/src/bridge";
 
 const send = (e: object) => JSON.parse(dispatch(JSON.stringify(e)));
 const seats = (mine: PowerId[]) => POWERS.map((p) => ({ power: p, kind: "human", userName: mine.includes(p) ? "Me" : "Rival", handle: mine.includes(p) ? "me_1" : "rival_2", userId: mine.includes(p) ? "u-me" : "u-rival", cpuFill: false }));

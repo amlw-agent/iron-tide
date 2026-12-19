@@ -3,7 +3,7 @@
 // It never pins a move to a game version, so the hide's version bump can't make the server refuse a queued move.
 import { beforeEach, describe, expect, it } from "vitest";
 import { apply, newGame, POWERS, type ChatMessage, type GameState, type PowerId } from "@game/engine";
-import { dispatch } from "../../ios/bridge/bridge";
+import { dispatch } from "../../../packages/bridge/src/bridge";
 
 const REMOVED = "[message removed by a moderator]";
 const send = (e: object) => JSON.parse(dispatch(JSON.stringify(e)));

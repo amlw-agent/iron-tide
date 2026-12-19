@@ -4,7 +4,7 @@ Native iPad, iPhone and foldable iPhone app. SwiftUI interface, a Metal map and 
 
 ## One set of rules
 
-The app does not reimplement the game. `bridge/bridge.ts` wraps the TypeScript engine in `packages/engine`,
+The app does not reimplement the game. `packages/bridge/src/bridge.ts` wraps the TypeScript engine in `packages/engine`,
 and the bundle runs in JavaScriptCore. Swift renders the view it returns and sends events back. A web
 client or a server running the same engine applies the same rules, which is what cross-platform turns need.
 

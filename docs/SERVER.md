@@ -563,7 +563,7 @@ oldest key (players who haven't signed in since the first rotation) become unrea
 
 `apps/ios/IronTide/Sources/Online`: `ServerClient.swift` (HTTPS, Keychain tokens with refresh, the WebSocket),
 `OnlineService.swift` (account, lists, lobbies, sending moves), `AccountViews.swift` (Sign in with Apple, email code, account),
-`OnlineViews.swift` (new game, lobby, list, banner). The bridge (`apps/ios/bridge/bridge.ts`, `serverView`) plays moves without
+`OnlineViews.swift` (new game, lobby, list, banner). The bridge (`packages/bridge/src/bridge.ts`, `serverView`) plays moves without
 dice at once and queues them; the app sends them in order with a `requestId`, so a retry after a dropped connection is safe.
 Debug builds use staging and Release builds production (`IRONTIDE_SERVER` in `project.yml`; `-server <url>` overrides it).
 

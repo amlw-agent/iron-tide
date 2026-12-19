@@ -272,10 +272,10 @@ describe("a hide racing a player's move", () => {
 });
 
 describe("iOS: a hide while A's queued move is on a slow or broken connection", () => {
-  // The real bridge (apps/ios/bridge/bridge.ts, what the app runs) and the real server, joined by a model of
+  // The real bridge (packages/bridge/src/bridge.ts, what the app runs) and the real server, joined by a model of
   // OnlineService.swift's queue (sync / retry / gameChanged / reload, lines cited below) over a mock transport.
   // The path is not a literal so the server's typecheck doesn't pull the bridge into its program.
-  const bridgePath = new URL("../../ios/bridge/bridge.ts", import.meta.url).href;
+  const bridgePath = new URL("../../../packages/bridge/src/bridge.ts", import.meta.url).href;
   let dispatch: (json: string) => string;
   beforeAll(async () => { dispatch = (await import(/* @vite-ignore */ bridgePath)).dispatch; });
   const send = (e: object) => JSON.parse(dispatch(JSON.stringify(e)));
