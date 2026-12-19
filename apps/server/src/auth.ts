@@ -139,6 +139,8 @@ export interface VerifiedIdentity {
   provider: "apple" | "google" | "email"; subject: string; email: string | null; emailVerified: boolean; name?: string | null;
   /** The token's audience (Apple: the bundle id for iOS sign-ins, the Services ID for web ones). */
   audience?: string;
+  /** When the ID token expires (Apple and Google). */
+  expiresAt?: Date;
 }
 
 /**
@@ -215,7 +217,19 @@ export async function verifyIdToken(p: "apple" | "google", token: string, nonce?
   if (!payload.sub) throw new AuthError(401, "That sign-in didn't verify. Try again.");
   const verified = payload.email_verified === true || payload.email_verified === "true";
   return { provider: p, subject: String(payload.sub), email: typeof payload.email === "string" ? payload.email : null, emailVerified: verified,
-    name: typeof payload.name === "string" ? payload.name : null, audience: Array.isArray(payload.aud) ? payload.aud[0] : payload.aud };
+    name: typeof payload.name === "string" ? payload.name : null, audience: Array.isArray(payload.aud) ? payload.aud[0] : payload.aud,
+    expiresAt: payload.exp ? new Date(payload.exp * 1000) : undefined };
+}
+
+/**
+ * Use an ID token once: true the first time, false if it was already used (a replay). Only sha256 of the token is kept,
+ * until the token expires; expired entries are cleared on the way.
+ */
+export async function claimIdToken(token: string, expiresAt: Date | undefined): Promise<boolean> {
+  await pool.query("delete from used_id_tokens where expires_at < now()");
+  const { rowCount } = await pool.query("insert into used_id_tokens (token_hash, expires_at) values ($1, $2) on conflict do nothing",
+    [sha256(token), expiresAt ?? new Date(Date.now() + 3600_000)]);
+  return !!rowCount;
 }
 
 // ---------- emailed sign-in codes ----------

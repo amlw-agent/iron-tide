@@ -1,6 +1,8 @@
 // Sign-in (Apple, Google, emailed code) and the account panel (handle, avatar, devices, delete) for online play.
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, getToken, setTokens, type SignedIn } from "./api";
+import { api, ApiError, getToken, setTokens, type SignedIn } from "./api";
+import { SuspendedScreen, type Provers } from "./Suspended";
+import type { Method } from "./suspendedFlow";
 import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
 import { SoloShareSwitch, useSoloChoice } from "./SoloSharing";
@@ -43,9 +45,16 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const googleBox = useRef<HTMLDivElement>(null);
+  // Set when the server refuses sign-in because the account is suspended (403 with suspended: true).
+  const [suspended, setSuspended] = useState<Method | null>(null);
 
   const finish = async (r: SignInResult) => { setTokens(r); await uploadLocalProfile(); onDone(r.user); };
-  const run = async (f: () => Promise<void>) => { setErr(""); setBusy(true); try { await f(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  const run = async (f: () => Promise<void>, method?: Method) => {
+    setErr(""); setBusy(true);
+    try { await f(); }
+    catch (e: any) { if (method && e instanceof ApiError && e.status === 403 && e.data.suspended) setSuspended(method); else setErr(e.message); }
+    finally { setBusy(false); }
+  };
 
   useEffect(() => { api<AuthConfig>("GET", "/auth/config").then(setCfg).catch(() => setCfg({ email: true, apple: null, google: null })); }, []);
 
@@ -56,30 +65,47 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
     loadScript("https://accounts.google.com/gsi/client").then(() => {
       const g = (window as any).google.accounts.id;
       g.initialize({ client_id: cfg.google!.clientId, nonce, callback: (resp: { credential: string }) =>
-        run(async () => finish(await api<SignInResult>("POST", "/auth/google", { idToken: resp.credential, nonce, device: DEVICE }))) });
+        run(async () => finish(await api<SignInResult>("POST", "/auth/google", { idToken: resp.credential, nonce, device: DEVICE })), { kind: "google" }) });
       g.renderButton(googleBox.current, { theme: "outline", size: "large", text: "continue_with", width: 280 });
     }).catch((e) => setErr(e.message));
   }, [cfg]);
 
-  const apple = () => run(async () => {
+  /** Sign in with Apple in a popup, with a fresh nonce each time. */
+  const appleSignIn = async () => {
     await loadScript("https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js");
     const raw = randomNonce();
     const A = (window as any).AppleID.auth;
     const redirectURI = location.origin + location.pathname;
     A.init({ clientId: cfg!.apple!.serviceId, scope: "name email", redirectURI, usePopup: true, nonce: await sha256hex(raw) });
-    const r = await A.signIn();
+    return { r: await A.signIn(), raw, redirectURI };
+  };
+  const apple = () => run(async () => {
+    const { r, raw, redirectURI } = await appleSignIn();
     const n = r.user?.name;
     const name = n ? [n.firstName, n.lastName].filter(Boolean).join(" ") : undefined;
     // The one-time authorization code lets the server revoke this sign-in if the account is deleted (Apple's rule).
     const code = typeof r.authorization?.code === "string" ? r.authorization.code : undefined;
     finish(await api<SignInResult>("POST", "/auth/apple", { idToken: r.authorization.id_token, nonce: raw, name, device: DEVICE,
       ...(code ? { authorizationCode: code, redirectUri: redirectURI } : {}) }));
-  });
+  }, { kind: "apple" });
 
   const submit = (e: FormEvent) => { e.preventDefault(); run(async () => {
     if (step === "email") { await api("POST", "/auth/email/start", { email }); setStep("code"); return; }
     await finish(await api<SignInResult>("POST", "/auth/email/verify", { email, code, device: DEVICE }));
-  }); };
+  }, { kind: "email", email: email.trim().toLowerCase() }); };
+
+  // The suspended screen proves the identity again at confirmation: never with a token from the refused sign-in.
+  const provers: Provers = {
+    apple: async () => { const { r, raw } = await appleSignIn(); return { idToken: r.authorization.id_token, nonce: raw }; },
+    google: (el, done) => {
+      const nonce = randomNonce();
+      const g = (window as any).google?.accounts?.id;
+      if (!g || !cfg?.google) return;
+      g.initialize({ client_id: cfg.google.clientId, nonce, callback: (resp: { credential: string }) => done({ idToken: resp.credential, nonce }) });
+      g.renderButton(el, { theme: "outline", size: "large", text: "continue_with", width: 280 });
+    },
+  };
+  if (suspended) return <SuspendedScreen method={suspended} provers={provers} onBack={() => { setSuspended(null); setStep("email"); setCode(""); }} />;
 
   return <div className="setup">
     <h1>IRON TIDE</h1>

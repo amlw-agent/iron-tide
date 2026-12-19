@@ -17,8 +17,18 @@ struct SignInView: View {
     @State private var emailOffered = false
     @State private var busy = false
     @State private var error: String?
+    /// Set when the server refuses sign-in because the account is suspended.
+    @State private var suspended: DeletionMethod?
 
     var body: some View {
+        if let suspended {
+            SuspendedView(method: suspended) { self.suspended = nil; codeSent = false; code = "" }
+        } else {
+            signInForm
+        }
+    }
+
+    private var signInForm: some View {
         NavigationStack {
             Form {
                 Section {
@@ -72,7 +82,7 @@ struct SignInView: View {
         var body: [String: Any] = ["idToken": token, "nonce": nonce, "name": name, "device": ServerClient.device]
         // The one-time authorization code lets the server revoke this sign-in if the account is deleted (Apple's rule).
         if let codeData = cred.authorizationCode, let code = String(data: codeData, encoding: .utf8) { body["authorizationCode"] = code }
-        submit("/auth/apple", body)
+        submit("/auth/apple", body, method: .apple)
     }
 
     private func start() {
@@ -84,9 +94,12 @@ struct SignInView: View {
         }
     }
 
-    private func verify() { submit("/auth/email/verify", ["email": email, "code": code, "device": ServerClient.device]) }
+    private func verify() {
+        submit("/auth/email/verify", ["email": email, "code": code, "device": ServerClient.device],
+               method: .email(email.trimmingCharacters(in: .whitespaces).lowercased()))
+    }
 
-    private func submit(_ path: String, _ body: [String: Any]) {
+    private func submit(_ path: String, _ body: [String: Any], method: DeletionMethod) {
         busy = true; error = nil
         Task {
             defer { busy = false }
@@ -94,6 +107,8 @@ struct SignInView: View {
                 let r: SignInResult = try await ServerClient.shared.call("POST", path, body)
                 service.completeSignIn(r)
                 dismiss()
+            } catch let e as ServerError where e.status == 403 && e.suspended {
+                suspended = method
             } catch { self.error = error.localizedDescription }
         }
     }

@@ -62,8 +62,8 @@ and which outside services handle it.
   then stops and flags it for us to look at. If email delivery isn't set up, the report email is kept in the server's email table, the report is
   marked as not emailed, and it is sent once delivery is set up.
 - **Suspensions.** If a player breaks the community rules we may suspend their account. A suspension stores the account id,
-  the handle at the time, our reason, when it was made, when it ends (if it has an end date) or was lifted, and the report
-  it followed, if any. So that a suspended player can't sign straight back in with a new account, it also stores a one-way
+  the handle at the time, a reason category (harassment, hate, spam, cheating or other), an optional note from us, when it
+  was made, when it ends (if it has an end date) or was lifted, and the report it followed, if any. So that a suspended player can't sign straight back in with a new account, it also stores a one-way
   hash (SHA-256) of each way that account signs in: the Apple or Google account id and the verified email address. The
   hashes can be matched against a new sign-in but can't be read back as the id or address; someone who already knows an
   address could check whether it is suspended. While suspended, signing in is refused, every device is signed out, and
@@ -151,8 +151,8 @@ data has no expiry date, and it is not removed when you delete your account.
 - Chat reports: kept, with their email delivery record, including after either player deletes their account (see
   below).
 - Suspensions: kept after they end or are lifted, as a record of past moderation. If the suspended account is deleted,
-  the suspension stays without the account id or handle, keeping the reason, the dates, the report number and the hashed
-  sign-in ids, so the suspension still applies to those ids until it ends or is lifted. These have no deletion step.
+  the suspension stays without the account id, handle or note, keeping the category, the dates, the report number and
+  the hashed sign-in ids, so the suspension still applies to those ids until it ends or is lifted. These have no deletion step.
 - Sign in with Apple token (once switched on): until you delete your account, when it is revoked and deleted. If Apple
   can't be reached at that moment, your account is still deleted and the encrypted token is kept, without any link to
   you, only so the server can retry the revocation. It is deleted once Apple confirms, or after about two hours of
@@ -189,8 +189,11 @@ Some things stay:
 - If your account was suspended, the suspension and the hashed sign-in ids stay (see "How long we keep things").
 - Backups keep the deleted data until they expire, for up to 89 days.
 
-A suspended player can't sign in to use Delete account. They can ask for deletion by emailing support@irontide1942.com
-from an address on the account; we check the request and then delete the account the same way.
+A suspended player can't sign in, so instead of Account > Delete account the sign-in screen shows the suspension with
+**Delete my account**. It explains what is deleted and what we keep, asks you to type DELETE, and asks you to confirm
+it's you again (with Apple or Google, or with a new code sent to your email). The account is then deleted straight away,
+the same way, and the screen confirms it. Deleting the account doesn't lift the suspension. If you can't confirm it's you
+that way (for example you no longer have that mailbox), you can email support@irontide1942.com.
 
 Deleting the app removes the games, settings and profile it stored on your device. On iPhone and iPad your sign-in is
 kept in the Keychain, which iOS can keep after the app is deleted; sign out first to remove it.
@@ -253,4 +256,5 @@ This policy is published at https://irontide1942.com/privacy.
   out of our own logs, that earlier iOS builds put the push token in the sign-out address that Railway logs, that the
   Open games list is rate limited per account, that other players see your account's id number, and what stays in the
   Keychain. Corrects what notifications and report emails contain (the report email no longer includes the sender's
-  power) and when sign-in codes, sign-ins and push tokens are removed.
+  power) and when sign-in codes, sign-ins and push tokens are removed. Suspensions keep a reason category and an optional note instead of free text,
+  and suspended players can delete their account from the sign-in screen.

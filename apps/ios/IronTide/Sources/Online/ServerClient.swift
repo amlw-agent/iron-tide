@@ -30,6 +30,10 @@ struct ServerError: LocalizedError, Sendable {
     let message: String
     /// Seconds the server asked us to wait (Retry-After on a 429).
     var retryAfter: TimeInterval? = nil
+    /// The server refused sign-in because the account is suspended (`suspended: true`).
+    var suspended = false
+    /// The server's error code, when it sends one (`not_found`, `not_suspended`, `in_progress`, `replayed`).
+    var code: String? = nil
     var errorDescription: String? { message }
     /// Every 429 reads the same, whatever the server's wording (web: TOO_MANY in api.ts).
     static let tooMany = "Too many requests. Try again in a moment."
@@ -114,6 +118,10 @@ final class ServerClient {
         if let t = accessToken { req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization") }
         let (data, resp): (Data, URLResponse)
         do { (data, resp) = try await URLSession.shared.data(for: req) }
+        catch let e as URLError where [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed].contains(e.code) {
+            // no connection was made, so the request was never sent (-1); other errors may come after the server acted (0)
+            throw ServerError(status: -1, message: "Can't reach the Iron Tide server. Check your connection.")
+        }
         catch { throw ServerError(status: 0, message: "Can't reach the Iron Tide server. Check your connection.") }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401, retry, hasSession, !path.hasPrefix("/auth/") {
@@ -124,8 +132,9 @@ final class ServerClient {
             throw ServerError(status: 429, message: ServerError.tooMany, retryAfter: after.flatMap { $0 > 0 ? $0 : nil })
         }
         guard (200..<300).contains(status) else {
-            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw ServerError(status: status, message: msg ?? "The server couldn't do that (\(status)).")
+            let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            throw ServerError(status: status, message: (obj?["error"] as? String) ?? "The server couldn't do that (\(status)).",
+                              suspended: (obj?["suspended"] as? Bool) == true, code: obj?["code"] as? String)
         }
         return data
     }

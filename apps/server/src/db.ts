@@ -4,7 +4,7 @@ import { MIGRATIONS } from "./migrations";
 export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://game:game@localhost:5432/game_dev" });
 
 // Advisory lock keys (arbitrary constants, one per job).
-export const LOCK = { migrate: 4207_0001, timers: 4207_0002 } as const;
+export const LOCK = { migrate: 4207_0001, timers: 4207_0002, deletion: 4207_0003 } as const;
 
 /** Apply pending migrations. Safe to call from several instances at once: they queue on an advisory lock. */
 export async function migrate(log: (m: string) => void = () => {}): Promise<number> {

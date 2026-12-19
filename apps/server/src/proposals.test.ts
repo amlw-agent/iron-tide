@@ -37,7 +37,7 @@ afterAll(async () => { setKeySet("apple", null); setKeySet("google", null); awai
 afterEach(() => { vi.restoreAllMocks(); delete process.env.BAN_RETENTION_PURGE; delete process.env.BAN_RETENTION_DAYS; });
 
 const appleToken = (sub: string, nonce?: string) => {
-  const t = new SignJWT({ sub, ...(nonce ? { nonce: sha256(nonce) } : {}) }).setProtectedHeader({ alg: "RS256", kid: "test" })
+  const t = new SignJWT({ sub, ...(nonce ? { nonce: sha256(nonce) } : {}) }).setProtectedHeader({ alg: "RS256", kid: "test" }).setJti(crypto.randomUUID())
     .setIssuer("https://appleid.apple.com").setAudience("com.johntyler.irontide").setIssuedAt().setExpirationTime("10m");
   return t.sign(key);
 };
