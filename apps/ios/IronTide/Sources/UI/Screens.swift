@@ -5,6 +5,8 @@ import Charts
 struct SetupView: View {
     let store: GameStore
     @State private var controllers: [String: String] = [:]
+    /// The power whose ability is shown in full (web: the expandable ability on the setup screen).
+    @State private var openAbility: String?
     @State private var toggles = ["research": true, "power_abilities": true, "loot": true, "neutral_penalty": true,
                                   "panama_canal": true, "suez_canal": true, "impassable_borders": true, "arctic_winter": true]
 
@@ -29,20 +31,22 @@ struct SetupView: View {
                 }
                 Card {
                     ForEach(store.rules.powers) { p in
-                        HStack {
-                            Circle().fill(Color(hex: p.color)).frame(width: 12, height: 12)
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(p.name).font(.subheadline).lineLimit(1).minimumScaleFactor(0.85)
-                                Text(p.team).font(.caption2).foregroundStyle(Theme.dim)
-                                if toggles["power_abilities"] ?? true, let ab = store.rules.abilities.first(where: { $0.id == p.id }) {
-                                    Text("\(ab.name). \(ab.text)").font(.caption2).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Circle().fill(Color(hex: p.color)).frame(width: 12, height: 12)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(p.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                                    Text(p.team).font(.caption).foregroundStyle(Theme.dim)
                                 }
+                                Spacer()
+                                Picker(p.name, selection: Binding(get: { controllers[p.id] ?? "human" }, set: { controllers[p.id] = $0 })) {
+                                    Text("Human").tag("human")
+                                    Text("Bot").tag("bot")
+                                }.pickerStyle(.segmented).frame(width: 128)
                             }
-                            Spacer()
-                            Picker(p.name, selection: Binding(get: { controllers[p.id] ?? "human" }, set: { controllers[p.id] = $0 })) {
-                                Text("Human").tag("human")
-                                Text("Bot").tag("bot")
-                            }.pickerStyle(.segmented).frame(width: 128)
+                            if toggles["power_abilities"] ?? true, let ab = store.rules.abilities.first(where: { $0.id == p.id }) {
+                                abilityRow(ab, open: openAbility == p.id) { openAbility = openAbility == p.id ? nil : p.id }
+                            }
                         }
                     }
                 }
@@ -86,6 +90,28 @@ struct SetupView: View {
     private func start(_ c: [String: String]) {
         let all = Dictionary(uniqueKeysWithValues: store.rules.powers.map { ($0.id, c[$0.id] ?? "human") })
         store.newGame(controllers: all, toggles: toggles)
+    }
+
+    /// A power's ability: name and a two-line summary that opens to the full text. Body-size text in the main colour, a
+    /// 44 pt row, and VoiceOver reads the whole ability with its expanded or collapsed state.
+    private func abilityRow(_ ab: Rules.Ability, open: Bool, toggle: @escaping () -> Void) -> some View {
+        Button(action: toggle) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                (Text(ab.name + ".").fontWeight(.semibold) + Text(" " + ab.text))
+                    .font(.subheadline).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
+                    .lineLimit(open ? nil : 2).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Text(open ? "Less" : "More").font(.subheadline.weight(.semibold)).underline().foregroundStyle(Theme.brass)
+            }
+            .frame(maxWidth: .infinity, minHeight: Tokens.minTarget + 4, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(ab.name). \(ab.text)")
+        .accessibilityValue(open ? "Expanded" : "Collapsed")
+        .accessibilityHint(open ? "Shows less" : "Shows the full ability")
+        .accessibilityAddTraits(.isButton)
     }
 }
 

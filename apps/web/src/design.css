@@ -485,13 +485,15 @@ button.movehint.closed em { font-style: normal; color: var(--brass); font-size: 
 .setup .prow { grid-template-columns: 14px 1fr auto; grid-template-areas: "dot name sel" ". abil abil"; align-items: center; gap: 2px 10px; padding: 10px 0; }
 .setup .prow > i { grid-area: dot; } .setup .prow > select { grid-area: sel; } .setup .prow > .ability { grid-area: abil; }
 .setup .prow > .pname { grid-area: name; font-size: var(--fs-body); font-weight: 600; min-width: 0; } .setup .prow > .pname > small { font-weight: 400; color: var(--dim); font-size: var(--fs-small); }
-.setup button.ability { display: flex; align-items: baseline; gap: 10px; width: 100%; margin-top: 4px; padding: 2px 0; min-height: 32px; background: none; border: 0; border-radius: 4px; text-align: left; font: 400 var(--fs-small)/1.45 var(--ui); color: var(--dim); cursor: pointer; transform: none; }
+.setup button.ability { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 4px; padding: 4px 0; min-height: var(--target); background: none; border: 0; border-radius: 4px; text-align: left; font: 400 var(--fs-body)/1.45 var(--ui); color: var(--text); cursor: pointer; transform: none; }
+.setup button.ability:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+@media (max-width: 800px) { .setup button.ability { min-height: 44px; } }
 .setup button.ability:hover:not(:disabled) { background: none; color: var(--text); }
 .setup .ability .abtext { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.setup .ability.open .abtext { white-space: normal; color: var(--text); }
+.setup .ability.open .abtext { white-space: normal; }
 @media (max-width: 600px) { .setup .ability:not(.open) .abtext { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } }
 .setup .ability b { color: var(--text); font-weight: 600; }
-.setup .ability .abmore { flex: none; color: var(--brass); font-size: var(--fs-micro); font-weight: 600; }
+.setup .ability .abmore { flex: none; color: var(--brass); font-size: var(--fs-small); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 4px 0 4px 8px; }
 .setup .toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 24px; color: var(--text); font-size: var(--fs-body); }
 .chk { min-height: 36px; } .chk input { width: 18px; height: 18px; }
 .optrow { align-content: start; }

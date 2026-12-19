@@ -810,7 +810,7 @@ function Setup({ cfg, setCfg, onStart, resume, onOnline }: { cfg: NewGameConfig;
         {cfg.toggles.power_abilities && (
           <button type="button" className={`ability ${openAbility === p ? "open" : ""}`} aria-expanded={openAbility === p} onClick={() => setOpenAbility(openAbility === p ? null : p)}
             title={openAbility === p ? "Show less" : "Show the full ability"}>
-            <span className="abtext"><b>{POWER_ABILITIES[p].name}.</b> {POWER_ABILITIES[p].text}</span><span className="abmore" aria-hidden>{openAbility === p ? "Less" : "More"}</span>
+            <span className="abtext"><b>{POWER_ABILITIES[p].name}.</b> {POWER_ABILITIES[p].text}</span><span className="abmore">{openAbility === p ? "Less" : "More"}</span>
           </button>)}
       </div>))}</div>
     <div className="toggles">

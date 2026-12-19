@@ -42,8 +42,11 @@ and which outside services handle it.
   it goes to our email provider (Resend) and the server does not store it (except when email delivery isn't set up; see "How long we keep things").
 - **Your record.** Finished online wars are added to your profile. When you first sign in, the wars already on your device
   (results only, not the report documents) are copied to your account once.
-- **IP addresses.** The server uses your IP address in memory to limit how many requests one address can make. It is not
-  written to the database or to our server logs, which record only the request method, path and result.
+- **IP addresses and request logs.** The server uses your IP address in memory to limit how many requests one address can
+  make. Our server code does not write it to the database or to its own logs, which record only the request method, path
+  and result. Separately, our hosting provider, Railway, records every request that reaches the server in our project's
+  request logs: your IP address, your browser's or app's user agent, the address requested (path), the result, timing
+  and size. Railway keeps these logs under its own retention policy for our plan (see Railway below).
 
 ## Gameplay data
 
@@ -99,7 +102,7 @@ data has no expiry date, and it is not removed when you delete your account.
 - Emails: when email delivery is set up, the server sends each email through Resend and keeps no copy. When email
   delivery isn't set up, emails are recorded in a server table (recipient, subject and text) instead of being sent. Those
   records are deleted when the account with that address is deleted; records for addresses with no account (such as an
-  emailed invitation) have no deletion step. Resend keeps its own delivery logs under its own policy.
+  emailed invitation) have no deletion step. Resend keeps sent email and its logs for 30 days under its published policy.
 - Database backups: our host keeps daily backups for 6 days, weekly backups for 27 days and monthly backups for 89 days, so
   deleted data can remain in a backup for up to 89 days until that backup expires.
 
@@ -129,10 +132,13 @@ Deleting the app removes the games, settings and profile it stored on your devic
 No ads, no advertising identifiers, no trackers, no third-party analytics, and no selling of data. We share data only with
 these services, which handle it for us:
 
-- **Railway:** hosts the server and its database, so everything the server keeps is stored there.
+- **Railway:** hosts the server and its database, so everything the server keeps is stored there. Its network edge also
+  records each request's IP address, user agent and path in our project's request logs, kept under Railway's own
+  retention policy.
 - **Resend:** sends our emails (sign-in codes, turn and invitation emails, and chat reports to the moderator) from
-  mail.irontide1942.com, and keeps its own delivery logs under its own policy.
-- **Cloudflare:** runs the domain's DNS and forwards email sent to support@irontide1942.com and moderation@irontide1942.com,
+  mail.irontide1942.com. Resend's published policy is to keep sent email and its logs for 30 days
+  (https://resend.com/security).
+- **Cloudflare:** runs the domain's DNS (it does not carry the game's web or app traffic) and forwards email sent to support@irontide1942.com and moderation@irontide1942.com,
   including chat reports, to our inbox.
 - **Apple:** Sign in with Apple, and push notifications (Apple's push service receives each notification's text).
 - **Google:** Sign in with Google, on the web only.
@@ -166,3 +172,5 @@ This policy is published at https://irontide1942.com/privacy.
   things are kept (including backups), and the services we use. Describes what happens to a chat report, replacing an
   earlier statement about review times and removing players. Describes email invitations to any address and when
   emails are recorded on the server.
+- 2026-12-19 (later): Says that our hosting provider's request logs record each request's IP address, user agent and
+  path, that Cloudflare does not carry the game's traffic, and gives Resend's published 30-day email and log retention.
