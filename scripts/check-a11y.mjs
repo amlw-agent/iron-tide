@@ -51,8 +51,16 @@ async function checkDialog(page, name, { open, trigger, modal = true, title }) {
       if (!f.dialog || f.inert) { ok(false, `${name}: ${back ? "Shift-Tab" : "Tab"} #${i + 1} left the dialog (focus on ${f.text})`); break; }
     }
     passed++;
-    const behind = await page.evaluate(() => { const s = document.querySelector(".setup select, .map, header.top"); return s ? !!s.closest("[inert]") : true; });
-    ok(behind, `${name}: the page behind is inert`);
+    // every part of the page behind it (not just the first found): the setup list, the map, the header (top bar) and the
+    // panel, unless the part holds the dialog itself
+    const behind = await page.evaluate(() => {
+      const open = [...document.querySelectorAll('[role="dialog"][aria-modal="true"],[role="alertdialog"][aria-modal="true"]')];
+      return [...document.querySelectorAll(".setup select, .map, header.top, .panel")]
+        .filter((s) => !open.some((d) => s.contains(d))).filter((s) => !s.closest("[inert]")).map((s) => s.className || s.tagName);
+    });
+    ok(!behind.length, `${name}: the page behind is inert (not inert: ${behind.join(", ")})`);
+    const header = await page.evaluate(() => [...document.querySelectorAll("header.top button")].filter((b) => !b.closest("[inert]")).length);
+    ok(header === 0, `${name}: no header button is reachable behind it (${header} reachable)`);
   }
   await page.keyboard.press("Escape");
   await page.waitForTimeout(150);
@@ -94,10 +102,16 @@ for (const vp of [{ width: 400, height: 800 }, { width: 1440, height: 900 }]) {
   if (await skip.count()) {
     await press(skip);
     await page.waitForTimeout(150);
-    if (await page.locator('[role="alertdialog"]').count()) await press(page.locator('[role="alertdialog"] .primary'));
+    if (await page.locator('[role="alertdialog"]').count()) {
+      ok(await page.evaluate(() => !!document.querySelector("header.top")?.closest("[inert]")), "research move-on confirmation: the header behind it is inert");
+      await press(page.locator('[role="alertdialog"] .primary'));
+    }
   }
   const research = page.locator(".rbox[role=dialog]");
-  if (await research.count()) { await page.keyboard.press("Escape"); }
+  if (await research.count()) {
+    ok(await page.evaluate(() => !!document.querySelector("header.top")?.closest("[inert]")), "research result: the header behind it is inert");
+    await page.keyboard.press("Escape");
+  }
   const done = page.getByRole("button", { name: "Done buying" });
   await done.waitFor();
   await checkDialog(page, "Confirm before moving on (ConfirmAdvance)", { open: () => press(done), trigger: done, title: "" });

@@ -58,6 +58,8 @@ async function setup(page: Page): Promise<Mock> {
   });
   await page.addInitScript(() => {
     try { localStorage.setItem("ironTide.token", "synthetic-access"); localStorage.setItem("ironTide.refresh", "synthetic-refresh"); localStorage.setItem("ironTide.watch3d", "0"); } catch { /* */ }
+    // #184's one-time Community rules notice is a modal (the page behind is inert): this account has already seen it
+    try { localStorage.setItem("ironTide.communitySeen.u-ann", "2026-12-19"); } catch { /* */ }
   });
   await page.route("**/api/**", async (route) => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname.replace(/^\/api/, ""), method = req.method();
