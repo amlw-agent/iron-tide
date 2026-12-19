@@ -6,9 +6,17 @@ import { pool } from "./db";
 import { mailer } from "./mailer";
 import { AuthError, sessionFromRequest } from "./auth";
 import { backoffMin, later, safeError } from "./background";
+import { shownHandleSql, shownNameSql } from "./names";
 
 const need = async (req: FastifyRequest) => { const s = await sessionFromRequest(req); if (!s) throw new AuthError(401, "Sign in first"); return s.user; };
 const MODERATOR = () => process.env.MODERATOR_EMAIL ?? REPORT_EMAIL;
+const UUID = /^[0-9a-f-]{36}$/;
+
+/** What a report from Open games or the lobby is about: the host's name, the game's name, or something else. */
+export const NAME_REPORT_REASONS = ["player_name", "game_name", "game_other"] as const;
+type NameReportReason = (typeof NAME_REPORT_REASONS)[number];
+/** Reports about names and games a player may file in an hour (across all targets). */
+export const REPORTS_PER_HOUR = 10;
 
 // ---------- telling the moderator about a report ----------
 
@@ -28,12 +36,12 @@ export async function notifyReport(id: number | string): Promise<string | null> 
     `update chat_reports c set notify_attempts = notify_attempts + 1, next_notify_at = now() + make_interval(mins => $2)
       where c.id = $1 and next_notify_at <= now()
         and (notify_state in ('pending', 'retrying') or (notify_state = 'no_provider' and $3))
-      returning c.id, c.game_id, c.text, c.reason, c.notify_attempts,
+      returning c.id, c.game_id, c.text, c.reason, c.notify_attempts, c.target_type,
         (select handle from users where id = c.reporter_id) as reporter, (select handle from users where id = c.reported_id) as sender,
         (select name from games where id = c.game_id) as game_name`,
     [id, CLAIM_MIN, real]);
   if (!r) return null;
-  const mail = { to: MODERATOR(), subject: `Iron Tide chat report #${r.id}`,
+  const mail = r.target_type && r.target_type !== "message" ? nameReportMail(r) : { to: MODERATOR(), subject: `Iron Tide chat report #${r.id}`,
     text: `Reported by ${r.reporter ? `@${r.reporter}` : "a deleted account"} in "${r.game_name ?? "a deleted game"}" (game ${r.game_id ?? "-"}).\n` +
       `Sender: ${r.sender ? `@${r.sender}` : "a CPU or former player"}.\nMessage: ${r.text}\nReason: ${r.reason || "(none given)"}\n\n` +
       `Look at it: railway run node server.mjs moderation show-report ${r.id}` };
@@ -57,6 +65,17 @@ export async function notifyReport(id: number | string): Promise<string | null> 
   }
   await pool.query("update chat_reports set notify_state = 'sent', notified_at = now(), next_notify_at = null, last_error = null where id = $1", [r.id]);
   return "sent";
+}
+
+/** What a name or game report says to the moderator. The reporter's handle is for the moderator only: no player sees it. */
+const REPORT_WHAT: Record<string, string> = { player_name: "the host's name is offensive", game_name: "the game name is offensive", game_other: "something else about the game" };
+function nameReportMail(r: any) {
+  const target = r.target_type === "player_name" ? `user ${r.sender ? `@${r.sender}` : "(deleted account)"}` : `game ${r.game_id ?? "-"}`;
+  return { to: MODERATOR(), subject: `Iron Tide name report #${r.id}`,
+    text: `Reported by ${r.reporter ? `@${r.reporter}` : "a deleted account"}: ${REPORT_WHAT[r.target_type] ?? r.target_type}.\n` +
+      `Game: "${r.game_name ?? "a deleted game"}" (game ${r.game_id ?? "-"}). Host: ${r.sender ? `@${r.sender}` : "a former player"}.\n` +
+      `Reported: ${r.text}\nNote: ${r.reason || "(none given)"}\n\nNothing has been hidden or changed. Look at it: railway run node server.mjs moderation show-report ${r.id}\n` +
+      `To show a neutral name instead: node server.mjs moderation override-name ${target} --reason <category> --operator <you> --report ${r.id}` };
 }
 
 /** Timer job: retry every report email that is due (and, once a mail provider is set, the ones that had none). */
@@ -98,9 +117,53 @@ export function registerSafetyRoutes(app: FastifyInstance) {
       return { ok: true, id: r.id };
     });
 
+  // ---------- reports about a name or a game (Open games and the lobby) ----------
+
+  /**
+   * Report the host's name, the game's name or something else about a game you can see (a public lobby, or a game you
+   * are in). Stored and emailed like a chat report. Nothing is hidden or changed by a report: a moderator decides. One
+   * report per reporter per target, at most REPORTS_PER_HOUR an hour, never about your own game. The reported player is
+   * never told who reported them.
+   */
+  app.post("/games/:id/report-name", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } }, schema: { body: { type: "object", required: ["reason"], properties: {
+    reason: { type: "string", enum: [...NAME_REPORT_REASONS] }, note: { type: "string", maxLength: 300 } } } } },
+    async (req: FastifyRequest<{ Params: { id: string }; Body: { reason: NameReportReason; note?: string } }>, reply) => {
+      const me = await need(req);
+      if (!UUID.test(req.params.id)) throw new AuthError(404, "No such game");
+      const { rows: [g] } = await pool.query(
+        `select g.id, g.name, g.host_id, h.name as host_name, h.handle as host_handle from games g left join users h on h.id = g.host_id
+          where g.id = $1 and ((g.status = 'lobby' and coalesce((g.config->>'public')::boolean, false))
+            or exists (select 1 from seats s where s.game_id = g.id and s.user_id = $2))`, [req.params.id, me.id]);
+      if (!g) throw new AuthError(404, "No such game");
+      if (g.host_id === me.id) throw new AuthError(400, "You can't report your own game");
+      const kind = req.body.reason;
+      if (kind === "player_name" && !g.host_id) throw new AuthError(404, "That player has left");
+      const key = kind === "player_name" ? `user:${g.host_id}` : `game:${g.id}`;
+      // What was reported, as it is now (the original, for the moderator to judge): the host's name, or the game's.
+      const text = kind === "player_name" ? `${g.host_name} (@${g.host_handle})` : g.name;
+      const db = await pool.connect();
+      let id: number | null = null;
+      try {
+        await db.query("begin");
+        // One reporter at a time, so the hourly count and the insert can't race.
+        await db.query("select pg_advisory_xact_lock(hashtext('name-report:' || $1))", [me.id]);
+        const { rows: [dup] } = await db.query("select id from chat_reports where reporter_id = $1 and target_key = $2", [me.id, key]);
+        if (dup) { await db.query("rollback"); return { ok: true, id: dup.id, duplicate: true }; }
+        const { rows: [n] } = await db.query("select count(*)::int as n from chat_reports where reporter_id = $1 and target_key is not null and created_at > now() - interval '1 hour'", [me.id]);
+        if (n.n >= REPORTS_PER_HOUR) { await db.query("rollback"); return reply.code(429).send({ error: "You've sent a lot of reports in the last hour. Try again later." }); }
+        id = (await db.query(
+          `insert into chat_reports (reporter_id, reported_id, game_id, text, reason, target_type, target_key, next_notify_at)
+           values ($1, $2, $3, $4, $5, $6, $7, now()) returning id`,
+          [me.id, g.host_id, g.id, text, (req.body.note ?? "").trim(), kind, key])).rows[0].id as number;
+        await db.query("commit");
+      } catch (e) { await db.query("rollback").catch(() => {}); throw e; } finally { db.release(); }
+      later("report notify", () => notifyReport(id!));
+      return { ok: true, id };
+    });
+
   app.get("/blocks", async (req) => {
     const me = await need(req);
-    const { rows } = await pool.query("select u.id, u.handle, u.name from blocks b join users u on u.id = b.blocked_id where b.user_id = $1 order by b.created_at desc", [me.id]);
+    const { rows } = await pool.query(`select u.id, ${shownHandleSql()} as handle, ${shownNameSql()} as name from blocks b join users u on u.id = b.blocked_id where b.user_id = $1 order by b.created_at desc`, [me.id]);
     return { blocks: rows };
   });
   app.post("/blocks", { schema: { body: { type: "object", properties: { userId: { type: "string", maxLength: 36 }, handle: { type: "string", maxLength: 20 }, game: { type: "string", maxLength: 36 }, power: { type: "string", maxLength: 4 } } } } },
@@ -109,6 +172,10 @@ export function registerSafetyRoutes(app: FastifyInstance) {
       const b = req.body ?? {};
       let id: string | null = null;
       if (b.game && b.power) id = (await pool.query("select user_id from seats where game_id = $1 and power = $2", [b.game, b.power])).rows[0]?.user_id ?? null;
+      // A game alone: its host ("Block host" in Open games and the lobby), for a public lobby or a game you're in.
+      else if (b.game && UUID.test(b.game)) id = (await pool.query(
+        `select g.host_id from games g where g.id = $1 and ((g.status = 'lobby' and coalesce((g.config->>'public')::boolean, false))
+            or exists (select 1 from seats s where s.game_id = g.id and s.user_id = $2))`, [b.game, me.id])).rows[0]?.host_id ?? null;
       else if (b.handle) id = (await pool.query("select id from users where handle = $1", [b.handle.toLowerCase()])).rows[0]?.id ?? null;
       else if (b.userId && /^[0-9a-f-]{36}$/.test(b.userId)) id = b.userId;
       if (!id) throw new AuthError(404, "No such player");

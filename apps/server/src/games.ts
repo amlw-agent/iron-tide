@@ -9,6 +9,7 @@ import { blockedBy } from "./safety";
 import { pushEnabled, pushLater, pushUser } from "./push";
 import { analyticsAction, analyticsBotTurn, analyticsFinish, analyticsStart, analyticsUndo } from "./analytics";
 import { mailer } from "./mailer";
+import { shownGame, shownGameSql, shownHandleSql, shownName, shownNameSql } from "./names";
 
 const NO_UNDO = new Set(["fight", "retreat", "submerge", "raid", "research", "policy"]);
 /** Tighter per-client limit for sign-in, joining by code and sending invite emails (brute force and spam). */
@@ -21,6 +22,8 @@ export interface GameRow {
   /** groups: the powers each player plays (engine buildGroups), host first; absent in per-power games. */
   config: { seed: number; toggles: Record<string, boolean | number>; turnHours: number; players?: number; groups?: PowerId[][]; public?: boolean; joinHours?: number };
   state: GameState | null; version: number; history: GameState[]; turn_deadline: Date | null; warned: boolean; winner: string | null;
+  /** A moderator's neutral name in force (names.ts); `name` stays the original. Show it with shownGame(g). */
+  shown_name?: string | null;
 }
 export interface SeatRow {
   power: PowerId; kind: "open" | "human" | "bot"; user_id: string | null; name: string | null; email: string | null; notify: boolean | null; cpu_fill?: boolean; handle?: string | null;
@@ -48,7 +51,8 @@ export function publicConfig(c: GameRow["config"]): Omit<GameRow["config"], "see
 
 export async function loadSeats(db: Pool | Db, gameId: string): Promise<SeatRow[]> {
   const { rows } = await db.query(
-    "select s.power, s.kind, s.user_id, s.cpu_fill, u.name, u.handle, u.email, u.notify, u.push_team_chat, u.push_global_chat from seats s left join users u on u.id = s.user_id where s.game_id = $1", [gameId]);
+    `select s.power, s.kind, s.user_id, s.cpu_fill, ${shownNameSql()} as name, ${shownHandleSql()} as handle, u.email, u.notify, u.push_team_chat, u.push_global_chat
+       from seats s left join users u on u.id = s.user_id where s.game_id = $1`, [gameId]);
   return POWERS.map((p) => rows.find((r) => r.power === p) ?? { power: p, kind: "open", user_id: null, name: null, email: null, notify: null });
 }
 type Pool = pg.Pool;
@@ -73,7 +77,7 @@ function view(g: GameRow, seats: SeatRow[], me: User, blocked: Set<string> = new
   const mine = seats.filter((s) => s.user_id === me.id).map((s) => s.power);
   const muted = new Set(seats.filter((s) => s.user_id && blocked.has(s.user_id)).map((s) => s.power));
   return {
-    id: g.id, name: g.name, status: g.status, version: g.version, config: publicConfig(g.config), winner: g.winner,
+    id: g.id, name: shownGame(g), status: g.status, version: g.version, config: publicConfig(g.config), winner: g.winner,
     inviteCode: mine.length || g.host_id === me.id ? g.invite_code : undefined, hostId: g.host_id,
     deadline: g.turn_deadline, mine,
     seats: seats.map((s) => ({ power: s.power, kind: s.kind, userName: s.name, handle: s.handle ?? null, userId: s.user_id, cpuFill: !!s.cpu_fill })),
@@ -87,12 +91,12 @@ async function notifyTurn(g: GameRow, seats: SeatRow[]) {
   const seat = seats.find((s) => s.power === g.state!.active);
   if (!seat || seat.kind !== "human" || !seat.user_id) return;
   const f = RULES.factions[g.state.active];
-  await pushUser(seat.user_id, { kind: "turn", game: g.id, title: "Your turn", body: `${f.name}, round ${g.state.round} in "${g.name}"` }).catch(() => {});
+  await pushUser(seat.user_id, { kind: "turn", game: g.id, title: "Your turn", body: `${f.name}, round ${g.state.round} in "${shownGame(g)}"` }).catch(() => {});
   if (!seat.email || seat.notify === false) return;
   await mailer.send({
     to: seat.email,
-    subject: `Your turn as ${f.name} in "${g.name}"`,
-    text: `It's your turn (${f.name}, round ${g.state.round}) in "${g.name}".\n\nPlay: ${APP_URL()}/?game=${g.id}\n${g.turn_deadline ? `You have until ${g.turn_deadline.toUTCString()} before your turn is passed automatically.` : ""}`,
+    subject: `Your turn as ${f.name} in "${shownGame(g)}"`,
+    text: `It's your turn (${f.name}, round ${g.state.round}) in "${shownGame(g)}".\n\nPlay: ${APP_URL()}/?game=${g.id}\n${g.turn_deadline ? `You have until ${g.turn_deadline.toUTCString()} before your turn is passed automatically.` : ""}`,
   }).catch((e) => console.error("mail failed", e));
 }
 async function notifyFinished(g: GameRow, seats: SeatRow[]) {
@@ -100,9 +104,9 @@ async function notifyFinished(g: GameRow, seats: SeatRow[]) {
   for (const s of seats) {
     if (s.kind !== "human" || !s.user_id || told.has(s.user_id)) continue;
     told.add(s.user_id);
-    await pushUser(s.user_id, { kind: "finished", game: g.id, title: "The war is over", body: `"${g.name}": ${g.state!.winner} win` }).catch(() => {});
+    await pushUser(s.user_id, { kind: "finished", game: g.id, title: "The war is over", body: `"${shownGame(g)}": ${g.state!.winner} win` }).catch(() => {});
     if (!s.email || s.notify === false) continue;
-    await mailer.send({ to: s.email, subject: `"${g.name}" is over: ${g.state!.winner} win`, text: `${g.state!.winReason ?? ""}\n\nSee the final map: ${APP_URL()}/?game=${g.id}` }).catch(() => {});
+    await mailer.send({ to: s.email, subject: `"${shownGame(g)}" is over: ${g.state!.winner} win`, text: `${g.state!.winReason ?? ""}\n\nSee the final map: ${APP_URL()}/?game=${g.id}` }).catch(() => {});
   }
 }
 
@@ -126,7 +130,8 @@ export async function notifyChat(g: GameRow, seats: SeatRow[], senderId: string,
   }
   const channel = m.channel === "all" ? "Global chat" : "Team chat";
   const head = `${RULES.factions[m.from].name} · ${channel}`;
-  const title = head.length + g.name.length <= 60 ? `${head} · ${g.name}` : head;
+  const gameName = shownGame(g);
+  const title = head.length + gameName.length <= 60 ? `${head} · ${gameName}` : head;
   const text = filterText(m.text).masked;
   const body = text.length > CHAT_PUSH_CHARS ? `${text.slice(0, CHAT_PUSH_CHARS - 1).trimEnd()}…` : text;
   for (const [userId, p] of players) {
@@ -230,7 +235,7 @@ export async function passOverdue(): Promise<number> {
         if (g.status !== "active" || !g.state || !g.turn_deadline || g.turn_deadline.getTime() > Date.now()) return;
         const seat = seats.find((x) => x.power === g.state!.active);
         if (seat?.kind === "human" && seat.email && seat.notify !== false)
-          await mailer.send({ to: seat.email, subject: `Your turn in "${g.name}" was passed`, text: `Time ran out, so ${RULES.factions[g.state.active].name}'s turn was skipped.` }).catch(() => {});
+          await mailer.send({ to: seat.email, subject: `Your turn in "${shownGame(g)}" was passed`, text: `Time ran out, so ${RULES.factions[g.state.active].name}'s turn was skipped.` }).catch(() => {});
         await advance(db, g, seats, autoPass(g.state), [], "timeout", null);
         n++;
       });
@@ -248,7 +253,7 @@ export async function warnSoon(): Promise<number> {
       await db.query("update games set warned=true where id=$1", [g.id]);
       const seat = seats.find((x) => x.power === g.state?.active);
       if (seat?.kind === "human" && seat.email && seat.notify !== false)
-        await mailer.send({ to: seat.email, subject: `Reminder: your turn in "${g.name}"`, text: `Your turn passes automatically at ${g.turn_deadline!.toUTCString()}.\n${APP_URL()}/?game=${g.id}` }).catch(() => {});
+        await mailer.send({ to: seat.email, subject: `Reminder: your turn in "${shownGame(g)}"`, text: `Your turn passes automatically at ${g.turn_deadline!.toUTCString()}.\n${APP_URL()}/?game=${g.id}` }).catch(() => {});
       n++;
     });
   }
@@ -268,7 +273,7 @@ export function registerRoutes(app: FastifyInstance) {
   app.get("/games", async (req) => {
     const u = await need(req);
     const { rows } = await pool.query(
-      `select g.id, g.name, g.status, g.version, g.turn_deadline, g.updated_at, g.winner, g.config - 'seed' as config, g.state->>'active' as active, g.state->>'round' as round,
+      `select g.id, ${shownGameSql()} as name, g.status, g.version, g.turn_deadline, g.updated_at, g.winner, g.config - 'seed' as config, g.state->>'active' as active, g.state->>'round' as round,
               array_agg(s.power) filter (where s.user_id = $1) as mine
          from games g join seats s on s.game_id = g.id
         where g.id in (select game_id from seats where user_id = $1) group by g.id order by g.updated_at desc`, [u.id]);
@@ -402,7 +407,7 @@ export function registerRoutes(app: FastifyInstance) {
     if (!rows[0]) throw httpError(403, "Only the host can invite");
     const to = String(req.body?.email ?? "");
     if (!/^\S+@\S+\.\S+$/.test(to)) throw httpError(400, "Enter a valid email");
-    await mailer.send({ to, subject: `${u.name} invited you to "${rows[0].name}"`, text: `${u.name} invited you to play Iron Tide.\n\nJoin: ${APP_URL()}/?join=${rows[0].invite_code}` });
+    await mailer.send({ to, subject: `${shownName(u)} invited you to "${shownGame(rows[0])}"`, text: `${shownName(u)} invited you to play Iron Tide.\n\nJoin: ${APP_URL()}/?join=${rows[0].invite_code}` });
     return { ok: true };
   });
 }

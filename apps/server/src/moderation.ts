@@ -7,6 +7,7 @@ import { BAN_ACTIVE, banHash, normalizeHandle } from "./auth";
 import { deleteAccount, handOverSeats } from "./accounts";
 import { revokeAppleTokens } from "./apple";
 import { notifyUser } from "./realtime";
+import { OVERRIDE_USAGE, clearCmd, listOverrides, overrideCmd } from "./names";
 
 type Out = (line: string) => void;
 
@@ -21,7 +22,8 @@ const USAGE = `Usage: node server.mjs moderation <command>
   list-bans [--all]                            bans in force (--all: lifted and expired ones too)
   delete-account <handle|userId> (--confirm-email <address> | --no-email-check)
                                                delete an account on the player's emailed request (for banned
-                                               players, who can't sign in to do it); any ban stays in force`;
+                                               players, who can't sign in to do it); any ban stays in force
+${OVERRIDE_USAGE}`;
 
 /** Parses `--name value` and `--flag` options after the positional arguments. */
 function parse(args: string[]) {
@@ -45,13 +47,17 @@ async function findUser(ref: string | undefined): Promise<{ id: string; handle: 
   return h ? (await pool.query("select id, handle from users where handle = $1", [h])).rows[0] ?? null : null;
 }
 
+/** What a report is about (chat_reports.target_type): a chat message, or a name or game from Open games and the lobby. */
+const KIND: Record<string, string> = { message: "message", player_name: "player name", game_name: "game name", game_other: "game (other)" };
+const kindOf = (t: string | undefined) => KIND[t ?? "message"] ?? t ?? "message";
+
 const NOTIFY_LABEL: Record<string, string> = {
   pending: "email pending", retrying: "email retrying", sent: "emailed", no_provider: "not emailed (no mail provider)", failed: "EMAIL FAILED", unknown: "-",
 };
 
 async function listReports(all: boolean, out: Out) {
   const { rows } = await pool.query(
-    `select c.id, c.created_at, c.status, c.text, c.reason, c.notify_state, c.notify_attempts, g.name as game,
+    `select c.id, c.created_at, c.status, c.text, c.reason, c.target_type, c.notify_state, c.notify_attempts, g.name as game,
             (select handle from users where id = c.reporter_id) as reporter, (select handle from users where id = c.reported_id) as sender
        from chat_reports c left join games g on g.id = c.game_id
       ${all ? "" : "where c.status = 'open'"} order by c.id desc limit 200`);
@@ -59,7 +65,7 @@ async function listReports(all: boolean, out: Out) {
   for (const r of rows) {
     out(`#${r.id}  ${day(r.created_at)}  ${r.status}  ${NOTIFY_LABEL[r.notify_state] ?? r.notify_state}${r.notify_state === "retrying" ? ` (${r.notify_attempts} tries)` : ""}`);
     out(`    ${at(r.sender)} reported by ${at(r.reporter)} in "${r.game ?? "(deleted game)"}"`);
-    out(`    message: ${JSON.stringify(r.text)}${r.reason ? `   reason: ${JSON.stringify(r.reason)}` : ""}`);
+    out(`    ${kindOf(r.target_type)}: ${JSON.stringify(r.text)}${r.reason ? `   reason: ${JSON.stringify(r.reason)}` : ""}`);
   }
 }
 
@@ -74,7 +80,7 @@ async function showReport(id: string | undefined, out: Out): Promise<number> {
   out(`Game:      "${r.game ?? "(deleted game)"}" ${r.game_id ?? ""}`);
   out(`Sender:    ${at(r.sender)}${r.reported_id ? `  (user ${r.reported_id})` : ""}`);
   out(`Reporter:  ${at(r.reporter)}`);
-  out(`Message:   ${JSON.stringify(r.text)}`);
+  out(`${r.target_type && r.target_type !== "message" ? `Reported:  ${kindOf(r.target_type)}, ` : "Message:   "}${JSON.stringify(r.text)}`);
   out(`Reason:    ${r.reason ? JSON.stringify(r.reason) : "(none given)"}`);
   out(`Moderator email: ${NOTIFY_LABEL[r.notify_state] ?? r.notify_state}${r.notified_at ? ` ${day(r.notified_at)}` : ""}${r.last_error ? ` (last error: ${r.last_error}, ${r.notify_attempts} tries)` : ""}`);
   if (r.reported_id) {
@@ -85,6 +91,8 @@ async function showReport(id: string | undefined, out: Out): Promise<number> {
     out(`Sender's history: ${h.reports} report(s), ${h.bans} ban(s)${h.active ? ", banned now" : ""}`);
     if (!h.active) out(`To ban:    node server.mjs moderation ban ${r.sender ?? r.reported_id} --reason "..." --report ${r.id}`);
   }
+  if (r.target_type === "player_name" && r.reported_id) out(`To override: node server.mjs moderation override-name user ${r.reported_id} --reason <category> --operator <you> --report ${r.id}`);
+  if ((r.target_type === "game_name" || r.target_type === "game_other") && r.game_id) out(`To override: node server.mjs moderation override-name game ${r.game_id} --reason <category> --operator <you> --report ${r.id}`);
   if (r.status === "open") out(`To close:  node server.mjs moderation resolve-report ${r.id} [--dismiss]`);
   return 0;
 }
@@ -213,6 +221,9 @@ export async function runModeration(args: string[], out: Out = console.log): Pro
     case "unban": return unban(pos[0], out);
     case "list-bans": await listBans(!!opt.all, out); return 0;
     case "delete-account": return deleteCmd(pos[0], opt, out);
+    case "override-name": return overrideCmd(pos, opt, out);
+    case "clear-override": return clearCmd(pos, opt, out);
+    case "list-overrides": await listOverrides(!!opt.all, out); return 0;
     default: out(USAGE); return cmd && cmd !== "help" ? 2 : 0;
   }
 }
