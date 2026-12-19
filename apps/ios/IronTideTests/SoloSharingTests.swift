@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import IronTide
 
@@ -234,6 +235,26 @@ import XCTest
         again.flush(); await again.settle()
         XCTAssertEqual(sent.count, 1)
         XCTAssertEqual(again.state(of: "w1"), .done)
+    }
+
+    /// The prompt and the switch (in a form) draw at phone, folded and iPad sizes, at the default and the largest Dynamic
+    /// Type size, inside the simulator build's 1 MB stack.
+    func testPromptAndSwitchDrawAtEveryTextSize() {
+        let s = make()
+        for size in [CGSize(width: 852, height: 393), CGSize(width: 523, height: 361), CGSize(width: 1210, height: 834)] {
+            for type in [DynamicTypeSize.large, .accessibility5] {
+                let view = ZStack {
+                    Form { SoloShareToggle(sharing: s) }
+                    SoloShareDialog(sharing: s)
+                }.environment(\.dynamicTypeSize, type).preferredColorScheme(.dark)
+                let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+                window.rootViewController = UIHostingController(rootView: view)
+                window.isHidden = false
+                window.layoutIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+                window.isHidden = true
+            }
+        }
     }
 
     func testOnlyTheLatestUnansweredWarWaitsAndNotNowKeepsItWaiting() async {
