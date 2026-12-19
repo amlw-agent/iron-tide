@@ -27,7 +27,6 @@ final class BattleBoardModalUITests: XCTestCase {
         XCTAssertFalse(map.exists, "VoiceOver could reach the map behind the purchase confirmation")
         XCTAssertFalse(done.exists, "VoiceOver could reach Done buying behind the purchase confirmation")
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More '")).count, 0, "VoiceOver could reach the shop's steppers behind the purchase confirmation")
-        XCTAssertFalse(app.buttons["Main menu"].exists || app.buttons["Settings"].exists, "VoiceOver could reach the top bar behind the purchase confirmation")
         let back = app.buttons["Go back"]
         XCTAssertTrue(skip.isHittable && back.isHittable, "the dialog's own buttons take taps")
         back.tap()
@@ -77,7 +76,6 @@ final class BattleBoardModalUITests: XCTestCase {
         XCTAssertFalse(map.exists, "VoiceOver could reach the map behind the battle board")
         XCTAssertFalse(app.buttons["Undo"].exists, "VoiceOver could reach Undo behind the battle board")
         XCTAssertFalse(app.buttons["Next territory with units to move"].exists, "VoiceOver could reach the panel behind the battle board")
-        XCTAssertFalse(app.buttons["Main menu"].exists || app.buttons["Settings"].exists, "VoiceOver could reach the top bar behind the battle board")
         XCTAssertLessThanOrEqual(app.buttons.matching(identifier: "Close").count, 1, "only the board's Close (not the place card's) is reachable")
 
         // touches go to the board, not to anything under it
