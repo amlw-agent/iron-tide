@@ -11,6 +11,14 @@ final class OnlineTests: XCTestCase {
         XCTAssertNotEqual(ServerClient.makeNonce(), ServerClient.makeNonce())
     }
 
+    func testRefusedNameIsRecognisedAndTheAppealMatchesTheWeb() {
+        // The server's 400 for a refused name carries code "name_not_allowed"; other errors don't.
+        XCTAssertTrue(ServerError(status: 400, message: "x", code: "name_not_allowed", field: "handle").nameNotAllowed)
+        XCTAssertFalse(ServerError(status: 400, message: "Name the game").nameNotAllowed)
+        // Same text as apps/web/src/appeal.ts appealText.
+        XCTAssertEqual(AccountView.appealText("Ann Smith"), "I think this name was refused by mistake: Ann Smith\n\nWhy it's fine (for example, it's my real name):\n")
+    }
+
     func testServerTimesParse() {
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48.037Z"))
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48Z"))

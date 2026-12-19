@@ -1,6 +1,7 @@
 // Sign-in (Apple, Google, emailed code) and the account panel (handle, avatar, devices, delete) for online play.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, setTokens, type SignedIn } from "./api";
+import { appealDisclosure, appealHref, appealText } from "./appeal";
 import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
 
@@ -97,6 +98,34 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
   </div>;
 }
 
+// ---------- "Think this is a mistake?" for a refused name ----------
+
+/**
+ * An email the player sends themself (like a chat report). Opening it needs an email app; with none set up a mailto
+ * link does nothing or opens an empty setup screen, so the address and the text are shown with Copy buttons as well.
+ */
+function NameAppeal({ tried, report }: { tried: string; report: string }) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState("");
+  const text = appealText(tried);
+  const href = appealHref(report, tried);
+  const copy = async (what: string, value: string) => {
+    try { await navigator.clipboard.writeText(value); setStatus(`${what} copied.`); }
+    catch { setStatus(`Couldn't copy. Select the ${what.toLowerCase()} below and copy it.`); }
+  };
+  return <div className="appeal">
+    <button className="linkish" aria-expanded={open} aria-controls="name-appeal" onClick={() => setOpen(!open)}>Think this is a mistake? Report it</button>
+    {open && <div id="name-appeal">
+      <p className="note" id="name-appeal-about">{appealDisclosure(report)}</p>
+      <div className="row"><a href={href} aria-describedby="name-appeal-about">Open my email app</a></div>
+      <p className="note">If no email app opens, send this text to <b>{report}</b> from any email account.</p>
+      <div className="row"><button onClick={() => copy("Address", report)}>Copy address</button><button onClick={() => copy("Text", text)}>Copy text</button></div>
+      <label>Text to send <textarea readOnly rows={4} value={text} /></label>
+      <div role="status" className="note">{status}</div>
+    </div>}
+  </div>;
+}
+
 interface SessionRow { id: string; platform: string | null; label: string | null; last_used_at: string; current: boolean }
 
 export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | null) => void; onClose: () => void }) {
@@ -121,8 +150,6 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
       } else setErr(e.message);
     }
   };
-  const reportHref = (x: { tried: string; report: string }) =>
-    `mailto:${x.report}?subject=${encodeURIComponent("Iron Tide refused my name")}&body=${encodeURIComponent(`I think this name was refused by mistake: ${x.tried}\n\nWhy it's fine (for example, it's my real name):\n`)}`;
   const signOut = async () => { await api("POST", "/auth/logout").catch(() => {}); setTokens(null); setMe(null); };
   const del = async () => { try { await api("DELETE", "/me"); setTokens(null); setMe(null); } catch (e: any) { setErr(e.message); } };
 
@@ -133,7 +160,8 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
       aria-invalid={nameErr?.field === "name" || undefined} aria-describedby={nameErr?.field === "name" ? "name-err" : undefined} /></label>
     <label>Handle (how friends find you) <input ref={handleRef} value={handle} maxLength={20} onChange={(e) => setHandle(e.target.value.toLowerCase())}
       aria-invalid={nameErr?.field === "handle" || undefined} aria-describedby={nameErr?.field === "handle" ? "name-err" : undefined} /></label>
-    <div role="alert">{nameErr && <div className="formerr" id="name-err">{nameErr.message} <a href={reportHref(nameErr)}>Think this is a mistake? Report it</a></div>}</div>
+    <div role="alert">{nameErr && <div className="formerr" id="name-err">{nameErr.message}</div>}</div>
+    {nameErr && <NameAppeal key={nameErr.tried} tried={nameErr.tried} report={nameErr.report} />}
     {me.nameNeedsChange && <div className="formerr">Your name or handle isn't allowed, so other players see it starred out. Please choose another.</div>}
     <div className="row"><button className="primary" onClick={() => patch({ name, handle })} disabled={!name.trim() || (name === me.name && handle === me.handle)}>Save</button>{saved && <span className="note">Saved.</span>}</div>
     <div className="note">Avatar</div>
