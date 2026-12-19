@@ -178,7 +178,17 @@ it" on the Account screen (web and iOS).
 what to do next. `POST /blocks` (by user id, handle, or the game and power a player holds),
 `GET /blocks`, `DELETE /blocks/:id`: a blocked player's messages are left out of every game view sent to you.
 `POST /blocks {game}` (no power) blocks that game's host: "Block host" in Open games and the lobby, for a public lobby
-or a game you are in. Blocking also keeps the host's lobbies out of your Open games and Find a game (both ways).
+or a game you are in. A block either way with the host or ANY seated human keeps the game out of your Open games and
+Find a game, and refuses joining it by id or code, taking over a CPU side and the per-power `POST /games/join`, with the
+exact answer a full game gives (409 "No seat is free" / "There's no CPU seat to take over" / "No seat is available"), so
+it never says who blocked whom (`safety.ts` `NO_BLOCK_IN_GAME`, `blockedWithAny`; candidate 2).
+
+A block made while both players are already in a lobby that hasn't started removes no one. The blocker's view marks the
+seat (`seats[].blockedByYou`, only the viewer's own blocks) and the apps offer Leave (no penalty). The host who blocked a
+seated player can remove that seat: `POST /games/:id/remove-seat {power}` (host only, lobby only, only a player the host
+has blocked; 404 otherwise, 409 once started). The seat opens; the removed player gets the user event `removed` and a
+push, both saying only "You were removed from the lobby." A game that has started carries on (chat hidden for the
+blocker, as before).
 
 A player reports a message once (a second report of the same message from them gets 409). A block or unblock sends the
 blocker's devices the user event `blocks` and reloads the games they have open, so their chat follows on every device
@@ -402,6 +412,14 @@ shows "Open war". Reason categories: offensive, hate, sexual, harassment, impers
 
 ## Friends, lobbies and Find a game (`src/lobby.ts`)
 
+**Other players are per-viewer references, not account ids** (`src/refs.ts`, candidate 2). Game views (`seats[].userId`,
+`hostId`), friends, handle search and `GET /blocks` carry `viewerRef(viewer, player)`: `p_` and 24 hex characters of a
+sha256 over both ids, the same for that viewer every time, different for every other viewer. The viewer's own id comes
+back as it is (their seats, `hostId` when they host), so the apps' checks ("is this me", "am I the host", "is this the
+same person", "is this my friend") are unchanged. `POST /friends/:id/accept`, `DELETE /friends/:id`,
+`POST /games/:id/invites {userId}`, `POST /lobbies {invite: [...]}` and `DELETE /blocks/:id` resolve the reference
+among the viewer's own rows only (and still take an account id the caller already has there).
+
 - Friends: `GET /users/search?handle=` (exact handle), `POST /friends {handle}` (asking someone who already asked you
   accepts), `POST /friends/:id/accept`, `DELETE /friends/:id`, `GET /friends` (friends with online presence, incoming,
   outgoing). Blocked pairs can't find or friend each other.
@@ -472,7 +490,7 @@ analytics id's link to the account (`users.analytics_id`) and the seats' link in
 
 The iOS app registers its APNs token with `POST /me/devices {token, env}` after sign-in and forgets it with `DELETE /me/devices {token}` at sign-out (the older `DELETE /me/devices/:token`
 still works for installed builds; its token is redacted in the log) (`env` is `sandbox` for Xcode builds,
-`production` for TestFlight and the App Store). Tokens belong to a session, so signing out forgets the device. The server
+`production` for TestFlight and the App Store). Tokens belong to a session, so signing out, a ban and account deletion forget the device. A push goes only to devices whose session can still be refreshed: a device whose sign-in has expired gets nothing, and its token is kept (not deleted) until it registers again after a new sign-in (candidate 2). The server
 pushes "your turn", "the war is over", game invitations and friend requests, with a title and one line only.
 
 Chat pushes (`kind: "chat"`, `games.ts` `notifyChat`) carry the sender's power and the message text: title
