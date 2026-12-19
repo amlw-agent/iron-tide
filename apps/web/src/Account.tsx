@@ -4,7 +4,9 @@ import { api, setTokens, type SignedIn } from "./api";
 import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
 
-export interface Me { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics?: boolean; push_team_chat?: boolean; push_global_chat?: boolean }
+export interface Me { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics?: boolean; push_team_chat?: boolean; push_global_chat?: boolean;
+  /** The stored name or handle is one the name filter now refuses; other players see it starred out. */
+  nameNeedsChange?: boolean }
 interface AuthConfig { email: boolean; apple: { serviceId: string } | null; google: { clientId: string } | null }
 type SignInResult = SignedIn & { user: Me; created: boolean };
 
@@ -118,6 +120,7 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
     {me.email && <div className="note">Signed in as {me.email}</div>}
     <label>Display name <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
     <label>Handle (how friends find you) <input value={handle} maxLength={20} onChange={(e) => setHandle(e.target.value.toLowerCase())} /></label>
+    {me.nameNeedsChange && <div className="formerr">Your name or handle isn't allowed, so other players see it starred out. Please choose another.</div>}
     <div className="row"><button className="primary" onClick={() => patch({ name, handle })} disabled={!name.trim() || (name === me.name && handle === me.handle)}>Save</button>{saved && <span className="note">Saved.</span>}</div>
     <div className="note">Avatar</div>
     <div className="row avatars">{Object.entries(AVATARS).map(([k, g]) => (

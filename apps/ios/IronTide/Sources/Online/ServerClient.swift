@@ -62,6 +62,8 @@ struct Account: Decodable, Sendable, Equatable {
     /// Chat push notifications per channel (absent from older servers: team on, global off).
     let push_team_chat: Bool?
     let push_global_chat: Bool?
+    /// The stored name or handle is one the name filter now refuses; other players see it starred out (absent from older servers).
+    let nameNeedsChange: Bool?
 }
 
 struct SignInResult: Decodable, Sendable { let accessToken: String; let refreshToken: String; let user: Account; let created: Bool? }
