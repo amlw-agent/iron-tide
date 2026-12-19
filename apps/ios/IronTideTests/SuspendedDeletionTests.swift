@@ -160,6 +160,27 @@ final class SuspendedDeletionTests: XCTestCase {
         XCTAssertEqual(m.step, .deleted)
     }
 
+    /// Check status answers "none" both for an account that never existed and for one deleted whose ban was since purged.
+    func testCheckStatusWithNoRecordSaysSoAndNeverNotDeleted() async {
+        for _ in ["deleted then purged", "never existed"] {
+            let m = SuspendedDeletion(method: .apple,
+                                      proveApple: { ("synthetic-fresh", "n") },
+                                      startEmail: { _ in },
+                                      send: { _ in throw ServerError(status: 0, message: "lost") },
+                                      status: { _ in "none" },
+                                      clearSession: {})
+            m.askToDelete(); m.proceed(); m.typed = "DELETE"
+            await m.deletePermanently()
+            XCTAssertEqual(m.step, .unknown)
+            m.askStatus(); await m.deletePermanently()
+            XCTAssertEqual(m.step, .failed(.init(message: SuspendedCopy.noRecord, retry: false)))
+            guard case .failed(let f) = m.step else { return XCTFail("expected the no-record message") }
+            XCTAssertNotEqual(f.message, SuspendedCopy.notDeleted)
+            XCTAssertNotEqual(f.message, SuspendedDeletion.failure(status: 404, code: "not_found").message)
+        }
+        XCTAssertEqual(SuspendedCopy.noRecord, "We don't have an account for that sign-in. If you deleted it before, it has been deleted.")
+    }
+
     func testARetryAfterCommitEndsOnDeleted() async {
         committed = true // an earlier request already deleted it
         let m = model(.apple)

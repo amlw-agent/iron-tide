@@ -138,6 +138,21 @@ describe("an answer lost after the deletion committed", () => {
     expect(await checkStatus(post, proof(1))).toEqual({ kind: "failed", failure: { message: COPY.notDeleted, retry: true } });
     expect(st.calls).toEqual(["/auth/delete-suspended/status"]); // checking never deletes
   });
+  it("Check status finding no record says so truthfully, never 'not deleted' and never the deletion's 404 copy", async () => {
+    // deleted and its ban since purged (B2), or never existed: the server answers "none" for both
+    for (const scenario of ["deleted then purged", "never existed"]) {
+      const { st, post } = server(null);
+      if (scenario === "deleted then purged") await attemptDelete(post, proof(1));
+      st.exists = false; st.deletedWhileBanned = false; // the purge removed the ban record
+      const o = await checkStatus(post, proof(2));
+      expect(o).toEqual({ kind: "failed", failure: { message: COPY.noRecord, retry: false } });
+      if (o.kind === "failed") {
+        expect(o.failure.message).not.toBe(COPY.notDeleted);
+        expect(o.failure.message).not.toBe(failure(404).message);
+        expect(o.failure.message).not.toMatch(/not deleted|nothing to delete/);
+      }
+    }
+  });
   it("only failures before sending, or refusals before the transaction, say nothing was deleted", async () => {
     expect(await attemptDelete(async () => { throw new Error("never called"); }, proof(1), false))
       .toEqual({ kind: "failed", failure: expect.objectContaining({ message: expect.stringContaining("nothing was sent") }) });

@@ -47,6 +47,9 @@ export const COPY = {
   statusTitle: "Check whether your account was deleted",
   statusBody: { apple: "Confirm it's you with Apple to check.", google: "Confirm it's you with Google to check.", email: "We'll email a code to confirm it's you, then check." },
   notDeleted: "Your account was not deleted. You can try again.",
+  // Check status found no account and no suspension record: it never existed, or it was deleted and the record has since
+  // been removed. True in both cases, and says no more.
+  noRecord: "We don't have an account for that sign-in. If you deleted it before, it has been deleted.",
 } as const;
 
 export type Method = { kind: "apple" } | { kind: "google" } | { kind: "email"; email: string };
@@ -117,7 +120,7 @@ export async function checkStatus(post: Post, body: Record<string, string>, onli
     const r = (await post("/auth/delete-suspended/status", body)) as { status?: string };
     if (r?.status === "deleted") return { kind: "deleted" };
     if (r?.status === "exists") return { kind: "failed", failure: { message: COPY.notDeleted, retry: true } };
-    return { kind: "failed", failure: failure(404) };
+    return { kind: "failed", failure: { message: COPY.noRecord, retry: false } };
   } catch {
     // whatever went wrong with the check (connection, rate limit, the proof), the deletion's outcome is still unknown
     return { kind: "unknown" };

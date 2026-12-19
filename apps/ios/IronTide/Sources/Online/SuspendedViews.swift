@@ -55,6 +55,9 @@ enum SuspendedCopy {
     static let statusApple = "Confirm it's you with Apple to check."
     static let statusEmail = "We'll email a code to confirm it's you, then check."
     static let notDeleted = "Your account was not deleted. You can try again."
+    /// Check status found no account and no suspension record: it never existed, or it was deleted and the record has
+    /// since been removed. True in both cases, and says no more.
+    static let noRecord = "We don't have an account for that sign-in. If you deleted it before, it has been deleted."
     static let checking = "Checking…"
 }
 
@@ -140,7 +143,7 @@ final class SuspendedDeletion {
                 switch try await status(body) {
                 case "deleted": clearSession(); step = .deleted
                 case "exists": step = .failed(.init(message: SuspendedCopy.notDeleted, retry: true))
-                default: step = .failed(Self.failure(status: 404, code: "not_found"))
+                default: step = .failed(.init(message: SuspendedCopy.noRecord, retry: false))
                 }
             } catch { step = .unknown } // the check itself failed: still unknown
             return

@@ -152,6 +152,22 @@ describe("delete-suspended", () => {
     expect((await call("POST", "/auth/delete-suspended/status", undefined, { provider: "apple", idToken: "not.a.jwt", nonce: "d" })).status).toBe(401);
     expect((await call("POST", "/auth/delete-suspended/status", undefined, { provider: "apple" })).status).toBe(400);
   });
+  it("after a deletion and a B2 purge of the ended ban, the status check says none, the same as never existed", async () => {
+    const id = await suspended("s-purged");
+    const banId = (await pool.query("select id from bans where user_id = $1", [id])).rows[0].id;
+    expect((await del(await token("s-purged", "d"))).body).toEqual({ ok: true, deleted: true });
+    const status = async (sub: string) => (await call("POST", "/auth/delete-suspended/status", undefined, { provider: "apple", idToken: await token(sub, "d"), nonce: "d" })).body;
+    expect(await status("s-purged")).toEqual({ status: "deleted" });
+    // the ban is lifted long ago, then the retention purge runs (flag on in this test only)
+    await pool.query("update bans set lifted_at = now() - interval '91 days' where id = $1", [banId]);
+    const { scheduledBanPurge } = await import("./moderation");
+    process.env.BAN_RETENTION_PURGE = "1";
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    try { expect(await scheduledBanPurge()).toBeGreaterThanOrEqual(1); } finally { delete process.env.BAN_RETENTION_PURGE; }
+    expect((await pool.query("select 1 from bans where id = $1", [banId])).rowCount).toBe(0);
+    expect(await status("s-purged")).toEqual({ status: "none" });
+    expect(await status("s-never-existed")).toEqual({ status: "none" }); // indistinguishable, by design
+  });
   it("logs nothing personal", async () => {
     const id = await suspended("s-logs");
     const lines: string[] = [];
