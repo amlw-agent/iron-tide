@@ -98,6 +98,9 @@ extension OnlineLobbyView {
     /// Open games: public lobbies other players opened, each side with a Join button while it's free.
     @ViewBuilder var openGamesSection: some View {
         Section {
+            if let notice = service.openLobbiesNotice {
+                Text(notice).font(.footnote).foregroundStyle(Theme.brass)
+            }
             if let lobbies = service.openLobbies {
                 if lobbies.isEmpty {
                     Text("No open games right now. Use Find a game, or create a public game.").font(.footnote).foregroundStyle(Theme.dim)
@@ -122,7 +125,7 @@ extension OnlineLobbyView {
                     }.padding(.vertical, 4)
                 }
             } else if service.signedIn {
-                Text("Loading…").font(.footnote).foregroundStyle(Theme.dim)
+                if service.openLobbiesNotice == nil { Text("Loading…").font(.footnote).foregroundStyle(Theme.dim) }
             } else {
                 Text("Sign in to see public games waiting for players.").font(.footnote).foregroundStyle(Theme.dim)
             }

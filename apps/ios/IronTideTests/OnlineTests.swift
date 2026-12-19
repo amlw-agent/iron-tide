@@ -11,6 +11,19 @@ final class OnlineTests: XCTestCase {
         XCTAssertNotEqual(ServerClient.makeNonce(), ServerClient.makeNonce())
     }
 
+    func testOpenGamesWaitOutRetryAfter() {
+        var t = OpenGamesThrottle()
+        let now = Date(timeIntervalSince1970: 1_000)
+        XCTAssertFalse(t.blocks(at: now))
+        XCTAssertEqual(t.throttled(retryAfter: 40, at: now), 40)
+        XCTAssertTrue(t.blocks(at: now.addingTimeInterval(39)))   // pull and Refresh send nothing meanwhile
+        XCTAssertFalse(t.blocks(at: now.addingTimeInterval(40)))  // then it loads again
+        XCTAssertEqual(t.throttled(retryAfter: nil, at: now), OpenGamesThrottle.defaultWait) // no Retry-After: a minute
+        t.cleared()
+        XCTAssertFalse(t.blocks(at: now))
+        XCTAssertEqual(ServerError(status: 429, message: ServerError.tooMany).retryAfter, nil)
+    }
+
     func testServerTimesParse() {
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48.037Z"))
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48Z"))

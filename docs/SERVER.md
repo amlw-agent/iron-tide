@@ -132,6 +132,14 @@ Manual deploy of the working tree:
 - Open games: `GET /lobbies/open?players=` lists public lobbies (`public: true`) with a free group, newest first, never
   your own or across a block, each with its groups (label, powers, open, the player's handle). Both apps show it as
   Open games and join a side with `POST /lobbies/join {gameId, group}`. Private lobbies are only joined by code or invite.
+  At most 50 lobbies, newest first (no paging). It has its own rate limit, 60 requests a minute per address
+  (`OPEN_LOBBIES_RATE_LIMIT_PER_MIN`, in place of the global 300), answering 429 with Retry-After and "Too many
+  requests. Try again in a moment.". The apps stay well under it: web polls every 20 s per visible tab (none while
+  hidden; Refresh at most every 2 s), iOS loads only when the screen opens or on pull/Refresh. Three tabs and two
+  iPhones behind one address are about 15 a minute, 45 with Refresh clicked nonstop. After a 429 both apps keep the last
+  list, show that message, send nothing until Retry-After has passed, then load once by themselves (web `openPoll.ts`,
+  iOS `OpenGamesThrottle`). Cost: about 20 ms per call on a test database with 20,000 public lobbies (18,000 expired),
+  through the `games_public_lobby_idx` partial index plus primary-key lookups on seats and blocks.
 - Find a game: `POST /matchmaking {players}` joins the oldest public lobby of that size with a free seat (never your
   own, never across a block), or opens a new public lobby with a random side for you.
 - Join window (`src/listing.ts`): a public lobby is offered to strangers (Open games, Find a game, joining by `gameId`)

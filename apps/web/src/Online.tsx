@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { POWERS, RULES, groupLabels, type PowerId } from "@game/engine";
 import { api, ApiError, getToken, setTokens } from "./api";
 import { AccountPanel, AVATARS, SignIn, type Me } from "./Account";
 import { FriendsPanel, useFriends, type Friend } from "./Friends";
 import { watchUser } from "./live";
+import { startPoll, type Poller } from "./openPoll";
 import { useRemoteGame, type GameView } from "./remote";
 import { Game, App as LocalApp } from "./App";
 import { powerColor } from "./MapView";
@@ -121,18 +122,28 @@ function OpenLobbies({ open }: { open: (id: string) => void }) {
   const [lobbies, setLobbies] = useState<OpenLobby[] | null>(null);
   const [size, setSize] = useState(0); // 0: any number of players
   const [err, setErr] = useState("");
-  const load = () => api<{ lobbies: OpenLobby[] }>("GET", `/lobbies/open${size ? `?players=${size}` : ""}`).then((r) => setLobbies(r.lobbies)).catch((e) => setErr(e.message));
-  useEffect(() => { void load(); const t = setInterval(load, 20000); return () => clearInterval(t); /* eslint-disable-next-line */ }, [size]);
+  const [notice, setNotice] = useState(""); // throttled or couldn't load: the last list stays up
+  const poll = useRef<Poller | null>(null);
+  useEffect(() => {
+    const p = startPoll({
+      fetch: () => api<{ lobbies: OpenLobby[] }>("GET", `/lobbies/open${size ? `?players=${size}` : ""}`),
+      onData: (r) => setLobbies(r.lobbies), onNotice: setNotice,
+    });
+    poll.current = p;
+    return () => p.stop();
+  }, [size]);
+  const load = () => poll.current?.refresh();
   const join = async (id: string, group: number) => {
     setErr("");
     try { const r = await api<{ id: string }>("POST", "/lobbies/join", { gameId: id, group }); open(r.id); }
-    catch (e: any) { setErr(e.message); void load(); }
+    catch (e: any) { setErr(e.message); load(); }
   };
   return <>
     <h3 className="sect">Open games</h3>
     <div className="row"><span className="note">Public lobbies waiting for players.</span>
       <select value={size} onChange={(e) => setSize(Number(e.target.value))}><option value={0}>Any size</option>{[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} players</option>)}</select>
-      <button onClick={() => void load()}>Refresh</button></div>
+      <button onClick={load}>Refresh</button></div>
+    {notice && <p className="note" role="status">{notice}</p>}
     {lobbies && !lobbies.length && <p className="note">No open games right now. Use Find a game, or create a public game.</p>}
     <div className="glist">{(lobbies ?? []).map((l) => (
       <div key={l.id} className="grow open-lobby">

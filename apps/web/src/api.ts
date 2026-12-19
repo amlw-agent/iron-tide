@@ -13,7 +13,10 @@ export function setTokens(t: SignedIn | null) {
 /** Kept for callers that only clear the session. */
 export const setToken = (t: string | null) => { if (!t) setTokens(null); else localStorage.setItem(ACCESS, t); };
 
-export class ApiError extends Error { constructor(public status: number, m: string) { super(m); } }
+/** retryAfterMs: the server's Retry-After on a 429, when it sent one. */
+export class ApiError extends Error { constructor(public status: number, m: string, public retryAfterMs?: number) { super(m); } }
+/** Every 429 reads the same, whatever the server's wording. */
+export const TOO_MANY = "Too many requests. Try again in a moment.";
 
 let refreshing: Promise<boolean> | null = null;
 /** Swap the refresh token for a new pair; one refresh at a time however many requests failed. */
@@ -36,6 +39,10 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   });
   if (res.status === 401 && token && !retried && !path.startsWith("/auth/") && (await refresh())) return api<T>(method, path, body, true);
   const data = await res.json().catch(() => ({}));
+  if (res.status === 429) {
+    const s = Number(res.headers.get("retry-after"));
+    throw new ApiError(429, TOO_MANY, Number.isFinite(s) && s > 0 ? s * 1000 : undefined);
+  }
   if (!res.ok) throw new ApiError(res.status, data.error ?? `Request failed (${res.status})`);
   return data as T;
 }

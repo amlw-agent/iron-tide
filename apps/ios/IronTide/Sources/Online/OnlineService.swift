@@ -44,6 +44,21 @@ struct OpenLobby: Decodable, Sendable, Identifiable, Equatable {
 }
 struct BlockedPlayer: Decodable, Sendable, Identifiable, Equatable { let id, handle, name: String }
 
+/// Open games after the server answers 429: nothing more is sent (pull and Refresh included) until Retry-After has
+/// passed, a minute when it sent none; then the list loads once by itself. Web: apps/web/src/openPoll.ts.
+struct OpenGamesThrottle: Equatable {
+    static let defaultWait: TimeInterval = 60
+    private(set) var until: Date?
+    func blocks(at now: Date) -> Bool { until.map { now < $0 } ?? false }
+    /// Records a 429 and returns how long to wait before trying again.
+    mutating func throttled(retryAfter: TimeInterval?, at now: Date) -> TimeInterval {
+        let wait = max(retryAfter ?? Self.defaultWait, 1)
+        until = now.addingTimeInterval(wait)
+        return wait
+    }
+    mutating func cleared() { until = nil }
+}
+
 private struct MeResponse: Decodable { let user: Account }
 private struct IdResponse: Decodable { let id: String }
 private struct StatusResponse: Decodable { let status: String }
@@ -81,6 +96,11 @@ final class OnlineService: NSObject {
     private(set) var blocked: [BlockedPlayer] = []
     /// Public lobbies other players opened, for Open games (nil until loaded).
     private(set) var openLobbies: [OpenLobby]?
+    /// Shown over Open games while the server is asking us to slow down (the last list stays up).
+    private(set) var openLobbiesNotice: String?
+    @ObservationIgnored private var openThrottle = OpenGamesThrottle()
+    @ObservationIgnored private var openRetry: Task<Void, Never>?
+    @ObservationIgnored private var openLoading = false
     /// The open game while it is still a lobby (the map opens when it starts).
     private(set) var lobby: ServerGame?
     /// The launch wait is over: the list loaded, nobody is signed in, or a few seconds passed.
@@ -293,12 +313,28 @@ final class OnlineService: NSObject {
         }
     }
 
-    /// Loads Open games: public lobbies with a free side (quietly, when signed in).
+    /// Loads Open games: public lobbies with a free side (quietly, when signed in). Called when the screen opens and on
+    /// pull or Refresh; there is no timer. One request at a time, and none while throttled (OpenGamesThrottle).
     func loadOpenLobbies() {
         guard signedIn else { openLobbies = nil; return }
+        guard !openLoading, !openThrottle.blocks(at: .now) else { return }
+        openLoading = true
         Task {
-            do { let r: OpenLobbiesResponse = try await api.call("GET", "/lobbies/open"); openLobbies = r.lobbies }
-            catch { openLobbies = openLobbies ?? [] }
+            defer { openLoading = false }
+            do {
+                let r: OpenLobbiesResponse = try await api.call("GET", "/lobbies/open")
+                openLobbies = r.lobbies
+                openThrottle.cleared()
+                openLobbiesNotice = nil
+            } catch let e as ServerError where e.status == 429 {
+                let wait = openThrottle.throttled(retryAfter: e.retryAfter, at: .now)
+                openLobbiesNotice = ServerError.tooMany
+                openRetry?.cancel()
+                openRetry = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(wait))
+                    if !Task.isCancelled { self?.loadOpenLobbies() }
+                }
+            } catch { openLobbies = openLobbies ?? [] }
         }
     }
 

@@ -17,6 +17,16 @@ import { JOIN_OPEN_SQL, lobbyClock } from "./listing";
 const APP_URL = () => process.env.APP_URL ?? "http://localhost:5173";
 const need = async (req: FastifyRequest): Promise<User> => { const s = await sessionFromRequest(req); if (!s) throw new AuthError(401, "Sign in first"); return s.user; };
 const UUID = /^[0-9a-f-]{36}$/;
+/**
+ * Requests a minute one address may make to GET /lobbies/open. The apps ask far less: the web app every 20 s per
+ * visible tab (3 a minute, none while the tab is hidden) plus Refresh clicks at most every 2 s; iOS only when the
+ * screen opens or the player pulls or taps Refresh. Three tabs and two iPhones behind one address come to about 15 a
+ * minute. A 429 makes both apps wait out Retry-After (web: openPoll.ts; iOS: OnlineService.loadOpenLobbies).
+ */
+export const OPEN_LOBBIES_PER_MIN = () => Number(process.env.OPEN_LOBBIES_RATE_LIMIT_PER_MIN ?? 60);
+/** The most lobbies GET /lobbies/open returns, newest first. */
+export const OPEN_LOBBIES_CAP = 50;
+const tooMany = () => Object.assign(new Error("Too many requests. Try again in a moment."), { statusCode: 429 });
 const groupName = (powers: PowerId[]) => powers.map((p) => RULES.factions[p].name).join(" and ");
 
 export interface GroupState { index: number; powers: PowerId[]; label: string; kind: "human" | "open" | "bot"; userId: string | null; cpuFill: boolean }
@@ -239,9 +249,11 @@ export function registerLobbyRoutes(app: FastifyInstance) {
   /**
    * Public lobbies with a free seat that this player could join (not their own, not a blocked host, still open for
    * joining: see listing.ts), newest first, optionally only for one player count. Each lists its groups so the player
-   * can pick a side.
+   * can pick a side. At most OPEN_LOBBIES_CAP, newest first (no paging: neither app shows more).
+   * Its own limit, per address, instead of the global 300 a minute: see OPEN_LOBBIES_PER_MIN.
    */
-  app.get("/lobbies/open", async (req: FastifyRequest<{ Querystring: { players?: string } }>) => {
+  app.get("/lobbies/open", { config: { rateLimit: { max: OPEN_LOBBIES_PER_MIN(), timeWindow: "1 minute", errorResponseBuilder: tooMany } } },
+    async (req: FastifyRequest<{ Querystring: { players?: string } }>) => {
     const me = await need(req);
     const n = Number(req.query.players);
     const players = Number.isInteger(n) && n >= 2 && n <= 5 ? n : null;
@@ -254,7 +266,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
           and not exists (select 1 from seats s where s.game_id = g.id and s.user_id = $2)
           and not exists (select 1 from blocks b where (b.user_id = g.host_id and b.blocked_id = $2) or (b.user_id = $2 and b.blocked_id = g.host_id))
           and ${JOIN_OPEN_SQL("$3")}
-        order by g.created_at desc limit 50`, [players, me.id, lobbyClock.now()]);
+        order by g.created_at desc limit ${OPEN_LOBBIES_CAP}`, [players, me.id, lobbyClock.now()]);
     if (!rows.length) return { lobbies: [] };
     const { rows: seats } = await pool.query(
       `select s.game_id, s.power, s.kind, s.user_id, s.cpu_fill, u.handle from seats s left join users u on u.id = s.user_id

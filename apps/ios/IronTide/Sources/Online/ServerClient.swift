@@ -26,7 +26,11 @@ enum ServerConfig {
 struct ServerError: LocalizedError, Sendable {
     let status: Int
     let message: String
+    /// Seconds the server asked us to wait (Retry-After on a 429).
+    var retryAfter: TimeInterval? = nil
     var errorDescription: String? { message }
+    /// Every 429 reads the same, whatever the server's wording (web: TOO_MANY in api.ts).
+    static let tooMany = "Too many requests. Try again in a moment."
 }
 
 /// The sign-in tokens, in the Keychain, readable only on this device after its first unlock.
@@ -108,6 +112,10 @@ final class ServerClient {
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401, retry, hasSession, !path.hasPrefix("/auth/") {
             if await refresh() { return try await send(method, path, body: body, retry: false) }
+        }
+        if status == 429 {
+            let after = ((resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After")).flatMap { TimeInterval($0) }
+            throw ServerError(status: 429, message: ServerError.tooMany, retryAfter: after.flatMap { $0 > 0 ? $0 : nil })
         }
         guard (200..<300).contains(status) else {
             let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
