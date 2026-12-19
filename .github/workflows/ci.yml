@@ -2,6 +2,9 @@
 # build, tests and screenshots are NOT run here: they are a local Mac simulator check (scripts/ci-ios.sh) before merge.
 # See docs/PARITY.md.
 name: CI
+permissions:
+  contents: read
+
 on:
   pull_request:
   push:
@@ -49,3 +52,45 @@ jobs:
           pnpm screenshots:web
       - uses: actions/upload-artifact@v4
         with: { name: screenshots-web, path: screenshots/web }
+
+  android:
+    name: Android build + parity + multiplayer tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: game, POSTGRES_PASSWORD: game, POSTGRES_DB: game_test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U game" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0 platform-tools"
+      - run: pnpm install --frozen-lockfile
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" }
+      - name: Build Android (debug + unsigned release), lint, and run tests
+        run: |
+          set -euo pipefail
+          DATABASE_URL=postgres://game:game@localhost:5432/game_test PORT=3001 pnpm --filter @game/server dev &
+          SRV_PID=$!
+          trap "kill $SRV_PID 2>/dev/null || true" EXIT
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3001/health >/dev/null; then
+              READY=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "apps/server failed to become healthy on port 3001" >&2
+            exit 1
+          fi
+          cd apps/android && IRONTIDE_TEST_SERVER_URL=http://127.0.0.1:3001 IRONTIDE_TEST_DB_URL=postgres://game:game@localhost:5432/game_test ./gradlew assembleDebug assembleRelease testDebugUnitTest lintDebug --no-daemon

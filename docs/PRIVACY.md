@@ -3,12 +3,12 @@
 Last updated: 2026-12-19
 
 Iron Tide is a board game. Playing solo or hotseat needs no account. Online play uses a server we run on Railway so that
-the same games, friends and record work on iPhone, iPad and the web. This page says what that server keeps, why, how long,
+the same games, friends and record work on iPhone, iPad, Android and the web. This page says what that server keeps, why, how long,
 and which outside services handle it.
 
 ## If you play online (with an account)
 
-- **Your account.** When you sign in with Apple, Google (on the web) or an emailed code we keep: your email address (with
+- **Your account.** When you sign in with Apple, Google (on Android or the web) or an emailed code we keep: your email address (with
   Sign in with Apple you can hide it, and we then get a private relay address from Apple), the account id Apple or Google
   gives us for you, your name (at first the name Apple or Google shares, or the part of your email before the @; you can
   change it), a handle such as `@ann_1234`, an avatar, whether you want turn emails, and which chat notifications you want.
@@ -27,11 +27,12 @@ and which outside services handle it.
   neutral text, a reason category, the moderator's name and the dates. These records have no link that is removed when
   the account or game is deleted, so they stay after it (holding an id that then matches nothing), and have no deletion
   step.
-- **Signed-in devices.** For each sign-in we keep the platform (iOS or web), the kind of device ("iPhone", "iPad",
-  "Browser" or "Mobile browser"), when it started and when it was last used, and hashed copies of its sign-in tokens. On
+- **Signed-in devices.** For each sign-in we keep the platform (iOS, Android or web), the kind of device ("iPhone", "iPad",
+  the Android phone or tablet's maker and model, "Browser" or "Mobile browser"), when it started and when it was last used, and hashed copies of its sign-in tokens. On
   the web your account panel lists these and can sign them out.
-- **Push token.** If you allow notifications on iPhone or iPad, we store the push token Apple gives your device, linked to
-  your account and that sign-in. It is used only to send your notifications through Apple's push service.
+- **Push token.** If you allow notifications on iPhone, iPad or Android, we store the push token Apple (APNs) or Google
+  (Firebase Cloud Messaging) gives your device, linked to your account and that sign-in. It is used only to send your
+  notifications through Apple's or Google's push service.
 - **Your games.** The games you play online, their moves and their chat are kept on the server so you can carry on from any
   device. Other players in a game see your name and handle (filtered, see "Names") and your messages. They don't see your
   account's id: each player gets a different reference for you instead, which the server makes from your id and theirs
@@ -49,7 +50,7 @@ and which outside services handle it.
   it is or the winner (and how the war ended), and a link; turn emails also give the deadline, a reminder before it and a
   note if your turn was passed. Other players' names and game names in notifications are filtered as described under
   "Names". Invitations contain the game's name and the inviting player's name, and friend requests contain the other
-  player's name and handle (as do invitation emails). On iPhone and iPad you can also be notified when someone writes in
+  player's name and handle (as do invitation emails). On iPhone, iPad and Android you can also be notified when someone writes in
   an online game: these notifications contain the sender's power (for example "Germany"), the channel, the game's name
   (left out when the title would be too long) and the message text with offensive words starred out (up to 180
   characters). You choose them per channel under **Account > Notifications**: team chat (your
@@ -176,7 +177,7 @@ data has no expiry date, and it is not removed when you delete your account.
 - Sign-ins: removed when you sign out of that device, sign it out from your account panel, when the account is suspended,
   or when you delete your account. A sign-in stops working after 60 days without use, but its record is kept until one of
   those happens.
-- Push tokens: removed when you sign out on that device (or that sign-in is removed), when Apple says the token no longer
+- Push tokens: removed when you sign out on that device (or that sign-in is removed), when Apple or Google says the token no longer
   works, or when you delete your account. Nothing is sent to a device whose sign-in has expired; its token is kept until
   one of those happens, and notifications start again if you sign in on that device.
 - Emailed sign-in codes: a code works for 10 minutes and 5 tries. We keep the address and a hashed copy of the latest code
@@ -256,26 +257,29 @@ these services, which handle it for us:
 - **Apple:** Sign in with Apple, and push notifications (Apple's push service receives each notification's text). Once
   token revocation is switched on, the server also sends Apple the one-time sign-in code (to get the token) and, when you
   delete your account, the token (to revoke it).
-- **Google:** Sign in with Google, on the web only.
+- **Google:** Sign in with Google, on Android and the web, and Android push notifications through Firebase Cloud
+  Messaging (Google's push service receives each notification's text).
 
-The iOS app includes no third-party SDKs. On the web, the sign-in screen loads Google's sign-in script from Google when Google
-sign-in is offered, and Apple's sign-in script from Apple when you choose Sign in with Apple.
+The iOS app includes no third-party SDKs. The Android app includes no ad or analytics SDKs (only AndroidX libraries and
+Google's Sign in with Google and Firebase Cloud Messaging SDKs). On the web, the sign-in screen loads Google's sign-in
+script from Google when Google sign-in is offered, and Apple's sign-in script from Apple when you choose Sign in with Apple.
 
 ## On your device
 
 Solo games, settings and your profile (your finished wars and the war reports of your last five) are stored on your device.
 A war report leaves your device only if you choose Share and pick where it goes. Your sign-in is kept in the iPhone or iPad
-Keychain, or in your browser's storage on the web. The app also notes on the device, under your account id, which version
+Keychain, in the app's private storage on Android (left out of Android backups), or in your browser's storage on the web. The app also notes on the device, under your account id, which version
 of the community rules it has shown you, so the one-time notice about them isn't shown again; nothing is sent to us when
 you close it. On the web, moves in an online game that haven't reached the server yet are kept in that browser tab
 (the moves and their request numbers, never your sign-in) so they can be sent after a reload; they are forgotten once the
 server has them, when you sign out or another account signs in, when the game ends or you leave it, after 24 hours, or
 past 60 moves.
 
-## TestFlight
+## TestFlight and Google Play Testing
 
-If you join the beta through TestFlight, Apple handles your Apple ID, installation and any feedback or crash reports you
-choose to send. See Apple's privacy policy: https://www.apple.com/legal/privacy/
+If you join the beta through TestFlight (Apple) or Google Play Testing (Google), Apple or Google handles your store account,
+installation and any feedback or crash reports you choose to send. See Apple's privacy policy (https://www.apple.com/legal/privacy/)
+and Google's privacy policy (https://policies.google.com/privacy).
 
 ## Children
 

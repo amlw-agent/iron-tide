@@ -178,3 +178,18 @@ Community rules (2026-12-19): `docs/COMMUNITY.md`, served at /community like /pr
 
 Undo online has a request id (Dec 2026): `POST /games/:id/undo {requestId}` undoes once however often it is sent. Web `remote.ts` keeps an undo that could not reach the server for Retry (and in the kept outbox) with its id instead of dropping it, so Retry no longer risks a second undo; iOS `OnlineService.request(for:)` sends the bridge's undo id, so its existing Retry is now safe too. No engine change. No gap.
 Offline wording (Dec 2026): the offline bar (web) and the online banner plus toast (iOS) say what is actually waiting, in the same words from `apps/web/src/offlineText.ts` (iOS gets them from the bridge as `online.offline`): "Your undo may not have reached the server", "Your move…", "Your message…", "Your last N orders…", "Your undo and N more orders…", each followed by "Retry sends it again; it is applied only once", and "Nothing is waiting to be sent" when the queue is empty, instead of "Your move wasn't sent" in every case. While a send has failed the iOS banner shows these words next to Retry. No gap.
+
+Android client (2026-12-19, `apps/android`, API 33+, contributor PR #204): Kotlin, Compose, OpenGL ES 3.0 and AndroidX `JavaScriptEngine`. Runs the shared `packages/bridge/src/bridge.ts`, generates `Tokens.kt` and the game assets at build time, and plays online against `apps/server` (email code and Google sign-in, live updates, optional FCM notifications, lobbies, matchmaking, friends and invites, block and report). `RecordedScenariosTest` replays every shared scenario through the Android engine bundle (desktop Node in CI); `V8DeviceScenarioTest` does the same on a device but is not run in CI yet. Gaps against web and iOS, to close before an Android release:
+- Phase advances carry no `expect` and online undo no `requestId` (the 0.3.0 double-advance and idempotent-undo fixes), and the bridge's `advanceWait` hold and `online.offline` wording are not shown.
+- Folded foldable: no cover layout (`CoverStrip` / `CoverDecision`); the compact layout is chosen by size and does not trigger on real cover screens.
+- Accessibility: no screen-reader move route (`MoveRoute`), dialogs and sheets are not modal for TalkBack, several icon buttons are under the 40 dp target.
+- Move-phase coach (`panel.moveHint`) not shown.
+- Sharing finished local games (the Share / Don't share question, switch and upload queue): Android uploads nothing.
+- Open games list, and Report / Block host from it; Android has Find a game only.
+- Suspended accounts: no suspended screen or in-app deletion for a suspended player.
+- Community rules: no sign-in line, About links or one-time notice.
+- Name moderation: no rename prompt for `nameNeedsChange` / `nameOverride`, no Report name.
+- Host removing a player (`remove-seat`) does not close the lobby on the removed device.
+- Report message sends no reason.
+- No 3D battle scenes (2D board only).
+- Sign in with Apple is not offered on Android (accepted difference).

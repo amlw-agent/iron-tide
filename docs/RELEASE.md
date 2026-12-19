@@ -200,3 +200,15 @@ Word filter (`packages/engine/src/data/wordfilter.json`, shared by web, iOS and 
 - [ ] Spectators are not built.
 - [x] Find a game pairs strangers: John chose to keep it open and listed under Open games, with a disclosure next to the button naming the handle that will be shown (#189). Public lobbies from New online game are opt-in (#181).
 - [ ] Moderator tools are operator-only commands on the server (`node server.mjs moderation ...`, docs/SERVER.md "Moderation"): list and resolve reports, ban and unban (sessions revoked, seats handed over, sign-in refused for the same Apple, Google or email identity), and delete a suspended player's account on an emailed request. Candidate 2 adds removing a single chat message (`hide-message`, #186) and neutral names (`override-name`, #192). Still missing: any in-app moderator role.
+
+---
+
+## Releasing Iron Tide on Android (Google Play Internal Testing first)
+
+See [apps/android/README.md](../apps/android/README.md) for the exact `keytool`, GCP, and Firebase steps.
+
+- [ ] **GitHub `release` environment (J):** Create a GitHub Environment named `release` (restrict to `main` + required reviewers) with `ANDROID_UPLOAD_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and (once Firebase is linked) `ANDROID_GOOGLE_SERVICES_JSON`.
+- [ ] **Google Play Console (J):** Create app `com.johntyler.irontide`, enable **Play App Signing**, complete the **Data Safety** form (mirrors the App Privacy table above, with FCM push token under Device or other IDs), point Privacy Policy to `https://irontide1942.com/privacy`, and note in-app account deletion (**Online → Account → Delete**).
+- [ ] **Sign in with Google (J):** In GCP project `220934040701` (same project as `GOOGLE_WEB_CLIENT_ID`), create an **Android OAuth 2.0 Client ID** for `com.johntyler.irontide` with the **Play App Signing SHA-1** (plus optionally the Upload Key SHA-1 for direct CI APK testing).
+- [ ] **FCM HTTP v1 push notifications (J):** Link GCP project `220934040701` in Firebase Console, add Android app `com.johntyler.irontide`, store `google-services.json` in `ANDROID_GOOGLE_SERVICES_JSON`, create a service account with `roles/firebasecloudmessaging.admin`, and set `FCM_SERVICE_ACCOUNT_JSON` in Railway (`staging` and `production`).
+- [ ] **Build & upload:** Run `.github/workflows/android-release.yml` with an incremented `version_code`, download the signed `app-release.aab`, and upload to Google Play **Internal Testing** (up to 100 testers, no review wait).

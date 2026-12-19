@@ -21,7 +21,9 @@
     "screenshots:web": "node scripts/screenshots-web.mjs screenshots/web",
     "a11y:open-games": "node scripts/a11y-open-games.mjs",
     "parity": "pnpm tokens:check && pnpm typecheck && pnpm test && pnpm ios:assets:check && pnpm scenarios:check-ios-bundle",
-    "ios:assets:check": "node scripts/check-ios-assets.mjs"
+    "ios:assets:check": "node scripts/check-ios-assets.mjs",
+    "android:build": "cd apps/android && ./gradlew assembleDebug",
+    "android:test": "cd apps/android && ./gradlew testDebugUnitTest"
   },
   "devDependencies": {
     "playwright": "^1.66.0",
