@@ -10,6 +10,18 @@ private func hoursText(_ h: Double) -> String {
 }
 
 struct OnlineLobbyView: View {
+    /// Said under Find a game before it is pressed (and as its VoiceOver hint): matchmaking always uses public games.
+    /// Web: findDisclosure in FindGame.tsx; docs/PRIVACY.md, "Finding players".
+    static func findDisclosure(handle: String?) -> String {
+        let who = handle.map { " (@\($0))" } ?? ""
+        return "Your game and your handle\(who) will appear in Open games, where any signed-in player can see and join it. "
+            + "To play only with people you invite, use Create game with Public game off instead."
+    }
+    /// Under the Public game switch (web: visibilityNote).
+    static func visibilityNote(_ isPublic: Bool) -> String {
+        isPublic ? "Public: listed in Open games with your handle, where any signed-in player can see and join it."
+                 : "Invite only: only players you invite or give the code to can join. Switch Public game on to list it in Open games."
+    }
     let store: GameStore
     let done: () -> Void
     @State private var name = ""
@@ -38,8 +50,9 @@ struct OnlineLobbyView: View {
                         ForEach(turnChoices, id: \.self) { Text(hoursText($0)).tag($0) }
                     }
                     Toggle("Public game", isOn: $isPublic).tint(Theme.brass)
+                        .accessibilityHint(Self.visibilityNote(isPublic))
                 } header: { Text("Game") } footer: {
-                    Text((isPublic ? "Anyone can find a public game under Open games and join it. " : "Only players you invite or give the code to can join. ")
+                    Text(Self.visibilityNote(isPublic) + " "
                          + "When a player's time runs out, their turn passes automatically. Everyone gets a notification when it's their turn.")
                 }
                 if !service.friends.isEmpty {
@@ -72,8 +85,9 @@ struct OnlineLobbyView: View {
                         done()
                     }.buttonStyle(.brassProminent)
                     Button("Find a game with \(players) players") { service.find(players: players); done() }.buttonStyle(.brass)
+                        .accessibilityHint(Self.findDisclosure(handle: service.account?.handle))
                 } footer: {
-                    Text("Find a game puts you in an open game of that size, or opens one that other players can find.")
+                    Text(Self.findDisclosure(handle: service.account?.handle))
                 }
                 openGamesSection
                 Section("Join with a code") {

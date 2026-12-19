@@ -24,6 +24,15 @@ final class OnlineTests: XCTestCase {
         XCTAssertEqual(ServerError(status: 429, message: ServerError.tooMany).retryAfter, nil)
     }
 
+    func testFindAGameSaysItIsListedBeforeYouPressIt() {
+        let s = OnlineLobbyView.findDisclosure(handle: "ann_1")
+        XCTAssertEqual(s, "Your game and your handle (@ann_1) will appear in Open games, where any signed-in player can see and join it. "
+                          + "To play only with people you invite, use Create game with Public game off instead.")
+        XCTAssertFalse(OnlineLobbyView.findDisclosure(handle: nil).contains("@")) // signed out: no handle to show yet
+        XCTAssertTrue(OnlineLobbyView.visibilityNote(false).hasPrefix("Invite only"))
+        XCTAssertTrue(OnlineLobbyView.visibilityNote(true).contains("Open games"))
+    }
+
     func testServerTimesParse() {
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48.037Z"))
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48Z"))

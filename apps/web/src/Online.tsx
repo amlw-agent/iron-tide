@@ -5,6 +5,7 @@ import { AccountPanel, AVATARS, SignIn, type Me } from "./Account";
 import { FriendsPanel, useFriends, type Friend } from "./Friends";
 import { watchUser } from "./live";
 import { startPoll, type Poller } from "./openPoll";
+import { FindGame, VisibilityNote } from "./FindGame";
 import { useRemoteGame, type GameView } from "./remote";
 import { Game, App as LocalApp } from "./App";
 import { powerColor } from "./MapView";
@@ -34,7 +35,6 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
   const [err, setErr] = useState("");
   const [creating, setCreating] = useState(false);
   const [account, setAccount] = useState(false);
-  const [findN, setFindN] = useState(2);
   const friendData = useFriends();
   const load = () => api<{ games: Summary[] }>("GET", "/games").then((r) => setGames(r.games)).catch((e) => setErr(e.message));
   useEffect(() => { void load(); const stop = watchUser(() => void load()); const t = setInterval(load, 30000); return () => { stop(); clearInterval(t); }; }, []);
@@ -56,9 +56,7 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
       <button className="linkish" onClick={() => setAccount(true)}>Account</button></div>
     {account && <AccountPanel me={me} setMe={setMe} onClose={() => setAccount(false)} />}
     {creating && <CreateGame friends={friendData.friends} onClose={() => setCreating(false)} onCreated={open} />}
-    <div className="row"><span className="note">Find a game with other players:</span>
-      <select value={findN} onChange={(e) => setFindN(Number(e.target.value))}>{[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} players</option>)}</select>
-      <button onClick={async () => { setErr(""); try { const r = await api<{ id: string }>("POST", "/matchmaking", { players: findN }); open(r.id); } catch (e: any) { setErr(e.message); } }}>Find a game</button></div>
+    <FindGame handle={me.handle} onFind={async (players) => { setErr(""); try { const r = await api<{ id: string }>("POST", "/matchmaking", { players }); open(r.id); } catch (e: any) { setErr(e.message); } }} />
     <OpenLobbies open={open} />
     <h3 className="sect">Your games</h3>
     {!games.length && <p className="note">No games yet. Create one or join with an invite code.</p>}
@@ -99,7 +97,8 @@ function CreateGame({ friends, onClose, onCreated }: { friends: Friend[]; onClos
     <label>Time per turn <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
       <option value={0.25}>15 minutes (blitz)</option><option value={1}>1 hour</option><option value={12}>12 hours</option><option value={24}>24 hours</option><option value={48}>48 hours</option><option value={72}>3 days</option></select></label>
     <label className="chk"><input type="checkbox" checked={research} onChange={(e) => setResearch(e.target.checked)} /> Research breakthroughs</label>
-    <label className="chk"><input type="checkbox" checked={isPublic} onChange={(e) => setPublic(e.target.checked)} /> Public: anyone can find it under Open games and join</label>
+    <label className="chk"><input type="checkbox" checked={isPublic} aria-describedby="create-visibility-note" onChange={(e) => setPublic(e.target.checked)} /> Public: anyone can find it under Open games and join</label>
+    <VisibilityNote isPublic={isPublic} />
     {friends.length > 0 && <>
       <div className="note">Invite friends (up to {players - 1}). You can also share the invite link from the lobby.</div>
       <div className="botpick">{friends.map((f) => <label key={f.id} className="chk"><input type="checkbox" checked={invite.includes(f.id)} disabled={!invite.includes(f.id) && invite.length >= players - 1}
