@@ -5,6 +5,7 @@ import { AccountPanel, AVATARS, SignIn, type Me } from "./Account";
 import { CommunityNotice, communityNoticeDue, markCommunitySeen } from "./Community";
 import { FriendsPanel, useFriends, type Friend } from "./Friends";
 import { watchUser } from "./live";
+import { REMOVED_FROM_LOBBY, blockedInLobbyNote } from "./lobbyCopy";
 import { startPoll, type Poller } from "./openPoll";
 import { FindGame, VisibilityNote, shownHandle } from "./FindGame";
 import { OpenGamesStatus } from "./OpenGamesStatus";
@@ -194,6 +195,8 @@ export const LISTING_EXPIRED = "This lobby is no longer listed publicly (open fo
 function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise<void>; onExit: () => void }) {
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
+  const [removed, setRemoved] = useState(false);
+  useEffect(() => watchUser((what) => { if (what === "removed") setRemoved(true); }), []);
   const { friends } = useFriends();
   const link = `${location.origin}/?join=${view.inviteCode}`;
   const groups: PowerId[][] = view.config.groups ?? POWERS.map((p) => [p]); // older games: one seat per power
@@ -203,6 +206,9 @@ function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise
   const seated = new Set(view.seats.map((s) => s.userId).filter(Boolean));
   const openGroups = groups.map((g, i) => ({ g, i })).filter(({ g }) => !holder(g));
   const host = view.seats.find((s) => s.userId && s.userId === view.hostId);
+  // P1: players this one has blocked, once each (a player may hold several powers)
+  const blockedSeats = view.seats.filter((s, i, all) => s.blockedByYou && s.kind === "human" && all.findIndex((x) => x.userId === s.userId) === i);
+  if (removed) return <div className="setup"><p className="sub" role="status">{REMOVED_FROM_LOBBY}</p><div className="row"><button onClick={onExit}>Back</button></div></div>;
   return <div className="setup wide">
     <h1>{view.name}</h1>
     <p className="sub">Waiting for players · {groups.length} players · {view.config.turnHours >= 1 ? `${view.config.turnHours}h` : `${Math.round(view.config.turnHours * 60)}m`} per turn · Research {view.config.toggles.research === false ? "off" : "on"} · {view.config.public ? "Public" : "Invite only"}</p>
@@ -223,6 +229,12 @@ function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise
     {!isHost && host && <div className="row"><span className="note">Something wrong with this game or its host?</span>
       <SafetyButtons target={{ id: view.id, name: view.name, hostHandle: host.handle ?? null }} onBlocked={() => setNote("Blocked. You're still in this game; leave it if you'd rather not play.")} /></div>}
     {note && <p className="note" role="status">{note}</p>}
+    {blockedSeats.map((s) => { const who = s.handle ? `@${s.handle}` : s.userName ?? "this player"; return (
+      <div key={s.power} className="card" role="status"><p className="note">{blockedInLobbyNote(!!isHost, who)}</p>
+        <div className="row">{isHost
+          ? <button onClick={() => call("/remove-seat", { power: s.power })}>Remove {who} from the lobby</button>
+          : <button onClick={async () => { await call("/leave"); onExit(); }}>Leave lobby</button>}</div>
+      </div>); })}
     <div className="row">
       {isHost && <button className="primary big" onClick={() => call("/start-now")}>{openGroups.length ? "Start now (CPU plays empty seats)" : "Start game"}</button>}
       <button onClick={async () => { await call("/leave"); onExit(); }}>{isHost ? "Cancel game" : "Leave"}</button>

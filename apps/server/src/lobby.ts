@@ -8,7 +8,7 @@ import type pg from "pg";
 import { pool } from "./db";
 import { mailer } from "./mailer";
 import { AuthError, sessionFromRequest, type User } from "./auth";
-import { NO_BLOCK_IN_GAME, blockedWithAny, eitherBlocked } from "./safety";
+import { NO_BLOCK_IN_GAME, blockedBy, blockedWithAny, eitherBlocked } from "./safety";
 import { REF_OR_ID, resolveRef, viewerRef } from "./refs";
 import { notifyUser, onlineHere } from "./realtime";
 import { pushUser } from "./push";
@@ -280,6 +280,32 @@ export function registerLobbyRoutes(app: FastifyInstance) {
     for (const u of new Set(r.others)) await notifyUser(u, "games");
     return { ok: true, cancelled: r.cancelled };
   });
+
+  /**
+   * P1 (candidate 2): the host of a lobby that hasn't started removes a player they have blocked. The seat opens again.
+   * Only for a player the host blocked, so it is not a general kick. The removed player is told only that they were
+   * removed from the lobby (a user event and a push), never why. Anyone else who blocked someone uses Leave (no penalty).
+   */
+  app.post("/games/:id/remove-seat", { schema: { body: { type: "object", required: ["power"], properties: { power: { type: "string", maxLength: 4 } } } } },
+    async (req: FastifyRequest<{ Params: { id: string }; Body: { power: string } }>) => {
+      const me = await need(req);
+      const out = await withGame(req.params.id, async (db, g, seats) => {
+        if (g.host_id !== me.id) throw new HttpError(403, "Only the host can remove a player");
+        if (g.status !== "lobby") throw new HttpError(409, "The game has started");
+        const target = seats.find((s) => s.power === req.body.power)?.user_id;
+        if (!target || target === me.id || !(await blockedBy(me.id)).has(target)) throw new HttpError(404, "That seat can't be removed");
+        await db.query("update seats set kind = 'open', user_id = null where game_id = $1 and user_id = $2", [g.id, target]);
+        await db.query("update game_invites set status = 'declined' where game_id = $1 and to_user = $2", [g.id, target]);
+        await db.query("update games set version = version + 1, updated_at = now() where id = $1", [g.id]);
+        const now = await loadSeats(db, g.id);
+        const { rows: [ng] } = await db.query("select * from games where id = $1", [g.id]);
+        return { removed: target, view: await viewFor(ng, now, me) };
+      });
+      await notifyUser(out.removed, "removed"); // the apps say "You were removed from the lobby." and nothing more
+      await notifyUser(out.removed, "games");
+      await pushUser(out.removed, { kind: "games", title: "Removed from the lobby", body: "You were removed from the lobby." }).catch(() => {});
+      return out.view;
+    });
 
   // ---------- Find a game ----------
 

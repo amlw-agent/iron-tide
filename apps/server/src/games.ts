@@ -102,7 +102,9 @@ function view(g: GameRow, seats: SeatRow[], me: User, blocked: Set<string> = new
     inviteCode: mine.length || g.host_id === me.id ? g.invite_code : undefined, hostId: viewerRef(me.id, g.host_id),
     deadline: g.turn_deadline, mine,
     // Other players' names and handles go through the name filter; your own come back as stored.
-    seats: seats.map((s) => ({ power: s.power, kind: s.kind, userName: shown(s.name, s.user_id, me.id), handle: shown(s.handle ?? null, s.user_id, me.id), userId: viewerRef(me.id, s.user_id), cpuFill: !!s.cpu_fill })),
+    seats: seats.map((s) => ({ power: s.power, kind: s.kind, userName: shown(s.name, s.user_id, me.id), handle: shown(s.handle ?? null, s.user_id, me.id), userId: viewerRef(me.id, s.user_id), cpuFill: !!s.cpu_fill,
+      // P1: a player you have blocked (only your own blocks: nobody learns who blocked them)
+      ...(s.user_id && blocked.has(s.user_id) ? { blockedByYou: true } : {}) })),
     state: muteChat(filterChat(viewerState(g.state, mine), mine), muted),
     canUndo: g.history.length > 0,
     // A public lobby is listed under Open games (and offered by Find a game) only while it is open for joining.

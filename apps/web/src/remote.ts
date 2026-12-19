@@ -11,7 +11,8 @@ export interface GameView {
   id: string; name: string; status: "lobby" | "active" | "finished"; version: number; winner: string | null;
   inviteCode?: string; hostId: string; deadline: string | null; mine: PowerId[]; canUndo: boolean;
   config: { turnHours: number; toggles: Record<string, boolean | number>; players?: number; groups?: PowerId[][]; public?: boolean };
-  seats: { power: PowerId; kind: "open" | "human" | "bot"; userName: string | null; handle?: string | null; userId?: string | null; cpuFill?: boolean }[];
+  seats: { power: PowerId; kind: "open" | "human" | "bot"; userName: string | null; handle?: string | null; userId?: string | null; cpuFill?: boolean;
+    /** A player you have blocked (only ever your own blocks; P1). */ blockedByYou?: boolean }[];
   state: GameState | null;
   /** Public lobbies only: "expired" once its time for joining ran out (no longer in Open games or Find a game). */
   publicListing?: "listed" | "expired";

@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ApiError } from "./api";
 import { COPY, NOTE_MAX, REPORT_REASONS, SafetyButtons, blockLabel, hostLabel, reportLabel } from "./OpenGameSafety";
 import { COPY as SAFETY, safetyFailure } from "./safety";
+import { REMOVED_FROM_LOBBY, blockedInLobbyNote } from "./lobbyCopy";
 
 const lobby = { id: "g1", name: "Open war (4 players)", hostHandle: "ann_1" };
 
@@ -44,5 +45,17 @@ describe("Open games safety buttons", () => {
     expect(chat.message).toMatch(/already been reported.*nothing more to do/);
     expect(safetyFailure(new ApiError(429, "x"), "report", "game").message).toBe("Too many reports in a short time. Wait a while, then try again.");
     expect(safetyFailure(new ApiError(0, "x"), "report", "game")).toMatchObject({ retry: true });
+  });
+});
+
+describe("[0.3.0 candidate 2] P1: a block in a lobby both players are in", () => {
+  it("tells only the blocker what they can do, in the same words as iOS; the removed player hears only that", () => {
+    expect(blockedInLobbyNote(false, "@ben_2")).toBe("You've blocked @ben_2. You can leave this lobby; leaving costs you nothing.");
+    expect(blockedInLobbyNote(true, "@ben_2")).toBe("You've blocked @ben_2. They stay in this lobby unless you remove them; if you do, they're only told they were removed.");
+    expect(REMOVED_FROM_LOBBY).toBe("You were removed from the lobby.");
+    expect(REMOVED_FROM_LOBBY).not.toMatch(/block/i);
+    const src = readFileSync(new URL("./Online.tsx", import.meta.url), "utf8");
+    expect(src).toContain('call("/remove-seat", { power: s.power })');
+    expect(src).toContain('what === "removed"');
   });
 });

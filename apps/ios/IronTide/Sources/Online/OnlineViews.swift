@@ -192,6 +192,15 @@ struct ServerLobbyView: View {
     private var isHost: Bool { game.hostId != nil && game.hostId == service.account?.id }
     private var open: Int { groups.filter { holder($0) == nil }.count }
     private var seated: Set<String> { Set(game.seats.compactMap(\.userId)) }
+    /// P1: players this account has blocked who are in this lobby, once each (web: blockedInLobbyNote in Online.tsx).
+    private var blockedHere: [ServerGame.Seat] {
+        var seen = Set<String>()
+        return game.seats.filter { $0.blockedByYou == true && $0.kind == "human" && seen.insert($0.userId ?? $0.power).inserted }
+    }
+    static func blockedNote(isHost: Bool, who: String) -> String {
+        isHost ? "You've blocked \(who). They stay in this lobby unless you remove them; if you do, they're only told they were removed."
+               : "You've blocked \(who). You can leave this lobby; leaving costs you nothing."
+    }
 
     var body: some View {
         NavigationStack {
@@ -245,6 +254,14 @@ struct ServerLobbyView: View {
                         SafetyButtons(target: target, report: { reporting = target }, block: { blocking = target })
                             .safetyActions(target, report: { reporting = target }, block: { blocking = target })
                     } footer: { Text("Something wrong with this game or its host? A moderator reads every report.") }
+                }
+                ForEach(blockedHere, id: \.power) { seat in
+                    let who = seat.handle.map { "@\($0)" } ?? seat.userName ?? "this player"
+                    Section {
+                        Text(Self.blockedNote(isHost: isHost, who: who)).font(.footnote)
+                        if isHost { Button("Remove \(who) from the lobby", role: .destructive) { service.removeSeat(game.id, power: seat.power) } }
+                        else { Button("Leave lobby", role: .destructive) { service.leave(game.id) } }
+                    }
                 }
                 Section {
                     if isHost {

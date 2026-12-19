@@ -10,7 +10,11 @@ import UserNotifications
 
 /// A game as the server describes it (enough for the lobby screen; the bridge reads the whole thing).
 struct ServerGame: Decodable, Sendable, Equatable {
-    struct Seat: Decodable, Sendable, Equatable { let power, kind: String; let userName, handle, userId: String?; let cpuFill: Bool? }
+    struct Seat: Decodable, Sendable, Equatable {
+        let power, kind: String; let userName, handle, userId: String?; let cpuFill: Bool?
+        /// A player this account has blocked (only its own blocks; absent from older servers). P1.
+        var blockedByYou: Bool? = nil
+    }
     struct Config: Decodable, Sendable, Equatable { let turnHours: Double; let groups: [[String]]?; let players: Int?; let `public`: Bool? }
     let id, name, status: String
     let version: Int
@@ -149,7 +153,7 @@ final class OnlineService: NSObject {
         super.init()
         api.onSignedOut = { [weak self] in self?.signedOut(note: "You were signed out. Sign in again to play online.") }
         live.onGame = { [weak self] id, v in self?.gameChanged(id, version: v) }
-        live.onUser = { [weak self] _ in self?.refresh() }
+        live.onUser = { [weak self] what in self?.userEvent(what) }
         sharing.send = { [api] body in
             do { _ = try await api.post("/telemetry/games", body); return true }
             // the server turned this war down for good (it didn't replay, say): stop trying
@@ -446,6 +450,22 @@ final class OnlineService: NSObject {
     func startNow(_ gameId: String) {
         Task {
             do { _ = try await api.post("/games/\(gameId)/start-now"); reload(gameId) }
+            catch { store?.show(error.localizedDescription) }
+        }
+    }
+
+    /// A user event from the live connection. "removed": the host took this player out of a lobby (P1); they are told
+    /// only that, never why (web: REMOVED_FROM_LOBBY in Online.tsx).
+    static let removedFromLobby = "You were removed from the lobby."
+    private func userEvent(_ what: String) {
+        if what == "removed", lobby != nil { closed(); store?.goHome(); store?.show(Self.removedFromLobby) }
+        refresh()
+    }
+
+    /// P1: the host removes a player they have blocked from a lobby that hasn't started (the seat opens again).
+    func removeSeat(_ gameId: String, power: String) {
+        Task {
+            do { let data = try await api.post("/games/\(gameId)/remove-seat", ["power": power]); show(data, id: gameId, ack: 0, reveal: false) }
             catch { store?.show(error.localizedDescription) }
         }
     }

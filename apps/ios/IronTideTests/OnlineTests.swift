@@ -96,6 +96,16 @@ final class OnlineTests: XCTestCase {
         XCTAssertEqual(f.id, "p_0123456789abcdef01234567") // accept, remove and invite send it back as it is
     }
 
+    /// P1: the blocker's note matches the web's words, and a seat marked blockedByYou decodes (absent: nil).
+    func testABlockInALobbyOffersLeaveOrRemoveWithTheWebsWords() throws {
+        XCTAssertEqual(ServerLobbyView.blockedNote(isHost: false, who: "@ben_2"), "You've blocked @ben_2. You can leave this lobby; leaving costs you nothing.")
+        XCTAssertEqual(ServerLobbyView.blockedNote(isHost: true, who: "@ben_2"), "You've blocked @ben_2. They stay in this lobby unless you remove them; if you do, they're only told they were removed.")
+        XCTAssertEqual(OnlineService.removedFromLobby, "You were removed from the lobby.")
+        let s = try JSONDecoder().decode(ServerGame.Seat.self, from: Data(#"{"power":"B","kind":"human","userId":"p_0123456789abcdef01234567","blockedByYou":true}"#.utf8))
+        XCTAssertEqual(s.blockedByYou, true)
+        XCTAssertNil(try JSONDecoder().decode(ServerGame.Seat.self, from: Data(#"{"power":"B","kind":"open"}"#.utf8)).blockedByYou)
+    }
+
     func testServerTimesParse() {
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48.037Z"))
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48Z"))
