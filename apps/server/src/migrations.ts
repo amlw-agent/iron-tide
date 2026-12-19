@@ -434,4 +434,11 @@ export const MIGRATIONS: Migration[] = [
         where target_type <> 'message';
       create index chat_reports_reporter_idx on chat_reports(reporter_id, created_at) where target_type <> 'message';`,
   },
+  {
+    id: 14,
+    name: "android push devices",
+    sql: `
+      -- Which push service a device token belongs to: Apple APNs (ios) or Firebase Cloud Messaging (android).
+      alter table devices add column platform text not null default 'ios' check (platform in ('ios', 'android'));`,
+  },
 ];
