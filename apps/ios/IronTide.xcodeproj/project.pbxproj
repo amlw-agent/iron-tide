@@ -132,6 +132,7 @@
 		6A10F2FBFA7BF689A4AE2905 /* b2d_R_submarine_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 0AD4A15771810BF194C42297 /* b2d_R_submarine_l.webp */; };
 		6A9E573E957737799205DE92 /* b2d_bg_snow.jpg in Resources */ = {isa = PBXBuildFile; fileRef = EF4E44E36EA476C8F949CD5A /* b2d_bg_snow.jpg */; };
 		6C50346CE0926121AFC1B159 /* b2d_R_carrier_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 7D23069F805EEFCAA054D838 /* b2d_R_carrier_l.webp */; };
+		6C7BFA1C91FAF19DD8FFBDD9 /* BattleBoardModalUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19D46D239074836F994C5D0C /* BattleBoardModalUITests.swift */; };
 		6ED840278E2C998EF47CA2DD /* b2d_R_battleship_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 272F48762C99D9969C381BB7 /* b2d_R_battleship_l.webp */; };
 		701B146681707A5B81F20EEE /* piece_G_artillery.png in Resources */ = {isa = PBXBuildFile; fileRef = 344717051D911CE195DB9BE0 /* piece_G_artillery.png */; };
 		70821CBFD115711D5D9F3A33 /* BattleCinematic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83DD0E68A8684D89E6CDCBB0 /* BattleCinematic.swift */; };
@@ -327,6 +328,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		4887AD1A3BBE622C881E7433 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B1A6E93227FF522110998E51 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D44B476C19E162D546FF5C34;
+			remoteInfo = IronTide;
+		};
 		F1C8EC5266D3C114D2A73DC2 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = B1A6E93227FF522110998E51 /* Project object */;
@@ -379,6 +387,7 @@
 		1856DA6A5684852FD32BAC8A /* b2d_G_infantry_l.webp */ = {isa = PBXFileReference; path = b2d_G_infantry_l.webp; sourceTree = "<group>"; };
 		18C6A406E09E799DA22C4E79 /* b2d_bg_arid_mountain_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_arid_mountain_coast.jpg; sourceTree = "<group>"; };
 		18E9D9DFFE580FC23E3FFB70 /* b2d_R_aa_gun_r.webp */ = {isa = PBXFileReference; path = b2d_R_aa_gun_r.webp; sourceTree = "<group>"; };
+		19D46D239074836F994C5D0C /* BattleBoardModalUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BattleBoardModalUITests.swift; sourceTree = "<group>"; };
 		1A7D8B714C9457B2AB7B9C50 /* piece_N_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_carrier.png; sourceTree = "<group>"; };
 		1B932E59ABAE08ED72373BD2 /* b2d_G_cruiser_r.webp */ = {isa = PBXFileReference; path = b2d_G_cruiser_r.webp; sourceTree = "<group>"; };
 		1BA3A3F8A1A277DFED497CBF /* b2d_R_transport_r.webp */ = {isa = PBXFileReference; path = b2d_R_transport_r.webp; sourceTree = "<group>"; };
@@ -641,6 +650,7 @@
 		F51C4105B7485D02A7776928 /* b2d_N_artillery_l.webp */ = {isa = PBXFileReference; path = b2d_N_artillery_l.webp; sourceTree = "<group>"; };
 		F5EA035444EC64CFB528688F /* b2d_N_transport_r.webp */ = {isa = PBXFileReference; path = b2d_N_transport_r.webp; sourceTree = "<group>"; };
 		F5F7EEE9B67BAA2195A0D294 /* ground_snow_02.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_snow_02.jpg; sourceTree = "<group>"; };
+		F62C68CBF408F4BF431AE8AB /* IronTideUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = IronTideUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F65BBAAAA0CA42F9A9862D92 /* SpriteAtlas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpriteAtlas.swift; sourceTree = "<group>"; };
 		F7012C26C847F06DECE830E4 /* ground_brown_mud_dry.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ground_brown_mud_dry.jpg; sourceTree = "<group>"; };
 		F7C1AE22938940D0C8888554 /* b2d_G_bomber_l.webp */ = {isa = PBXFileReference; path = b2d_G_bomber_l.webp; sourceTree = "<group>"; };
@@ -796,6 +806,7 @@
 			children = (
 				25E4BA4C77142B9B724B30B3 /* IronTide.app */,
 				07EF5C87B5F3B0F527D70BC9 /* IronTideTests.xctest */,
+				F62C68CBF408F4BF431AE8AB /* IronTideUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -830,6 +841,14 @@
 				D7FE418575B9435C3BEA9531 /* IronTideApp.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		6D8C6C2CEC95FC4C81E8C848 /* IronTideUITests */ = {
+			isa = PBXGroup;
+			children = (
+				19D46D239074836F994C5D0C /* BattleBoardModalUITests.swift */,
+			);
+			path = IronTideUITests;
 			sourceTree = "<group>";
 		};
 		8071CAA283A627F8144DD278 /* env */ = {
@@ -894,6 +913,7 @@
 				55A5F8FECF9877355CA2C36F /* Licensed */,
 				350FC23E9A1566A11C0347A1 /* scenarios */,
 				AAD2652D2E09F6F8D583860C /* IronTideTests */,
+				6D8C6C2CEC95FC4C81E8C848 /* IronTideUITests */,
 				48C5DBDB59FDCBC599245055 /* Resources */,
 				1321267D27095C7CFA773C84 /* Sources */,
 				9AAA8AE4B0CFF1642C039213 /* Frameworks */,
@@ -1155,6 +1175,24 @@
 			productReference = 07EF5C87B5F3B0F527D70BC9 /* IronTideTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		CC47621664296ADCAB9D8803 /* IronTideUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0A94C59F7310157795084D1D /* Build configuration list for PBXNativeTarget "IronTideUITests" */;
+			buildPhases = (
+				D8CA936381D38889198873A5 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				88D071B4A75EEC9200E6DB4A /* PBXTargetDependency */,
+			);
+			name = IronTideUITests;
+			packageProductDependencies = (
+			);
+			productName = IronTideUITests;
+			productReference = F62C68CBF408F4BF431AE8AB /* IronTideUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		D44B476C19E162D546FF5C34 /* IronTide */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 4161C02BA9E5A222E18382F6 /* Build configuration list for PBXNativeTarget "IronTide" */;
@@ -1186,6 +1224,10 @@
 					26EB9358F5C8C558212F2B90 = {
 						DevelopmentTeam = K2D5T4JT6T;
 					};
+					CC47621664296ADCAB9D8803 = {
+						DevelopmentTeam = K2D5T4JT6T;
+						TestTargetID = D44B476C19E162D546FF5C34;
+					};
 					D44B476C19E162D546FF5C34 = {
 						DevelopmentTeam = K2D5T4JT6T;
 					};
@@ -1207,6 +1249,7 @@
 			targets = (
 				D44B476C19E162D546FF5C34 /* IronTide */,
 				26EB9358F5C8C558212F2B90 /* IronTideTests */,
+				CC47621664296ADCAB9D8803 /* IronTideUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -1559,9 +1602,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D8CA936381D38889198873A5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6C7BFA1C91FAF19DD8FFBDD9 /* BattleBoardModalUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		88D071B4A75EEC9200E6DB4A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D44B476C19E162D546FF5C34 /* IronTide */;
+			targetProxy = 4887AD1A3BBE622C881E7433 /* PBXContainerItemProxy */;
+		};
 		C97FE123ECB6A8AB79CBFB3B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = D44B476C19E162D546FF5C34 /* IronTide */;
@@ -1653,6 +1709,22 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
+		};
+		5B2586902AEE6907583391BB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.johntyler.irontide.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = IronTide;
+			};
+			name = Release;
 		};
 		5C5AF210A818E2B0B2E92471 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -1750,6 +1822,22 @@
 			};
 			name = Release;
 		};
+		B6832B81AFDF6C5E5C536CA5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.johntyler.irontide.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = IronTide;
+			};
+			name = Debug;
+		};
 		BAD081AD0958B33321B4EA12 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1774,6 +1862,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		0A94C59F7310157795084D1D /* Build configuration list for PBXNativeTarget "IronTideUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B6832B81AFDF6C5E5C536CA5 /* Debug */,
+				5B2586902AEE6907583391BB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		0C3903DADA5B2ED654A1DDE0 /* Build configuration list for PBXProject "IronTide" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
