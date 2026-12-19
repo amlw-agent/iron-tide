@@ -8,6 +8,7 @@ const { buildApp } = await import("./index");
 const { migrate, pool } = await import("./db");
 const { passOverdue } = await import("./games");
 const { caller, signIn } = await import("./test-helpers");
+const { viewerRef } = await import("./refs");
 const { lobbyClock } = await import("./listing");
 
 let app: Awaited<ReturnType<typeof buildApp>>;
@@ -35,18 +36,18 @@ const befriend = async (a: S, b: S) => {
 
 describe("friends", () => {
   it("finds a player by exact handle", async () => {
-    expect((await call("GET", `/users/search?handle=@${ben.user.handle}`, ann.accessToken)).body.user.id).toBe(ben.user.id);
+    expect((await call("GET", `/users/search?handle=@${ben.user.handle}`, ann.accessToken)).body.user.id).toBe(viewerRef(ann.user.id, ben.user.id)); // a reference, not the account id (refs.ts)
     expect((await call("GET", "/users/search?handle=nobody_here", ann.accessToken)).body.user).toBe(null);
     expect((await call("GET", `/users/search?handle=${ann.user.handle}`, ann.accessToken)).body.user).toBe(null); // not yourself
   });
   it("requests, lists and accepts", async () => {
     await call("POST", "/friends", ann.accessToken, { handle: ben.user.handle });
-    expect((await call("GET", "/friends", ann.accessToken)).body.outgoing.map((f: any) => f.id)).toEqual([ben.user.id]);
+    expect((await call("GET", "/friends", ann.accessToken)).body.outgoing.map((f: any) => f.id)).toEqual([viewerRef(ann.user.id, ben.user.id)]);
     const benSide = (await call("GET", "/friends", ben.accessToken)).body;
     expect(benSide.incoming.map((f: any) => f.handle)).toEqual([ann.user.handle]);
     // asking back accepts
     expect((await call("POST", "/friends", ben.accessToken, { handle: ann.user.handle })).body.status).toBe("accepted");
-    expect((await call("GET", "/friends", ann.accessToken)).body.friends.map((f: any) => f.id)).toEqual([ben.user.id]);
+    expect((await call("GET", "/friends", ann.accessToken)).body.friends.map((f: any) => f.id)).toEqual([viewerRef(ann.user.id, ben.user.id)]);
   });
   it("removes, and blocking hides a player from requests", async () => {
     await befriend(ann, dee);

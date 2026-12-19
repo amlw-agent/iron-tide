@@ -6,6 +6,7 @@ import { pool } from "./db";
 import { AuthError, userFromRequest, type User } from "./auth";
 import { recordOnlineWar } from "./accounts";
 import { blockedBy, blockedWithAny } from "./safety";
+import { viewerRef } from "./refs";
 import { pushEnabled, pushLater, pushUser } from "./push";
 import { analyticsAction, analyticsBotTurn, analyticsFinish, analyticsStart, analyticsUndo } from "./analytics";
 import { mailer } from "./mailer";
@@ -97,10 +98,11 @@ function view(g: GameRow, seats: SeatRow[], me: User, blocked: Set<string> = new
   return {
     // The override first (shownGame), then the filter for everyone but the host (shown).
     id: g.id, name: shown(shownGame(g), g.host_id, me.id), status: g.status, version: g.version, config: publicConfig(g.config), winner: g.winner,
-    inviteCode: mine.length || g.host_id === me.id ? g.invite_code : undefined, hostId: g.host_id,
+    // hostId and seats' userId: your own account id, anyone else's as a per-viewer reference (refs.ts)
+    inviteCode: mine.length || g.host_id === me.id ? g.invite_code : undefined, hostId: viewerRef(me.id, g.host_id),
     deadline: g.turn_deadline, mine,
     // Other players' names and handles go through the name filter; your own come back as stored.
-    seats: seats.map((s) => ({ power: s.power, kind: s.kind, userName: shown(s.name, s.user_id, me.id), handle: shown(s.handle ?? null, s.user_id, me.id), userId: s.user_id, cpuFill: !!s.cpu_fill })),
+    seats: seats.map((s) => ({ power: s.power, kind: s.kind, userName: shown(s.name, s.user_id, me.id), handle: shown(s.handle ?? null, s.user_id, me.id), userId: viewerRef(me.id, s.user_id), cpuFill: !!s.cpu_fill })),
     state: muteChat(filterChat(viewerState(g.state, mine), mine), muted),
     canUndo: g.history.length > 0,
     // A public lobby is listed under Open games (and offered by Find a game) only while it is open for joining.

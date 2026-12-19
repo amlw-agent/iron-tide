@@ -9,6 +9,7 @@ import { pool } from "./db";
 import { mailer } from "./mailer";
 import { AuthError, sessionFromRequest, type User } from "./auth";
 import { NO_BLOCK_IN_GAME, blockedWithAny, eitherBlocked } from "./safety";
+import { REF_OR_ID, resolveRef, viewerRef } from "./refs";
 import { notifyUser, onlineHere } from "./realtime";
 import { pushUser } from "./push";
 import { HttpError, loadSeats, startGame, viewFor, withGame, type GameRow, type SeatRow } from "./games";
@@ -91,8 +92,9 @@ async function areFriends(a: string, b: string) {
   const { rowCount } = await pool.query("select 1 from friendships where status = 'accepted' and ((a = $1 and b = $2) or (a = $2 and b = $1))", [a, b]);
   return !!rowCount;
 }
-/** Another player as you see them: name and handle through the name filter. */
-const publicUser = (r: any) => ({ id: r.id, handle: masked(r.handle), name: masked(r.name), avatar: r.avatar });
+/** Another player as `me` sees them: a per-viewer reference instead of their account id (refs.ts), name and handle
+ * through the name filter. */
+const publicUser = (me: User, r: any) => ({ id: viewerRef(me.id, r.id as string), handle: masked(r.handle), name: masked(r.name), avatar: r.avatar });
 
 export function registerLobbyRoutes(app: FastifyInstance) {
   // ---------- friends ----------
@@ -103,7 +105,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
     if (!/^[a-z0-9_]{3,20}$/.test(h)) return { user: null };
     const { rows: [u] } = await pool.query(`select u.id, ${shownHandleSql()} as handle, ${shownNameSql()} as name, u.avatar from users u where u.handle = $1`, [h]);
     if (!u || u.id === me.id || (await eitherBlocked(me.id, u.id))) return { user: null };
-    return { user: publicUser(u) };
+    return { user: publicUser(me, u) };
   });
 
   app.get("/friends", async (req) => {
@@ -112,7 +114,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
       `select f.a, f.b, f.status, u.id, ${shownHandleSql()} as handle, ${shownNameSql()} as name, u.avatar from friendships f
          join users u on u.id = case when f.a = $1 then f.b else f.a end
         where f.a = $1 or f.b = $1 order by u.handle`, [me.id]);
-    const card = (r: any) => ({ ...publicUser(r), online: onlineHere(r.id) });
+    const card = (r: any) => ({ ...publicUser(me, r), online: onlineHere(r.id) });
     return {
       friends: rows.filter((r) => r.status === "accepted").map(card),
       incoming: rows.filter((r) => r.status === "pending" && r.b === me.id).map(card),
@@ -142,19 +144,22 @@ export function registerLobbyRoutes(app: FastifyInstance) {
 
   app.post("/friends/:id/accept", async (req: FastifyRequest<{ Params: { id: string } }>) => {
     const me = await need(req);
-    if (!UUID.test(req.params.id)) throw new HttpError(404, "No such request");
-    const { rowCount } = await pool.query("update friendships set status = 'accepted' where a = $1 and b = $2 and status = 'pending'", [req.params.id, me.id]);
+    // the requester, among this player's own incoming requests (a reference from GET /friends, or their account id)
+    const from = resolveRef(me.id, req.params.id, (await pool.query("select a from friendships where b = $1 and status = 'pending'", [me.id])).rows.map((r) => r.a));
+    if (!from) throw new HttpError(404, "No such request");
+    const { rowCount } = await pool.query("update friendships set status = 'accepted' where a = $1 and b = $2 and status = 'pending'", [from, me.id]);
     if (!rowCount) throw new HttpError(404, "No such request");
-    await notifyUser(req.params.id, "friends");
+    await notifyUser(from, "friends");
     return { status: "accepted" };
   });
 
   /** Remove a friend, decline a request or withdraw one. */
   app.delete("/friends/:id", async (req: FastifyRequest<{ Params: { id: string } }>) => {
     const me = await need(req);
-    if (!UUID.test(req.params.id)) throw new HttpError(404, "Not a friend");
-    await pool.query("delete from friendships where (a = $1 and b = $2) or (a = $2 and b = $1)", [me.id, req.params.id]);
-    await notifyUser(req.params.id, "friends");
+    const other = resolveRef(me.id, req.params.id, (await pool.query("select case when a = $1 then b else a end as o from friendships where a = $1 or b = $1", [me.id])).rows.map((r) => r.o));
+    if (!other) return { ok: true }; // nothing between you (as before: removing twice is fine)
+    await pool.query("delete from friendships where (a = $1 and b = $2) or (a = $2 and b = $1)", [me.id, other]);
+    await notifyUser(other, "friends");
     return { ok: true };
   });
 
@@ -163,7 +168,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
   app.post("/lobbies", { schema: { body: { type: "object", required: ["name", "players"], properties: {
     name: { type: "string", maxLength: 60 }, players: { type: "integer", minimum: 2, maximum: 5 }, hostGroup: { type: "integer", minimum: 0, maximum: 4 },
     turnHours: { type: "number" }, joinHours: { type: "number" }, toggles: { type: "object" }, public: { type: "boolean" },
-    invite: { type: "array", maxItems: 4, items: { type: "string", maxLength: 36 } } } } } },
+    invite: { type: "array", maxItems: 4, items: { type: "string", maxLength: 40 } } } } } },
     async (req: FastifyRequest<{ Body: { name: string; players: number; hostGroup?: number; turnHours?: number; joinHours?: number; toggles?: Record<string, boolean | number>; public?: boolean; invite?: string[] } }>) => {
       const me = await need(req);
       const b = req.body;
@@ -189,12 +194,17 @@ export function registerLobbyRoutes(app: FastifyInstance) {
       return seatPlayer(g.id, me, req.body.group);
     });
 
-  app.post("/games/:id/invites", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } }, schema: { body: { type: "object", properties: { userId: { type: "string", maxLength: 36 }, handle: { type: "string", maxLength: 21 }, group: { type: "integer", minimum: 0, maximum: 4 } } } } },
+  app.post("/games/:id/invites", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } }, schema: { body: { type: "object", properties: { userId: { type: "string", maxLength: 40 }, handle: { type: "string", maxLength: 21 }, group: { type: "integer", minimum: 0, maximum: 4 } } } } },
     async (req: FastifyRequest<{ Params: { id: string }; Body: { userId?: string; handle?: string; group?: number } }>) => {
       const me = await need(req);
       const h = req.body.handle?.trim().toLowerCase().replace(/^@/, "");
       const { rows: [to] } = h ? await pool.query("select id, email, notify from users where handle = $1", [h])
-        : req.body.userId && UUID.test(req.body.userId) ? await pool.query("select id, email, notify from users where id = $1", [req.body.userId]) : { rows: [] as any[] };
+        : req.body.userId && REF_OR_ID.test(req.body.userId) ? await (async () => {
+          // a friend card's id (refs.ts): resolved among this player's accepted friends only
+          const friends = (await pool.query("select case when a = $1 then b else a end as o from friendships where (a = $1 or b = $1) and status = 'accepted'", [me.id])).rows.map((r) => r.o as string);
+          const id = resolveRef(me.id, req.body.userId!, friends);
+          return id ? pool.query("select id, email, notify from users where id = $1", [id]) : { rows: [] as any[] };
+        })() : { rows: [] as any[] };
       if (!to || !(await areFriends(me.id, to.id))) throw new HttpError(404, "You can only invite friends");
       const out = await withGame(req.params.id, async (db, g, seats) => {
         if (!groupsOf(g, seats).some((x) => x.userId === me.id)) throw new HttpError(403, "You're not in this game");
@@ -357,9 +367,12 @@ async function createLobby(me: User, b: { name: string; players: number; hostGro
       await db.query("insert into seats (game_id, power, kind, user_id) values ($1,$2,$3,$4)", [id, p, i === 0 ? "human" : "open", i === 0 ? me.id : null]);
     await db.query("commit");
   } catch (e) { await db.query("rollback"); throw e; } finally { db.release(); }
-  for (const friend of (b.invite ?? []).filter((x) => UUID.test(x))) {
-    if (!(await areFriends(me.id, friend))) continue;
-    const grp = 1 + (b.invite ?? []).indexOf(friend);
+  // the friend cards' ids (refs.ts), resolved among this player's accepted friends; group i + 1 for the i-th
+  const friends = (await pool.query("select case when a = $1 then b else a end as o from friendships where (a = $1 or b = $1) and status = 'accepted'", [me.id])).rows.map((r) => r.o as string);
+  for (const [i, ref] of (b.invite ?? []).entries()) {
+    const friend = resolveRef(me.id, ref, friends);
+    if (!friend) continue;
+    const grp = 1 + i;
     if (grp >= groups.length) continue;
     await pool.query("insert into game_invites (game_id, from_user, to_user, grp) values ($1,$2,$3,$4) on conflict do nothing", [id, me.id, friend, grp]);
     await notifyUser(friend, "invite");

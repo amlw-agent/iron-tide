@@ -80,6 +80,22 @@ final class OnlineTests: XCTestCase {
         XCTAssertTrue(OnlineService.shouldCatchUp(heard: Int.max, version: 8, inFlight: false, failed: false, queued: 0))
     }
 
+    /// P3 (candidate 2): the server sends other players as per-viewer references ("p_..."), not account ids, in the same
+    /// fields. Both shapes decode, and a view without the fields at all (an older server) still decodes.
+    func testGameViewsDecodeWithPlayerReferencesOrIds() throws {
+        let seat = { (id: String) in #"{"power":"B","kind":"human","userName":"Ben","handle":"ben_2","userId":"\#(id)","cpuFill":false}"# }
+        let me = #"{"power":"J","kind":"human","userName":"Me","handle":"me_1","userId":"11111111-1111-4111-8111-111111111111","cpuFill":false}"#
+        for other in ["p_0123456789abcdef01234567", "22222222-2222-4222-8222-222222222222"] {
+            let json = #"{"id":"g1","name":"War","status":"lobby","version":1,"hostId":"\#(other)","mine":["J"],"seats":[\#(me),\#(seat(other))],"config":{"turnHours":24}}"#
+            let g = try JSONDecoder().decode(ServerGame.self, from: Data(json.utf8))
+            XCTAssertEqual(g.seats.first { $0.userId == g.hostId }?.handle, "ben_2") // the host's seat is found by the same value
+        }
+        let bare = #"{"id":"g1","name":"War","status":"lobby","version":1,"mine":["J"],"seats":[{"power":"J","kind":"open"}],"config":{"turnHours":24}}"#
+        XCTAssertNil(try JSONDecoder().decode(ServerGame.self, from: Data(bare.utf8)).hostId)
+        let f = try JSONDecoder().decode(Friend.self, from: Data(#"{"id":"p_0123456789abcdef01234567","handle":"ben_2","name":"Ben","avatar":"star"}"#.utf8))
+        XCTAssertEqual(f.id, "p_0123456789abcdef01234567") // accept, remove and invite send it back as it is
+    }
+
     func testServerTimesParse() {
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48.037Z"))
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48Z"))

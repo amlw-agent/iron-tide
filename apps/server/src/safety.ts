@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { REPORT_EMAIL, type GameState } from "@game/engine";
 import { pool } from "./db";
 import { masked, shownHandleSql, shownNameSql } from "./names";
+import { resolveRef, viewerRef } from "./refs";
 import { notifyUser, refreshUserGames } from "./realtime";
 import { mailer } from "./mailer";
 import { AuthError, sessionFromRequest } from "./auth";
@@ -192,7 +193,7 @@ export function registerSafetyRoutes(app: FastifyInstance) {
   app.get("/blocks", async (req) => {
     const me = await need(req);
     const { rows } = await pool.query(`select u.id, ${shownHandleSql()} as handle, ${shownNameSql()} as name from blocks b join users u on u.id = b.blocked_id where b.user_id = $1 order by b.created_at desc`, [me.id]);
-    return { blocks: rows.map((r) => ({ ...r, handle: masked(r.handle), name: masked(r.name) })) };
+    return { blocks: rows.map((r) => ({ ...r, id: viewerRef(me.id, r.id as string), handle: masked(r.handle), name: masked(r.name) })) };
   });
   app.post("/blocks", { schema: { body: { type: "object", properties: { userId: { type: "string", maxLength: 36 }, handle: { type: "string", maxLength: 20 }, game: { type: "string", maxLength: 36 }, power: { type: "string", maxLength: 4 } } } } },
     async (req: FastifyRequest<{ Body: { userId?: string; handle?: string; game?: string; power?: string } }>) => {
@@ -218,8 +219,10 @@ export function registerSafetyRoutes(app: FastifyInstance) {
     });
   app.delete("/blocks/:id", async (req: FastifyRequest<{ Params: { id: string } }>) => {
     const me = await need(req);
-    if (!/^[0-9a-f-]{36}$/.test(req.params.id)) throw new AuthError(404, "Not blocked");
-    await pool.query("delete from blocks where user_id = $1 and blocked_id = $2", [me.id, req.params.id]);
+    // the reference from GET /blocks (or the account id), among this player's own blocks
+    const who = resolveRef(me.id, req.params.id, (await pool.query("select blocked_id from blocks where user_id = $1", [me.id])).rows.map((r) => r.blocked_id));
+    if (!who) throw new AuthError(404, "Not blocked");
+    await pool.query("delete from blocks where user_id = $1 and blocked_id = $2", [me.id, who]);
     await blocksChanged(me.id);
     return { ok: true };
   });

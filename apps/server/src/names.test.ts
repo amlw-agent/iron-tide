@@ -17,6 +17,7 @@ const { setKeySet } = await import("./auth");
 const { setPushSender, pushesSettled } = await import("./push");
 const { NAME_MESSAGE, REPORT_EMAIL } = await import("@game/engine");
 const { caller, lastCode, signIn } = await import("./test-helpers");
+const { viewerRef } = await import("./refs");
 
 // Offensive examples are ROT13 here, as in the engine's tests, so none sits in plain text.
 const r = (s: string) => s.replace(/[a-z]/gi, (c) => String.fromCharCode(c.charCodeAt(0) + (c.toLowerCase() < "n" ? 13 : -13)));
@@ -141,15 +142,15 @@ describe("names already stored", () => {
   it("stars them out for other players in game views, game lists, friends, search, invites and blocks", async () => {
     const v = (await call("GET", `/games/${gameId}`, other.accessToken)).body;
     expect(v.name).toBe(`${stars(BAD)} Front`);
-    const seat = v.seats.find((s: any) => s.userId === owner.user.id);
+    const seat = v.seats.find((s: any) => s.userId === viewerRef(other.user.id, owner.user.id));
     expect(seat).toMatchObject({ userName: `Captain ${stars(BAD)}`, handle: `${stars(BAD2)}_1234` });
     expect(v.seats.find((s: any) => s.userId === other.user.id)).toMatchObject({ userName: "Olive" });
     const list = (await call("GET", "/games", other.accessToken)).body.games;
     expect(list.find((x: any) => x.id === gameId).name).toBe(`${stars(BAD)} Front`);
     expect(list[0]).not.toHaveProperty("host_id");
     const friends = (await call("GET", "/friends", other.accessToken)).body.friends;
-    expect(friends[0]).toMatchObject({ id: owner.user.id, name: `Captain ${stars(BAD)}`, handle: `${stars(BAD2)}_1234` });
-    expect((await call("GET", `/users/search?handle=${badHandle}`, other.accessToken)).body.user).toMatchObject({ id: owner.user.id, name: `Captain ${stars(BAD)}` });
+    expect(friends[0]).toMatchObject({ id: viewerRef(other.user.id, owner.user.id), name: `Captain ${stars(BAD)}`, handle: `${stars(BAD2)}_1234` });
+    expect((await call("GET", `/users/search?handle=${badHandle}`, other.accessToken)).body.user).toMatchObject({ id: viewerRef(other.user.id, owner.user.id), name: `Captain ${stars(BAD)}` });
     expect((await call("GET", "/blocks", other.accessToken)).body.blocks[0]).toMatchObject({ name: `Captain ${stars(BAD)}` });
     // Invites list the game and the sender as the invited player sees them.
     await call("POST", `/games/${lobbyId}/invites`, owner.accessToken, { userId: other.user.id });

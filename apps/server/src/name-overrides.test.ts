@@ -18,6 +18,7 @@ const { setPushSender, pushesSettled } = await import("./push");
 const { retryReportNotifications, REPORTS_PER_HOUR } = await import("./safety");
 const { runModeration } = await import("./moderation");
 const { caller, signIn } = await import("./test-helpers");
+const { viewerRef } = await import("./refs");
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 let call: ReturnType<typeof caller>;
@@ -93,7 +94,7 @@ describe("name overrides", () => {
     const hidden = (x: unknown) => { const j = JSON.stringify(x); expect(j).not.toContain("Ann Rude"); expect(j).not.toContain("rude_ann"); };
     // the game view (the lobby): seats carry the shown name and handle
     const view = (await call("GET", `/games/${lobby}`, ben.accessToken)).body;
-    expect(view.seats.find((s: any) => s.userId === ann.user.id)).toMatchObject({ userName: shown.name, handle: shown.handle });
+    expect(view.seats.find((s: any) => s.userId === viewerRef(ben.user.id, ann.user.id))).toMatchObject({ userName: shown.name, handle: shown.handle });
     hidden(view);
     // Open games: the host and the sides
     const open = (await call("GET", "/lobbies/open", dee.accessToken)).body.lobbies.find((l: any) => l.id === lobby);
@@ -102,10 +103,10 @@ describe("name overrides", () => {
     hidden(open);
     // friends and search (the real handle still finds the player, who is shown neutrally)
     const friends = (await call("GET", "/friends", cy.accessToken)).body.friends;
-    expect(friends[0]).toMatchObject({ id: ann.user.id, name: shown.name, handle: shown.handle });
+    expect(friends[0]).toMatchObject({ id: viewerRef(cy.user.id, ann.user.id), name: shown.name, handle: shown.handle });
     hidden(friends);
     const found = (await call("GET", "/users/search?handle=rude_ann", dee.accessToken)).body.user;
-    expect(found).toMatchObject({ id: ann.user.id, name: shown.name, handle: shown.handle });
+    expect(found).toMatchObject({ id: viewerRef(dee.user.id, ann.user.id), name: shown.name, handle: shown.handle });
     hidden(found);
     // invitations: the list, the push and the email
     pushes.length = 0;
@@ -163,7 +164,7 @@ describe("name overrides", () => {
     const r = await call("PATCH", "/me", ann.accessToken, { name: "Ann Smith", handle: "ann_smith" });
     expect(r.body.nameOverride).toBe(null);
     expect(r.body.user).toMatchObject({ name: "Ann Smith", handle: "ann_smith", shown_name: null, shown_handle: null });
-    const seat = (await call("GET", `/games/${lobby}`, ben.accessToken)).body.seats.find((s: any) => s.userId === ann.user.id);
+    const seat = (await call("GET", `/games/${lobby}`, ben.accessToken)).body.seats.find((s: any) => s.userId === viewerRef(ben.user.id, ann.user.id));
     expect(seat).toMatchObject({ userName: "Ann Smith", handle: "ann_smith" });
     const { rows: [a] } = await pool.query("select action, operator, reason from moderation_actions order by id desc limit 1");
     expect(a).toEqual({ action: "clear_override", operator: "player", reason: "renamed" });
@@ -172,12 +173,12 @@ describe("name overrides", () => {
 
   it("an operator clear restores the original everywhere", async () => {
     expect((await mod("override-name", "user", "@ann_smith", "--reason", "impersonation", "--field", "name", "--text", "Commander", "--operator", "john")).code).toBe(0);
-    let seat = (await call("GET", `/games/${lobby}`, ben.accessToken)).body.seats.find((s: any) => s.userId === ann.user.id);
+    let seat = (await call("GET", `/games/${lobby}`, ben.accessToken)).body.seats.find((s: any) => s.userId === viewerRef(ben.user.id, ann.user.id));
     expect(seat).toMatchObject({ userName: "Commander", handle: "ann_smith" }); // name only: the handle shows
     expect((await mod("clear-override", "user", "@ann_smith", "--operator", "john", "--reason", "nope")).code).toBe(2);
     expect((await mod("clear-override", "user", "@ann_smith", "--operator", "john", "--reason", "mistake")).code).toBe(0);
     expect((await mod("clear-override", "user", "@ann_smith", "--operator", "john")).code).toBe(1); // nothing left to clear
-    seat = (await call("GET", `/games/${lobby}`, ben.accessToken)).body.seats.find((s: any) => s.userId === ann.user.id);
+    seat = (await call("GET", `/games/${lobby}`, ben.accessToken)).body.seats.find((s: any) => s.userId === viewerRef(ben.user.id, ann.user.id));
     expect(seat).toMatchObject({ userName: "Ann Smith", handle: "ann_smith" });
     const { rows } = await pool.query("select action, reason from moderation_actions where target_id = $1 order by id", [ann.user.id]);
     expect(rows.map((r) => `${r.action}:${r.reason}`)).toEqual(["override_name:offensive", "clear_override:renamed", "override_name:impersonation", "clear_override:mistake"]);
@@ -300,7 +301,7 @@ describe("reports about names and games", () => {
     expect((await call("GET", "/lobbies/open?players=3", ann.accessToken)).body.lobbies.map((l: any) => l.id)).toContain(only);
     expect((await call("POST", "/blocks", ann.accessToken, { game: priv })).status).toBe(404); // a private game you aren't in
     expect((await call("POST", "/blocks", ann.accessToken, { game: only })).body).toEqual({ ok: true });
-    expect((await call("GET", "/blocks", ann.accessToken)).body.blocks.map((b: any) => b.id)).toEqual([cy.user.id]);
+    expect((await call("GET", "/blocks", ann.accessToken)).body.blocks.map((b: any) => b.id)).toEqual([viewerRef(ann.user.id, cy.user.id)]);
     const ids = (await call("GET", "/lobbies/open", ann.accessToken)).body.lobbies.map((l: any) => l.id);
     expect(ids).not.toContain(only);
     expect(ids).not.toContain(lobby);
@@ -329,7 +330,7 @@ describe("an override with #188's output masking (combined names.ts)", () => {
     await pool.query("update users set name = $2 where id = $1", [eve.user.id, bad]);
     const g = (await call("POST", "/lobbies", eve.accessToken, { name: "Eve war", players: 2, public: true })).body.id;
     await call("POST", "/lobbies/join", ben.accessToken, { gameId: g });
-    const seat = async (viewer: S) => (await call("GET", `/games/${g}`, viewer.accessToken)).body.seats.find((s: any) => s.userId === eve.user.id);
+    const seat = async (viewer: S) => (await call("GET", `/games/${g}`, viewer.accessToken)).body.seats.find((s: any) => s.userId === viewerRef(viewer.user.id, eve.user.id));
     // before any override: #188 stars it out for others, the owner sees it as stored and is asked for a new one
     expect((await seat(ben)).userName).toBe(`Big ${"*".repeat(4)}`);
     expect((await call("GET", "/me", eve.accessToken)).body.user.nameNeedsChange).toBe(true);

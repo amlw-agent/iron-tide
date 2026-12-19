@@ -14,6 +14,7 @@ process.env.OPEN_LOBBIES_RATE_LIMIT_PER_MIN = "1000"; // lobby-limits.test.ts ch
 const { buildApp } = await import("./index");
 const { migrate, pool } = await import("./db");
 const { caller, signIn } = await import("./test-helpers");
+const { viewerRef } = await import("./refs");
 const { banUser, unbanUser } = await import("./moderation");
 const { masked } = await import("./names");
 
@@ -188,7 +189,7 @@ describe("[0.3.0 candidate] #188 + #181 + #189: what the owner and a stranger se
     expect(j.status).toBe(200);
     const v = (await call("GET", `/games/${lobbyId}`, stranger.accessToken)).body;
     expect(v.name).toBe(masked(`${BAD} front`));
-    const hostSeat = v.seats.find((s: any) => s.userId === owner.user.id);
+    const hostSeat = v.seats.find((s: any) => s.userId === viewerRef(stranger.user.id, owner.user.id));
     expect(hostSeat.handle).toBe(masked(`${BAD}_77`));
     expect(hostSeat.userName).toBe(masked(`Captain ${BAD}`));
     expect(JSON.stringify({ name: v.name, seats: v.seats })).not.toContain(BAD);
