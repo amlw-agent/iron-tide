@@ -305,14 +305,10 @@ class OnlineService(
         // Capture endpoint and tokens before clearing local state for the async logout request.
         val oldBaseUrl = client.baseUrl
         val oldAccess = client.token
+        val oldRefresh = client.refreshToken
         val oldFcm = prefs.getString(KEY_FCM_TOKEN, null)
-        if (notifyServer && !oldAccess.isNullOrBlank()) {
-            scope.launch {
-                if (!oldFcm.isNullOrBlank()) {
-                    client.unregisterDevice(oldFcm, baseUrlOverride = oldBaseUrl, accessTokenOverride = oldAccess)
-                }
-                client.logout(baseUrlOverride = oldBaseUrl, accessTokenOverride = oldAccess)
-            }
+        if (notifyServer && (!oldAccess.isNullOrBlank() || !oldRefresh.isNullOrBlank())) {
+            scope.launch { client.signOutRemote(oldBaseUrl, oldAccess, oldRefresh, oldFcm) }
         }
         socketJob?.cancel()
         socketJob = null

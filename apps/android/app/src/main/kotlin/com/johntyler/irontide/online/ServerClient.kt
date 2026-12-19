@@ -494,6 +494,28 @@ class ServerClient(
         return EngineJson.decodeFromString(request("POST", "/auth/google", jsonObj(*fields.toTypedArray())))
     }
 
+    /**
+     * Signs a device out on the server with tokens captured before the local sign-out: forgets its push token, then ends
+     * the session (which also drops the device row). Access tokens last an hour, so after a 401 the captured refresh token
+     * renews it once and both calls are made again; otherwise the session would live on and keep receiving pushes.
+     * Nothing is written back to this client.
+     */
+    suspend fun signOutRemote(baseUrl: String, accessToken: String?, refreshToken: String?, deviceToken: String?) {
+        suspend fun both(access: String?) {
+            if (!deviceToken.isNullOrBlank()) executeRaw("DELETE", "/me/devices", jsonObj("token" to deviceToken), access, baseUrl)
+            executeRaw("POST", "/auth/logout", jsonObj(), access, baseUrl)
+        }
+        runSuspendCatching {
+            try {
+                both(accessToken)
+            } catch (e: ServerApiException) {
+                if (e.status != 401 || refreshToken.isNullOrBlank()) throw e
+                val raw = executeRaw("POST", "/auth/refresh", jsonObj("refreshToken" to refreshToken), authToken = null, baseUrlOverride = baseUrl)
+                both(EngineJson.decodeFromString<RefreshResponse>(raw).effectiveAccessToken)
+            }
+        }
+    }
+
     suspend fun logout(baseUrlOverride: String? = null, accessTokenOverride: String? = null) {
         runSuspendCatching {
             if (baseUrlOverride != null || accessTokenOverride != null) {
