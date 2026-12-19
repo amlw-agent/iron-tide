@@ -1,12 +1,12 @@
 import crypto from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type pg from "pg";
-import { POWERS, RULES, apply, botTurn, newGame, pendingBattles, EngineError, type Action, type GameState, type PowerId } from "@game/engine";
+import { POWERS, RULES, apply, botTurn, filterText, newGame, pendingBattles, EngineError, type Action, type ChatMessage, type GameState, type PowerId } from "@game/engine";
 import { pool } from "./db";
 import { AuthError, userFromRequest, type User } from "./auth";
 import { recordOnlineWar } from "./accounts";
 import { blockedBy } from "./safety";
-import { pushUser } from "./push";
+import { pushEnabled, pushLater, pushUser } from "./push";
 import { analyticsAction, analyticsBotTurn, analyticsFinish, analyticsStart, analyticsUndo } from "./analytics";
 import { mailer } from "./mailer";
 
@@ -22,7 +22,10 @@ export interface GameRow {
   config: { seed: number; toggles: Record<string, boolean | number>; turnHours: number; players?: number; groups?: PowerId[][]; public?: boolean; joinHours?: number };
   state: GameState | null; version: number; history: GameState[]; turn_deadline: Date | null; warned: boolean; winner: string | null;
 }
-export interface SeatRow { power: PowerId; kind: "open" | "human" | "bot"; user_id: string | null; name: string | null; email: string | null; notify: boolean | null; cpu_fill?: boolean; handle?: string | null }
+export interface SeatRow {
+  power: PowerId; kind: "open" | "human" | "bot"; user_id: string | null; name: string | null; email: string | null; notify: boolean | null; cpu_fill?: boolean; handle?: string | null;
+  push_team_chat?: boolean | null; push_global_chat?: boolean | null;
+}
 
 /**
  * What a viewer may see of the game: never the dice state, and of other powers' research only the breakthroughs
@@ -36,7 +39,7 @@ export function viewerState(s: GameState | null, mine: PowerId[]): GameState | n
 
 export async function loadSeats(db: Pool | Db, gameId: string): Promise<SeatRow[]> {
   const { rows } = await db.query(
-    "select s.power, s.kind, s.user_id, s.cpu_fill, u.name, u.handle, u.email, u.notify from seats s left join users u on u.id = s.user_id where s.game_id = $1", [gameId]);
+    "select s.power, s.kind, s.user_id, s.cpu_fill, u.name, u.handle, u.email, u.notify, u.push_team_chat, u.push_global_chat from seats s left join users u on u.id = s.user_id where s.game_id = $1", [gameId]);
   return POWERS.map((p) => rows.find((r) => r.power === p) ?? { power: p, kind: "open", user_id: null, name: null, email: null, notify: null });
 }
 type Pool = pg.Pool;
@@ -45,10 +48,13 @@ type Pool = pg.Pool;
 function muteChat(state: GameState | null, muted: Set<PowerId>): GameState | null {
   return state && muted.size && state.chat ? { ...state, chat: state.chat.filter((m) => !muted.has(m.from)) } : state;
 }
+/** Who may read a message: the world channel ("all") is for everyone at the table, alliance messages only for that side. */
+function canRead(m: { from: PowerId; channel: string }, mine: PowerId[]): boolean {
+  return m.channel === "all" || mine.some((p) => RULES.factions[p].team === RULES.factions[m.from].team);
+}
 function filterChat<T extends { chat?: { from: PowerId; channel: string }[] } | null>(state: T, mine: PowerId[]): T {
   if (!state || !state.chat) return state;
-  const teams = new Set(mine.map((p) => RULES.factions[p].team));
-  return { ...state, chat: state.chat.filter((m) => m.channel === "all" || teams.has(RULES.factions[m.from].team)) };
+  return { ...state, chat: state.chat.filter((m) => canRead(m, mine)) };
 }
 
 /** The view with blocked players' chat removed. Every response that carries a game goes through this. */
@@ -88,6 +94,43 @@ async function notifyFinished(g: GameRow, seats: SeatRow[]) {
     await pushUser(s.user_id, { kind: "finished", game: g.id, title: "The war is over", body: `"${g.name}": ${g.state!.winner} win` }).catch(() => {});
     if (!s.email || s.notify === false) continue;
     await mailer.send({ to: s.email, subject: `"${g.name}" is over: ${g.state!.winner} win`, text: `${g.state!.winReason ?? ""}\n\nSee the final map: ${APP_URL()}/?game=${g.id}` }).catch(() => {});
+  }
+}
+
+/** A player gets at most one chat push per game and channel in this many seconds; the rest of a burst is skipped. */
+export const CHAT_PUSH_GAP_S = 30;
+const CHAT_PUSH_CHARS = 180;
+
+/**
+ * Push a new chat message to the players who may read it and turned that channel on (team chat on by default, global
+ * chat off). Never to the sender (any of their seats), the CPU, empty seats, or anyone who has blocked the sender.
+ * Called after the message is committed, outside the game lock.
+ */
+export async function notifyChat(g: GameRow, seats: SeatRow[], senderId: string, m: ChatMessage) {
+  if (!pushEnabled()) return;
+  const players = new Map<string, { mine: PowerId[]; team: boolean; global: boolean }>();
+  for (const s of seats) {
+    if (s.kind !== "human" || !s.user_id || s.user_id === senderId) continue;
+    const p = players.get(s.user_id) ?? { mine: [], team: s.push_team_chat !== false, global: s.push_global_chat === true };
+    p.mine.push(s.power);
+    players.set(s.user_id, p);
+  }
+  const channel = m.channel === "all" ? "Global chat" : "Team chat";
+  const head = `${RULES.factions[m.from].name} · ${channel}`;
+  const title = head.length + g.name.length <= 60 ? `${head} · ${g.name}` : head;
+  const text = filterText(m.text).masked;
+  const body = text.length > CHAT_PUSH_CHARS ? `${text.slice(0, CHAT_PUSH_CHARS - 1).trimEnd()}…` : text;
+  for (const [userId, p] of players) {
+    if (!canRead(m, p.mine) || !(m.channel === "all" ? p.global : p.team)) continue;
+    if ((await blockedBy(userId)).has(senderId)) continue;
+    // Claims the slot only if the last chat push for this game and channel is older than the gap (one statement, so
+    // two messages at once can't both claim it).
+    const { rowCount } = await pool.query(
+      `insert into chat_push_log (user_id, game_id, channel) values ($1, $2, $3)
+       on conflict (user_id, game_id, channel) do update set sent_at = now() where chat_push_log.sent_at < now() - make_interval(secs => $4)`,
+      [userId, g.id, m.channel, CHAT_PUSH_GAP_S]);
+    if (!rowCount) continue;
+    await pushUser(userId, { kind: "chat", game: g.id, title, body });
   }
 }
 
@@ -298,7 +341,8 @@ export function registerRoutes(app: FastifyInstance) {
 
   app.post("/games/:id/action", async (req: FastifyRequest<{ Params: { id: string }; Body: { action: Action; version?: number; requestId?: string } }>) => {
     const u = await need(req);
-    return withGame(req.params.id, async (db, g, seats) => {
+    const afterCommit: (() => Promise<void>)[] = [];
+    const out = await withGame(req.params.id, async (db, g, seats) => {
       if (g.status !== "active" || !g.state) throw httpError(409, "The game isn't running");
       if (req.body.version !== undefined && req.body.version !== g.version) throw httpError(409, "The game has moved on; refreshing");
       const a = req.body.action;
@@ -313,6 +357,8 @@ export function registerRoutes(app: FastifyInstance) {
         if (seats.find((s) => s.power === a.from)?.user_id !== u.id) throw httpError(403, "You can only speak as your own power");
         const nextState = apply(g.state, a);
         const { rows } = await db.query("update games set state=$2, version=version+1, updated_at=now() where id=$1 returning *", [g.id, JSON.stringify(nextState)]);
+        const sent = nextState.chat![nextState.chat!.length - 1]!;
+        afterCommit.push(() => notifyChat(rows[0], seats, u.id, sent));
         return await viewFor(rows[0], seats, u);
       }
       const seat = seats.find((s) => s.power === g.state!.active);
@@ -324,6 +370,8 @@ export function registerRoutes(app: FastifyInstance) {
       const ng = await advance(db, g, seats, next, history, a.type, u.id);
       return await viewFor(ng, seats, u);
     });
+    for (const f of afterCommit) pushLater(f());
+    return out;
   });
 
   app.post("/games/:id/undo", async (req: FastifyRequest<{ Params: { id: string } }>) => {

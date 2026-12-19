@@ -131,6 +131,14 @@ struct AccountView: View {
                         if let message { Text(message).font(.caption).foregroundStyle(Theme.dim) }
                     }
                     Section {
+                        Toggle("Team chat", isOn: Binding(get: { me.push_team_chat ?? true }, set: { v in save(["pushTeamChat": v]) })).tint(Theme.brass)
+                        Toggle("Global chat", isOn: Binding(get: { me.push_global_chat ?? false }, set: { v in save(["pushGlobalChat": v]) })).tint(Theme.brass)
+                    } header: {
+                        Text("Notifications")
+                    } footer: {
+                        Text("A notification on your iPhone or iPad when someone writes in an online game: team chat is your alliance's channel, global chat is World at war. It shows the sender's power and the message.")
+                    }
+                    Section {
                         Toggle("Email me when it's my turn", isOn: Binding(get: { me.notify }, set: { v in save(["notify": v]) })).tint(Theme.brass)
                         Toggle("Share gameplay data", isOn: Binding(get: { me.share_analytics ?? true }, set: { v in save(["shareAnalytics": v]) })).tint(Theme.brass)
                     } footer: {

@@ -9,7 +9,7 @@ process.env.APNS_KEY_ID = "ABC123DEFG";
 process.env.APNS_TEAM_ID = "K2D5T4JT6T";
 const { buildApp } = await import("./index");
 const { migrate, pool } = await import("./db");
-const { setPushSender, pushUser } = await import("./push");
+const { setPushSender, pushUser, pushesSettled } = await import("./push");
 const { caller, signIn } = await import("./test-helpers");
 
 let app: Awaited<ReturnType<typeof buildApp>>;
@@ -60,5 +60,96 @@ describe("push", () => {
     await call("POST", "/me/devices", cy.accessToken, { token: "ef".repeat(32) });
     await call("POST", "/auth/logout", cy.accessToken);
     expect((await pool.query("select count(*)::int n from devices where user_id = $1", [cy.user.id])).rows[0].n).toBe(0);
+  });
+});
+
+describe("chat push", () => {
+  // Ann: United Kingdom (Allies). Ben: United States and Soviet Union (Allies). Cy: Japan and Germany (Axis).
+  let ann: any, ben: any, cy: any, game = "";
+  const tokens: Record<string, string> = {};
+  const chatTo = () => sent.filter((s) => s.payload.kind === "chat").map((s) => ({ who: tokens[s.token], ...s.payload }));
+  const say = async (who: any, from: string, channel: "team" | "all", text: string) => {
+    sent.length = 0;
+    const r = await call("POST", `/games/${game}/action`, who.accessToken, { action: { type: "chat", from, channel, text } });
+    expect(r.status).toBe(200);
+    await pushesSettled();
+    return chatTo();
+  };
+  const fresh = () => pool.query("delete from chat_push_log");
+
+  beforeAll(async () => {
+    ann = await signIn(app, "ann@chat.dev", "Ann");
+    ben = await signIn(app, "ben@chat.dev", "Ben");
+    cy = await signIn(app, "cy@chat.dev", "Cy");
+    for (const [name, p, t] of [["ann", ann, "a1"], ["ben", ben, "b1"], ["cy", cy, "c1"]] as const) {
+      const token = t.repeat(32);
+      tokens[token] = name;
+      await call("POST", "/me/devices", p.accessToken, { token, env: "sandbox" });
+    }
+    const g = (await call("POST", "/lobbies", ann.accessToken, { name: "Chatty", players: 3, hostGroup: 0, invite: [] })).body;
+    game = g.id;
+    await call("POST", "/lobbies/join", ben.accessToken, { code: g.inviteCode, group: 1 });
+    await call("POST", "/lobbies/join", cy.accessToken, { code: g.inviteCode, group: 2 });
+    expect((await call("GET", `/games/${game}`, ann.accessToken)).body.status).toBe("active");
+  });
+
+  it("defaults to team chat on and global chat off, and saves both", async () => {
+    const me = (await call("GET", "/me", ann.accessToken)).body.user;
+    expect(me).toMatchObject({ push_team_chat: true, push_global_chat: false });
+    const r = (await call("PATCH", "/me", ann.accessToken, { pushTeamChat: false, pushGlobalChat: true })).body.user;
+    expect(r).toMatchObject({ push_team_chat: false, push_global_chat: true });
+    await call("PATCH", "/me", ann.accessToken, { pushTeamChat: true, pushGlobalChat: false });
+    expect((await call("PATCH", "/me", ann.accessToken, { pushTeamChat: "yes" })).status).toBe(400);
+  });
+
+  it("sends team chat to the sender's alliance only, never to the sender", async () => {
+    await fresh();
+    const pushes = await say(ann, "B", "team", "Hold the Channel.");
+    expect(pushes).toEqual([{ who: "ben", kind: "chat", game,
+      aps: { alert: { title: "United Kingdom · Team chat · Chatty", body: "Hold the Channel." }, sound: "default", "thread-id": game } }]);
+    // A player with several seats is not told about their own message from any of them.
+    await fresh();
+    expect((await say(ben, "R", "team", "Coming.")).map((p) => p.who)).toEqual(["ann"]);
+    await fresh();
+    expect((await say(cy, "G", "team", "Push east.")).map((p) => p.who)).toEqual([]); // no other Axis player
+  });
+
+  it("sends global chat only to players who turned it on", async () => {
+    await fresh();
+    expect(await say(cy, "J", "all", "Good luck, gentlemen.")).toEqual([]);
+    await call("PATCH", "/me", ben.accessToken, { pushGlobalChat: true });
+    const pushes = await say(cy, "J", "all", "Good luck, gentlemen.");
+    expect(pushes.map((p) => [p.who, p.aps.alert.title])).toEqual([["ben", "Japan · Global chat · Chatty"]]);
+    await call("PATCH", "/me", ben.accessToken, { pushTeamChat: false });
+    await fresh();
+    expect(await say(ann, "B", "team", "Ben?")).toEqual([]);
+    await call("PATCH", "/me", ben.accessToken, { pushTeamChat: true, pushGlobalChat: false });
+  });
+
+  it("sends one push per game and channel in 30 seconds", async () => {
+    await fresh();
+    expect((await say(ann, "B", "team", "One")).map((p) => p.who)).toEqual(["ben"]);
+    expect(await say(ann, "B", "team", "Two")).toEqual([]);
+    await call("PATCH", "/me", ben.accessToken, { pushGlobalChat: true });
+    expect((await say(ann, "B", "all", "Other channel")).map((p) => p.who)).toEqual(["ben"]); // the gap is per channel
+    await pool.query("update chat_push_log set sent_at = now() - interval '31 seconds'");
+    expect((await say(ann, "B", "team", "Three")).map((p) => p.who)).toEqual(["ben"]);
+    await call("PATCH", "/me", ben.accessToken, { pushGlobalChat: false });
+  });
+
+  it("never pushes a blocked player's messages", async () => {
+    await call("POST", "/blocks", ben.accessToken, { userId: ann.user.id });
+    await fresh();
+    expect(await say(ann, "B", "team", "Still there?")).toEqual([]);
+    await call("DELETE", `/blocks/${ann.user.id}`, ben.accessToken);
+    expect((await say(ann, "B", "team", "Still there?")).map((p) => p.who)).toEqual(["ben"]);
+  });
+
+  it("shortens long messages", async () => {
+    await fresh();
+    const long = "Advance ".repeat(40).trim(); // 319 characters; the engine keeps 280
+    const [p] = await say(ann, "B", "team", long);
+    expect(p!.aps.alert.body).toHaveLength(180);
+    expect(p!.aps.alert.body.endsWith("…")).toBe(true);
   });
 });

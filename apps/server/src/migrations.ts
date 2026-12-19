@@ -243,4 +243,20 @@ export const MIGRATIONS: Migration[] = [
       );
       create index devices_user_idx on devices(user_id);`,
   },
+  {
+    id: 8,
+    name: "chat push settings",
+    sql: `
+      -- Push notifications for chat, per channel: alliance ("team") on by default, the world channel ("all") off.
+      alter table users add column push_team_chat boolean not null default true;
+      alter table users add column push_global_chat boolean not null default false;
+      -- When a chat push for a game and channel last went to a player (a burst of messages sends one push).
+      create table chat_push_log (
+        user_id uuid not null references users(id) on delete cascade,
+        game_id uuid not null references games(id) on delete cascade,
+        channel text not null,
+        sent_at timestamptz not null default now(),
+        primary key (user_id, game_id, channel)
+      );`,
+  },
 ];
