@@ -25,10 +25,17 @@ reversible. The candidate report (scratchpad agent-rc2/report.md) lists the comm
   `docs/COMMUNITY.md` is the draft's wording, kept as it is, and is **not approved policy**.
 - [ ] App Privacy label: the four PROPOSED rows below (Emails or Text Messages, Contacts, Other Diagnostic Data,
   Customer Support), each pending John's decision.
-- [ ] Chat hiding on a block is one-way (the blocked player still sees the blocker's messages). The P1 decision assumed
-  it was both ways; it was not widened.
-- [ ] The iOS top bar stays reachable to VoiceOver behind the battle board and the game's dialogs (see PARITY.md); the
-  fixes tried need a layout or presentation change, so the options are in the candidate report.
+- [x] Chat hiding on a block stays one-way: the blocker stops seeing the blocked player's chat; the blocked player still
+  sees the blocker's (orchestrator decision, reversible; pinned by blocks-everywhere.test.ts). Policy, rules and app
+  text say so.
+- [x] The iOS top bar behind the battle board and the game's dialogs (orchestrator decision, reversible: option 1).
+  While anything covers the game (the battle board or a battle scene, the research result, a move-on confirmation such
+  as "Buy nothing this turn?", the community-rules notice) the top bar's controls, the unfolded Duo's rail and the folded
+  cover's status menu (war records, chat, settings) are not drawn; a same-size, accessibility-hidden placeholder keeps
+  the layout still. Visible difference: behind the dim backdrop of those dialogs the bar shows no icons. The ci-ios.sh
+  screenshots (solo and battle) open on Japan's research step with nothing over the game, so they don't show it and
+  are unchanged. BattleBoardModalUITests checks the bar is unreachable behind the battle board, the purchase
+  confirmation and the research result, and back afterwards. The folded Duo isn't on a simulator in the gate.
 
 ## 0. Blockers to decide first
 - [x] **Licensed soldier model:** decided (J): the beta has no 3D battle scene at all (`ENABLE_3D_BATTLES = false` in bridge.ts and web view.ts), and the build is made without `pnpm assets:fetch`. Re-enable only after the licence is sorted.

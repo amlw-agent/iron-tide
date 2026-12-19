@@ -31,7 +31,7 @@ tolerance for objectionable content and abusive players.
   player is told in Account and can choose a new name that passes the word filter.
 - A moderator can suspend an account. A suspended player can't sign in or play, and can delete their account from the
   sign-in screen.
-- Blocking a player hides their chat from you on every device, ends any friendship, stops either of you finding the
+- Blocking a player hides their chat from you on every device (they still see yours), ends any friendship, stops either of you finding the
   other by handle or sending friend requests or invites, and keeps either of you from joining a game the other hosts,
   including through Find a game. You could still meet in a game someone else hosts.
 
