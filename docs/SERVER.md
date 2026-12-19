@@ -8,7 +8,7 @@ Plan: "Iron Tide online: move from Game Center to our own server" (2026-12-19).
     podman run -d --name iron-tide-pg -p 5432:5432 -e POSTGRES_USER=game -e POSTGRES_PASSWORD=game \
       -e POSTGRES_DB=game_dev docker.io/library/postgres:16 && podman exec iron-tide-pg createdb -U game game_test
     pnpm --filter @game/server dev      # http://localhost:3001 (the web dev server proxies /api to it)
-    pnpm --filter @game/server test     # uses game_test
+    pnpm --filter @game/server test     # uses game_test (TEST_DATABASE_URL points it at another database)
 
 ## Schema changes
 
@@ -93,6 +93,13 @@ Manual deploy of the working tree:
   next timer tick), finished games keep the result without the link, another player becomes host.
 - Profile: `GET /me/profile` (wars + `summarize` from `packages/warbook`). Devices upload their local record once
   (`POST /me/profile/wars`, no report documents); online games are added when they finish.
+- Names (`src/names.ts`): display names, handles and game names go through the engine's name filter (`filterName`,
+  stricter than chat: run-together words and the longer listed terms inside a word are caught too). A new or changed
+  name that fails is refused with a 400, "That name isn't allowed — please choose another" (`PATCH /me`, `POST /games`,
+  `POST /lobbies`). A new account whose Apple, Google or email name fails starts as "Player 1234"; generated handles
+  are checked too. Stored names are never rewritten: every response, push and email that shows another player's name,
+  handle or game name stars out the flagged words, and its owner sees it as stored, with `nameNeedsChange: true` on
+  `/me` so the apps ask them to pick another. Chat reports emailed to the moderator keep the real handles.
 - Before iOS ships this, `docs/PRIVACY.md` and the App Store privacy label must be rewritten: the server stores the
   account email, handle and the record of wars.
 
