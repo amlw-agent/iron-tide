@@ -5,7 +5,7 @@
 import { pool } from "./db";
 import { BAN_ACTIVE, banHash, normalizeHandle } from "./auth";
 import { deleteAccount, handOverSeats } from "./accounts";
-import { revokeAppleTokens } from "./apple";
+import { appleSigninConfig, openToken, revokeAppleTokens, sealToken } from "./apple";
 import { notifyUser } from "./realtime";
 
 type Out = (line: string) => void;
@@ -14,14 +14,21 @@ const USAGE = `Usage: node server.mjs moderation <command>
   list-reports [--all]                         open reports (--all: every report), newest first
   show-report <id>                             one report in full, with the sender's history
   resolve-report <id> [--dismiss] [--note ""]  close a report as actioned (or dismissed)
-  ban <handle|userId> --reason "..." [--days N] [--report <id>]
+  ban <handle|userId> --category <harassment|hate|spam|cheating|other> [--note "..."] [--days N] [--report <id>]
                                                suspend a player: signs them out everywhere, the CPU takes their
                                                seats, and their Apple, Google and email sign-ins are refused
   unban <handle|userId>                        lift a player's ban
   list-bans [--all]                            bans in force (--all: lifted and expired ones too)
   delete-account <handle|userId> (--confirm-email <address> | --no-email-check)
                                                delete an account on the player's emailed request (for banned
-                                               players, who can't sign in to do it); any ban stays in force`;
+                                               players, who can't sign in to do it); any ban stays in force
+  purge-ended-bans [--days N] [--apply]        dry run by default: bans that ended (lifted or expired) more than N
+                                               days ago (default BAN_RETENTION_DAYS or 90); --apply deletes them
+  reencrypt-apple-tokens [--apply]             dry run by default: stored Sign in with Apple tokens still encrypted
+                                               under APPLE_SIGNIN_KEY_PREVIOUS; --apply re-encrypts them`;
+
+export const BAN_CATEGORIES = ["harassment", "hate", "spam", "cheating", "other"] as const;
+export type BanCategory = (typeof BAN_CATEGORIES)[number];
 
 /** Parses `--name value` and `--flag` options after the positional arguments. */
 function parse(args: string[]) {
@@ -83,7 +90,7 @@ async function showReport(id: string | undefined, out: Out): Promise<number> {
               (select count(*) from bans b where b.user_id = $1)::int as bans,
               (select count(*) from bans b where b.user_id = $1 and ${BAN_ACTIVE})::int as active`, [r.reported_id]);
     out(`Sender's history: ${h.reports} report(s), ${h.bans} ban(s)${h.active ? ", banned now" : ""}`);
-    if (!h.active) out(`To ban:    node server.mjs moderation ban ${r.sender ?? r.reported_id} --reason "..." --report ${r.id}`);
+    if (!h.active) out(`To ban:    node server.mjs moderation ban ${r.sender ?? r.reported_id} --category <harassment|hate|spam|cheating|other> --report ${r.id}`);
   }
   if (r.status === "open") out(`To close:  node server.mjs moderation resolve-report ${r.id} [--dismiss]`);
   return 0;
@@ -100,7 +107,8 @@ async function resolveReport(id: string | undefined, opt: Record<string, string 
 }
 
 /** Ban a player. Returns the ban id. Exported for tests and for any future operator tooling. */
-export async function banUser(userId: string, reason: string, opts: { days?: number; reportId?: number } = {}): Promise<number> {
+export async function banUser(userId: string, category: BanCategory, opts: { note?: string; days?: number; reportId?: number } = {}): Promise<number> {
+  if (!(BAN_CATEGORIES as readonly string[]).includes(category)) throw new Error("unknown ban category");
   const db = await pool.connect();
   let banId: number, others: string[];
   try {
@@ -108,9 +116,9 @@ export async function banUser(userId: string, reason: string, opts: { days?: num
     const { rows: [u] } = await db.query("select id, handle, email from users where id = $1 for update", [userId]);
     if (!u) throw new Error("no such user");
     const { rows: [b] } = await db.query(
-      `insert into bans (user_id, handle, reason, expires_at, report_id)
-       values ($1, $2, $3, case when $4::float is null then null else now() + make_interval(days => $4::int) end, $5) returning id`,
-      [u.id, u.handle, reason, opts.days ?? null, opts.reportId ?? null]);
+      `insert into bans (user_id, handle, reason_category, note, expires_at, report_id)
+       values ($1, $2, $3, $4, case when $5::float is null then null else now() + make_interval(days => $5::int) end, $6) returning id`,
+      [u.id, u.handle, category, opts.note ?? null, opts.days ?? null, opts.reportId ?? null]);
     banId = b.id;
     // Every way they sign in: Apple and Google subjects, emailed-code addresses, and the account's verified email.
     // Kept only as hashes (banHash), so they can outlive the account without readable personal data.
@@ -140,14 +148,19 @@ export async function unbanUser(userId: string): Promise<number> {
 async function ban(ref: string | undefined, opt: Record<string, string | true>, out: Out): Promise<number> {
   const u = await findUser(ref);
   if (!u) { out(`No player ${ref ?? ""}. Use their handle (e.g. @ann_1234) or user id.`); return 1; }
-  if (typeof opt.reason !== "string" || !opt.reason.trim()) { out('A ban needs --reason "..." (kept with the ban; the player is not shown it).'); return 2; }
+  const category = opt.category;
+  if (typeof category !== "string" || !(BAN_CATEGORIES as readonly string[]).includes(category)) {
+    out(`A ban needs --category ${BAN_CATEGORIES.join("|")}. Add --note "..." for details (cleared when the account is deleted; the player is not shown it).`);
+    return 2;
+  }
+  const note = typeof opt.note === "string" && opt.note.trim() ? opt.note.trim().slice(0, 500) : undefined;
   const days = opt.days === undefined ? undefined : Number(opt.days);
   if (days !== undefined && !(Number.isInteger(days) && days > 0 && days <= 3650)) { out("--days must be a whole number of days, 1 to 3650."); return 2; }
   const reportId = typeof opt.report === "string" && /^\d+$/.test(opt.report) ? Number(opt.report) : undefined;
   if (opt.report !== undefined && reportId === undefined) { out("--report must be a report number."); return 2; }
   const { rowCount } = await pool.query(`select 1 from bans b where b.user_id = $1 and ${BAN_ACTIVE}`, [u.id]);
   if (rowCount) { out(`@${u.handle} is already banned.`); return 1; }
-  const id = await banUser(u.id, opt.reason.trim().slice(0, 500), { days, reportId });
+  const id = await banUser(u.id, category as BanCategory, { note, days, reportId });
   const { rows: [n] } = await pool.query("select count(*)::int as n from ban_identities where ban_id = $1", [id]);
   out(`Banned @${u.handle} (ban #${id}${days ? `, ${days} days` : ", until lifted"}). Signed out everywhere; the CPU has their seats; ${n.n} sign-in identit${n.n === 1 ? "y" : "ies"} blocked.`);
   if (reportId) out(`Report #${reportId} marked actioned.`);
@@ -164,14 +177,14 @@ async function unban(ref: string | undefined, out: Out): Promise<number> {
 
 async function listBans(all: boolean, out: Out) {
   const { rows } = await pool.query(
-    `select b.id, b.handle, b.reason, b.created_at, b.expires_at, b.lifted_at, b.report_id, b.user_id is null as deleted,
+    `select b.id, b.handle, b.reason_category, b.note, b.created_at, b.expires_at, b.lifted_at, b.report_id, b.user_id is null as deleted,
             (${BAN_ACTIVE}) as active, (select count(*)::int from ban_identities i where i.ban_id = b.id) as identities
        from bans b ${all ? "" : `where ${BAN_ACTIVE}`} order by b.id desc limit 200`);
   if (!rows.length) { out(all ? "No bans." : "No bans in force."); return; }
   for (const b of rows) {
     const state = b.active ? (b.expires_at ? `until ${day(b.expires_at)}` : "until lifted") : b.lifted_at ? `lifted ${day(b.lifted_at)}` : "expired";
     out(`ban #${b.id}  ${b.handle ? `@${b.handle}` : "-"}${b.deleted ? " (account deleted)" : ""}  ${day(b.created_at)}  ${state}  ${b.identities} identities${b.report_id ? `  report #${b.report_id}` : ""}`);
-    out(`    reason: ${JSON.stringify(b.reason)}`);
+    out(`    category: ${b.reason_category}${b.note ? `   note: ${JSON.stringify(b.note)}` : ""}`);
   }
 }
 
@@ -201,6 +214,81 @@ async function deleteCmd(ref: string | undefined, opt: Record<string, string | t
   return 0;
 }
 
+// ---------- retention of ended bans (proposal B2: off unless BAN_RETENTION_PURGE=1 or run by an operator) ----------
+
+export const banRetentionDays = () => {
+  const n = Number(process.env.BAN_RETENTION_DAYS ?? 90);
+  return Number.isInteger(n) && n > 0 ? n : 90;
+};
+/** SQL: ban `b` stopped applying (lifted, or expired) more than $1 days ago. Bans in force never match. */
+const ENDED_BEFORE = `least(coalesce(b.lifted_at, 'infinity'::timestamptz), coalesce(b.expires_at, 'infinity'::timestamptz)) < now() - make_interval(days => $1)`;
+
+/**
+ * Delete bans that ended more than `days` ago: the row, its hashed identities, handle, category and note. Bans in force
+ * are never touched. Returns how many were (or, with dryRun, would be) deleted.
+ */
+export async function purgeEndedBans(days: number, dryRun: boolean): Promise<number> {
+  if (dryRun) return (await pool.query(`select count(*)::int as n from bans b where ${ENDED_BEFORE}`, [days])).rows[0].n;
+  const { rowCount } = await pool.query(`delete from bans b where ${ENDED_BEFORE}`, [days]); // ban_identities cascade
+  return rowCount ?? 0;
+}
+/** Timer job: does nothing unless BAN_RETENTION_PURGE=1 is set (it is not set anywhere). */
+export async function scheduledBanPurge(): Promise<number> {
+  if (process.env.BAN_RETENTION_PURGE !== "1") return 0;
+  const n = await purgeEndedBans(banRetentionDays(), false);
+  if (n) console.log(`moderation: deleted ${n} ban(s) that ended more than ${banRetentionDays()} days ago`);
+  return n;
+}
+async function purgeCmd(opt: Record<string, string | true>, out: Out): Promise<number> {
+  const days = opt.days === undefined ? banRetentionDays() : Number(opt.days);
+  if (!(Number.isInteger(days) && days > 0)) { out("--days must be a whole number of days."); return 2; }
+  const apply = opt.apply === true;
+  const n = await purgeEndedBans(days, !apply);
+  out(apply ? `Deleted ${n} ban(s) that ended more than ${days} days ago.` : `Dry run: ${n} ban(s) ended more than ${days} days ago. Add --apply to delete them.`);
+  return 0;
+}
+
+// ---------- re-encrypting Sign in with Apple tokens after a key rotation (proposal C2) ----------
+
+/**
+ * Re-encrypt every stored token (apple_tokens and the apple_revocations queue) that is under the previous key, so the
+ * previous key can be removed. Counts only; never prints a token. Returns the counts.
+ */
+export async function reencryptAppleTokens(dryRun: boolean): Promise<{ current: number; previous: number; unreadable: number; reencrypted: number }> {
+  const cfg = appleSigninConfig();
+  const out = { current: 0, previous: 0, unreadable: 0, reencrypted: 0 };
+  if (!cfg) return out;
+  for (const table of ["apple_tokens", "apple_revocations"] as const) {
+    const key = table === "apple_tokens" ? "user_id, client_id" : "id";
+    const { rows } = await pool.query(`select ${key}, token_enc, key_id from ${table}`);
+    for (const r of rows) {
+      if (r.key_id === cfg.keyId) { out.current++; continue; }
+      const token = openToken(cfg, r.key_id, r.token_enc);
+      if (!token) { out.unreadable++; continue; }
+      out.previous++;
+      if (dryRun) continue;
+      const where = table === "apple_tokens" ? "user_id = $3 and client_id = $4" : "id = $3";
+      const args = table === "apple_tokens" ? [r.user_id, r.client_id] : [r.id];
+      // only if it hasn't changed since it was read (a sign-in may have replaced it)
+      const { rowCount } = await pool.query(`update ${table} set token_enc = $1, key_id = $2 where ${where} and token_enc = $${args.length + 3}`,
+        [sealToken(cfg, token), cfg.keyId, ...args, r.token_enc]);
+      out.reencrypted += rowCount ?? 0;
+    }
+  }
+  return out;
+}
+async function reencryptCmd(opt: Record<string, string | true>, out: Out): Promise<number> {
+  const cfg = appleSigninConfig();
+  if (!cfg) { out("Sign in with Apple revocation isn't configured (APPLE_SIGNIN_KEY_ID, APPLE_SIGNIN_KEY, APPLE_TEAM_ID). Nothing to do."); return 1; }
+  if (!cfg.previous) out("APPLE_SIGNIN_KEY_PREVIOUS isn't set: tokens under an older key can't be read, only counted.");
+  const apply = opt.apply === true;
+  const r = await reencryptAppleTokens(!apply);
+  out(`${r.current} under the current key, ${r.previous} under the previous key, ${r.unreadable} unreadable (under a key that is no longer set).`);
+  out(apply ? `Re-encrypted ${r.reencrypted} under the current key.` : "Dry run: add --apply to re-encrypt the previous-key tokens under the current key.");
+  if (apply && !r.unreadable && r.previous === r.reencrypted) out("APPLE_SIGNIN_KEY_PREVIOUS is no longer needed.");
+  return 0;
+}
+
 /** Runs one moderation command. Returns the process exit code. */
 export async function runModeration(args: string[], out: Out = console.log): Promise<number> {
   const [cmd, ...rest] = args;
@@ -213,6 +301,8 @@ export async function runModeration(args: string[], out: Out = console.log): Pro
     case "unban": return unban(pos[0], out);
     case "list-bans": await listBans(!!opt.all, out); return 0;
     case "delete-account": return deleteCmd(pos[0], opt, out);
+    case "purge-ended-bans": return purgeCmd(opt, out);
+    case "reencrypt-apple-tokens": return reencryptCmd(opt, out);
     default: out(USAGE); return cmd && cmd !== "help" ? 2 : 0;
   }
 }

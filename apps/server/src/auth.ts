@@ -7,14 +7,15 @@ import { pool } from "./db";
 export interface User { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics: boolean; push_team_chat: boolean; push_global_chat: boolean }
 export const USER_COLS = "u.id, u.email, u.name, u.handle, u.avatar, u.notify, u.share_analytics, u.push_team_chat, u.push_global_chat";
 
-export class AuthError extends Error { constructor(public status: number, m: string) { super(m); } }
+/** `extra` goes into the error response next to `error` (e.g. `suspended: true`, so the apps can offer deletion). */
+export class AuthError extends Error { constructor(public status: number, m: string, public extra?: Record<string, unknown>) { super(m); } }
 
 // ---------- bans (set by an operator: see moderation.ts) ----------
 
 /** SQL: true while ban `b` is in force. */
 export const BAN_ACTIVE = "b.lifted_at is null and (b.expires_at is null or b.expires_at > now())";
 export const BANNED_MESSAGE = "This account has been suspended for breaking the Iron Tide community rules. To ask about it or have the account deleted, email support@irontide1942.com.";
-export const bannedError = () => new AuthError(403, BANNED_MESSAGE);
+export const bannedError = () => new AuthError(403, BANNED_MESSAGE, { suspended: true });
 /** True if the account has a ban in force. */
 export async function isBanned(userId: string, db: pg.Pool | pg.PoolClient = pool): Promise<boolean> {
   const { rowCount } = await db.query(`select 1 from bans b where b.user_id = $1 and ${BAN_ACTIVE}`, [userId]);

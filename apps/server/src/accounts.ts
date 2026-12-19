@@ -71,6 +71,41 @@ export function registerAccountRoutes(app: FastifyInstance) {
       });
   }
 
+  /**
+   * Proposal A3: a suspended player deletes their account from the sign-in screen. They prove the suspended identity the
+   * same way as signing in (an Apple or Google ID token with its nonce, or a fresh emailed code), and the account is
+   * deleted at once, exactly as DELETE /me. Nothing else happens: no session or token is issued, so it can't be used to
+   * play; it only works for accounts with a ban in force (everyone else uses DELETE /me); it never creates or links an
+   * account; it is rate-limited like sign-in; and the log line names only the kind of sign-in.
+   */
+  app.post("/auth/delete-suspended", { config: { rateLimit: authLimit() }, schema: body(["provider"], {
+    provider: { type: "string", enum: ["apple", "google", "email"] }, idToken: { type: "string", maxLength: 8192 }, nonce: { type: "string", maxLength: 200 },
+    email: { type: "string", maxLength: 254 }, code: { type: "string", maxLength: 10 } }) },
+    async (req: FastifyRequest<{ Body: { provider: "apple" | "google" | "email"; idToken?: string; nonce?: string; email?: string; code?: string } }>) => {
+      const b = req.body;
+      let subject: string;
+      if (b.provider === "email") {
+        const email = (b.email ?? "").trim().toLowerCase();
+        if (!EMAIL_RE.test(email) || !b.code) throw new AuthError(400, "Enter your email and the code we sent");
+        if (!(await consumeEmailCode(email, b.code))) throw new AuthError(401, "That code is wrong or has expired. Ask for a new one.");
+        subject = email;
+      } else {
+        // The nonce is required here (it is optional for sign-in), so a token can't be reused outside the app's own request.
+        if (!b.idToken || !b.nonce) throw new AuthError(400, "Sign in again to confirm");
+        subject = (await verifyIdToken(b.provider, b.idToken, b.nonce)).subject;
+      }
+      // An emailed code also proves the account's own (verified) address, as it does at sign-in.
+      const userId: string | undefined = (await pool.query(
+        `select user_id from identities where provider = $1 and subject = $2
+         union select id from users where $1 = 'email' and email = $2 limit 1`, [b.provider, subject])).rows[0]?.user_id;
+      if (!userId) throw new AuthError(404, "There is no account for that sign-in, so there is nothing to delete.");
+      if (!(await isBanned(userId))) throw new AuthError(409, "This account isn't suspended. Sign in and use Account > Delete account.");
+      await revokeAppleTokens(userId);
+      await deleteAccount(userId);
+      console.log(`moderation: a suspended account was deleted at the player's request (sign-in: ${b.provider})`);
+      return { ok: true, deleted: true };
+    });
+
   /** Legacy: accounts created with a password before Apple/Google/email-code sign-in. No new password accounts. */
   app.post("/auth/login", { config: { rateLimit: authLimit() }, schema: body(["email", "password"], { email: { type: "string", maxLength: 254 }, password: { type: "string", maxLength: 200 }, device }) },
     async (req: FastifyRequest<{ Body: { email: string; password: string; device?: DeviceInfo } }>) => {
@@ -229,8 +264,8 @@ export async function deleteAccount(userId: string) {
       `update games g set host_id = (select s.user_id from seats s where s.game_id = g.id and s.user_id is not null limit 1) where host_id = $1`, [userId]);
     await db.query("update game_events set user_id = null where user_id = $1", [userId]);
     await queueAppleRevocations(db, userId); // anything revokeAppleTokens could not revoke, for the timer to retry
-    // A ban outlives the account (its identities are only hashes), but loses the handle; user_id goes with the row.
-    await db.query("update bans set handle = null where user_id = $1", [userId]);
+    // A ban outlives the account (its identities are only hashes), but loses the handle and the note; user_id goes with the row.
+    await db.query("update bans set handle = null, note = null where user_id = $1", [userId]); // B3: only category, dates and hashes stay
     if (u.email) {
       await db.query("delete from outbox where to_email = $1", [u.email]);
       await db.query("delete from email_codes where email = $1", [u.email]);

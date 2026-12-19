@@ -145,10 +145,12 @@ run where someone already has access to the Railway project, so it adds no new w
 | `list-reports [--all]` | open reports (or all), newest first: number, date, email state, sender and reporter handles, game, message text, reason |
 | `show-report <id>` | one report in full, the sender's earlier reports and bans, and the exact `ban` and `resolve-report` commands to copy |
 | `resolve-report <id> [--dismiss] [--note "..."]` | close it as actioned (or dismissed), with an optional note |
-| `ban <handle\|userId> --reason "..." [--days N] [--report <id>]` | suspend a player (below); `--report` also marks that report actioned |
+| `ban <handle\|userId> --category <harassment\|hate\|spam\|cheating\|other> [--note "..."] [--days N] [--report <id>]` | suspend a player (below); `--report` also marks that report actioned |
 | `unban <handle\|userId>` | lift the ban; they can sign in to the same account again |
 | `list-bans [--all]` | bans in force (or all, with lifted and expired ones) |
 | `delete-account <handle\|userId> (--confirm-email <address> \| --no-email-check)` | delete an account on the player's emailed request (below); any ban stays |
+| `purge-ended-bans [--days N] [--apply]` | dry run by default: bans that ended more than N days ago (default `BAN_RETENTION_DAYS`, 90); `--apply` deletes them (proposal, below) |
+| `reencrypt-apple-tokens [--apply]` | dry run by default: re-encrypts Apple tokens still under `APPLE_SIGNIN_KEY_PREVIOUS` under the current key, so the previous key can be removed |
 
 Output carries handles, report text, reasons and dates only: never email addresses, IPs or Apple/Google subjects.
 
@@ -170,7 +172,7 @@ message, the reason and the `show-report` command). Delivery is tracked per repo
 **How to look at it.** `list-reports` shows every open report; `show-report <id>` shows one with the sender's history.
 Check `list-reports` now and then even with email working, and always after a `could not be emailed` log line.
 
-**How to ban.** `ban <handle> --reason "..." --report <id>`. In one transaction it records the ban, blocks every sign-in
+**How to ban.** `ban <handle> --category <...> [--note "..."] --report <id>`. In one transaction it records the ban, blocks every sign-in
 identity the account has (its Apple and Google subjects, its emailed-code addresses and its verified email; each kept
 only as `sha256("iron-tide-ban:<provider>:<subject>")`, see below), hands their
 seats over exactly as account deletion does (lobbies they host are cancelled, other lobby seats open, the CPU takes their
@@ -197,7 +199,22 @@ for any deleted account, without the link to the person.
 Why hashes: a ban has to outlive the account it was made for, or deleting the account would undo it. Keeping only a
 sha256 of each identity means `ban_identities` holds no readable Apple or Google id or address. The hash is unkeyed (no
 extra secret to manage), so someone with database access who already knows an address can check whether it is banned;
-Apple and Google subjects are opaque ids that can't be guessed. Write ban reasons without personal data.
+Apple and Google subjects are opaque ids that can't be guessed. A ban keeps a reason **category** (harassment, hate,
+spam, cheating, other); details go in the optional note, which is cleared with the handle when the account is deleted.
+Write notes without personal data.
+
+**Proposals in draft (not live until John approves):**
+
+- *Deleting from the sign-in screen.* `POST /auth/delete-suspended {provider: apple|google|email, idToken+nonce | email+code}`.
+  A suspended player proves the suspended identity the same way as signing in and the account is deleted at once
+  (`DELETE /me`'s deletion, Apple tokens revoked first). It issues no session or token, works only for accounts with a
+  ban in force (409 otherwise), never creates or links an account (404 for an unknown identity), requires the nonce for
+  Apple/Google, is rate-limited like sign-in, and logs only `moderation: a suspended account was deleted at the player's
+  request (sign-in: apple)`. Refused sign-ins carry `suspended: true` next to `error`, so the apps can offer the button.
+  The app screens are not built yet.
+- *Retention of ended bans.* With `BAN_RETENTION_PURGE=1` (not set anywhere) the timer deletes bans that were lifted or
+  expired more than `BAN_RETENTION_DAYS` (default 90) days ago: the row, its hashed identities, handle, category and
+  note. Bans in force are never deleted. Without the flag only the operator can run it (`purge-ended-bans --apply`).
 
 Options considered for this, and why the operator command was chosen: letting a banned identity sign in to a restricted
 "delete my account" session would mean a second kind of session that every route must refuse, so one missed check gives

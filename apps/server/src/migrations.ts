@@ -318,4 +318,16 @@ export const MIGRATIONS: Migration[] = [
         created_at timestamptz not null default now()
       );`,
   },
+  {
+    id: 10,
+    name: "ban reason categories and retention",
+    sql: `
+      -- A ban keeps a category, not free text; the moderator's words move to an optional note that is cleared with the
+      -- account (and by the retention purge). Bans made before this keep their text as the note, category 'other'.
+      alter table bans add column reason_category text not null default 'other'
+        check (reason_category in ('harassment', 'hate', 'spam', 'cheating', 'other'));
+      alter table bans alter column reason_category drop default;
+      alter table bans rename column reason to note;
+      alter table bans alter column note drop not null;`,
+  },
 ];

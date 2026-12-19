@@ -148,8 +148,8 @@ describe("bans", () => {
     expect(a.status).toBe(200);
     const g = await social("google", { sub: "google-ban-1", email: "other@ban.dev", email_verified: true });
     expect(g.status).toBe(200);
-    await banUser(a.body.user.id, "test");
-    await banUser(g.body.user.id, "test");
+    await banUser(a.body.user.id, "other");
+    await banUser(g.body.user.id, "other");
 
     const again = await social("apple", { sub: "apple-ban-1" });
     expect(again).toMatchObject({ status: 403, body: { error: BANNED_MESSAGE } });
@@ -167,13 +167,13 @@ describe("bans", () => {
     const p = await signIn(app, "sess@ban.dev");
     expect((await call("GET", "/me", p.accessToken)).status).toBe(200);
     // a ban row alone (sessions not yet deleted) already locks the session out
-    await pool.query("insert into bans (user_id, handle, reason) values ($1, $2, 'test')", [p.user.id, p.user.handle]);
+    await pool.query("insert into bans (user_id, handle, reason_category) values ($1, $2, 'other')", [p.user.id, p.user.handle]);
     expect((await call("GET", "/me", p.accessToken)).status).toBe(401);
     expect((await call("GET", "/games", p.accessToken)).status).toBe(401);
     expect((await call("POST", "/auth/refresh", undefined, { refreshToken: p.refreshToken })).status).toBe(401);
     // banUser also signs them out everywhere
     const q = await signIn(app, "sess2@ban.dev");
-    await banUser(q.user.id, "test");
+    await banUser(q.user.id, "other");
     expect((await pool.query("select 1 from sessions where user_id = $1", [q.user.id])).rowCount).toBe(0);
     expect((await call("GET", "/me", q.accessToken)).status).toBe(401);
   });
@@ -183,7 +183,7 @@ describe("bans", () => {
     await call("POST", "/games/join", host.accessToken, { code: g.inviteCode, power: "B" });
     await call("POST", `/games/${g.id}/start`, bad.accessToken);
     const lobby = (await call("POST", "/games", bad.accessToken, { name: "Bad lobby", power: "G" })).body;
-    await banUser(bad.user.id, "test"); // banned on their own turn (Japan), as host
+    await banUser(bad.user.id, "other"); // banned on their own turn (Japan), as host
     expect((await pool.query("select 1 from games where id = $1", [lobby.id])).rowCount).toBe(0);
     const gr = (await pool.query("select host_id, turn_deadline <= now() as due from games where id = $1", [g.id])).rows[0];
     expect(gr).toEqual({ host_id: host.user.id, due: true });
@@ -193,7 +193,7 @@ describe("bans", () => {
   });
   it("unban restores access to the same account", async () => {
     const a = await social("apple", { sub: "apple-unban", email: "un@ban.dev", email_verified: true });
-    await banUser(a.body.user.id, "test");
+    await banUser(a.body.user.id, "other");
     expect((await social("apple", { sub: "apple-unban" })).status).toBe(403);
     const out: string[] = [];
     expect(await runModeration(["unban", a.body.user.handle], (l) => out.push(l))).toBe(0);
@@ -205,14 +205,14 @@ describe("bans", () => {
   });
   it("lets a ban with an expiry run out", async () => {
     const a = await social("apple", { sub: "apple-expiry" });
-    await banUser(a.body.user.id, "test", { days: 1 });
+    await banUser(a.body.user.id, "other", { days: 1 });
     expect((await social("apple", { sub: "apple-expiry" })).status).toBe(403);
     await pool.query("update bans set expires_at = now() - interval '1 minute' where user_id = $1", [a.body.user.id]);
     expect((await social("apple", { sub: "apple-expiry" })).status).toBe(200);
   });
   it("still blocks the identities after the banned account is deleted", async () => {
     const a = await social("apple", { sub: "apple-gone", email: "gone@ban.dev", email_verified: true });
-    await banUser(a.body.user.id, "test");
+    await banUser(a.body.user.id, "other");
     const { deleteAccount } = await import("./accounts");
     await deleteAccount(a.body.user.id);
     expect((await social("apple", { sub: "apple-gone" })).status).toBe(403);
@@ -220,7 +220,7 @@ describe("bans", () => {
   });
   it("keeps banned identities only as hashes", async () => {
     const a = await social("apple", { sub: "apple-hashed", email: "hashed@ban.dev", email_verified: true });
-    const id = await banUser(a.body.user.id, "test");
+    const id = await banUser(a.body.user.id, "other");
     const { rows } = await pool.query("select * from ban_identities where ban_id = $1 order by provider", [id]);
     expect(rows.map((r) => r.provider)).toEqual(["apple", "email"]);
     const { banHash } = await import("./auth");
@@ -268,17 +268,17 @@ describe("moderation commands", () => {
     expect(list.text).toContain("emailed");
     const show = await run("show-report", String(id));
     expect(show.code).toBe(0);
-    expect(show.text).toContain(`moderation ban ${t.ben.user.handle} --reason "..." --report ${id}`);
+    expect(show.text).toContain(`moderation ban ${t.ben.user.handle} --category <harassment|hate|spam|cheating|other> --report ${id}`);
     for (const r of [list, show]) expect(r.text).not.toMatch(/@[\w.-]+\.dev/);
 
-    const ban = await run("ban", `@${t.ben.user.handle}`, "--reason", "Slurs in chat", "--report", String(id));
+    const ban = await run("ban", `@${t.ben.user.handle}`, "--category", "hate", "--note", "Slurs in chat", "--report", String(id));
     expect(ban.code).toBe(0);
     expect(ban.text).toContain(`Banned @${t.ben.user.handle}`);
     expect(ban.text).toContain("1 sign-in identity blocked"); // the emailed-code identity and the same address, once
     expect(await row(id)).toMatchObject({ status: "actioned" });
     expect((await run("list-reports")).text).not.toContain(`#${id} `);
     expect((await run("list-reports", "--all")).text).toContain(`#${id} `);
-    expect((await run("ban", t.ben.user.id, "--reason", "again")).text).toContain("already banned");
+    expect((await run("ban", t.ben.user.id, "--category", "spam")).text).toContain("already banned");
     expect((await call("GET", "/me", t.ben.accessToken)).status).toBe(401);
     expect((await emailSignIn(`ben@cli.dev`)).status).toBe(403);
     const bans = await run("list-bans");
@@ -298,10 +298,10 @@ describe("moderation commands", () => {
     expect(await row(second)).toMatchObject({ status: "dismissed", resolution: "banter" });
   });
   it("checks its arguments", async () => {
-    expect((await run("ban", "nobody_here", "--reason", "x")).code).toBe(1);
+    expect((await run("ban", "nobody_here", "--category", "spam")).code).toBe(1);
     const p = await signIn(app, "args@cli.dev");
     expect((await run("ban", p.user.handle)).code).toBe(2); // no reason
-    expect((await run("ban", p.user.handle, "--reason", "x", "--days", "-3")).code).toBe(2);
+    expect((await run("ban", p.user.handle, "--category", "spam", "--days", "-3")).code).toBe(2);
     expect((await run("unban", p.user.handle)).code).toBe(1); // not banned
     expect((await run("show-report", "abc")).code).toBe(2);
     expect((await run("resolve-report", "999999")).code).toBe(1);
@@ -312,7 +312,7 @@ describe("moderation commands", () => {
   it("deletes a banned player's account on request, keeping the ban", async () => {
     const a = await social("apple", { sub: "apple-del-req", email: "Req@Del.dev", email_verified: true });
     const handle = a.body.user.handle;
-    await run("ban", handle, "--reason", "Abuse");
+    await run("ban", handle, "--category", "harassment", "--note", "Abuse");
     // the request has to come from an address on the account
     expect((await run("delete-account", handle)).code).toBe(2);
     const wrong = await run("delete-account", handle, "--confirm-email", "someone@else.dev");
@@ -325,8 +325,8 @@ describe("moderation commands", () => {
     // personal data gone ...
     expect((await pool.query("select 1 from users where id = $1", [a.body.user.id])).rowCount).toBe(0);
     expect((await pool.query("select 1 from identities where user_id = $1 or subject = 'apple-del-req'", [a.body.user.id])).rowCount).toBe(0);
-    const ban = (await pool.query("select * from bans where reason = 'Abuse'")).rows[0];
-    expect(ban).toMatchObject({ user_id: null, handle: null });
+    const ban = (await pool.query("select * from bans where reason_category = 'harassment' and created_at > now() - interval '1 minute' order by id desc limit 1")).rows[0];
+    expect(ban).toMatchObject({ user_id: null, handle: null, note: null, reason_category: "harassment" }); // B3
     expect(JSON.stringify((await pool.query("select * from ban_identities where ban_id = $1", [ban.id])).rows)).not.toMatch(/req@del\.dev|apple-del-req/i);
     // ... and the ban still holds against the same Apple ID and address
     expect((await social("apple", { sub: "apple-del-req" })).status).toBe(403);
