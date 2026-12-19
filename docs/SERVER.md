@@ -211,7 +211,9 @@ Write notes without personal data.
   ban in force (409 otherwise), never creates or links an account (404 for an unknown identity), requires the nonce for
   Apple/Google, is rate-limited like sign-in, and logs only `moderation: a suspended account was deleted at the player's
   request (sign-in: apple)`. Refused sign-ins carry `suspended: true` next to `error`, so the apps can offer the button.
-  The app screens are not built yet.
+  Each Apple or Google ID token works once here (`used_id_tokens`, a sha256 until the token expires); one deletion runs
+  per account at a time (advisory lock), and the deletion is one transaction. Screens: web `Suspended.tsx`, iOS
+  `SuspendedViews.swift`, with the same copy.
 - *Retention of ended bans.* With `BAN_RETENTION_PURGE=1` (not set anywhere) the timer deletes bans that were lifted or
   expired more than `BAN_RETENTION_DAYS` (default 90) days ago: the row, its hashed identities, handle, category and
   note. Bans in force are never deleted. Without the flag only the operator can run it (`purge-ended-bans --apply`).
