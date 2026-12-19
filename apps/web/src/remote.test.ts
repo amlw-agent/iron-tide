@@ -236,3 +236,23 @@ describe("online client: a phase advance pressed twice moves on once", () => {
     expect(h.out.api.session.game.phase).toBe("combat_move");
   });
 });
+
+describe("[0.3.0 candidate] #193 + #196: catching up while an advance waits", () => {
+  it("a rival's change heard while an advance is on its way is loaded once idle, and a second press still doesn't advance", async () => {
+    const h = React.__mount(() => useRemoteGame("g1", () => {}));
+    await tick();
+    let answer!: () => void;
+    srv.hold = new Promise((r) => { answer = r; });
+    expect(h.out.api.act(endPhase)).toBe(true); await tick(); // Done buying: applied on the server, its answer on the wire
+    chatFromRival();                                           // another player chats: the server moves on to version 3
+    live.__note(srv.version);                                  // its note arrives while the advance is in flight
+    expect(h.out.api.act(endPhase)).toBe(false);               // a second press during the wait is ignored (#196)
+    srv.hold = null; answer(); await tick();
+    expect(advances()).toHaveLength(1);
+    expect(srv.state.phase).toBe("combat_move");               // the attack moves were not skipped
+    expect(h.out.remote.pending).toBe(0);
+    expect(h.out.view.version).toBe(srv.version);              // #193: the skipped note was loaded once the outbox was idle
+    expect(h.out.api.session.game.chat).toHaveLength(1);
+    expect(h.out.api.session.game.phase).toBe("combat_move");
+  });
+});
