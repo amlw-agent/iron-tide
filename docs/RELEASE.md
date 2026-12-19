@@ -69,6 +69,8 @@ Plan: **TestFlight external beta first** (lighter Beta App Review, up to 10,000 
 > **Contact.** support@irontide1942.com
 
 ## 5. Archive and upload (C does the build; J may need to sign in)
+- [ ] iOS gate on the release commit: `scripts/ci-ios.sh` passes on the Mac (iPhone and iPad simulator build, tests and
+  screenshots). GitHub's iOS workflow is manual-only and is not a substitute.
 - [ ] `pnpm ios:assets`, then archive Release for "Any iOS Device" and upload to App Store Connect (Xcode Organizer or `xcodebuild -exportArchive`)
 - [ ] Wait for processing (10 to 30 min); the build appears in TestFlight
 
