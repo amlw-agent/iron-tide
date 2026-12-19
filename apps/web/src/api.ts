@@ -1,15 +1,39 @@
-const KEY = "ironTide.token";
-export const getToken = () => localStorage.getItem(KEY);
-export const setToken = (t: string | null) => (t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY));
+// Client for the Iron Tide server. The dev server proxies /api; a hosted build sets VITE_API_URL to the server's URL.
+const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "/api";
+const ACCESS = "ironTide.token";
+const REFRESH = "ironTide.refresh";
+
+export const getToken = () => localStorage.getItem(ACCESS);
+export interface SignedIn { accessToken: string; refreshToken: string }
+export function setTokens(t: SignedIn | null) {
+  if (t) { localStorage.setItem(ACCESS, t.accessToken); localStorage.setItem(REFRESH, t.refreshToken); }
+  else { localStorage.removeItem(ACCESS); localStorage.removeItem(REFRESH); }
+}
+/** Kept for callers that only clear the session. */
+export const setToken = (t: string | null) => { if (!t) setTokens(null); else localStorage.setItem(ACCESS, t); };
 
 export class ApiError extends Error { constructor(public status: number, m: string) { super(m); } }
-export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+
+let refreshing: Promise<boolean> | null = null;
+/** Swap the refresh token for a new pair; one refresh at a time however many requests failed. */
+function refresh(): Promise<boolean> {
+  const rt = localStorage.getItem(REFRESH);
+  if (!rt) return Promise.resolve(false);
+  refreshing ??= fetch(`${BASE}/auth/refresh`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refreshToken: rt }) })
+    .then(async (r) => { if (!r.ok) { if (r.status === 401) setTokens(null); return false; } setTokens(await r.json()); return true; })
+    .catch(() => false)
+    .finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+export async function api<T = any>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
   const token = getToken();
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${BASE}${path}`, {
     method,
-    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (res.status === 401 && token && !retried && !path.startsWith("/auth/") && (await refresh())) return api<T>(method, path, body, true);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.error ?? `Request failed (${res.status})`);
   return data as T;

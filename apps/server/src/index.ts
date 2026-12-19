@@ -3,6 +3,7 @@ import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import { LOCK, exclusively, migrate, pool } from "./db";
 import { passOverdue, registerRoutes, warnSoon } from "./games";
+import { registerAccountRoutes } from "./accounts";
 
 /** CORS_ORIGINS: comma-separated list of allowed browser origins. Unset (dev, tests) allows any origin. */
 function corsOrigins(): true | string[] {
@@ -34,6 +35,7 @@ export async function buildApp() {
     catch { return reply.code(503).send({ ok: false }); }
   });
   registerRoutes(app);
+  registerAccountRoutes(app);
   return app;
 }
 

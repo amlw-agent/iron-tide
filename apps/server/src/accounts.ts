@@ -1,0 +1,214 @@
+// Accounts: sign-in (Apple, Google, emailed code, legacy password), sessions per device, the account itself,
+// account deletion and the player's profile of finished wars.
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type pg from "pg";
+import { POWERS, RULES, type GameState, type PowerId, type Team } from "@game/engine";
+import { makeFinishedWar, pickViewer, summarize, type FinishedWar } from "@game/warbook";
+import { pool } from "./db";
+import { mailer } from "./mailer";
+import {
+  AuthError, CODE_TTL_MIN, EMAIL_RE, USER_COLS, accountFor, consumeEmailCode, createSession, issueEmailCode, normalizeHandle,
+  providerConfig, refreshSession, sessionFromRequest, verifyIdToken, verifyPassword, type DeviceInfo, type Tokens, type User,
+} from "./auth";
+
+export const AVATARS = ["anchor", "eagle", "star", "bear", "lion", "sun", "wings", "tank", "ship", "plane"] as const;
+
+const authLimit = () => ({ max: Number(process.env.AUTH_RATE_LIMIT_PER_MIN ?? 10), timeWindow: "1 minute" });
+const device = { type: "object", properties: { platform: { type: "string", maxLength: 10 }, label: { type: "string", maxLength: 60 } } } as const;
+const body = (required: string[], properties: Record<string, unknown>) => ({ body: { type: "object", required, properties } });
+const signedIn = (t: Tokens, user: User, created = false) => ({ ...t, token: t.accessToken, user, created });
+
+async function need(req: FastifyRequest) {
+  const s = await sessionFromRequest(req);
+  if (!s) throw new AuthError(401, "Sign in first");
+  return s;
+}
+
+export function registerAccountRoutes(app: FastifyInstance) {
+  /** What the sign-in screen can offer. Client ids are public by design. */
+  app.get("/auth/config", async () => {
+    const c = providerConfig();
+    return { email: true, apple: c.appleServiceId ? { serviceId: c.appleServiceId } : null, google: c.googleWebClientId ? { clientId: c.googleWebClientId } : null };
+  });
+
+  app.post("/auth/email/start", { config: { rateLimit: authLimit() }, schema: body(["email"], { email: { type: "string", maxLength: 254 } }) },
+    async (req: FastifyRequest<{ Body: { email: string } }>) => {
+      const email = req.body.email.trim().toLowerCase();
+      if (!EMAIL_RE.test(email)) throw new AuthError(400, "Enter a valid email");
+      const code = await issueEmailCode(email);
+      await mailer.send({ to: email, subject: `Your Iron Tide sign-in code: ${code}`,
+        text: `Your sign-in code is ${code}\n\nIt works for ${CODE_TTL_MIN} minutes. If you didn't ask for it, ignore this email.` });
+      return { ok: true }; // the same answer whether or not an account exists
+    });
+
+  app.post("/auth/email/verify", { config: { rateLimit: authLimit() }, schema: body(["email", "code"], { email: { type: "string", maxLength: 254 }, code: { type: "string", maxLength: 10 }, device }) },
+    async (req: FastifyRequest<{ Body: { email: string; code: string; device?: DeviceInfo } }>) => {
+      const email = req.body.email.trim().toLowerCase();
+      if (!(await consumeEmailCode(email, req.body.code))) throw new AuthError(401, "That code is wrong or has expired. Ask for a new one.");
+      const { user, created } = await accountFor({ provider: "email", subject: email, email, emailVerified: true });
+      return signedIn(await createSession(user.id, req.body.device), user, created);
+    });
+
+  for (const p of ["apple", "google"] as const) {
+    app.post(`/auth/${p}`, { config: { rateLimit: authLimit() }, schema: body(["idToken"], { idToken: { type: "string", maxLength: 8192 }, nonce: { type: "string", maxLength: 200 }, name: { type: "string", maxLength: 40 }, device }) },
+      async (req: FastifyRequest<{ Body: { idToken: string; nonce?: string; name?: string; device?: DeviceInfo } }>) => {
+        const id = await verifyIdToken(p, req.body.idToken, req.body.nonce);
+        // Apple sends the name only to the app, only on the first sign-in; the app passes it along.
+        if (!id.name && req.body.name?.trim()) id.name = req.body.name.trim();
+        const { user, created } = await accountFor(id);
+        return signedIn(await createSession(user.id, req.body.device), user, created);
+      });
+  }
+
+  /** Legacy: accounts created with a password before Apple/Google/email-code sign-in. No new password accounts. */
+  app.post("/auth/login", { config: { rateLimit: authLimit() }, schema: body(["email", "password"], { email: { type: "string", maxLength: 254 }, password: { type: "string", maxLength: 200 }, device }) },
+    async (req: FastifyRequest<{ Body: { email: string; password: string; device?: DeviceInfo } }>) => {
+      const { rows } = await pool.query(`select ${USER_COLS}, u.pass_hash from users u where u.email = $1`, [req.body.email.trim().toLowerCase()]);
+      if (!rows[0] || !verifyPassword(req.body.password, rows[0].pass_hash)) throw new AuthError(401, "Wrong email or password");
+      const { pass_hash: _, ...user } = rows[0];
+      return signedIn(await createSession(user.id, req.body.device), user as User);
+    });
+
+  app.post("/auth/refresh", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } }, schema: body(["refreshToken"], { refreshToken: { type: "string", maxLength: 200 } }) },
+    async (req: FastifyRequest<{ Body: { refreshToken: string } }>) => {
+      const t = await refreshSession(req.body.refreshToken);
+      if (!t) throw new AuthError(401, "Signed out. Sign in again.");
+      return { ...t, token: t.accessToken };
+    });
+
+  app.post("/auth/logout", async (req) => {
+    const s = await need(req);
+    await pool.query("delete from sessions where id = $1", [s.sessionId]);
+    return { ok: true };
+  });
+
+  // ---------- the account ----------
+
+  app.get("/me", async (req) => ({ user: (await need(req)).user }));
+
+  app.patch("/me", { schema: body([], { notify: { type: "boolean" }, name: { type: "string", maxLength: 40 }, handle: { type: "string", maxLength: 20 }, avatar: { type: "string", maxLength: 20 } }) },
+    async (req: FastifyRequest<{ Body: { notify?: boolean; name?: string; handle?: string; avatar?: string } }>) => {
+      const { user } = await need(req);
+      const b = req.body ?? {};
+      let handle: string | null = null;
+      if (b.handle !== undefined) {
+        handle = normalizeHandle(b.handle);
+        if (!handle) throw new AuthError(400, "A handle is 3 to 20 letters, numbers or underscores");
+      }
+      if (b.avatar !== undefined && !(AVATARS as readonly string[]).includes(b.avatar)) throw new AuthError(400, "Pick one of the avatars");
+      if (b.name !== undefined && !b.name.trim()) throw new AuthError(400, "Enter a display name");
+      try {
+        const { rows } = await pool.query(
+          `update users u set notify = coalesce($2, notify), name = coalesce($3, name), handle = coalesce($4, handle), avatar = coalesce($5, avatar)
+            where id = $1 returning ${USER_COLS}`,
+          [user.id, b.notify ?? null, b.name?.trim() || null, handle, b.avatar ?? null]);
+        return { user: rows[0] };
+      } catch (e: any) { if (e.code === "23505") throw new AuthError(409, "That handle is taken"); throw e; }
+    });
+
+  app.get("/me/sessions", async (req) => {
+    const s = await need(req);
+    const { rows } = await pool.query("select id, platform, label, created_at, last_used_at from sessions where user_id = $1 order by last_used_at desc", [s.user.id]);
+    return { sessions: rows.map((r) => ({ ...r, current: r.id === s.sessionId })) };
+  });
+  app.delete("/me/sessions/:id", async (req: FastifyRequest<{ Params: { id: string } }>) => {
+    const s = await need(req);
+    if (!/^[0-9a-f-]{36}$/.test(req.params.id)) throw new AuthError(404, "No such session");
+    const { rowCount } = await pool.query("delete from sessions where id = $1 and user_id = $2", [req.params.id, s.user.id]);
+    if (!rowCount) throw new AuthError(404, "No such session");
+    return { ok: true };
+  });
+
+  /** Delete the account and everything tied to it. Games carry on: their seats pass to the CPU. */
+  app.delete("/me", async (req) => {
+    const { user } = await need(req);
+    await deleteAccount(user.id);
+    return { ok: true };
+  });
+
+  // ---------- profile ----------
+
+  app.get("/me/profile", async (req) => {
+    const { user } = await need(req);
+    const wars = await loadWars(user.id);
+    return { wars, summary: summarize({ wars }) };
+  });
+
+  /** One-time upload of the record kept on a device before the player had an account. Repeats are ignored. */
+  app.post("/me/profile/wars", { schema: body(["wars"], { wars: { type: "array", maxItems: 500, items: { type: "object" } } }) },
+    async (req: FastifyRequest<{ Body: { wars: unknown[] } }>) => {
+      const { user } = await need(req);
+      let added = 0;
+      for (const w of req.body.wars) {
+        const war = cleanWar(w);
+        if (!war) continue;
+        added += (await insertWar(pool, user.id, war, "device")) ? 1 : 0;
+      }
+      return { added };
+    });
+}
+
+// ---------- profile storage ----------
+
+function cleanWar(w: any): FinishedWar | null {
+  if (!w || typeof w !== "object") return null;
+  const power = String(w.power) as PowerId;
+  if (!POWERS.includes(power) || !["win", "loss", "draw"].includes(w.result)) return null;
+  const at = new Date(w.finishedAt);
+  if (isNaN(at.getTime()) || !w.id) return null;
+  return { id: String(w.id).slice(0, 80), finishedAt: at.toISOString(), power, team: RULES.factions[power].team as Team, result: w.result,
+    rounds: Math.max(0, Math.min(999, Number(w.rounds) || 0)), winner: String(w.winner ?? "draw").slice(0, 20), reason: String(w.reason ?? "").slice(0, 300) };
+}
+async function insertWar(db: pg.Pool | pg.PoolClient, userId: string, w: FinishedWar, source: "device" | "online") {
+  const { rowCount } = await db.query(
+    `insert into profile_wars (user_id, war_id, finished_at, power, team, result, rounds, winner, reason, source)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict do nothing`,
+    [userId, w.id, w.finishedAt, w.power, w.team, w.result, w.rounds, w.winner, w.reason, source]);
+  return !!rowCount;
+}
+async function loadWars(userId: string): Promise<FinishedWar[]> {
+  const { rows } = await pool.query("select * from profile_wars where user_id = $1 order by finished_at desc", [userId]);
+  return rows.map((r) => ({ id: r.war_id, finishedAt: r.finished_at.toISOString(), power: r.power, team: r.team, result: r.result, rounds: r.rounds, winner: r.winner, reason: r.reason }));
+}
+
+/** When an online game ends, add it to each human player's profile (as the power they would view it as). */
+export async function recordOnlineWar(db: pg.PoolClient, gameId: string, state: GameState, seats: { power: PowerId; kind: string; user_id: string | null }[]) {
+  const byUser = new Map<string, PowerId[]>();
+  for (const s of seats) if (s.kind === "human" && s.user_id) byUser.set(s.user_id, [...(byUser.get(s.user_id) ?? []), s.power]);
+  const at = new Date().toISOString();
+  for (const [userId, powers] of byUser) {
+    const viewer = pickViewer(powers);
+    if (viewer) await insertWar(db, userId, makeFinishedWar(state, viewer, `online:${gameId}`, at), "online");
+  }
+}
+
+// ---------- deletion ----------
+
+export async function deleteAccount(userId: string) {
+  const db = await pool.connect();
+  try {
+    await db.query("begin");
+    const { rows: [u] } = await db.query("select email from users where id = $1 for update", [userId]);
+    if (!u) { await db.query("rollback"); return; }
+    // Lobbies they host are cancelled; in other lobbies their seat opens up again.
+    await db.query("delete from games where host_id = $1 and status = 'lobby'", [userId]);
+    await db.query("update seats s set kind = 'open', user_id = null from games g where g.id = s.game_id and g.status = 'lobby' and s.user_id = $1", [userId]);
+    // Running games: the CPU takes their powers. If it is their turn, it passes at the next timer tick.
+    await db.query(
+      `update games g set turn_deadline = now() where g.status = 'active'
+         and exists (select 1 from seats s where s.game_id = g.id and s.user_id = $1 and s.power = g.state->>'active')`, [userId]);
+    await db.query("update seats s set kind = 'bot', user_id = null from games g where g.id = s.game_id and g.status = 'active' and s.user_id = $1", [userId]);
+    // Finished games keep the result but lose the link to the person.
+    await db.query("update seats set user_id = null where user_id = $1", [userId]);
+    // Another human in the game becomes host; otherwise no host.
+    await db.query(
+      `update games g set host_id = (select s.user_id from seats s where s.game_id = g.id and s.user_id is not null limit 1) where host_id = $1`, [userId]);
+    await db.query("update game_events set user_id = null where user_id = $1", [userId]);
+    if (u.email) {
+      await db.query("delete from outbox where to_email = $1", [u.email]);
+      await db.query("delete from email_codes where email = $1", [u.email]);
+    }
+    await db.query("delete from users where id = $1", [userId]); // identities, sessions, profile_wars cascade
+    await db.query("commit");
+  } catch (e) { await db.query("rollback"); throw e; } finally { db.release(); }
+}

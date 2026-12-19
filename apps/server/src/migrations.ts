@@ -72,4 +72,62 @@ export const MIGRATIONS: Migration[] = [
       create index if not exists games_deadline_idx on games(turn_deadline) where status = 'active';
       create index if not exists seats_user_idx on seats(user_id);`,
   },
+  {
+    id: 3,
+    name: "accounts: identities, email codes, handles, refreshable sessions, profiles",
+    sql: `
+      -- Accounts no longer need an email or a password: Apple, Google or an emailed code identify them.
+      alter table users alter column email drop not null;
+      alter table users alter column pass_hash drop not null;
+      alter table users add column handle text;
+      alter table users add column avatar text not null default 'anchor';
+      alter table users add column analytics_id uuid not null default gen_random_uuid();
+      update users set handle = 'player_' || substr(replace(id::text, '-', ''), 1, 8) where handle is null;
+      alter table users alter column handle set not null;
+      create unique index users_handle_idx on users (handle);
+
+      create table identities (
+        provider text not null,                 -- apple | google | email
+        subject text not null,                  -- provider's stable user id (email: the lowercased address)
+        user_id uuid not null references users(id) on delete cascade,
+        email text,
+        created_at timestamptz not null default now(),
+        primary key (provider, subject)
+      );
+      create index identities_user_idx on identities(user_id);
+      insert into identities (provider, subject, user_id, email)
+        select 'email', lower(email), id, lower(email) from users where email is not null;
+
+      create table email_codes (
+        email text primary key,
+        code_hash text not null,
+        expires_at timestamptz not null,
+        attempts int not null default 0,
+        created_at timestamptz not null default now()
+      );
+
+      -- Sessions: a short-lived access token plus a rotating refresh token, one row per signed-in device.
+      delete from sessions;
+      alter table sessions rename column token_hash to access_hash;
+      alter table sessions add column id uuid not null default gen_random_uuid() unique;
+      alter table sessions add column refresh_hash text unique;
+      alter table sessions add column access_expires_at timestamptz not null default now();
+      alter table sessions add column refresh_expires_at timestamptz not null default now();
+      alter table sessions add column platform text;
+      alter table sessions add column label text;
+
+      -- A deleted host must not block deleting their account.
+      alter table games alter column host_id drop not null;
+
+      -- The player's record of finished wars (no report documents, just the result).
+      create table profile_wars (
+        user_id uuid not null references users(id) on delete cascade,
+        war_id text not null,
+        finished_at timestamptz not null,
+        power text not null, team text not null, result text not null,
+        rounds int not null, winner text not null, reason text not null default '',
+        source text not null default 'device',  -- device (uploaded once) | online (recorded by the server)
+        primary key (user_id, war_id)
+      );`,
+  },
 ];
