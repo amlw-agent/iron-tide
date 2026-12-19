@@ -61,11 +61,15 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
     await loadScript("https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js");
     const raw = randomNonce();
     const A = (window as any).AppleID.auth;
-    A.init({ clientId: cfg!.apple!.serviceId, scope: "name email", redirectURI: location.origin + location.pathname, usePopup: true, nonce: await sha256hex(raw) });
+    const redirectURI = location.origin + location.pathname;
+    A.init({ clientId: cfg!.apple!.serviceId, scope: "name email", redirectURI, usePopup: true, nonce: await sha256hex(raw) });
     const r = await A.signIn();
     const n = r.user?.name;
     const name = n ? [n.firstName, n.lastName].filter(Boolean).join(" ") : undefined;
-    finish(await api<SignInResult>("POST", "/auth/apple", { idToken: r.authorization.id_token, nonce: raw, name, device: DEVICE }));
+    // The one-time authorization code lets the server revoke this sign-in if the account is deleted (Apple's rule).
+    const code = typeof r.authorization?.code === "string" ? r.authorization.code : undefined;
+    finish(await api<SignInResult>("POST", "/auth/apple", { idToken: r.authorization.id_token, nonce: raw, name, device: DEVICE,
+      ...(code ? { authorizationCode: code, redirectUri: redirectURI } : {}) }));
   });
 
   const submit = (e: FormEvent) => { e.preventDefault(); run(async () => {

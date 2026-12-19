@@ -5,7 +5,9 @@ import { LOCK, exclusively, migrate, pool } from "./db";
 import { passOverdue, registerRoutes, warnSoon } from "./games";
 import { registerAccountRoutes } from "./accounts";
 import { registerRealtime } from "./realtime";
-import { registerSafetyRoutes } from "./safety";
+import { registerSafetyRoutes, retryReportNotifications } from "./safety";
+import { retryAppleRevocations } from "./apple";
+import { safeError } from "./background";
 import { registerLobbyRoutes } from "./lobby";
 import { registerAnalyticsRoutes } from "./analytics";
 import { registerPushRoutes } from "./push";
@@ -74,11 +76,25 @@ async function main() {
     await pool.end();
     return;
   }
+  if (cmd === "moderation") {
+    // Operator commands (railway run / railway ssh only: there are no HTTP routes for moderation).
+    const { runModeration } = await import("./moderation");
+    const code = await runModeration(process.argv.slice(3));
+    await pool.end();
+    process.exit(code);
+  }
   await migrate(console.log);
   const app = await buildApp();
   // Every instance ticks, but only the one holding the advisory lock does the work.
   const tick = async () => {
-    try { await exclusively(LOCK.timers, async () => { await passOverdue(); await warnSoon(); }); }
+    try {
+      await exclusively(LOCK.timers, async () => {
+        await passOverdue(); await warnSoon();
+        // Retries with backoff: moderator emails about chat reports, Sign in with Apple revocations still owed.
+        await retryReportNotifications().catch((e) => app.log.error(`report notify retry failed: ${safeError(e)}`));
+        await retryAppleRevocations().catch((e) => app.log.error(`apple revoke retry failed: ${safeError(e)}`));
+      });
+    }
     catch (e) { app.log.error(e); }
   };
   const timer = setInterval(tick, 15_000);

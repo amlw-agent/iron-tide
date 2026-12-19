@@ -69,7 +69,10 @@ struct SignInView: View {
               let token = String(data: tokenData, encoding: .utf8) else { error = "Apple didn't return a sign-in token. Try again."; return }
         // Apple shares the name only on the very first sign-in, so pass it on
         let name = [cred.fullName?.givenName, cred.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
-        submit("/auth/apple", ["idToken": token, "nonce": nonce, "name": name, "device": ServerClient.device])
+        var body: [String: Any] = ["idToken": token, "nonce": nonce, "name": name, "device": ServerClient.device]
+        // The one-time authorization code lets the server revoke this sign-in if the account is deleted (Apple's rule).
+        if let codeData = cred.authorizationCode, let code = String(data: codeData, encoding: .utf8) { body["authorizationCode"] = code }
+        submit("/auth/apple", body)
     }
 
     private func start() {

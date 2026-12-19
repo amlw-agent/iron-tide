@@ -259,4 +259,62 @@ export const MIGRATIONS: Migration[] = [
         primary key (user_id, game_id, channel)
       );`,
   },
+  {
+    id: 9,
+    name: "report delivery, bans and Sign in with Apple revocation",
+    sql: `
+      -- Whether the moderator was told about a report. Reports filed before this are 'unknown' and are never re-sent.
+      alter table chat_reports add column notify_state text not null default 'unknown'; -- pending | retrying | sent | no_provider | failed | unknown
+      alter table chat_reports alter column notify_state set default 'pending';
+      alter table chat_reports add column notify_attempts int not null default 0;
+      alter table chat_reports add column next_notify_at timestamptz;
+      alter table chat_reports add column notified_at timestamptz;
+      alter table chat_reports add column last_error text;            -- "provider status 503", "network error": never message text or addresses
+      alter table chat_reports add column resolved_at timestamptz;
+      alter table chat_reports add column resolution text;
+      create index chat_reports_notify_idx on chat_reports(next_notify_at) where notify_state in ('pending', 'retrying', 'no_provider');
+
+      -- Bans, set by an operator with "node server.mjs moderation ban". The user row stays so an unban restores everything.
+      create table bans (
+        id bigserial primary key,
+        user_id uuid references users(id) on delete set null,
+        handle text not null,                     -- at the time of the ban, for the operator's listing
+        reason text not null,
+        created_at timestamptz not null default now(),
+        expires_at timestamptz,                   -- null: until lifted
+        lifted_at timestamptz,
+        report_id bigint references chat_reports(id) on delete set null
+      );
+      create index bans_user_idx on bans(user_id);
+      -- The sign-in identities a ban blocks (apple / google subject, or provider 'email' with a verified address), so the
+      -- same Apple ID, Google account or address can't come back as a new account.
+      create table ban_identities (
+        ban_id bigint not null references bans(id) on delete cascade,
+        provider text not null,
+        subject text not null,
+        primary key (ban_id, provider, subject)
+      );
+      create index ban_identities_lookup_idx on ban_identities(provider, subject);
+
+      -- Sign in with Apple refresh tokens, kept only so account deletion can revoke them (encrypted, never returned or logged).
+      create table apple_tokens (
+        user_id uuid not null references users(id) on delete cascade,
+        client_id text not null,                  -- the audience the sign-in came from: the bundle id (iOS) or the Services ID (web)
+        token_enc text not null,
+        key_id text not null,                     -- the Sign in with Apple key that encrypted it
+        created_at timestamptz not null default now(),
+        primary key (user_id, client_id)
+      );
+      -- Revocations still owed to Apple after an account was deleted (no link to the person).
+      create table apple_revocations (
+        id bigserial primary key,
+        client_id text not null,
+        token_enc text not null,
+        key_id text not null,
+        attempts int not null default 0,
+        next_at timestamptz not null default now(),
+        last_error text,
+        created_at timestamptz not null default now()
+      );`,
+  },
 ];

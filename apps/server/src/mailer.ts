@@ -21,6 +21,7 @@ class HttpMailer implements Mailer {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${this.key}` },
       body: JSON.stringify({ from: this.from, to: [m.to], subject: m.subject, text: m.text }),
+      signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) throw new Error(`mail provider ${res.status}`);
   }

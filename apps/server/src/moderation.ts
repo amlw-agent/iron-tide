@@ -1,0 +1,187 @@
+// Operator commands for moderation: `node server.mjs moderation <command>`. There are deliberately no HTTP routes for
+// this: the commands run only where someone already has access to the server's environment (`railway run` or
+// `railway ssh`), so moderation creates no new way in. Output carries what a moderator needs (handles, report text,
+// reasons, dates), never email addresses, IPs or identity subjects.
+import { pool } from "./db";
+import { BAN_ACTIVE, normalizeHandle } from "./auth";
+import { handOverSeats } from "./accounts";
+import { notifyUser } from "./realtime";
+
+type Out = (line: string) => void;
+
+const USAGE = `Usage: node server.mjs moderation <command>
+  list-reports [--all]                         open reports (--all: every report), newest first
+  show-report <id>                             one report in full, with the sender's history
+  resolve-report <id> [--dismiss] [--note ""]  close a report as actioned (or dismissed)
+  ban <handle|userId> --reason "..." [--days N] [--report <id>]
+                                               suspend a player: signs them out everywhere, the CPU takes their
+                                               seats, and their Apple, Google and email sign-ins are refused
+  unban <handle|userId>                        lift a player's ban
+  list-bans [--all]                            bans in force (--all: lifted and expired ones too)`;
+
+/** Parses `--name value` and `--flag` options after the positional arguments. */
+function parse(args: string[]) {
+  const pos: string[] = [], opt: Record<string, string | true> = {};
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a.startsWith("--")) {
+      const next = args[i + 1];
+      if (next !== undefined && !next.startsWith("--")) { opt[a.slice(2)] = next; i++; } else opt[a.slice(2)] = true;
+    } else pos.push(a);
+  }
+  return { pos, opt };
+}
+const day = (d: Date | null) => (d ? d.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "-");
+const at = (h: string | null) => (h ? `@${h}` : "(deleted or CPU)");
+
+async function findUser(ref: string | undefined): Promise<{ id: string; handle: string } | null> {
+  if (!ref) return null;
+  if (/^[0-9a-f-]{36}$/i.test(ref)) return (await pool.query("select id, handle from users where id = $1", [ref.toLowerCase()])).rows[0] ?? null;
+  const h = normalizeHandle(ref.replace(/^@/, ""));
+  return h ? (await pool.query("select id, handle from users where handle = $1", [h])).rows[0] ?? null : null;
+}
+
+const NOTIFY_LABEL: Record<string, string> = {
+  pending: "email pending", retrying: "email retrying", sent: "emailed", no_provider: "not emailed (no mail provider)", failed: "EMAIL FAILED", unknown: "-",
+};
+
+async function listReports(all: boolean, out: Out) {
+  const { rows } = await pool.query(
+    `select c.id, c.created_at, c.status, c.text, c.reason, c.notify_state, c.notify_attempts, g.name as game,
+            (select handle from users where id = c.reporter_id) as reporter, (select handle from users where id = c.reported_id) as sender
+       from chat_reports c left join games g on g.id = c.game_id
+      ${all ? "" : "where c.status = 'open'"} order by c.id desc limit 200`);
+  if (!rows.length) { out(all ? "No reports." : "No open reports."); return; }
+  for (const r of rows) {
+    out(`#${r.id}  ${day(r.created_at)}  ${r.status}  ${NOTIFY_LABEL[r.notify_state] ?? r.notify_state}${r.notify_state === "retrying" ? ` (${r.notify_attempts} tries)` : ""}`);
+    out(`    ${at(r.sender)} reported by ${at(r.reporter)} in "${r.game ?? "(deleted game)"}"`);
+    out(`    message: ${JSON.stringify(r.text)}${r.reason ? `   reason: ${JSON.stringify(r.reason)}` : ""}`);
+  }
+}
+
+async function showReport(id: string | undefined, out: Out): Promise<number> {
+  if (!id || !/^\d+$/.test(id)) { out("Give a report number, e.g. show-report 12"); return 2; }
+  const { rows: [r] } = await pool.query(
+    `select c.*, g.name as game, (select handle from users where id = c.reporter_id) as reporter,
+            (select handle from users where id = c.reported_id) as sender
+       from chat_reports c left join games g on g.id = c.game_id where c.id = $1`, [id]);
+  if (!r) { out(`No report #${id}.`); return 1; }
+  out(`Report #${r.id}, ${day(r.created_at)}, ${r.status}${r.resolved_at ? ` on ${day(r.resolved_at)}` : ""}${r.resolution ? ` (${r.resolution})` : ""}`);
+  out(`Game:      "${r.game ?? "(deleted game)"}" ${r.game_id ?? ""}`);
+  out(`Sender:    ${at(r.sender)}${r.reported_id ? `  (user ${r.reported_id})` : ""}`);
+  out(`Reporter:  ${at(r.reporter)}`);
+  out(`Message:   ${JSON.stringify(r.text)}`);
+  out(`Reason:    ${r.reason ? JSON.stringify(r.reason) : "(none given)"}`);
+  out(`Moderator email: ${NOTIFY_LABEL[r.notify_state] ?? r.notify_state}${r.notified_at ? ` ${day(r.notified_at)}` : ""}${r.last_error ? ` (last error: ${r.last_error}, ${r.notify_attempts} tries)` : ""}`);
+  if (r.reported_id) {
+    const { rows: [h] } = await pool.query(
+      `select (select count(*) from chat_reports where reported_id = $1)::int as reports,
+              (select count(*) from bans b where b.user_id = $1)::int as bans,
+              (select count(*) from bans b where b.user_id = $1 and ${BAN_ACTIVE})::int as active`, [r.reported_id]);
+    out(`Sender's history: ${h.reports} report(s), ${h.bans} ban(s)${h.active ? ", banned now" : ""}`);
+    if (!h.active) out(`To ban:    node server.mjs moderation ban ${r.sender ?? r.reported_id} --reason "..." --report ${r.id}`);
+  }
+  if (r.status === "open") out(`To close:  node server.mjs moderation resolve-report ${r.id} [--dismiss]`);
+  return 0;
+}
+
+async function resolveReport(id: string | undefined, opt: Record<string, string | true>, out: Out): Promise<number> {
+  if (!id || !/^\d+$/.test(id)) { out("Give a report number, e.g. resolve-report 12"); return 2; }
+  const status = opt.dismiss ? "dismissed" : "actioned";
+  const note = typeof opt.note === "string" ? opt.note.slice(0, 500) : null;
+  const { rowCount } = await pool.query("update chat_reports set status = $2, resolved_at = now(), resolution = $3 where id = $1", [id, status, note]);
+  if (!rowCount) { out(`No report #${id}.`); return 1; }
+  out(`Report #${id} ${status}.`);
+  return 0;
+}
+
+/** Ban a player. Returns the ban id. Exported for tests and for any future operator tooling. */
+export async function banUser(userId: string, reason: string, opts: { days?: number; reportId?: number } = {}): Promise<number> {
+  const db = await pool.connect();
+  let banId: number, others: string[];
+  try {
+    await db.query("begin");
+    const { rows: [u] } = await db.query("select id, handle, email from users where id = $1 for update", [userId]);
+    if (!u) throw new Error("no such user");
+    const { rows: [b] } = await db.query(
+      `insert into bans (user_id, handle, reason, expires_at, report_id)
+       values ($1, $2, $3, case when $4::float is null then null else now() + make_interval(days => $4::int) end, $5) returning id`,
+      [u.id, u.handle, reason, opts.days ?? null, opts.reportId ?? null]);
+    banId = b.id;
+    // Every way they sign in: Apple and Google subjects, emailed-code addresses, and the account's verified email.
+    await db.query(
+      `insert into ban_identities (ban_id, provider, subject)
+       select $1::bigint, provider, subject from identities where user_id = $2
+       union select $1::bigint, 'email', lower($3) where $3::text is not null
+       on conflict do nothing`, [banId, u.id, u.email]);
+    // Players who share a game with them hear about the seat change.
+    others = (await db.query(
+      `select distinct s2.user_id from seats s join seats s2 on s2.game_id = s.game_id join games g on g.id = s.game_id
+        where s.user_id = $1 and s2.user_id is not null and s2.user_id <> $1 and g.status <> 'finished'`, [u.id])).rows.map((r) => r.user_id);
+    await handOverSeats(db, u.id);
+    await db.query("delete from sessions where user_id = $1", [u.id]); // signed out everywhere (their push devices go too)
+    if (opts.reportId) await db.query("update chat_reports set status = 'actioned', resolved_at = now(), resolution = coalesce(resolution, $2) where id = $1", [opts.reportId, `ban #${banId}`]);
+    await db.query("commit");
+  } catch (e) { await db.query("rollback"); throw e; } finally { db.release(); }
+  for (const o of others) await notifyUser(o, "games").catch(() => {});
+  return banId;
+}
+
+/** Lift every ban in force on a player. Returns how many were lifted. */
+export async function unbanUser(userId: string): Promise<number> {
+  const { rowCount } = await pool.query(`update bans b set lifted_at = now() where b.user_id = $1 and ${BAN_ACTIVE}`, [userId]);
+  return rowCount ?? 0;
+}
+
+async function ban(ref: string | undefined, opt: Record<string, string | true>, out: Out): Promise<number> {
+  const u = await findUser(ref);
+  if (!u) { out(`No player ${ref ?? ""}. Use their handle (e.g. @ann_1234) or user id.`); return 1; }
+  if (typeof opt.reason !== "string" || !opt.reason.trim()) { out('A ban needs --reason "..." (kept with the ban; the player is not shown it).'); return 2; }
+  const days = opt.days === undefined ? undefined : Number(opt.days);
+  if (days !== undefined && !(Number.isInteger(days) && days > 0 && days <= 3650)) { out("--days must be a whole number of days, 1 to 3650."); return 2; }
+  const reportId = typeof opt.report === "string" && /^\d+$/.test(opt.report) ? Number(opt.report) : undefined;
+  if (opt.report !== undefined && reportId === undefined) { out("--report must be a report number."); return 2; }
+  const { rowCount } = await pool.query(`select 1 from bans b where b.user_id = $1 and ${BAN_ACTIVE}`, [u.id]);
+  if (rowCount) { out(`@${u.handle} is already banned.`); return 1; }
+  const id = await banUser(u.id, opt.reason.trim().slice(0, 500), { days, reportId });
+  const { rows: [n] } = await pool.query("select count(*)::int as n from ban_identities where ban_id = $1", [id]);
+  out(`Banned @${u.handle} (ban #${id}${days ? `, ${days} days` : ", until lifted"}). Signed out everywhere; the CPU has their seats; ${n.n} sign-in identit${n.n === 1 ? "y" : "ies"} blocked.`);
+  if (reportId) out(`Report #${reportId} marked actioned.`);
+  return 0;
+}
+
+async function unban(ref: string | undefined, out: Out): Promise<number> {
+  const u = await findUser(ref);
+  if (!u) { out(`No player ${ref ?? ""}.`); return 1; }
+  const n = await unbanUser(u.id);
+  out(n ? `Lifted the ban on @${u.handle}. They can sign in again (their old seats stay with the CPU).` : `@${u.handle} is not banned.`);
+  return n ? 0 : 1;
+}
+
+async function listBans(all: boolean, out: Out) {
+  const { rows } = await pool.query(
+    `select b.id, b.handle, b.reason, b.created_at, b.expires_at, b.lifted_at, b.report_id, b.user_id is null as deleted,
+            (${BAN_ACTIVE}) as active, (select count(*)::int from ban_identities i where i.ban_id = b.id) as identities
+       from bans b ${all ? "" : `where ${BAN_ACTIVE}`} order by b.id desc limit 200`);
+  if (!rows.length) { out(all ? "No bans." : "No bans in force."); return; }
+  for (const b of rows) {
+    const state = b.active ? (b.expires_at ? `until ${day(b.expires_at)}` : "until lifted") : b.lifted_at ? `lifted ${day(b.lifted_at)}` : "expired";
+    out(`ban #${b.id}  @${b.handle}${b.deleted ? " (account deleted)" : ""}  ${day(b.created_at)}  ${state}  ${b.identities} identities${b.report_id ? `  report #${b.report_id}` : ""}`);
+    out(`    reason: ${JSON.stringify(b.reason)}`);
+  }
+}
+
+/** Runs one moderation command. Returns the process exit code. */
+export async function runModeration(args: string[], out: Out = console.log): Promise<number> {
+  const [cmd, ...rest] = args;
+  const { pos, opt } = parse(rest);
+  switch (cmd) {
+    case "list-reports": await listReports(!!opt.all, out); return 0;
+    case "show-report": return showReport(pos[0], out);
+    case "resolve-report": return resolveReport(pos[0], opt, out);
+    case "ban": return ban(pos[0], opt, out);
+    case "unban": return unban(pos[0], out);
+    case "list-bans": await listBans(!!opt.all, out); return 0;
+    default: out(USAGE); return cmd && cmd !== "help" ? 2 : 0;
+  }
+}

@@ -6,9 +6,11 @@ import { POWERS, RULES, type GameState, type PowerId, type Team } from "@game/en
 import { makeFinishedWar, pickViewer, summarize, type FinishedWar } from "@game/warbook";
 import { pool } from "./db";
 import { mailer } from "./mailer";
+import { later } from "./background";
+import { queueAppleRevocations, revokeAppleTokens, storeAppleToken } from "./apple";
 import {
   AuthError, CODE_TTL_MIN, EMAIL_RE, USER_COLS, accountFor, consumeEmailCode, createSession, issueEmailCode, normalizeHandle,
-  providerConfig, refreshSession, sessionFromRequest, verifyIdToken, verifyPassword, type DeviceInfo, type Tokens, type User,
+  bannedError, isBanned, providerConfig, refreshSession, sessionFromRequest, verifyIdToken, verifyPassword, type DeviceInfo, type Tokens, type User,
 } from "./auth";
 
 export const AVATARS = ["anchor", "eagle", "star", "bear", "lion", "sun", "wings", "tank", "ship", "plane"] as const;
@@ -53,12 +55,18 @@ export function registerAccountRoutes(app: FastifyInstance) {
     });
 
   for (const p of ["apple", "google"] as const) {
-    app.post(`/auth/${p}`, { config: { rateLimit: authLimit() }, schema: body(["idToken"], { idToken: { type: "string", maxLength: 8192 }, nonce: { type: "string", maxLength: 200 }, name: { type: "string", maxLength: 40 }, device }) },
-      async (req: FastifyRequest<{ Body: { idToken: string; nonce?: string; name?: string; device?: DeviceInfo } }>) => {
+    app.post(`/auth/${p}`, { config: { rateLimit: authLimit() }, schema: body(["idToken"], {
+      idToken: { type: "string", maxLength: 8192 }, nonce: { type: "string", maxLength: 200 }, name: { type: "string", maxLength: 40 }, device,
+      // Apple only: the one-time authorization code (and, from the web, the redirect URI it was issued for).
+      authorizationCode: { type: "string", maxLength: 4096 }, redirectUri: { type: "string", maxLength: 2048 } }) },
+      async (req: FastifyRequest<{ Body: { idToken: string; nonce?: string; name?: string; device?: DeviceInfo; authorizationCode?: string; redirectUri?: string } }>) => {
         const id = await verifyIdToken(p, req.body.idToken, req.body.nonce);
         // Apple sends the name only to the app, only on the first sign-in; the app passes it along.
         if (!id.name && req.body.name?.trim()) id.name = req.body.name.trim();
         const { user, created } = await accountFor(id);
+        // Kept only to revoke at account deletion; skipped unless the Sign in with Apple key is configured.
+        if (p === "apple" && req.body.authorizationCode)
+          later("apple token", () => storeAppleToken(user.id, id.audience, req.body.authorizationCode, req.body.redirectUri));
         return signedIn(await createSession(user.id, req.body.device), user, created);
       });
   }
@@ -69,6 +77,7 @@ export function registerAccountRoutes(app: FastifyInstance) {
       const { rows } = await pool.query(`select ${USER_COLS}, u.pass_hash from users u where u.email = $1`, [req.body.email.trim().toLowerCase()]);
       if (!rows[0] || !verifyPassword(req.body.password, rows[0].pass_hash)) throw new AuthError(401, "Wrong email or password");
       const { pass_hash: _, ...user } = rows[0];
+      if (await isBanned(user.id)) throw bannedError();
       return signedIn(await createSession(user.id, req.body.device), user as User);
     });
 
@@ -126,6 +135,7 @@ export function registerAccountRoutes(app: FastifyInstance) {
   /** Delete the account and everything tied to it. Games carry on: their seats pass to the CPU. */
   app.delete("/me", async (req) => {
     const { user } = await need(req);
+    await revokeAppleTokens(user.id); // Sign in with Apple, when configured; never blocks the deletion
     await deleteAccount(user.id);
     return { ok: true };
   });
@@ -188,26 +198,37 @@ export async function recordOnlineWar(db: pg.PoolClient, gameId: string, state: 
 
 // ---------- deletion ----------
 
+/**
+ * The player stops playing everywhere (account deletion, a ban): lobbies they host are cancelled, their other lobby
+ * seats open, the CPU takes their powers in running games (their turn passes at the next timer tick) and another
+ * human becomes host. Finished games are untouched. Caller holds a transaction.
+ */
+export async function handOverSeats(db: pg.PoolClient, userId: string) {
+  await db.query("delete from games where host_id = $1 and status = 'lobby'", [userId]);
+  await db.query("update seats s set kind = 'open', user_id = null from games g where g.id = s.game_id and g.status = 'lobby' and s.user_id = $1", [userId]);
+  await db.query(
+    `update games g set turn_deadline = now() where g.status = 'active'
+       and exists (select 1 from seats s where s.game_id = g.id and s.user_id = $1 and s.power = g.state->>'active')`, [userId]);
+  await db.query("update seats s set kind = 'bot', user_id = null from games g where g.id = s.game_id and g.status = 'active' and s.user_id = $1", [userId]);
+  await db.query(
+    `update games g set host_id = (select s.user_id from seats s where s.game_id = g.id and s.user_id is not null and s.user_id <> $1 limit 1)
+      where host_id = $1 and g.status <> 'finished'`, [userId]);
+}
+
 export async function deleteAccount(userId: string) {
   const db = await pool.connect();
   try {
     await db.query("begin");
     const { rows: [u] } = await db.query("select email from users where id = $1 for update", [userId]);
     if (!u) { await db.query("rollback"); return; }
-    // Lobbies they host are cancelled; in other lobbies their seat opens up again.
-    await db.query("delete from games where host_id = $1 and status = 'lobby'", [userId]);
-    await db.query("update seats s set kind = 'open', user_id = null from games g where g.id = s.game_id and g.status = 'lobby' and s.user_id = $1", [userId]);
-    // Running games: the CPU takes their powers. If it is their turn, it passes at the next timer tick.
-    await db.query(
-      `update games g set turn_deadline = now() where g.status = 'active'
-         and exists (select 1 from seats s where s.game_id = g.id and s.user_id = $1 and s.power = g.state->>'active')`, [userId]);
-    await db.query("update seats s set kind = 'bot', user_id = null from games g where g.id = s.game_id and g.status = 'active' and s.user_id = $1", [userId]);
+    await handOverSeats(db, userId);
     // Finished games keep the result but lose the link to the person.
     await db.query("update seats set user_id = null where user_id = $1", [userId]);
     // Another human in the game becomes host; otherwise no host.
     await db.query(
       `update games g set host_id = (select s.user_id from seats s where s.game_id = g.id and s.user_id is not null limit 1) where host_id = $1`, [userId]);
     await db.query("update game_events set user_id = null where user_id = $1", [userId]);
+    await queueAppleRevocations(db, userId); // anything revokeAppleTokens could not revoke, for the timer to retry
     if (u.email) {
       await db.query("delete from outbox where to_email = $1", [u.email]);
       await db.query("delete from email_codes where email = $1", [u.email]);
