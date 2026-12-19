@@ -63,10 +63,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.johntyler.irontide
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.board-games
-        IRONTIDE_SERVER: https://server-production-86b77396.up.railway.app
+        IRONTIDE_SERVER: https://irontide1942.com
       configs:
         Debug:
-          IRONTIDE_SERVER: https://server-staging-1a4c516f.up.railway.app
+          IRONTIDE_SERVER: https://staging.irontide1942.com
           # give simulator builds the phone's 1 MB main-thread stack (the simulator's default is 8 MB), so a
           # view tree too deep for a phone crashes in tests and on the simulator, not first on someone's iPhone
           "ENABLE_DEBUG_DYLIB[sdk=iphonesimulator*]": NO

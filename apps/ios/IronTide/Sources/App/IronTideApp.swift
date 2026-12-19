@@ -12,10 +12,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Task { @MainActor in self.store?.online.registerDevice(deviceToken) }
     }
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
-    // a "your turn" banner while the app is open: refresh the lists, show nothing (the home screen already says so)
+    // a push while the app is open: refresh the lists and keep it in Notification Centre only (the home screen already
+    // says whose turn it is); a chat message about the game on screen is dropped, since the chat already shows it
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        await MainActor.run { self.store?.online.refresh() }
-        return [.list]
+        let info = notification.request.content.userInfo
+        let kind = info["kind"] as? String, game = info["game"] as? String
+        return await MainActor.run {
+            self.store?.online.refresh()
+            if kind == "chat", let game, game == self.store?.online.openGame { return [] }
+            return [.list]
+        }
     }
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let game = response.notification.request.content.userInfo["game"] as? String

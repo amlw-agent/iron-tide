@@ -9,6 +9,7 @@ import { registerSafetyRoutes } from "./safety";
 import { registerLobbyRoutes } from "./lobby";
 import { registerAnalyticsRoutes } from "./analytics";
 import { registerPushRoutes } from "./push";
+import { registerPrivacyRoute } from "./privacy";
 import fastifyStatic from "@fastify/static";
 import fs from "node:fs";
 import path from "node:path";
@@ -39,7 +40,7 @@ export async function buildApp() {
     global: true,
     max: Number(process.env.RATE_LIMIT_PER_MIN ?? 300),
     timeWindow: "1 minute",
-    allowList: (req) => req.url === "/health" || (!!webDir && isWebFile(req.url)),
+    allowList: (req) => req.url === "/health" || req.url === "/privacy" || (!!webDir && isWebFile(req.url)),
     // The client address (from X-Forwarded-For behind the proxy). Kept in memory only, never logged or stored.
     keyGenerator: (req) => { try { return req.ip; } catch { return "unknown"; } },
   });
@@ -53,6 +54,7 @@ export async function buildApp() {
   registerLobbyRoutes(app);
   registerAnalyticsRoutes(app);
   registerPushRoutes(app);
+  registerPrivacyRoute(app);
   await registerRealtime(app);
   // The web app itself (apps/web/dist), when this server is built with it (the Docker image is).
   if (webDir) await app.register(fastifyStatic, { root: webDir, wildcard: false, index: ["index.html"], maxAge: "1h" });

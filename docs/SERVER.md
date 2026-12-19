@@ -17,8 +17,8 @@ that has shipped. They run on deploy (the Railway pre-deploy command) and on boo
 
 ## Hosting: Railway
 
-Project **Iron Tide**, environments `staging` (deploys from `main` automatically) and `production` (promoted by
-hand). Each has a `server` service and its own Postgres. The image is `apps/server/Dockerfile` (build context is the
+Project **Iron Tide**, environments `staging` (deploys from `main` automatically) and `production` (also deploys
+from `main`, once CI passes). Each has a `server` service and its own Postgres. The image is `apps/server/Dockerfile` (build context is the
 repo root; it runs a single esbuild bundle). Service settings live in Railway, not the repo (Railway deprecated
 `railway.json`; its replacement `.railway/railway.ts` can adopt them later):
 
@@ -28,7 +28,7 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 | Pre-deploy command | `node server.mjs migrate` |
 | Healthcheck | `/health`, 60 s |
 | Restart | on failure, 5 retries |
-| Watch paths | `apps/server/**`, `packages/engine/**`, `pnpm-lock.yaml`, `package.json` |
+| Watch paths | `apps/server/**`, `packages/engine/**`, `packages/design/**`, `docs/PRIVACY.md`, `pnpm-lock.yaml`, `package.json` |
 
 | Variable | Value |
 | --- | --- |
@@ -36,7 +36,8 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 | `NODE_ENV` | `production` |
 | `APP_URL` | public web URL used in emails |
 | `CORS_ORIGINS` | comma-separated browser origins allowed to call the API |
-| `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM` | `http` + Resend key; without them mail goes to the `outbox` table only |
+| `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM` | `http` + Resend key, from `turns@mail.irontide1942.com`; without them mail goes to the `outbox` table only |
+| `MODERATOR_EMAIL` | `moderation@irontide1942.com` (also the default, the engine's `REPORT_EMAIL`) |
 | `RATE_LIMIT_PER_MIN`, `AUTH_RATE_LIMIT_PER_MIN` | optional, default 300 and 10 |
 | `APPLE_BUNDLE_ID` | iOS bundle id, an accepted Apple audience (default `com.johntyler.irontide`) |
 | `APPLE_SERVICE_ID` | Apple Services ID for web sign-in; unset hides the Apple button |
@@ -45,7 +46,31 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 
 Secrets are set in Railway only, never committed.
 
-Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual deploy of the working tree:
+## Domain: irontide1942.com
+
+| | URL | Railway service |
+| --- | --- | --- |
+| Production (web + API under `/api`) | https://irontide1942.com | `production` / `server` (custom domain) |
+| Staging | https://staging.irontide1942.com | `staging` / `server` (custom domain) |
+| Privacy policy | https://irontide1942.com/privacy | rendered from `docs/PRIVACY.md` |
+
+Check either with `/health`. The old Railway addresses (https://server-production-86b77396.up.railway.app and
+https://server-staging-1a4c516f.up.railway.app) still work, so iOS builds made before the move keep working; keep them
+in `CORS_ORIGINS` next to the new origins, e.g. production
+`https://irontide1942.com,https://server-production-86b77396.up.railway.app`. `APP_URL` is the new address.
+
+DNS is on Cloudflare:
+- `irontide1942.com` (apex) and `staging` are CNAMEs to the targets Railway gives for each custom domain, **DNS only
+  (grey cloud)**, so Railway issues and renews the certificates (Cloudflare flattens the apex CNAME).
+- `mail.irontide1942.com`: the records Resend asks for (SPF, DKIM, MX for bounces), so mail goes out from
+  `turns@mail.irontide1942.com`.
+- Cloudflare Email Routing forwards `support@` (feedback, App Store support) and `moderation@` (chat reports) to John.
+
+The privacy page (`GET /privacy`) is rendered by the server at boot from `docs/PRIVACY.md`, which the Dockerfile copies
+into the image. Edit only that file; the page follows on the next deploy (`docs/PRIVACY.md` and `packages/design/**` are in the watch
+paths above; add them in Railway if they are not there yet).
+
+Manual deploy of the working tree:
 `railway up --service server --environment staging --ci` (`.railwayignore` keeps iOS and art out of the upload).
 
 ## Privacy rules for server code
@@ -61,7 +86,9 @@ Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual depl
   account joins that account. Password sign-in remains only for accounts made before this; there is no registration.
 - Sessions: a 1-hour access token and a 60-day refresh token that rotates on every use, one row per device, both
   stored as sha256 hashes. `GET/DELETE /me/sessions` lists and signs out devices.
-- Account: display name, unique handle (3-20 of a-z, 0-9, _), preset avatar, email notifications. `DELETE /me` removes
+- Account: display name, unique handle (3-20 of a-z, 0-9, _), preset avatar, email notifications, chat push settings.
+  `PATCH /me` takes `name`, `handle`, `avatar`, `notify`, `shareAnalytics`, `pushTeamChat` and `pushGlobalChat`; `/me`
+  returns them as `notify`, `share_analytics`, `push_team_chat` (default true) and `push_global_chat` (default false). `DELETE /me` removes
   the person: lobbies they host are cancelled, the CPU takes their seats in running games (their turn passes at the
   next timer tick), finished games keep the result without the link, another player becomes host.
 - Profile: `GET /me/profile` (wars + `summarize` from `packages/warbook`). Devices upload their local record once
@@ -110,9 +137,10 @@ Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual depl
 
 What is stored: a random `analytics_id` per player (never the account id), platform, app version, seed, toggles, which
 powers were human or CPU, every move with its round, phase, power and time into the turn, undo marks, and the result.
-Never stored: IPs, device identifiers, names, emails or chat. A player who turns "Share gameplay data" off
+Signed-out solo uploads carry a random install id made by the app (`install_id`). Never stored: IPs, hardware or
+advertising identifiers, names, emails or chat. A player who turns "Share gameplay data" off
 (`PATCH /me {shareAnalytics:false}`, and the toggle in the apps) is not logged. Deleting an account removes the
-only link from the analytics id to the person.
+analytics id's link to the account (`users.analytics_id`) and the seats' link in online games; analytics rows stay.
 
 - Online games: logged in the same transaction as each move (`analytics_games` id `online:<game>`); the CPU's turns
   are one `botTurn` entry each.
@@ -126,7 +154,18 @@ only link from the analytics id to the person.
 
 The iOS app registers its APNs token with `POST /me/devices {token, env}` after sign-in (`env` is `sandbox` for Xcode builds,
 `production` for TestFlight and the App Store). Tokens belong to a session, so signing out forgets the device. The server
-pushes "your turn", "the war is over", game invitations and friend requests, with a title and one line only (never chat).
+pushes "your turn", "the war is over", game invitations and friend requests, with a title and one line only.
+
+Chat pushes (`kind: "chat"`, `games.ts` `notifyChat`) carry the sender's power and the message text: title
+"Germany · Team chat · <game>" (the game name is left out if the title would pass 60 characters), body the text after
+the engine's language filter, cut to 180 characters. `thread-id` and `game` are the game id, so iOS groups them by game and
+a tap opens the game; the app drops a chat push about the game already on screen. A message is pushed only to players who
+may read it (alliance messages to that alliance, the same rule as the game view), who turned that channel on
+(`push_team_chat`, on by default; `push_global_chat`, off by default), and who have not blocked the sender. Never to the
+sender's own seats, CPU seats or empty seats. A player gets at most one chat push per game and channel every 30 seconds
+(`chat_push_log`, claimed in one statement); the rest of a burst is skipped. Pushes are sent after the move commits and
+never hold up the response. Players with the game open on a socket still get the push (presence is per server instance;
+the app hides it instead).
 Off until these Railway variables are set: `APNS_KEY_ID`, `APNS_TEAM_ID` (K2D5T4JT6T), `APNS_KEY` (the .p8 key text;
 `\n` escapes are accepted). A token Apple reports as dead (410 or 400) is deleted.
 
