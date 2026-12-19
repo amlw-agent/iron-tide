@@ -187,7 +187,8 @@ final class GameStore {
         store.newGame(controllers: controllers, toggles: [:], seed: 1942)
         // `-demoEvents '[{"kind":"tap","loc":"manchu_steppe"},…]'`: bridge events played after the demo starts (flat values
         // only), so a simulator screenshot can show a given moment of a turn.
-        if let json = UserDefaults.standard.string(forKey: "demoEvents"),
+        let args = ProcessInfo.processInfo.arguments // read raw: the defaults domain would parse the JSON as a property list
+        if let i = args.firstIndex(of: "-demoEvents"), i + 1 < args.count, case let json = args[i + 1],
            let list = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] {
             for e in list {
                 var event: [String: any Sendable] = [:]
