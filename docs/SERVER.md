@@ -458,6 +458,9 @@ analytics id's link to the account (`users.analytics_id`) and the seats' link in
   with the engine (including the CPU's defensive dives) and rejects anything that does not end at the reported digest.
   Signed-out uploads carry only a random install id.
 - `POST /games/:id/action` takes an optional `requestId`; a retry with the same id is applied once.
+- `POST /games/:id/undo` takes an optional `{requestId}` too (kept in `action_requests` as `undo:<id>`): a retry with the
+  same id undoes once and gets the current view, even if the turn has passed or nothing is left to undo since. Two undos
+  with different ids undo twice. A refused undo does not use up its id. Without a body (older clients) undo works as before.
 - A phase advance (`endPhase`, and `research`, which leaves the research phase) may carry `expect: {phase, round, active}`,
   where the game was when the player pressed it. If the game has already left that phase (a double click, a second tap
   under a new request id) the advance is a no-op and the answer is the current view, not an error; only the fields sent

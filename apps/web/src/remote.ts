@@ -54,13 +54,8 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   useEffect(() => watchStatus(setLive), []);
 
   const say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? null : t)), 3200); }, []);
-  /** Keeps the orders not yet answered in this tab, so a reload sends them again with the same request ids. An undo
-   * (it has no request id yet) and everything after it are not kept: sending one twice would undo twice. */
-  const persist = useCallback(() => {
-    if (!uid.current) return;
-    const upto = outbox.current.findIndex((o) => o.undo);
-    saveOutbox(uid.current, id, upto < 0 ? outbox.current : outbox.current.slice(0, upto));
-  }, [id]);
+  /** Keeps the orders (and undos) not yet answered in this tab, so a reload sends them again with the same request ids. */
+  const persist = useCallback(() => { if (uid.current) saveOutbox(uid.current, id, outbox.current); }, [id]);
   const adopt = useCallback((v: GameView) => {
     known.current = v.version; latest.current = v.state; setView(v); setGame(v.state);
     uid.current = v.seats.find((s) => v.mine.includes(s.power) && s.userId)?.userId ?? uid.current;
@@ -109,21 +104,19 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
       while (outbox.current.length && !stalled.current) {
         const next = outbox.current[0]!;
         try {
-          adopt(await api<GameView>("POST", next.undo ? `/games/${id}/undo` : `/games/${id}/action`, next.undo ? undefined : { action: next.action, requestId: next.requestId, ...(next.expect ? { expect: next.expect } : {}) }));
+          adopt(await api<GameView>("POST", next.undo ? `/games/${id}/undo` : `/games/${id}/action`, next.undo ? { requestId: next.requestId } : { action: next.action, requestId: next.requestId, ...(next.expect ? { expect: next.expect } : {}) }));
           outbox.current.shift(); persist();
           release(next.requestId);
         } catch (e: any) {
-          // an undo has no request id, so it is never sent twice: a lost one is dropped and the player undoes again
-          // (it may still have been applied, so the game is reloaded once the player taps Retry, before they undo again)
+          // an undo is kept for Retry like any order: it carries a request id, so the server undoes once however often it is sent
           // a failure never leaves the advance buttons waiting, even for an advance queued behind this order
           if (adv.current) release(adv.current.id);
-          if (e instanceof NetworkError) { if (next.undo) { outbox.current.shift(); persist(); heard.current = Infinity; } stalled.current = true; setOffline(true); break; }
+          if (e instanceof NetworkError) { stalled.current = true; setOffline(true); break; }
           outbox.current.shift(); persist();
           say(e.message); await reload();
         }
       }
-      // Idle again: if the game changed after the last answer was made (another player's chat, a hide) or a lost undo
-      // leaves the game unknown, load it now. Orders queued meanwhile skip this: their own answers bring the game.
+      // Idle again: if the game changed after the last answer was made (another player's chat, a hide), load it now. Orders queued meanwhile skip this: their own answers bring the game.
       if (!outbox.current.length && !stalled.current && heard.current > known.current) {
         try { const v = await api<GameView>("GET", `/games/${id}`); if (!outbox.current.length) { heard.current = -1; adopt(v); } }
         catch { /* still unreachable: the next note, poll or Retry tries again */ }

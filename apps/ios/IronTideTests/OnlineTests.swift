@@ -186,6 +186,21 @@ final class OnlineTests: XCTestCase {
         await fulfillment(of: [exp], timeout: 10)
     }
 
+    /// Every queued move goes with its request id, undo too, so a retry after a lost answer undoes once on the server.
+    func testQueuedMovesCarryTheirRequestIds() throws {
+        let undo = try OnlineService.request(for: .init(seq: 3, kind: "undo", requestId: "t-3", action: nil, expect: nil), game: "g1")
+        XCTAssertEqual(undo.path, "/games/g1/undo")
+        XCTAssertEqual(undo.body["requestId"] as? String, "t-3")
+        let end = try OnlineService.request(for: .init(seq: 4, kind: "action", requestId: "t-4", action: #"{"type":"endPhase"}"#,
+                                                       expect: #"{"phase":"purchase","round":1,"active":"J"}"#), game: "g1")
+        XCTAssertEqual(end.path, "/games/g1/action")
+        XCTAssertEqual(end.body["requestId"] as? String, "t-4")
+        XCTAssertEqual((end.body["action"] as? [String: Any])?["type"] as? String, "endPhase")
+        XCTAssertEqual((end.body["expect"] as? [String: Any])?["phase"] as? String, "purchase")
+        let buy = try OnlineService.request(for: .init(seq: 5, kind: "action", requestId: "t-5", action: #"{"type":"buy","unit":"infantry","n":1}"#, expect: nil), game: "g1")
+        XCTAssertNil(buy.body["expect"])
+    }
+
     func testAdvanceTapGateDropsADoubleTapButNotRepeatBuys() {
         var gate = AdvanceTapGate()
         let t = Date(timeIntervalSince1970: 1_000)

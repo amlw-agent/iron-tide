@@ -421,9 +421,16 @@ export function registerRoutes(app: FastifyInstance) {
     return out;
   });
 
-  app.post("/games/:id/undo", async (req: FastifyRequest<{ Params: { id: string } }>) => {
+  app.post("/games/:id/undo", async (req: FastifyRequest<{ Params: { id: string }; Body?: { requestId?: string } | null }>) => {
     const u = await need(req);
     return withGame(req.params.id, async (db, g, seats) => {
+      // A retried undo (same requestId) is applied once: the retry gets the current view, even if the turn has passed
+      // or nothing is left to undo since. Undos without a requestId (older clients) work as before.
+      const requestId = req.body && typeof req.body === "object" && typeof req.body.requestId === "string" ? req.body.requestId : "";
+      if (requestId && seats.some((s) => s.user_id === u.id)) {
+        const { rowCount } = await db.query("insert into action_requests (game_id, request_id) values ($1, $2) on conflict do nothing", [g.id, `undo:${requestId}`.slice(0, 64)]);
+        if (!rowCount) return await viewFor(g, seats, u);
+      }
       const seat = seats.find((s) => s.power === g.state?.active);
       if (g.status !== "active" || seat?.user_id !== u.id) throw httpError(403, "It isn't your turn");
       if (!g.history.length) throw httpError(409, "Nothing to undo");
