@@ -29,6 +29,9 @@ importers:
       '@fastify/websocket':
         specifier: ^11.3.8
         version: 11.3.8
+      '@game/design':
+        specifier: workspace:*
+        version: link:../../packages/design
       '@game/engine':
         specifier: workspace:*
         version: link:../../packages/engine

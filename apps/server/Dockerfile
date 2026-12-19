@@ -14,6 +14,8 @@ WORKDIR /app
 COPY --from=build /repo/apps/server/dist/server.mjs ./server.mjs
 # the web app, served by the same server (one origin for the browser, the API under /api)
 COPY --from=build /repo/build/web ./web
+# the privacy policy page (/privacy) is rendered from this, the only copy
+COPY --from=build /repo/docs/PRIVACY.md ./PRIVACY.md
 USER node
 EXPOSE 3001
 CMD ["node", "server.mjs"]

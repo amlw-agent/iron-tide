@@ -721,7 +721,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
 }
 
 /** About / AI use disclosure. Keep the wording in step with AboutView.swift (iOS). */
-const ABOUT_EMAIL = "jt@johntyler.nyc";
+const ABOUT_EMAIL = "support@irontide1942.com";
 function AboutPanel({ onClose }: { onClose: () => void }) {
   return <div role="dialog" aria-modal="true" aria-label="About and AI use" onClick={onClose}
     style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 16 }}>
