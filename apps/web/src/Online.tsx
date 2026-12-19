@@ -1,11 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { POWERS, RULES, type PowerId } from "@game/engine";
-import { api, ApiError, getToken, setToken } from "./api";
+import { api, ApiError, getToken, setTokens } from "./api";
+import { AccountPanel, AVATARS, SignIn, type Me } from "./Account";
 import { useRemoteGame, type GameView } from "./remote";
 import { Game, App as LocalApp } from "./App";
 import { powerColor } from "./MapView";
 
-interface Me { id: string; email: string; name: string; notify: boolean }
 interface Summary { id: string; name: string; status: string; turn_deadline: string | null; active: string | null; round: string | null; mine: PowerId[]; winner: string | null }
 
 const params = new URLSearchParams(location.search);
@@ -16,39 +16,13 @@ export function Root() {
     params.get("game") ? { kind: "game", id: params.get("game")! } : { kind: "home" });
   useEffect(() => {
     if (!getToken()) { setMe(null); return; }
-    api<{ user: Me }>("GET", "/me").then((r) => setMe(r.user)).catch(() => { setToken(null); setMe(null); });
+    api<{ user: Me }>("GET", "/me").then((r) => setMe(r.user)).catch(() => { setTokens(null); setMe(null); });
   }, []);
   if (screen.kind === "local") return <LocalApp />;
   if (me === undefined) return <div className="setup"><p className="sub">Loading…</p></div>;
-  if (!me) return <Auth onDone={setMe} onLocal={() => setScreen({ kind: "local" })} />;
+  if (!me) return <SignIn invited={!!params.get("join")} onDone={setMe} onLocal={() => setScreen({ kind: "local" })} />;
   if (screen.kind === "game") return <OnlineGame id={screen.id} onExit={() => { history.replaceState(null, "", "/"); setScreen({ kind: "home" }); }} />;
   return <Home me={me} setMe={setMe} open={(id) => setScreen({ kind: "game", id })} local={() => setScreen({ kind: "local" })} />;
-}
-
-function Auth({ onDone, onLocal }: { onDone: (u: Me) => void; onLocal: () => void }) {
-  const [mode, setMode] = useState<"login" | "register">(params.get("join") ? "register" : "login");
-  const [f, setF] = useState({ email: "", password: "", name: "" });
-  const [err, setErr] = useState("");
-  const submit = async (e: FormEvent) => {
-    e.preventDefault(); setErr("");
-    try {
-      const r = await api<{ token: string; user: Me }>("POST", mode === "login" ? "/auth/login" : "/auth/register", f);
-      setToken(r.token); onDone(r.user);
-    } catch (x: any) { setErr(x.message); }
-  };
-  return <div className="setup">
-    <h1>IRON TIDE</h1>
-    <p className="sub">{params.get("join") ? "You've been invited to a game. Sign in to take your seat." : "Sign in to play online with friends, one turn at a time."}</p>
-    <form className="form" onSubmit={submit}>
-      {mode === "register" && <input placeholder="Display name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="nickname" />}
-      <input placeholder="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="email" />
-      <input placeholder="Password (8+ characters)" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete={mode === "login" ? "current-password" : "new-password"} />
-      {err && <div className="formerr">{err}</div>}
-      <button className="primary big" type="submit">{mode === "login" ? "Sign in" : "Create account"}</button>
-      <button type="button" className="linkish" onClick={() => setMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "New here? Create an account" : "Have an account? Sign in"}</button>
-    </form>
-    <div className="row"><button onClick={onLocal}>Play locally (hotseat or vs bots)</button></div>
-  </div>;
 }
 
 function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => void; open: (id: string) => void; local: () => void }) {
@@ -56,6 +30,7 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
   const [code, setCode] = useState(params.get("join") ?? "");
   const [err, setErr] = useState("");
   const [creating, setCreating] = useState(false);
+  const [account, setAccount] = useState(false);
   const load = () => api<{ games: Summary[] }>("GET", "/games").then((r) => setGames(r.games)).catch((e) => setErr(e.message));
   useEffect(() => { void load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, []);
   useEffect(() => { if (params.get("join")) void join(params.get("join")!); /* eslint-disable-next-line */ }, []);
@@ -67,9 +42,10 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
   const yourTurn = (g: Summary) => g.status === "active" && g.active && g.mine.includes(g.active as PowerId);
   return <div className="setup wide">
     <h1>IRON TIDE</h1>
-    <p className="sub">Welcome, {me.name}.</p>
+    <p className="sub">{AVATARS[me.avatar] ?? ""} Welcome, {me.name} <small>@{me.handle}</small></p>
     <div className="row"><button className="primary" onClick={() => setCreating(true)}>New online game</button><button onClick={local}>Play locally</button>
-      <button className="linkish" onClick={() => { setToken(null); setMe(null); }}>Sign out</button></div>
+      <button className="linkish" onClick={() => setAccount(true)}>Account</button></div>
+    {account && <AccountPanel me={me} setMe={setMe} onClose={() => setAccount(false)} />}
     {creating && <CreateGame onClose={() => setCreating(false)} onCreated={open} />}
     <h3 className="sect">Your games</h3>
     {!games.length && <p className="note">No games yet. Create one or join with an invite code.</p>}
@@ -82,7 +58,6 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
     <h3 className="sect">Join with a code</h3>
     <div className="row"><input placeholder="Invite code" value={code} onChange={(e) => setCode(e.target.value)} /><button onClick={() => join(code)} disabled={!code.trim()}>Join</button></div>
     {err && <div className="formerr">{err}</div>}
-    <label className="chk" style={{ marginTop: 18 }}><input type="checkbox" checked={me.notify} onChange={async (e) => setMe((await api<{ user: Me }>("PATCH", "/me", { notify: e.target.checked })).user)} /> Email me when it's my turn</label>
   </div>;
 }
 

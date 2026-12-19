@@ -2,33 +2,28 @@ import crypto from "node:crypto";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 process.env.NODE_ENV = "test";
 process.env.DATABASE_URL = "postgres://game:game@localhost:5432/game_test";
+process.env.AUTH_RATE_LIMIT_PER_MIN = "1000";
 const { buildApp } = await import("./index");
 const { migrate, pool, exclusively, LOCK } = await import("./db");
 const { MIGRATIONS } = await import("./migrations");
 const { passOverdue } = await import("./games");
+const { caller, signIn } = await import("./test-helpers");
 
 let app: Awaited<ReturnType<typeof buildApp>>;
+let call: ReturnType<typeof caller>;
 beforeAll(async () => {
   await migrate();
-  await pool.query("truncate users, games, outbox cascade");
+  await pool.query("truncate users, games, outbox, email_codes cascade");
   app = await buildApp();
+  call = caller(app);
 });
 afterAll(async () => { await app.close(); await pool.end(); });
 
-const call = async (method: any, url: string, token?: string, body?: any) => {
-  const r = await app.inject({ method, url, payload: body, headers: token ? { authorization: `Bearer ${token}` } : {} });
-  return { status: r.statusCode, body: r.json() as any };
-};
-
 describe("async multiplayer", () => {
   let ta = "", tb = "", gameId = "", code = "";
-  it("registers and logs in", async () => {
-    const a = await call("POST", "/auth/register", undefined, { email: "a@test.dev", password: "password1", name: "Ann" });
-    expect(a.status).toBe(200); ta = a.body.token;
-    const b = await call("POST", "/auth/register", undefined, { email: "b@test.dev", password: "password1", name: "Ben" });
-    tb = b.body.token;
-    expect((await call("POST", "/auth/register", undefined, { email: "a@test.dev", password: "password1", name: "x" })).status).toBe(409);
-    expect((await call("POST", "/auth/login", undefined, { email: "a@test.dev", password: "nope" })).status).toBe(401);
+  it("signs two players in", async () => {
+    ta = (await signIn(app, "a@test.dev", "Ann")).accessToken;
+    tb = (await signIn(app, "b@test.dev", "Ben")).accessToken;
     expect((await call("GET", "/me", ta)).body.user.name).toBe("Ann");
   });
   it("creates a lobby, invites, joins, and starts", async () => {
@@ -85,19 +80,22 @@ describe("foundations", () => {
     expect(rows.map((r) => r.id)).toEqual(MIGRATIONS.map((m) => m.id));
   });
   it("stores only a hash of session tokens", async () => {
-    const r = await call("POST", "/auth/login", undefined, { email: "a@test.dev", password: "password1" });
-    expect(r.status).toBe(200);
-    const { rows } = await pool.query("select token_hash from sessions");
+    const r = await signIn(app, "a@test.dev");
+    const { rows } = await pool.query("select access_hash, refresh_hash from sessions");
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows.some((x) => x.token_hash === r.body.token)).toBe(false);
-    expect(rows.some((x) => x.token_hash === crypto.createHash("sha256").update(r.body.token).digest("hex"))).toBe(true);
+    expect(rows.some((x) => x.access_hash === r.accessToken || x.refresh_hash === r.refreshToken)).toBe(false);
+    expect(rows.some((x) => x.access_hash === crypto.createHash("sha256").update(r.accessToken).digest("hex"))).toBe(true);
   });
   it("rejects malformed bodies with 400", async () => {
     expect((await call("POST", "/auth/login", undefined, { email: 5 })).status).toBe(400);
   });
   it("rate-limits sign-in attempts", async () => {
+    process.env.AUTH_RATE_LIMIT_PER_MIN = "3";
+    const strict = await buildApp();
     let last = 0;
-    for (let i = 0; i < 12; i++) last = (await call("POST", "/auth/login", undefined, { email: "a@test.dev", password: "wrong-pass" })).status;
+    for (let i = 0; i < 5; i++) last = (await strict.inject({ method: "POST", url: "/auth/login", payload: { email: "a@test.dev", password: "wrong-pass" } })).statusCode;
+    await strict.close();
+    process.env.AUTH_RATE_LIMIT_PER_MIN = "1000";
     expect(last).toBe(429);
   });
   it("runs a locked job on one caller only", async () => {

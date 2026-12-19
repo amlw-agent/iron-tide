@@ -38,6 +38,10 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 | `CORS_ORIGINS` | comma-separated browser origins allowed to call the API |
 | `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM` | `http` + Resend key; without them mail goes to the `outbox` table only |
 | `RATE_LIMIT_PER_MIN`, `AUTH_RATE_LIMIT_PER_MIN` | optional, default 300 and 10 |
+| `APPLE_BUNDLE_ID` | iOS bundle id, an accepted Apple audience (default `com.johntyler.irontide`) |
+| `APPLE_SERVICE_ID` | Apple Services ID for web sign-in; unset hides the Apple button |
+| `GOOGLE_WEB_CLIENT_ID` | Google OAuth web client id; unset hides the Google button |
+| `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID` | optional extra Google audiences |
 
 Secrets are set in Railway only, never committed.
 
@@ -49,3 +53,18 @@ Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual depl
 - Logs carry method, path (no query string) and status only: no IPs, user agents or auth headers.
 - The client IP is used in memory for rate limiting and never stored.
 - Session tokens are stored as sha256 hashes.
+
+## Accounts (`src/accounts.ts`, `src/auth.ts`)
+
+- Sign-in: Apple or Google ID tokens (verified against their published keys: issuer, audience, expiry, optional nonce)
+  or a 6-digit emailed code (10 minutes, 5 tries, stored hashed). A new sign-in whose *verified* email matches an
+  account joins that account. Password sign-in remains only for accounts made before this; there is no registration.
+- Sessions: a 1-hour access token and a 60-day refresh token that rotates on every use, one row per device, both
+  stored as sha256 hashes. `GET/DELETE /me/sessions` lists and signs out devices.
+- Account: display name, unique handle (3-20 of a-z, 0-9, _), preset avatar, email notifications. `DELETE /me` removes
+  the person: lobbies they host are cancelled, the CPU takes their seats in running games (their turn passes at the
+  next timer tick), finished games keep the result without the link, another player becomes host.
+- Profile: `GET /me/profile` (wars + `summarize` from `packages/warbook`). Devices upload their local record once
+  (`POST /me/profile/wars`, no report documents); online games are added when they finish.
+- Before iOS ships this, `docs/PRIVACY.md` and the App Store privacy label must be rewritten: the server stores the
+  account email, handle and the record of wars.
