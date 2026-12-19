@@ -17,16 +17,34 @@ and which outside services handle it.
   flags is refused. If the name Apple, Google or your email gives a new account is flagged, the account starts as
   "Player" and four digits instead. A name stored before the filter flagged it is not changed: you still see it as you
   stored it, with a request to choose another, and everyone else (in games, lists, Open games, notifications and emails
-  to other players) sees the flagged words starred out.
+  to other players) sees the flagged words starred out. If the filter refuses a name you think is fine, "Think this is a
+  mistake? Report it" opens an email for you to send to moderation@irontide1942.com, with the refused name in it; the
+  app sends nothing itself.
+- **Neutral names from a moderator.** If a name, handle or game name is offensive, a moderator can show a neutral one
+  instead (such as "Player 4821" and "@player-4821", or "Open war"). Your own name and handle are not changed or freed:
+  we keep them, show the neutral text to everyone, tell you in Account, and lift it when you pick a new name that passes
+  the filter (or when we clear it). We keep a record of each override and its clearing: the account's or game's id, the
+  neutral text, a reason category, the moderator's name and the dates. These records have no link that is removed when
+  the account or game is deleted, so they stay after it (holding an id that then matches nothing), and have no deletion
+  step.
 - **Signed-in devices.** For each sign-in we keep the platform (iOS or web), the kind of device ("iPhone", "iPad",
   "Browser" or "Mobile browser"), when it started and when it was last used, and hashed copies of its sign-in tokens. On
   the web your account panel lists these and can sign them out.
 - **Push token.** If you allow notifications on iPhone or iPad, we store the push token Apple gives your device, linked to
   your account and that sign-in. It is used only to send your notifications through Apple's push service.
 - **Your games.** The games you play online, their moves and their chat are kept on the server so you can carry on from any
-  device. Other players in a game see your name and handle (filtered, see "Names"), your messages and your account's id
-  number. Chat keeps the newest 400 messages of each game. Other powers' research is not sent to your device until the
+  device. Other players in a game see your name and handle (filtered, see "Names") and your messages. They don't see your
+  account's id: each player gets a different reference for you instead, which the server makes from your id and theirs
+  and which can't be turned back into it (the same goes for friends lists, handle search and the blocked list). Chat keeps the newest 400 messages of each game. Other powers' research is not sent to your device until the
   rules reveal it.
+- **Removed messages.** A moderator can remove a single chat message. Everyone then sees "[message removed by a
+  moderator]" in its place, on their next refresh of the game, and a chat notification for it that has not gone out yet
+  is not sent. We keep the original text, the sender's power, the channel and the time, apart from the game, so the
+  removal can be appealed and undone. We also record each removal and restore: the game and message number, a reason
+  category, the report it followed, the time and the moderator's name (never the message text). The original stays until
+  it is restored, or the game is deleted. A purge that would drop originals 90 days after the removal exists in the
+  server but is **off: it is not active and that period is not approved.** A device that is offline when a message is
+  removed keeps showing the old text until it reconnects and its unsent moves are answered.
 - **Notifications.** Turn and end-of-war notifications and emails contain the game's name, the round, the power whose turn
   it is or the winner (and how the war ended), and a link; turn emails also give the deadline, a reminder before it and a
   note if your turn was passed. Other players' names and game names in notifications are filtered as described under
@@ -42,25 +60,36 @@ and which outside services handle it.
   a friend request to or from you, see whether you are online; that is worked out live and not stored. A game you create
   is invite only unless you switch Public on. If you open or join a public game, anyone signed in sees it under Open
   games: the game's name and settings, and the handles of its host and of the players who have joined (filtered, see
-  "Names"). Blocks are checked against the game's host: players who blocked the host, or whom the host blocked, don't see
-  the game, but a block between you and another player who joined doesn't hide it, so they can still see your handle
-  there and join. Find a game
+  "Names"). A game with anyone in it on either side of a block with you (its host, or any player who has joined, whoever
+  blocked whom) is not shown to you, is not offered to you by Find a game, and can't be joined by you, by its id or its
+  invite code; the answer is the same as for a game that is full, so it doesn't say who blocked whom. Find a game
   always uses public games: it seats you in one that is waiting or opens one with you as host, so your game and your
   handle appear under Open games in the same way, as the app tells you next to the Find a game button. A game leaves
   Open games when it starts, when every seat is taken, or when its time for joining runs out (24 hours after it was
   opened); after that only players with its invite code or an invitation can join it. A public game that was started with
-  sides held by the CPU can also be joined, taking over a CPU side, by anyone who already has its game id.
+  sides held by the CPU can also be joined, taking over a CPU side, by anyone who already has its game id (a random id
+  that is never listed), except across a block as above.
 - **Friends and blocks.** Who you are friends with, friend requests, game invitations, and the players you have blocked.
-  Blocking someone hides their chat from you on every device, ends any friendship, and stops them finding you by handle,
-  sending you friend requests or joining games you host (and you theirs). One exception: a game set up the older way,
-  with one seat per power, can still be joined with its invite code across a block.
-- **Reports.** If you report a chat message, we store the message, who sent it, the game, your reason and the time, and
-  email the report (its number, your handle, the sender's handle, the game's name and id, the message and your reason) to
+  Blocking someone (from a chat message, or as the host of a game in Open games or a lobby, on iPhone, iPad or the web)
+  hides their chat from you on every device, ends any friendship, stops either of you finding the other by handle or
+  sending friend requests or invitations, and keeps either of you from joining a game the other is in, or taking over a
+  CPU side in one (see "Finding players"), including games set up the older way with one seat per power. It doesn't hide your chat from them,
+  and a game you are both already playing carries on. If you block someone who is already in a lobby with you, nobody is
+  told: you can leave it at no cost, and if you are the host you can remove them, in which case they are told only that
+  they were removed from the lobby. Your blocked players are listed under Blocked players in Account, where you can
+  unblock them.
+- **Reports.** You can report a chat message once. If you do, we store the message, who sent it, the game, your reason
+  and the time, and email the report (its number, your handle, the sender's handle, the game's name and id, the message and your reason) to
   moderation@irontide1942.com. We also record whether we acted on or dismissed it, with an optional note. You can also block the player. With each report we also keep whether that email was sent:
   when it was sent, how many times sending was tried, and the last failure as a status only (such as "provider status
   503"), never the message or an address. If sending fails, the server tries again a few times over about two hours and
   then stops and flags it for us to look at. If email delivery isn't set up, the report email is kept in the server's email table, the report is
-  marked as not emailed, and it is sent once delivery is set up.
+  marked as not emailed, and it is sent once delivery is set up. In Open games and a lobby you can also report a game:
+  its host's name, its name, or something else about it, with an optional note. We store and email that report the same
+  way (your handle, the host's name and handle or the game's name as they were reported, the game's name and id, the
+  kind of report and your note). You can report each game, or each host's name, once, and send up to 10 such reports an
+  hour. A report hides or changes nothing by itself; a moderator decides, and the reported player is never told who
+  reported them.
 - **Suspensions.** If a player breaks the community rules we may suspend their account. A suspension stores the account id,
   the handle at the time, a reason category (harassment, hate, spam, cheating or other), an optional note from us, when it
   was made, when it ends (if it has an end date) or was lifted, and the report it followed, if any. So that a suspended player can't sign straight back in with a new account, it also stores a one-way
@@ -68,7 +97,10 @@ and which outside services handle it.
   hashes can be matched against a new sign-in but can't be read back as the id or address; someone who already knows an
   address could check whether it is suspended. While suspended, signing in is refused, every device is signed out, and
   lobbies they host are cancelled and in games being played the CPU takes over their side. Suspensions are made and
-  lifted by us directly on the server; there is no in-app moderator role.
+  lifted by us directly on the server; there is no in-app moderator role. A suspended player can delete their account
+  from the sign-in screen (see "Deleting your data"). To stop the same Apple or Google confirmation being used twice for
+  that, the server keeps a one-way hash (SHA-256) of each one used, never the confirmation itself, until the confirmation
+  expires, and then deletes it.
 - **Sign in with Apple token.** Apple asks apps that offer Sign in with Apple to cancel ("revoke") that sign-in when you
   delete your account. When you sign in with Apple, the app also passes the server a one-time code from Apple. **This is
   not switched on yet:** until we set up a Sign in with Apple key on the server, the code is ignored and nothing is
@@ -144,7 +176,8 @@ data has no expiry date, and it is not removed when you delete your account.
   or when you delete your account. A sign-in stops working after 60 days without use, but its record is kept until one of
   those happens.
 - Push tokens: removed when you sign out on that device (or that sign-in is removed), when Apple says the token no longer
-  works, or when you delete your account. Notifications keep going to a device whose sign-in has expired until then.
+  works, or when you delete your account. Nothing is sent to a device whose sign-in has expired; its token is kept until
+  one of those happens, and notifications start again if you sign in on that device.
 - Emailed sign-in codes: a code works for 10 minutes and 5 tries. We keep the address and a hashed copy of the latest code
   until you use it, until a new code replaces it, or until the account whose email is that address is deleted; codes for
   addresses with no account have no deletion step.
@@ -152,7 +185,12 @@ data has no expiry date, and it is not removed when you delete your account.
   below).
 - Suspensions: kept after they end or are lifted, as a record of past moderation. If the suspended account is deleted,
   the suspension stays without the account id, handle or note, keeping the category, the dates, the report number and
-  the hashed sign-in ids, so the suspension still applies to those ids until it ends or is lifted. These have no deletion step.
+  the hashed sign-in ids, so the suspension still applies to those ids until it ends or is lifted. These have no deletion
+  step. A purge that would delete suspensions 90 days after they end or are lifted (with their hashed sign-in ids) exists
+  in the server but is **off: it is not active and that period is not approved.**
+- Removed chat messages: the original is kept until the message is restored or the game is deleted; the records of
+  removals and restores, and of neutral names from a moderator, have no deletion step (see "Removed messages" and
+  "Neutral names from a moderator"). The 90-day purge of originals is **not active and not approved.**
 - Sign in with Apple token (once switched on): until you delete your account, when it is revoked and deleted. If Apple
   can't be reached at that moment, your account is still deleted and the encrypted token is kept, without any link to
   you, only so the server can retry the revocation. It is deleted once Apple confirms, or after about two hours of
@@ -186,7 +224,10 @@ Some things stay:
   account.
 - Emails already sent (turn emails, invitations, and report emails to the moderator) stay in the recipients' mailboxes.
 - Gameplay data stays under its random id, with no account left to connect it to.
-- If your account was suspended, the suspension and the hashed sign-in ids stay (see "How long we keep things").
+- If your account was suspended, the suspension and the hashed sign-in ids stay (see "How long we keep things"); the
+  moderator's note on it is deleted.
+- Records of neutral names a moderator gave your account, and of removed messages you sent (the original text is kept
+  with the game), stay as described above.
 - Backups keep the deleted data until they expire, for up to 89 days.
 
 A suspended player can't sign in, so instead of Account > Delete account the sign-in screen shows the suspension with
@@ -196,7 +237,8 @@ the same way, and the screen confirms it. Deleting the account doesn't lift the 
 that way (for example you no longer have that mailbox), you can email support@irontide1942.com.
 
 Deleting the app removes the games, settings and profile it stored on your device. On iPhone and iPad your sign-in is
-kept in the Keychain, which iOS can keep after the app is deleted; sign out first to remove it.
+kept in the Keychain, which iOS can keep after the app is deleted; the first time the app is opened after it is
+installed again, it deletes that sign-in, so you sign in afresh. (Updating the app keeps your sign-in.)
 
 ## Services we use
 
@@ -223,7 +265,12 @@ sign-in is offered, and Apple's sign-in script from Apple when you choose Sign i
 
 Solo games, settings and your profile (your finished wars and the war reports of your last five) are stored on your device.
 A war report leaves your device only if you choose Share and pick where it goes. Your sign-in is kept in the iPhone or iPad
-Keychain, or in your browser's storage on the web.
+Keychain, or in your browser's storage on the web. The app also notes on the device, under your account id, which version
+of the community rules it has shown you, so the one-time notice about them isn't shown again; nothing is sent to us when
+you close it. On the web, moves in an online game that haven't reached the server yet are kept in that browser tab
+(the moves and their request numbers, never your sign-in) so they can be sent after a reload; they are forgotten once the
+server has them, when you sign out or another account signs in, when the game ends or you leave it, after 24 hours, or
+past 60 moves.
 
 ## TestFlight
 
@@ -258,3 +305,14 @@ This policy is published at https://irontide1942.com/privacy.
   Keychain. Corrects what notifications and report emails contain (the report email no longer includes the sender's
   power) and when sign-in codes, sign-ins and push tokens are removed. Suspensions keep a reason category and an optional note instead of free text,
   and suspended players can delete their account from the sign-in screen.
+- 2026-12-19 (0.3.0 candidate 2): Blocks now apply to everyone in a game, not only its host, in Open games, Find a game
+  and every way of joining (including games set up with one seat per power), with no hint of who blocked whom; a host
+  can remove a player they blocked from a lobby. Other players no longer receive your account's id (each gets its own
+  reference for you). No notifications go to a device whose sign-in has expired. On iPhone and iPad a reinstall no
+  longer keeps you signed in from the Keychain. Adds: removing a single chat message and what we keep for an appeal;
+  neutral names from a moderator and the records kept; reports about a game or its host, one per target and 10 an hour;
+  one report per chat message; Report and Block on the web and the Blocked players list in Account; suspensions keep a
+  category and an optional note (deleted with the account); deletion from the sign-in screen for suspended players and
+  the hashed one-use confirmations; the name appeal email; the community-rules notice and unsent web moves kept on the
+  device. Says that the proposed 90-day purges of ended suspensions and of removed messages' originals are not active
+  and not approved.
