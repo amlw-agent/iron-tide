@@ -292,11 +292,16 @@ struct SoloShareDialog: View {
                         HStack(spacing: 10) { buttons(label) }
                         VStack(spacing: 10) { buttons(label) }
                     }
-                    DisclosureGroup("Details", isExpanded: $details) {
+                    // the native disclosure (its chevron turns, VoiceOver hears expanded / collapsed), with a 44 pt row,
+                    // a Show / Hide label and the details at 12.9:1 (paper token; web: .soloprompt-details)
+                    DisclosureGroup(isExpanded: $details) {
                         Text(general ? SoloShareText.body + " Your answer also applies to this war." : SoloShareText.warBody)
-                            .font(.body).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                            .font(.body).foregroundStyle(Theme.paper).lineSpacing(5).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                    } label: {
+                        Text(details ? "Hide details" : "Show details").font(.body.weight(.semibold)).foregroundStyle(Theme.text)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
                     }
-                    .font(.body).foregroundStyle(Theme.text).tint(Theme.text)
+                    .tint(Theme.brass)
                     Link("Privacy policy", destination: SoloShareText.privacy).font(.body).foregroundStyle(Theme.dim)
                     // a hardware keyboard's Escape closes it without an answer
                     Button("Not now", action: sharing.notNow).keyboardShortcut(.cancelAction).frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
