@@ -186,3 +186,43 @@ describe("the request log", () => {
     } finally { await logged.close(); }
   });
 });
+
+describe("[0.3.0 candidate 2] no push after the sign-in on that device has ended", () => {
+  const tokenOf = (n: number) => n.toString(16).padStart(2, "0").repeat(32);
+  const sentTo = async (userId: string) => { sent.length = 0; await pushUser(userId, { kind: "friends", title: "t", body: "b" }); return sent.map((x) => x.token); };
+  it("skips a device whose session has expired, keeps its token, and resumes once the player signs in there again", async () => {
+    const dee = await signIn(app, "dee@push.dev", "Dee");
+    await call("POST", "/me/devices", dee.accessToken, { token: tokenOf(0xd1) });
+    expect(await sentTo(dee.user.id)).toEqual([tokenOf(0xd1)]);
+    await pool.query("update sessions set access_expires_at = now() - interval '1 minute', refresh_expires_at = now() - interval '1 minute' where user_id = $1", [dee.user.id]);
+    expect(await sentTo(dee.user.id)).toEqual([]); // expired: nothing sent
+    expect((await pool.query("select count(*)::int n from devices where token = $1", [tokenOf(0xd1)])).rows[0].n).toBe(1); // kept
+    const again = await signIn(app, "dee@push.dev");
+    await call("POST", "/me/devices", again.accessToken, { token: tokenOf(0xd1) }); // the app registers on every sign-in
+    expect(await sentTo(dee.user.id)).toEqual([tokenOf(0xd1)]);
+  });
+  it("sends only to the devices that are still signed in when the player has several", async () => {
+    const eve = await signIn(app, "eve@push.dev", "Eve");
+    const phone = await signIn(app, "eve@push.dev");
+    await call("POST", "/me/devices", eve.accessToken, { token: tokenOf(0xe1) });
+    await call("POST", "/me/devices", phone.accessToken, { token: tokenOf(0xe2) });
+    expect((await sentTo(eve.user.id)).sort()).toEqual([tokenOf(0xe1), tokenOf(0xe2)].sort());
+    await pool.query("update sessions set refresh_expires_at = now() - interval '1 second' where id = (select session_id from devices where token = $1)", [tokenOf(0xe1)]);
+    expect(await sentTo(eve.user.id)).toEqual([tokenOf(0xe2)]);
+  });
+  it("sign-out, a ban and account deletion end the session, so nothing goes to that device", async () => {
+    const fay = await signIn(app, "fay@push.dev", "Fay");
+    await call("POST", "/me/devices", fay.accessToken, { token: tokenOf(0xf1) });
+    await call("POST", "/auth/logout", fay.accessToken, { refreshToken: fay.refreshToken });
+    expect(await sentTo(fay.user.id)).toEqual([]);
+    const gil = await signIn(app, "gil@push.dev", "Gil");
+    await call("POST", "/me/devices", gil.accessToken, { token: tokenOf(0xa1) });
+    const { banUser } = await import("./moderation");
+    await banUser(gil.user.id, "spam");
+    expect(await sentTo(gil.user.id)).toEqual([]);
+    const hal = await signIn(app, "hal@push.dev", "Hal");
+    await call("POST", "/me/devices", hal.accessToken, { token: tokenOf(0xb1) });
+    await call("DELETE", "/me", hal.accessToken);
+    expect(await sentTo(hal.user.id)).toEqual([]);
+  });
+});

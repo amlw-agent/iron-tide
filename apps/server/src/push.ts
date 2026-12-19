@@ -62,10 +62,17 @@ export function pushLater(work: Promise<unknown>) {
 /** Test hook: resolves once every push started with pushLater has finished. */
 export async function pushesSettled() { while (inFlight.size) await Promise.all([...inFlight]); }
 
-/** Sends to every device the player is signed in on. A token Apple says is dead is forgotten. */
+/**
+ * Sends to every device the player is signed in on: only devices whose own sign-in (session) can still be used, so a
+ * device whose sign-in has expired gets nothing until the player signs in there again (which registers it afresh).
+ * Signing out, a ban and account deletion remove the session, and its device goes with it (devices.session_id cascade).
+ * An expired session's token is kept, not deleted (no retention change). A token Apple says is dead is forgotten.
+ */
 export async function pushUser(userId: string, p: Push) {
   if (!pushEnabled()) return;
-  const { rows } = await pool.query("select token, env from devices where user_id = $1", [userId]);
+  const { rows } = await pool.query(
+    `select d.token, d.env from devices d join sessions s on s.id = d.session_id and s.user_id = d.user_id
+      where d.user_id = $1 and s.refresh_expires_at > now()`, [userId]);
   for (const d of rows) {
     const payload = { aps: { alert: { title: p.title, body: p.body }, sound: "default", "thread-id": p.game ?? p.kind }, kind: p.kind, ...(p.game ? { game: p.game } : {}) };
     const status = await sendOne(d.env === "sandbox" ? "sandbox" : "production", d.token, payload).catch(() => 0);
