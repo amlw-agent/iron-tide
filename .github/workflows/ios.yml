@@ -1,0 +1,32 @@
+# Builds the iOS app and runs its tests on GitHub's macOS runners (free for this public repo), the same check as
+# scripts/ci-ios.sh on the Mac. No signing and no paid art: the Licensed folder is a folder reference and may be empty.
+name: iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: ["ios/**"]
+  pull_request:
+    paths: ["apps/ios/**", "packages/**", "scripts/ci-ios.sh", ".github/workflows/ios.yml"]
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode and simulators
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes | grep -i ios || true
+      - name: Generate the project
+        run: brew install xcodegen && cd apps/ios && xcodegen
+      - name: Build and test on iPhone and iPad simulators
+        run: scripts/ci-ios.sh
+      - name: Logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ci
+          path: |
+            build/*.log
+            screenshots/ios
+          if-no-files-found: ignore
