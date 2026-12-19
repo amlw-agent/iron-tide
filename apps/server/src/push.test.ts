@@ -153,3 +153,36 @@ describe("chat push", () => {
     expect(p!.aps.alert.body.endsWith("…")).toBe(true);
   });
 });
+
+describe("the request log", () => {
+  it("never records a push token or another player's account id from the path", async () => {
+    const lines: string[] = [];
+    const logged = await buildApp({ logStream: { write: (l: string) => { lines.push(l); } } });
+    await logged.ready();
+    const send = caller(logged);
+    try {
+      const cy = await signIn(logged, "cy@log.dev"), dee = await signIn(logged, "dee@log.dev");
+      const token = "c0ffee".repeat(8), other = "beef".repeat(10);
+      await send("POST", "/me/devices", cy.accessToken, { token, env: "sandbox" });
+      await send("POST", "/me/devices", cy.accessToken, { token: other, env: "sandbox" });
+      // the old path form, still used by installed builds, and the new body form both work
+      expect((await send("DELETE", `/me/devices/${token}`, cy.accessToken)).status).toBe(200);
+      expect((await send("DELETE", `/api/me/devices/${token}`, cy.accessToken)).status).toBe(200);
+      expect((await send("DELETE", "/me/devices", cy.accessToken, { token: other })).status).toBe(200);
+      expect((await pool.query("select count(*)::int as n from devices where token in ($1, $2)", [token, other])).rows[0].n).toBe(0);
+      await send("DELETE", `/friends/${dee.user.id}`, cy.accessToken);
+      await send("POST", `/friends/${dee.user.id}/accept`, cy.accessToken);
+      await send("DELETE", `/blocks/${dee.user.id}`, cy.accessToken);
+      await send("GET", `/users/search?handle=${dee.user.handle}`, cy.accessToken);
+      const urls = lines.map((l) => JSON.parse(l)).filter((e) => e.req).map((e) => e.req.url);
+      expect(urls).toContain("/me/devices/:token");
+      expect(urls.filter((u) => u === "/me/devices/:token")).toHaveLength(2); // the /api form is logged after the rewrite
+      expect(urls).toContain("/me/devices");
+      expect(urls).toContain("/friends/:id");
+      expect(urls).toContain("/friends/:id/accept");
+      expect(urls).toContain("/blocks/:id");
+      const all = lines.join("\n");
+      for (const secret of [token, other, dee.user.id, dee.user.handle, "dee@log.dev", "cy@log.dev"]) expect(all).not.toContain(secret);
+    } finally { await logged.close(); }
+  });
+});

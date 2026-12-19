@@ -5,7 +5,10 @@ import { LOCK, exclusively, migrate, pool } from "./db";
 import { passOverdue, registerRoutes, warnSoon } from "./games";
 import { registerAccountRoutes } from "./accounts";
 import { registerRealtime } from "./realtime";
-import { registerSafetyRoutes } from "./safety";
+import { registerSafetyRoutes, retryReportNotifications } from "./safety";
+import { retryAppleRevocations } from "./apple";
+import { safeError } from "./background";
+import { logPath } from "./logpath";
 import { registerLobbyRoutes } from "./lobby";
 import { registerAnalyticsRoutes } from "./analytics";
 import { registerPushRoutes } from "./push";
@@ -21,19 +24,20 @@ function corsOrigins(): true | string[] {
   return list.length ? list : true;
 }
 
-export async function buildApp() {
+/** `logStream` (tests) turns the request log on and sends it there. */
+export async function buildApp(opts: { logStream?: { write(line: string): void } } = {}) {
+  const serializers = {
+    req: (req: { method: string; url: string }) => ({ method: req.method, url: logPath(req.url) }),
+    res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+  };
   const app = Fastify({
     // The web app calls the API under /api (same origin as the page); the routes themselves live at the root.
     rewriteUrl: (req) => { const u = req.url ?? "/"; return u === "/api" || u.startsWith("/api/") || u.startsWith("/api?") ? u.slice(4) || "/" : u; },
     // Behind Railway's proxy: take the client address from X-Forwarded-For, used only in memory for rate limits.
     trustProxy: true,
-    logger: process.env.NODE_ENV === "test" ? false : {
-      // Never log IPs, user agents, auth headers or query strings: method, path and status only.
-      serializers: {
-        req: (req) => ({ method: req.method, url: req.url.split("?")[0] }),
-        res: (res) => ({ statusCode: res.statusCode }),
-      },
-    },
+    // Never log IPs, user agents, auth headers or query strings: method, path (push tokens and account ids redacted,
+    // see logpath.ts) and status only.
+    logger: opts.logStream ? { serializers, stream: opts.logStream } : process.env.NODE_ENV === "test" ? false : { serializers },
   });
   await app.register(cors, { origin: corsOrigins() });
   await app.register(rateLimit, {
@@ -76,11 +80,25 @@ async function main() {
     await pool.end();
     return;
   }
+  if (cmd === "moderation") {
+    // Operator commands (railway run / railway ssh only: there are no HTTP routes for moderation).
+    const { runModeration } = await import("./moderation");
+    const code = await runModeration(process.argv.slice(3));
+    await pool.end();
+    process.exit(code);
+  }
   await migrate(console.log);
   const app = await buildApp();
   // Every instance ticks, but only the one holding the advisory lock does the work.
   const tick = async () => {
-    try { await exclusively(LOCK.timers, async () => { await passOverdue(); await warnSoon(); }); }
+    try {
+      await exclusively(LOCK.timers, async () => {
+        await passOverdue(); await warnSoon();
+        // Retries with backoff: moderator emails about chat reports, Sign in with Apple revocations still owed.
+        await retryReportNotifications().catch((e) => app.log.error(`report notify retry failed: ${safeError(e)}`));
+        await retryAppleRevocations().catch((e) => app.log.error(`apple revoke retry failed: ${safeError(e)}`));
+      });
+    }
     catch (e) { app.log.error(e); }
   };
   const timer = setInterval(tick, 15_000);
