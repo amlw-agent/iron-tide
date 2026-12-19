@@ -10,6 +10,18 @@ private func hoursText(_ h: Double) -> String {
 }
 
 struct OnlineLobbyView: View {
+    /// Said under Find a game before it is pressed (and as its VoiceOver hint): matchmaking always uses public games.
+    /// Web: findDisclosure in FindGame.tsx; docs/PRIVACY.md, "Finding players".
+    static func findDisclosure(handle: String?) -> String {
+        let who = handle.map { " (@\($0))" } ?? ""
+        return "Your game and your handle\(who) will appear in Open games, where any signed-in player can see and join it. "
+            + "To play only with people you invite, use Create game with Public game off instead."
+    }
+    /// Under the Public game switch (web: visibilityNote).
+    static func visibilityNote(_ isPublic: Bool) -> String {
+        isPublic ? "Public: listed in Open games with your handle, where any signed-in player can see and join it."
+                 : "Invite only: only players you invite or give the code to can join. Switch Public game on to list it in Open games."
+    }
     let store: GameStore
     let done: () -> Void
     @State private var name = ""
@@ -38,8 +50,9 @@ struct OnlineLobbyView: View {
                         ForEach(turnChoices, id: \.self) { Text(hoursText($0)).tag($0) }
                     }
                     Toggle("Public game", isOn: $isPublic).tint(Theme.brass)
+                        .accessibilityHint(Self.visibilityNote(isPublic))
                 } header: { Text("Game") } footer: {
-                    Text((isPublic ? "Anyone can find a public game under Open games and join it. " : "Only players you invite or give the code to can join. ")
+                    Text(Self.visibilityNote(isPublic) + " "
                          + "When a player's time runs out, their turn passes automatically. Everyone gets a notification when it's their turn.")
                 }
                 if !service.friends.isEmpty {
@@ -72,8 +85,9 @@ struct OnlineLobbyView: View {
                         done()
                     }.buttonStyle(.brassProminent)
                     Button("Find a game with \(players) players") { service.find(players: players); done() }.buttonStyle(.brass)
+                        .accessibilityHint(Self.findDisclosure(handle: service.account.map { $0.handleShown ?? $0.handle }))
                 } footer: {
-                    Text("Find a game puts you in an open game of that size, or opens one that other players can find.")
+                    Text(Self.findDisclosure(handle: service.account.map { $0.handleShown ?? $0.handle }))
                 }
                 openGamesSection
                 Section("Join with a code") {
@@ -98,6 +112,24 @@ extension OnlineLobbyView {
     /// Open games: public lobbies other players opened, each side with a Join button while it's free.
     @ViewBuilder var openGamesSection: some View {
         Section {
+            if let until = service.openThrottledUntil {
+                // Text, not colour: the countdown, the stale list, and a Retry VoiceOver can reach. Nothing moves focus.
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let left = max(1, Int(until.timeIntervalSince(ctx.date).rounded(.up)))
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(OpenGamesThrottle.retryingIn(left)).font(.footnote.weight(.semibold))
+                            Spacer()
+                            Button("Retry") { service.loadOpenLobbies() }
+                                .accessibilityHint("Open games will update by itself in \(left) seconds.")
+                        }
+                        Text("Not up to date. " + (service.openLobbiesUpdated.map { "Showing the list from \($0.formatted(date: .omitted, time: .shortened))." } ?? "The list couldn't be loaded yet."))
+                            .font(.footnote).foregroundStyle(Theme.dim)
+                    }
+                }
+            } else if let notice = service.openLobbiesNotice {
+                Text(notice).font(.footnote).foregroundStyle(Theme.brass)
+            }
             if let lobbies = service.openLobbies {
                 if lobbies.isEmpty {
                     Text("No open games right now. Use Find a game, or create a public game.").font(.footnote).foregroundStyle(Theme.dim)
@@ -122,7 +154,7 @@ extension OnlineLobbyView {
                     }.padding(.vertical, 4)
                 }
             } else if service.signedIn {
-                Text("Loading…").font(.footnote).foregroundStyle(Theme.dim)
+                if service.openLobbiesNotice == nil { Text("Loading…").font(.footnote).foregroundStyle(Theme.dim) }
             } else {
                 Text("Sign in to see public games waiting for players.").font(.footnote).foregroundStyle(Theme.dim)
             }
@@ -136,6 +168,8 @@ extension OnlineLobbyView {
 
 /// The pre-game lobby: each side and who holds it, invitations, the invite code, and the host's Start now.
 struct ServerLobbyView: View {
+    /// Shown to the host of a public lobby whose time for joining ran out (web: LISTING_EXPIRED in Online.tsx).
+    static let listingExpired = "This lobby is no longer listed publicly (open for joining expired). Players with the invite code or an invitation can still join, and you can start now."
     let store: GameStore
     let game: ServerGame
     @State private var confirmStart = false
@@ -169,8 +203,11 @@ struct ServerLobbyView: View {
                         }
                     }
                 } header: { Text("\(game.name) · \(hoursText(game.config.turnHours)) per turn · \(game.config.public == true ? "Public" : "Invite only")") } footer: {
-                    Text(isHost ? "The game starts by itself when every side has a player. Start now gives empty sides to the CPU; a player who joins later takes over."
-                                : "The game starts when every side has a player, or when the host starts it.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        if isHost && game.publicListing == "expired" { Text(Self.listingExpired).foregroundStyle(Theme.brass) }
+                        Text(isHost ? "The game starts by itself when every side has a player. Start now gives empty sides to the CPU; a player who joins later takes over."
+                                    : "The game starts when every side has a player, or when the host starts it.")
+                    }
                 }
                 if let code = game.inviteCode {
                     Section("Invite") {

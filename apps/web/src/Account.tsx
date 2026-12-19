@@ -5,7 +5,8 @@ import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
 import { SoloShareSwitch, useSoloChoice } from "./SoloSharing";
 
-export interface Me { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics?: boolean; push_team_chat?: boolean; push_global_chat?: boolean }
+/** handleShown: the handle as other players see it (the name filter stars out a flagged one); absent from older servers. */
+export interface Me { id: string; email: string | null; name: string; handle: string; handleShown?: string; avatar: string; notify: boolean; share_analytics?: boolean; push_team_chat?: boolean; push_global_chat?: boolean }
 interface AuthConfig { email: boolean; apple: { serviceId: string } | null; google: { clientId: string } | null }
 type SignInResult = SignedIn & { user: Me; created: boolean };
 

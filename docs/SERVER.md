@@ -8,7 +8,7 @@ Plan: "Iron Tide online: move from Game Center to our own server" (2026-12-19).
     podman run -d --name iron-tide-pg -p 5432:5432 -e POSTGRES_USER=game -e POSTGRES_PASSWORD=game \
       -e POSTGRES_DB=game_dev docker.io/library/postgres:16 && podman exec iron-tide-pg createdb -U game game_test
     pnpm --filter @game/server dev      # http://localhost:3001 (the web dev server proxies /api to it)
-    pnpm --filter @game/server test     # uses game_test
+    pnpm --filter @game/server test     # uses game_test; TEST_DATABASE_URL=postgres://... points it at another database
 
 ## Schema changes
 
@@ -81,7 +81,12 @@ Manual deploy of the working tree:
   `/friends/:id`, `/blocks/:id`. Game, invite, session and report ids are kept.
 - Without a mail provider, mail is recorded in the `outbox` table and the log says only `[mail:outbox] recorded #<id>
   (<category>)`: never the address, subject (it can hold a sign-in code) or body.
-- The client IP is used in memory for rate limiting and never stored by our code.
+- The client IP is used in memory for rate limiting and never stored by our code. It is the right-most X-Forwarded-For entry,
+  the one Railway's edge appends (`trustRailwayEdge` in `index.ts`: only the connected peer is trusted). The edge keeps
+  whatever the client sent before its own entry, so trusting every hop would let a client choose its address and dodge
+  every per-address limit, sign-in included. Railway publishes no address range for the edge, so the trust is by
+  position. If Railway ever adds a second proxy that appends to X-Forwarded-For, every request would appear to come
+  from that proxy and share one bucket: check the limits after any Railway networking change.
 - Railway's edge, outside our code, records every request in the project's HTTP logs (`railway logs --http`): client
   IP, user agent, host, method, path, status, timings, byte counts, edge region and request id. Treat its `path` as if
   it includes the query string. So no route may put a token, an email address or another secret in the path or query:
@@ -222,8 +227,29 @@ route, and runs only where Railway access already exists.
 - Open games: `GET /lobbies/open?players=` lists public lobbies (`public: true`) with a free group, newest first, never
   your own or across a block, each with its groups (label, powers, open, the player's handle). Both apps show it as
   Open games and join a side with `POST /lobbies/join {gameId, group}`. Private lobbies are only joined by code or invite.
+  At most 50 lobbies, newest first (no paging). It has its own rate limits in place of the global one: 60 requests a
+  minute per signed-in player (`OPEN_LOBBIES_RATE_LIMIT_PER_MIN`; the key is the account behind a valid access token,
+  found with a read-only lookup, else the address), plus a looser 300 a minute per address
+  (`OPEN_LOBBIES_RATE_LIMIT_PER_IP_PER_MIN`), so many players behind one address (school wifi, CGNAT) don't throttle
+  each other. A 429 carries Retry-After and "Too many requests. Try again in a moment.". The apps stay well under it:
+  web polls every 20 s per visible tab (none while hidden; Refresh at most every 2 s), iOS loads only when the screen
+  opens or on pull/Refresh. One account on three tabs and two iPhones is about 15 a minute, 45 with Refresh clicked
+  nonstop. After a 429 both apps keep the last list marked "Not up to date", announce the pause once (web: a polite
+  live region; iOS: a VoiceOver announcement), show "Updating paused — retrying in N s" and a Retry button, send
+  nothing until Retry-After has passed, then load once by themselves (web `openPoll.ts` and `OpenGamesStatus.tsx`,
+  checked in a browser by `scripts/a11y-open-games.mjs`; iOS `OpenGamesThrottle`). Cost: about 20 ms per call on a test database with 20,000 public lobbies (18,000 expired),
+  through the `games_public_lobby_idx` partial index plus primary-key lookups on seats and blocks.
 - Find a game: `POST /matchmaking {players}` joins the oldest public lobby of that size with a free seat (never your
   own, never across a block), or opens a new public lobby with a random side for you.
+- Join window (`src/listing.ts`): a public lobby is offered to strangers (Open games, Find a game, joining by `gameId`)
+  only while `now < games.created_at + config.joinHours` hours. `joinHours` is set at creation (1 to 168, default 24;
+  neither app sends it, so every lobby so far has 24); a row without it counts as 24. At exactly `joinHours` it has
+  expired. The check is read-only, at query time: an expired lobby is never closed, cancelled, deleted or rewritten, and
+  no migration touches existing rows. Its host still sees it, can invite and Start now, and anyone with its invite code
+  or an invitation can still join. `GET /games/:id` carries `publicListing: "listed" | "expired"` for public lobbies so
+  the host's lobby screen can say it is no longer listed. A "host last seen" rule was considered and left out: the only
+  signal, `sessions.last_used_at`, is not touched while a host waits on the live socket, and sessions are deleted on
+  sign-out, so it would hide lobbies whose hosts are still there.
 - Email sign-in is only offered (`/auth/config`) and accepted when a real mail provider is set in production.
 
 ## Gameplay analytics (`src/analytics.ts`)

@@ -11,6 +11,45 @@ final class OnlineTests: XCTestCase {
         XCTAssertNotEqual(ServerClient.makeNonce(), ServerClient.makeNonce())
     }
 
+    func testOpenGamesWaitOutRetryAfter() {
+        var t = OpenGamesThrottle()
+        let now = Date(timeIntervalSince1970: 1_000)
+        XCTAssertFalse(t.blocks(at: now))
+        XCTAssertEqual(t.throttled(retryAfter: 40, at: now), 40)
+        XCTAssertTrue(t.blocks(at: now.addingTimeInterval(39)))   // pull and Refresh send nothing meanwhile
+        XCTAssertFalse(t.blocks(at: now.addingTimeInterval(40)))  // then it loads again
+        XCTAssertEqual(t.throttled(retryAfter: nil, at: now), OpenGamesThrottle.defaultWait) // no Retry-After: a minute
+        t.cleared()
+        XCTAssertFalse(t.blocks(at: now))
+        XCTAssertEqual(ServerError(status: 429, message: ServerError.tooMany).retryAfter, nil)
+    }
+
+    func testFindAGameSaysItIsListedBeforeYouPressIt() {
+        let s = OnlineLobbyView.findDisclosure(handle: "ann_1")
+        XCTAssertEqual(s, "Your game and your handle (@ann_1) will appear in Open games, where any signed-in player can see and join it. "
+                          + "To play only with people you invite, use Create game with Public game off instead.")
+        XCTAssertFalse(OnlineLobbyView.findDisclosure(handle: nil).contains("@")) // signed out: no handle to show yet
+        XCTAssertTrue(OnlineLobbyView.visibilityNote(false).hasPrefix("Invite only"))
+        XCTAssertTrue(OnlineLobbyView.visibilityNote(true).contains("Open games"))
+    }
+
+    @MainActor func testThrottledOpenGamesTellVoiceOverOnceAndShowACountdown() {
+        let service = OnlineService()
+        var said: [String] = []
+        service.announce = { said.append($0) }
+        let now = Date(timeIntervalSince1970: 5_000)
+        service.openLobbiesThrottled(retryAfter: 20, now: now)
+        service.openLobbiesThrottled(retryAfter: 20, now: now.addingTimeInterval(1)) // still throttled: no second announcement
+        XCTAssertEqual(said, ["Too many requests. Updating is paused and will retry by itself."])
+        XCTAssertEqual(service.openLobbiesNotice, ServerError.tooMany)
+        XCTAssertEqual(service.openThrottledUntil, now.addingTimeInterval(21))
+        XCTAssertEqual(OpenGamesThrottle.retryingIn(20), "Updating paused — retrying in 20 s")
+        var t = OpenGamesThrottle()
+        _ = t.throttled(retryAfter: 20, at: now)
+        XCTAssertEqual(t.secondsLeft(at: now.addingTimeInterval(0.4)), 20)
+        XCTAssertEqual(t.secondsLeft(at: now.addingTimeInterval(25)), 0)
+    }
+
     func testServerTimesParse() {
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48.037Z"))
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48Z"))
@@ -28,6 +67,9 @@ final class OnlineTests: XCTestCase {
         XCTAssertEqual(g.config.groups?.count, 2)
         XCTAssertEqual(g.seats.first?.userName, "Ann")
         XCTAssertEqual(g.config.turnHours, 24)
+        XCTAssertNil(g.publicListing) // older servers and private lobbies send none
+        let expired = try JSONDecoder().decode(ServerGame.self, from: Data(json.replacingOccurrences(of: "\"state\":null", with: "\"state\":null,\"publicListing\":\"expired\"").utf8))
+        XCTAssertEqual(expired.publicListing, "expired")
     }
 
     func testOpenLobbiesDecodeFromTheServer() throws {

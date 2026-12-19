@@ -9,6 +9,7 @@ import { blockedBy } from "./safety";
 import { pushEnabled, pushLater, pushUser } from "./push";
 import { analyticsAction, analyticsBotTurn, analyticsFinish, analyticsStart, analyticsUndo } from "./analytics";
 import { mailer } from "./mailer";
+import { joinOpen } from "./listing";
 
 const NO_UNDO = new Set(["fight", "retreat", "submerge", "raid", "research", "policy"]);
 /** Actions that move the game to its next phase (research also leaves the research phase). */
@@ -37,6 +38,7 @@ export interface GameRow {
   /** groups: the powers each player plays (engine buildGroups), host first; absent in per-power games. */
   config: { seed: number; toggles: Record<string, boolean | number>; turnHours: number; players?: number; groups?: PowerId[][]; public?: boolean; joinHours?: number };
   state: GameState | null; version: number; history: GameState[]; turn_deadline: Date | null; warned: boolean; winner: string | null;
+  created_at?: Date;
 }
 export interface SeatRow {
   power: PowerId; kind: "open" | "human" | "bot"; user_id: string | null; name: string | null; email: string | null; notify: boolean | null; cpu_fill?: boolean; handle?: string | null;
@@ -95,6 +97,8 @@ function view(g: GameRow, seats: SeatRow[], me: User, blocked: Set<string> = new
     seats: seats.map((s) => ({ power: s.power, kind: s.kind, userName: s.name, handle: s.handle ?? null, userId: s.user_id, cpuFill: !!s.cpu_fill })),
     state: muteChat(filterChat(viewerState(g.state, mine), mine), muted),
     canUndo: g.history.length > 0,
+    // A public lobby is listed under Open games (and offered by Find a game) only while it is open for joining.
+    publicListing: g.status === "lobby" && g.config.public ? (joinOpen(g) ? "listed" : "expired") : undefined,
   };
 }
 

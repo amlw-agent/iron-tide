@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { POWERS, RULES, groupLabels, type PowerId } from "@game/engine";
 import { api, ApiError, getToken, setTokens } from "./api";
 import { AccountPanel, AVATARS, SignIn, type Me } from "./Account";
 import { FriendsPanel, useFriends, type Friend } from "./Friends";
 import { watchUser } from "./live";
+import { startPoll, type Poller } from "./openPoll";
+import { FindGame, VisibilityNote, shownHandle } from "./FindGame";
+import { OpenGamesStatus } from "./OpenGamesStatus";
 import { useRemoteGame, type GameView } from "./remote";
 import { Game, App as LocalApp } from "./App";
 import { powerColor } from "./MapView";
@@ -34,7 +37,6 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
   const [err, setErr] = useState("");
   const [creating, setCreating] = useState(false);
   const [account, setAccount] = useState(false);
-  const [findN, setFindN] = useState(2);
   const friendData = useFriends();
   const load = () => api<{ games: Summary[] }>("GET", "/games").then((r) => setGames(r.games)).catch((e) => setErr(e.message)).finally(() => setLoaded(true));
   useEffect(() => { void load(); const stop = watchUser(() => void load()); const t = setInterval(load, 30000); return () => { stop(); clearInterval(t); }; }, []);
@@ -55,9 +57,7 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
     <div className="row"><button className="primary" onClick={() => setCreating(true)}>New online game</button><button onClick={local}>Play locally</button></div>
     {account && <AccountPanel me={me} setMe={setMe} onClose={() => setAccount(false)} />}
     {creating && <CreateGame friends={friendData.friends} onClose={() => setCreating(false)} onCreated={open} />}
-    <div className="row"><span className="note">Find a game with other players:</span>
-      <select value={findN} onChange={(e) => setFindN(Number(e.target.value))}>{[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} players</option>)}</select>
-      <button onClick={async () => { setErr(""); try { const r = await api<{ id: string }>("POST", "/matchmaking", { players: findN }); open(r.id); } catch (e: any) { setErr(e.message); } }}>Find a game</button></div>
+    <FindGame handle={shownHandle(me)} onFind={async (players) => { setErr(""); try { const r = await api<{ id: string }>("POST", "/matchmaking", { players }); open(r.id); } catch (e: any) { setErr(e.message); } }} />
     <OpenLobbies open={open} />
     <h3 className="sect">Your games</h3>
     {!loaded && !games.length && <p className="note loading" role="status"><span className="spin" aria-hidden />Loading your games…</p>}
@@ -99,7 +99,8 @@ function CreateGame({ friends, onClose, onCreated }: { friends: Friend[]; onClos
     <label>Time per turn <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
       <option value={0.25}>15 minutes (blitz)</option><option value={1}>1 hour</option><option value={12}>12 hours</option><option value={24}>24 hours</option><option value={48}>48 hours</option><option value={72}>3 days</option></select></label>
     <label className="chk"><input type="checkbox" checked={research} onChange={(e) => setResearch(e.target.checked)} /> Research breakthroughs</label>
-    <label className="chk"><input type="checkbox" checked={isPublic} onChange={(e) => setPublic(e.target.checked)} /> Public: anyone can find it under Open games and join</label>
+    <label className="chk"><input type="checkbox" checked={isPublic} aria-describedby="create-visibility-note" onChange={(e) => setPublic(e.target.checked)} /> Public: anyone can find it under Open games and join</label>
+    <VisibilityNote isPublic={isPublic} />
     {friends.length > 0 && <>
       <div className="note">Invite friends (up to {players - 1}). You can also share the invite link from the lobby.</div>
       <div className="botpick">{friends.map((f) => <label key={f.id} className="chk"><input type="checkbox" checked={invite.includes(f.id)} disabled={!invite.includes(f.id) && invite.length >= players - 1}
@@ -122,18 +123,37 @@ function OpenLobbies({ open }: { open: (id: string) => void }) {
   const [lobbies, setLobbies] = useState<OpenLobby[] | null>(null);
   const [size, setSize] = useState(0); // 0: any number of players
   const [err, setErr] = useState("");
-  const load = () => api<{ lobbies: OpenLobby[] }>("GET", `/lobbies/open${size ? `?players=${size}` : ""}`).then((r) => setLobbies(r.lobbies)).catch((e) => setErr(e.message));
-  useEffect(() => { void load(); const t = setInterval(load, 20000); return () => clearInterval(t); /* eslint-disable-next-line */ }, [size]);
+  const [notice, setNotice] = useState(""); // throttled or couldn't load: the last list stays up
+  const [throttledUntil, setThrottledUntil] = useState(0);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const poll = useRef<Poller | null>(null);
+  useEffect(() => {
+    const p = startPoll({
+      fetch: () => api<{ lobbies: OpenLobby[] }>("GET", `/lobbies/open${size ? `?players=${size}` : ""}`),
+      onData: (r) => { setLobbies(r.lobbies); setLastUpdated(new Date()); }, onNotice: setNotice,
+      onThrottle: (until) => { setThrottledUntil(until); setNow(Date.now()); },
+    });
+    poll.current = p;
+    return () => p.stop();
+  }, [size]);
+  useEffect(() => { // tick the visible countdown while throttled
+    if (!throttledUntil) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [throttledUntil]);
+  const load = () => poll.current?.refresh();
   const join = async (id: string, group: number) => {
     setErr("");
     try { const r = await api<{ id: string }>("POST", "/lobbies/join", { gameId: id, group }); open(r.id); }
-    catch (e: any) { setErr(e.message); void load(); }
+    catch (e: any) { setErr(e.message); load(); }
   };
   return <>
     <h3 className="sect">Open games</h3>
     <div className="row"><span className="note">Public lobbies waiting for players.</span>
       <select value={size} onChange={(e) => setSize(Number(e.target.value))}><option value={0}>Any size</option>{[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} players</option>)}</select>
-      <button onClick={() => void load()}>Refresh</button></div>
+    </div>
+    <OpenGamesStatus notice={notice} throttledUntil={throttledUntil} now={now} lastUpdated={lastUpdated} onRetry={load} />
     {lobbies && !lobbies.length && <p className="note">No open games right now. Use Find a game, or create a public game.</p>}
     <div className="glist">{(lobbies ?? []).map((l) => (
       <div key={l.id} className="grow open-lobby">
@@ -156,6 +176,9 @@ function OnlineGame({ id, onExit }: { id: string; onExit: () => void }) {
   if (!gapi.session) return <div className="setup"><p className="sub">Loading game…</p></div>;
   return <Game api={gapi} remote={remote} />;
 }
+
+/** Shown to the host of a public lobby whose time for joining ran out (the server's publicListing; iOS: ServerLobbyView). */
+export const LISTING_EXPIRED = "This lobby is no longer listed publicly (open for joining expired). Players with the invite link or an invitation can still join, and you can start now.";
 
 function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise<void>; onExit: () => void }) {
   const [err, setErr] = useState("");
@@ -182,6 +205,7 @@ function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise
         <div key={f.id} className="row"><span>{f.name} <small>@{f.handle}</small>{f.online && <small className="online"> · online</small>}</span>
           <button onClick={() => call("/invites", { userId: f.id })}>Invite</button></div>))}
     </div>}
+    {isHost && view.publicListing === "expired" && <p className="note" role="status">{LISTING_EXPIRED}</p>}
     {err && <div className="formerr">{err}</div>}
     <div className="row">
       {isHost && <button className="primary big" onClick={() => call("/start-now")}>{openGroups.length ? "Start now (CPU plays empty seats)" : "Start game"}</button>}

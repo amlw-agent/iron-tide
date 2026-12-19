@@ -30,9 +30,13 @@ and which outside services handle it.
   Whether the text shows on your lock screen follows your phone's notification preview setting (Settings > Notifications >
   Show Previews).
 - **Finding players.** Anyone signed in who types your exact handle sees your name and avatar. Friends see whether you are
-  online; that is worked out live and not stored. If you open or join a public game, anyone signed in (except players
-  you have blocked) sees it under Open games until it starts: the game's name and settings, and the handles of the
-  players who have joined. Games are private unless you switch Public on.
+  online; that is worked out live and not stored. A game you create is invite only unless you switch Public on. If you
+  open or join a public game, anyone signed in (except players you have blocked or who have blocked you) sees it under
+  Open games: the game's name and settings, and the handles of its host and of the players who have joined. Find a game
+  always uses public games: it seats you in one that is waiting or opens one with you as host, so your game and your
+  handle appear under Open games in the same way, as the app tells you next to the Find a game button. A game leaves
+  Open games when it starts, when every seat is taken, or when its time for joining runs out (24 hours after it was
+  opened); after that only players with its invite code or an invitation can join it.
 - **Friends and blocks.** Who you are friends with, friend requests, game invitations, and the players you have blocked.
   Blocking someone hides their chat from you on every device, ends any friendship, and stops them finding you by handle,
   sending you friend requests or joining games you host (and you theirs).
