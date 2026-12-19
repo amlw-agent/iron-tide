@@ -37,6 +37,9 @@ and which outside services handle it.
 - **Reports.** If you report a chat message, we store the message, who sent it, the game, your reason and the time, and
   email the report (your handle, the sender's handle and power, the game's name, the message and your reason) to
   moderation@irontide1942.com. You can also block the player.
+- **Inviting someone by email.** The host of a game can ask the server to email an invitation to any address. The
+  email contains the host's name, the game's name and a link to join. The address is used only to send that invitation:
+  it goes to our email provider (Resend) and the server does not store it (except when email delivery isn't set up; see "How long we keep things").
 - **Your record.** Finished online wars are added to your profile. When you first sign in, the wars already on your device
   (results only, not the report documents) are copied to your account once.
 - **IP addresses.** The server uses your IP address in memory to limit how many requests one address can make. It is not
@@ -70,6 +73,10 @@ no expiry date, and it is not removed when you delete your account.
 - Emailed sign-in codes: a code works for 10 minutes and 5 tries. We keep a hashed copy of the latest code for your address
   until you use it, until you delete an account with that address, or until a new code replaces it.
 - Chat reports: kept, including after either player deletes their account (see below).
+- Emails: when email delivery is set up, the server sends each email through Resend and keeps no copy. When email
+  delivery isn't set up, emails are recorded in a server table (recipient, subject and text) instead of being sent. Those
+  records are deleted when the account with that address is deleted; records for addresses with no account (such as an
+  emailed invitation) have no deletion step. Resend keeps its own delivery logs under its own policy.
 - Database backups: our host keeps daily backups for 6 days, weekly backups for 27 days and monthly backups for 89 days, so
   deleted data can remain in a backup for up to 89 days until that backup expires.
 
@@ -77,7 +84,7 @@ no expiry date, and it is not removed when you delete your account.
 
 **Account > Delete account** deletes your account at once: your email, name, handle, avatar and settings, your sign-ins and
 push tokens, friends and friend requests, game invitations, blocks (yours and other players' blocks of you), and your
-record of wars. Lobbies you host are cancelled, and your seat in other lobbies opens up again.
+record of wars, and any recorded emails to your address. Lobbies you host are cancelled, and your seat in other lobbies opens up again.
 
 Some things stay:
 
@@ -101,7 +108,7 @@ these services, which handle it for us:
 
 - **Railway:** hosts the server and its database, so everything the server keeps is stored there.
 - **Resend:** sends our emails (sign-in codes, turn and invitation emails, and chat reports to the moderator) from
-  mail.irontide1942.com.
+  mail.irontide1942.com, and keeps its own delivery logs under its own policy.
 - **Cloudflare:** runs the domain's DNS and forwards email sent to support@irontide1942.com and moderation@irontide1942.com,
   including chat reports, to our inbox.
 - **Apple:** Sign in with Apple, and push notifications (Apple's push service receives each notification's text).
@@ -134,4 +141,5 @@ This policy is published at https://irontide1942.com/privacy.
 - 2026-12-19: Says plainly that push tokens and the random install id are stored, and that platform and app version are
   kept with gameplay data. Says who can turn gameplay sharing off. Lists what deletion removes and what stays, how long
   things are kept (including backups), and the services we use. Describes what happens to a chat report, replacing an
-  earlier statement about review times and removing players.
+  earlier statement about review times and removing players. Describes email invitations to any address and when
+  emails are recorded on the server.
