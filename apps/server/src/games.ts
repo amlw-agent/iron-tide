@@ -9,7 +9,7 @@ import { blockedBy } from "./safety";
 import { pushEnabled, pushLater, pushUser } from "./push";
 import { analyticsAction, analyticsBotTurn, analyticsFinish, analyticsStart, analyticsUndo } from "./analytics";
 import { mailer } from "./mailer";
-import { allowedName, masked, shown } from "./names";
+import { NameNotAllowed, allowedName, masked, shown } from "./names";
 
 const NO_UNDO = new Set(["fight", "retreat", "submerge", "raid", "research", "policy"]);
 /** Tighter per-client limit for sign-in, joining by code and sending invite emails (brute force and spam). */
@@ -261,6 +261,7 @@ export async function warnSoon(): Promise<number> {
 
 export function registerRoutes(app: FastifyInstance) {
   app.setErrorHandler((err: any, _req, reply) => {
+    if (err instanceof NameNotAllowed) return reply.code(400).send(err.body());
     if (err instanceof HttpError || err instanceof AuthError) return reply.code(err.status).send({ error: err.message });
     if (err instanceof EngineError) return reply.code(422).send({ error: err.message });
     if (err.validation) return reply.code(400).send({ error: "Invalid request" });
@@ -283,7 +284,7 @@ export function registerRoutes(app: FastifyInstance) {
     const u = await need(req);
     const b = req.body ?? ({} as any);
     if (!b.name?.trim()) throw httpError(400, "Name the game");
-    allowedName(b.name.trim());
+    allowedName(b.name.trim(), "gameName");
     if (!POWERS.includes(b.power)) throw httpError(400, "Pick your power");
     const config = { seed: crypto.randomInt(1, 2 ** 31), toggles: b.toggles ?? {}, turnHours: Math.min(168, Math.max(0.05, Number(b.turnHours ?? 24))) };
     const code = crypto.randomBytes(5).toString("hex");

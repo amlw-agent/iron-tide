@@ -64,7 +64,9 @@ struct OnlineLobbyView: View {
                 }
                 Section {
                     Button("Create game") {
-                        service.create(.init(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "\(service.account?.name ?? "My") war" : name,
+                        // An empty name becomes "<your name> war", or "My war" if your stored name is one the filter now refuses.
+                        let mine = service.account?.nameNeedsChange == true ? nil : service.account?.name
+                        service.create(.init(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "\(mine ?? "My") war" : name,
                                              players: players, hostGroup: side, turnHours: hours, toggles: toggles, invite: Array(invite)))
                         done()
                     }.buttonStyle(.brassProminent)

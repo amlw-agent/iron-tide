@@ -1,6 +1,6 @@
 // Sign-in (Apple, Google, emailed code) and the account panel (handle, avatar, devices, delete) for online play.
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, setTokens, type SignedIn } from "./api";
+import { api, ApiError, setTokens, type SignedIn } from "./api";
 import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
 
@@ -106,20 +106,34 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
   const [confirm, setConfirm] = useState("");
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState(false);
+  // A refused name: the message sits by the fields, is announced (role="alert"), and focus goes back to the field.
+  const [nameErr, setNameErr] = useState<{ message: string; field: string; tried: string; report: string } | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null), handleRef = useRef<HTMLInputElement>(null);
   const loadSessions = () => api<{ sessions: SessionRow[] }>("GET", "/me/sessions").then((r) => setSessions(r.sessions)).catch(() => {});
   useEffect(() => { void loadSessions(); }, []);
   const patch = async (b: Partial<Me>) => {
-    setErr(""); setSaved(false);
-    try { setMe((await api<{ user: Me }>("PATCH", "/me", b)).user); setSaved(true); } catch (e: any) { setErr(e.message); }
+    setErr(""); setSaved(false); setNameErr(null);
+    try { setMe((await api<{ user: Me }>("PATCH", "/me", b)).user); setSaved(true); } catch (e: any) {
+      if (e instanceof ApiError && e.data.code === "name_not_allowed") {
+        const field = e.data.field === "handle" ? "handle" : "name";
+        setNameErr({ message: e.message, field, tried: String(field === "handle" ? b.handle : b.name), report: e.data.report });
+        (field === "handle" ? handleRef : nameRef).current?.focus();
+      } else setErr(e.message);
+    }
   };
+  const reportHref = (x: { tried: string; report: string }) =>
+    `mailto:${x.report}?subject=${encodeURIComponent("Iron Tide refused my name")}&body=${encodeURIComponent(`I think this name was refused by mistake: ${x.tried}\n\nWhy it's fine (for example, it's my real name):\n`)}`;
   const signOut = async () => { await api("POST", "/auth/logout").catch(() => {}); setTokens(null); setMe(null); };
   const del = async () => { try { await api("DELETE", "/me"); setTokens(null); setMe(null); } catch (e: any) { setErr(e.message); } };
 
   return <div className="card create">
     <h3>Your account</h3>
     {me.email && <div className="note">Signed in as {me.email}</div>}
-    <label>Display name <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
-    <label>Handle (how friends find you) <input value={handle} maxLength={20} onChange={(e) => setHandle(e.target.value.toLowerCase())} /></label>
+    <label>Display name <input ref={nameRef} value={name} maxLength={40} onChange={(e) => setName(e.target.value)}
+      aria-invalid={nameErr?.field === "name" || undefined} aria-describedby={nameErr?.field === "name" ? "name-err" : undefined} /></label>
+    <label>Handle (how friends find you) <input ref={handleRef} value={handle} maxLength={20} onChange={(e) => setHandle(e.target.value.toLowerCase())}
+      aria-invalid={nameErr?.field === "handle" || undefined} aria-describedby={nameErr?.field === "handle" ? "name-err" : undefined} /></label>
+    <div role="alert">{nameErr && <div className="formerr" id="name-err">{nameErr.message} <a href={reportHref(nameErr)}>Think this is a mistake? Report it</a></div>}</div>
     {me.nameNeedsChange && <div className="formerr">Your name or handle isn't allowed, so other players see it starred out. Please choose another.</div>}
     <div className="row"><button className="primary" onClick={() => patch({ name, handle })} disabled={!name.trim() || (name === me.name && handle === me.handle)}>Save</button>{saved && <span className="note">Saved.</span>}</div>
     <div className="note">Avatar</div>
@@ -141,6 +155,6 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
     <div className="note">Deletes your account, your record of wars and your sign-ins. Games you're playing carry on with the CPU in your seat. This can't be undone.</div>
     <div className="row"><input placeholder={`Type ${me.handle} to confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
       <button className="danger" onClick={del} disabled={confirm !== me.handle}>Delete my account</button></div>
-    {err && <div className="formerr">{err}</div>}
+    <div role="alert">{err && <div className="formerr">{err}</div>}</div>
   </div>;
 }

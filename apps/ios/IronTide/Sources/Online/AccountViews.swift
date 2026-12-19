@@ -102,6 +102,9 @@ struct AccountView: View {
     @State private var name = ""
     @State private var handle = ""
     @State private var message: String?
+    /// A name the server refused: the message is announced, focus goes back to the field, and a report link is offered.
+    @State private var refused: (field: String, tried: String, report: String)?
+    @FocusState private var focused: String?
     @State private var confirmDelete = false
     @State private var deleteText = ""
 
@@ -112,10 +115,10 @@ struct AccountView: View {
             Form {
                 if let me = service.account {
                     Section("Profile") {
-                        TextField("Name", text: $name).onSubmit { save(["name": name]) }
+                        TextField("Name", text: $name).focused($focused, equals: "name").onSubmit { save(["name": name]) }
                         HStack {
                             Text("@")
-                            TextField("handle", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit { save(["handle": handle]) }
+                            TextField("handle", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().focused($focused, equals: "handle").onSubmit { save(["handle": handle]) }
                         }
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {
@@ -131,7 +134,10 @@ struct AccountView: View {
                             Text("Your name or handle isn't allowed, so other players see it starred out. Please choose another.").font(.caption).foregroundStyle(.red)
                         }
                         Button("Save name and handle") { save(["name": name, "handle": handle]) }
-                        if let message { Text(message).font(.caption).foregroundStyle(Theme.dim) }
+                        if let message { Text(message).font(.caption).foregroundStyle(refused == nil ? Theme.dim : .red) }
+                        if let r = refused, let url = Self.reportURL(r) {
+                            Link("Think this is a mistake? Report it", destination: url).font(.caption)
+                        }
                     }
                     Section {
                         Toggle("Team chat", isOn: Binding(get: { me.push_team_chat ?? true }, set: { v in save(["pushTeamChat": v]) })).tint(Theme.brass)
@@ -174,9 +180,27 @@ struct AccountView: View {
 
     private func save(_ fields: [String: Any]) {
         message = nil
+        refused = nil
         Task {
             do { try await service.updateAccount(fields); message = "Saved." }
+            catch let e as ServerError where e.nameNotAllowed {
+                let field = e.field == "handle" ? "handle" : "name"
+                message = e.message
+                refused = (field, (fields[field] as? String) ?? "", e.report ?? "moderation@irontide1942.com")
+                focused = field
+                AccessibilityNotification.Announcement(e.message).post()
+            }
             catch { message = error.localizedDescription }
         }
+    }
+
+    /// An email the player sends themself, like a chat report: the refused name and room to say why it's fine.
+    private static func reportURL(_ r: (field: String, tried: String, report: String)) -> URL? {
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = r.report
+        c.queryItems = [URLQueryItem(name: "subject", value: "Iron Tide refused my name"),
+                        URLQueryItem(name: "body", value: "I think this name was refused by mistake: \(r.tried)\n\nWhy it's fine (for example, it's my real name):\n")]
+        return c.url
     }
 }

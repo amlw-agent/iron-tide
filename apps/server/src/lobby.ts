@@ -138,7 +138,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
       const me = await need(req);
       const b = req.body;
       if (!b.name.trim()) throw new HttpError(400, "Name the game");
-      allowedName(b.name.trim());
+      allowedName(b.name.trim(), "gameName");
       return createLobby(me, b);
     });
 

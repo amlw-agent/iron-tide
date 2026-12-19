@@ -95,8 +95,10 @@ Manual deploy of the working tree:
   (`POST /me/profile/wars`, no report documents); online games are added when they finish.
 - Names (`src/names.ts`): display names, handles and game names go through the engine's name filter (`filterName`,
   stricter than chat: run-together words and the longer listed terms inside a word are caught too). A new or changed
-  name that fails is refused with a 400, "That name isn't allowed — please choose another" (`PATCH /me`, `POST /games`,
-  `POST /lobbies`). A new account whose Apple, Google or email name fails starts as "Player 1234"; generated handles
+  name that fails is refused with a 400, `{error: "That name can't be used. Try a different spelling or another name.",
+  code: "name_not_allowed", field: "name" | "handle" | "gameName", report: <moderation email>}` (`PATCH /me`, `POST /games`,
+  `POST /lobbies`); older apps just show `error`, newer ones put focus back in the field and offer "Think this is a
+  mistake? Report it" (an email the player sends to `report`). A new account whose Apple, Google or email name fails starts as "Player 1234"; generated handles
   are checked too. Stored names are never rewritten: every response, push and email that shows another player's name,
   handle or game name stars out the flagged words, and its owner sees it as stored, with `nameNeedsChange: true` on
   `/me` so the apps ask them to pick another. Chat reports emailed to the moderator keep the real handles.

@@ -26,7 +26,12 @@ enum ServerConfig {
 struct ServerError: LocalizedError, Sendable {
     let status: Int
     let message: String
+    /// For a refused name: "name_not_allowed", the field ("name", "handle", "gameName") and where to report a mistake.
+    var code: String? = nil
+    var field: String? = nil
+    var report: String? = nil
     var errorDescription: String? { message }
+    var nameNotAllowed: Bool { code == "name_not_allowed" }
 }
 
 /// The sign-in tokens, in the Keychain, readable only on this device after its first unlock.
@@ -112,8 +117,9 @@ final class ServerClient {
             if await refresh() { return try await send(method, path, body: body, retry: false) }
         }
         guard (200..<300).contains(status) else {
-            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw ServerError(status: status, message: msg ?? "The server couldn't do that (\(status)).")
+            let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            throw ServerError(status: status, message: body?["error"] as? String ?? "The server couldn't do that (\(status)).",
+                              code: body?["code"] as? String, field: body?["field"] as? String, report: body?["report"] as? String)
         }
         return data
     }

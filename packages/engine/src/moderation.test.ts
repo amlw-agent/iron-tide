@@ -65,7 +65,7 @@ describe("name filter (display names, handles, game names)", () => {
     expect(filterName(`ann_${r("fyhg")}`).masked).toBe("ann_****");
     expect(filterName(r("avttre").split("").join(" ")).masked).toBe("***********");
     expect(filterName("Ann Smith")).toEqual({ clean: true, masked: "Ann Smith" });
-    expect(NAME_MESSAGE).toBe("That name isn't allowed — please choose another");
+    expect(NAME_MESSAGE).toBe("That name can't be used. Try a different spelling or another name.");
   });
   it("chat keeps whole-word matching but no longer flags ordinary words that contain a listed word", () => {
     for (const t of ["Don't snigger", "a niggardly offer", "Dick Van Dyke", "Homo sapiens"]) expect(isClean(t), t).toBe(true);

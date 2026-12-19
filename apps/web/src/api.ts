@@ -13,7 +13,8 @@ export function setTokens(t: SignedIn | null) {
 /** Kept for callers that only clear the session. */
 export const setToken = (t: string | null) => { if (!t) setTokens(null); else localStorage.setItem(ACCESS, t); };
 
-export class ApiError extends Error { constructor(public status: number, m: string) { super(m); } }
+/** `data` is the whole error body, e.g. {error, code: "name_not_allowed", field, report} for a refused name. */
+export class ApiError extends Error { constructor(public status: number, m: string, public data: Record<string, any> = {}) { super(m); } }
 
 let refreshing: Promise<boolean> | null = null;
 /** Swap the refresh token for a new pair; one refresh at a time however many requests failed. */
@@ -36,6 +37,6 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   });
   if (res.status === 401 && token && !retried && !path.startsWith("/auth/") && (await refresh())) return api<T>(method, path, body, true);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, data.error ?? `Request failed (${res.status})`, data);
   return data as T;
 }
