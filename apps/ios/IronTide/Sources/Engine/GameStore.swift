@@ -156,11 +156,12 @@ final class GameStore {
         send(["kind": "newGame", "seed": seed, "controllers": controllers, "toggles": toggles])
     }
 
-    /// `-demo solo|hotseat|battle` starts straight into a game; used for simulator testing.
+    /// `-demo solo|hotseat|battle` starts straight into a game, `-demo setup` opens the new-game screen; for simulator testing.
     private static func applyLaunchArguments(_ store: GameStore) {
         #if DEBUG
         guard let demo = UserDefaults.standard.string(forKey: "demo") else { return }
         if demo == "home" { store.online.loadDemoRows(); return }
+        if demo == "setup" { return } // HomeView opens the new-game screen
         let ids = store.rules.powers.map(\.id)
         let controllers = Dictionary(uniqueKeysWithValues: ids.map { ($0, demo == "hotseat" || $0 == "J" ? "human" : "bot") })
         store.recovering = false

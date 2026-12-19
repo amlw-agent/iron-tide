@@ -80,7 +80,7 @@ describe("online game on the server, through the bridge", () => {
   it("only watches while another player holds the turn, but can still talk", () => {
     let v = send({ kind: "serverView", view: viewOf(start, ["B", "A", "R"]) });
     expect(v.game.online.holdsTurn).toBe(false);
-    expect(v.game.online.waitingFor).toEqual({ player: "Rival", power: "Japan" });
+    expect(v.game.online.waitingFor).toEqual({ player: "Rival (@rival_2)", power: "Japan" });
     v = send({ kind: "endPhase" });
     expect(v.game.online.outbox).toHaveLength(0);
     v = send({ kind: "chatSend", text: "good luck", channel: "all" });

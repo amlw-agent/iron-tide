@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { canLand, def, plannedOrders, describeOrder, groupPlannedOrders, plannedOrderOdds, isSea, RULES, SEA_NAMES, unitById, type GameState, type Unit } from "@game/engine";
+import { canLand, def, moveHint, plannedOrders, describeOrder, groupPlannedOrders, plannedOrderOdds, isSea, RULES, SEA_NAMES, unitById, type GameState, type Unit } from "@game/engine";
 import type { Session } from "./store";
 import { OddsTriple } from "./BattleCalc";
 
@@ -81,4 +81,25 @@ export function FinishMoves({ game, endPhase, label }: { game: GameState; endPha
   return ask
     ? <div className="row"><div className="muted">Sail a carrier with free deck space to the aircraft to catch them, or they are lost.</div><button className="danger" onClick={() => { setAsk(false); endPhase(); }}>Yes, lose {n} aircraft</button><button onClick={() => setAsk(false)}>Go back</button></div>
     : <button className="primary warnbtn" onClick={() => setAsk(true)}>{label} · {n} aircraft not landed</button>;
+}
+
+const HINT_KEY = "ironTide.moveHint";
+/** Move-phase coach (wording from the engine's moveHint, shared with iOS): three numbered steps with the current one lit,
+ * and what the map highlights mean. Collapses to one line; the choice is remembered on this device. */
+export function MoveHint({ game, selected, picked, planning }: { game: GameState; selected: string | null; picked: number; planning: boolean }) {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(HINT_KEY) !== "closed"; } catch { return true; } });
+  const toggle = () => { const v = !open; setOpen(v); try { localStorage.setItem(HINT_KEY, v ? "open" : "closed"); } catch { /* private mode */ } };
+  const canMoveHere = !!selected && game.units.some((u) => u.loc === selected && u.owner === game.active && (u.moves > 0 || (!!u.loadedOn && def(u.type).dom === "land")));
+  const h = moveHint({ phase: game.phase === "noncombat" ? "noncombat" : "combat_move", selected: !!selected, canMoveHere, picked, planning, verb: "Click" });
+  if (!open) return <button type="button" className="movehint closed" onClick={toggle} aria-expanded={false} title="Show how to move and what the map highlights mean"><span>{h.step}. {h.steps[h.step - 1]}</span><em>Help</em></button>;
+  return (
+    <div className="movehint" role="note" aria-label="How to move">
+      <div className="mhhead"><b>{h.title}</b><button type="button" onClick={toggle} aria-expanded aria-label="Hide the move help">Hide</button></div>
+      <ol>{h.steps.map((t, k) => <li key={k} className={k + 1 === h.step ? "on" : k + 1 < h.step ? "done" : ""}>{t}</li>)}</ol>
+      <ul className="mhlegend" aria-label="Map highlights">
+        {h.legend.map((l) => <li key={l.kind}><i className={`sw ${l.kind}`} />{l.text}</li>)}
+        <li className="mhnote">{h.note}</li>
+      </ul>
+    </div>
+  );
 }

@@ -7,13 +7,14 @@
   --line-soft: #2b241b;
   --text: #efe6d0;
   --dim: #a39577;
-  --faint: #75694f;
+  --faint: #968a6e;
   --brass: #d6a94a;
   --brass-2: #b8892e;
   --paper: #eadcb6;
   --paper-ink: #2c2110;
   --good: #4fae73;
   --bad: #cf5a49;
+  --warn: #f0a03c;
   --power-j: #d4a017;
   --power-b: #7a3fb0;
   --power-g: #4a5d73;
@@ -25,4 +26,5 @@
   --team-edge: #9b9279;
   --arrow-casing: #1b140a; --arrow-casing-alpha: 0.85; --arrow-width: 3.6; --arrow-casing-width: 7.2;
   --r: 10px; --r-sm: 7px;
+  --fs-body: 15px; --fs-small: 13.5px; --fs-micro: 12px; --target: 40px;
 }

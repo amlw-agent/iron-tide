@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apply, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
-import { api } from "./api";
-import { connected, watchGame } from "./live";
+import { api, NetworkError } from "./api";
+import { connected, watchGame, watchStatus } from "./live";
 import type { GameApi, RemoteInfo, Session, Controller } from "./store";
 
 export interface GameView {
@@ -20,7 +20,14 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   const [toast, setToast] = useState<string | null>(null);
   const known = useRef(-1);
   const busy = useRef(0);
+  const [pending, setPending] = useState(0); // orders sent or queued and not yet answered, for "Waiting for server…"
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  /** Orders not yet accepted by the server, in order. Each keeps its request id, so sending one again is applied once. */
+  const outbox = useRef<{ action?: Action; undo?: true; requestId: string }[]>([]);
+  const stalled = useRef(false);
+  const [offline, setOffline] = useState(false);
+  const [live, setLive] = useState(true);
+  useEffect(() => watchStatus(setLive), []);
 
   const say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? null : t)), 3200); }, []);
   const adopt = useCallback((v: GameView) => { known.current = v.version; setView(v); setGame(v.state); }, []);
@@ -41,32 +48,49 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
     return () => { stop(); clearInterval(t); };
   }, [id, reload]);
 
+  // Sends the outbox one order at a time. With no connection it stops and keeps the orders (the board keeps the moves
+  // already shown) until the player taps Retry: the same request ids go again, so nothing is applied twice.
+  const pump = useCallback(() => {
+    chain.current = chain.current.then(async () => {
+      while (outbox.current.length && !stalled.current) {
+        const next = outbox.current[0]!;
+        try {
+          adopt(await api<GameView>("POST", next.undo ? `/games/${id}/undo` : `/games/${id}/action`, next.undo ? undefined : { action: next.action, requestId: next.requestId }));
+          outbox.current.shift();
+        } catch (e: any) {
+          // an undo has no request id, so it is never sent twice: a lost one is dropped and the player undoes again
+          if (e instanceof NetworkError) { if (next.undo) outbox.current.shift(); stalled.current = true; setOffline(true); break; }
+          outbox.current.shift();
+          say(e.message); await reload();
+        }
+      }
+      busy.current = outbox.current.length; setPending(outbox.current.length);
+    });
+  }, [id, adopt, say, reload]);
+  const send = useCallback((o: { action?: Action; undo?: true }) => {
+    outbox.current.push({ ...o, requestId: crypto.randomUUID() });
+    busy.current = outbox.current.length; setPending(outbox.current.length);
+    pump();
+  }, [pump]);
+  const retry = useCallback(() => { stalled.current = false; setOffline(false); pump(); }, [pump]);
+
   const act = useCallback((a: Action, quiet = false): boolean => {
     if (!game) return false;
     if (!RANDOM.has(a.type)) {
       try { setGame(apply(game, a)); } catch (e: any) { if (!quiet) say(e.message); return false; }
     }
-    busy.current++;
-    chain.current = chain.current.then(async () => {
-      try { adopt(await api<GameView>("POST", `/games/${id}/action`, { action: a })); }
-      catch (e: any) { say(e.message); await reload(); }
-      finally { busy.current--; }
-    });
+    send({ action: a });
     return true;
-  }, [game, id, adopt, say, reload]);
+  }, [game, say, send]);
 
-  const undo = useCallback(() => {
-    busy.current++;
-    chain.current = chain.current.then(async () => {
-      try { adopt(await api<GameView>("POST", `/games/${id}/undo`)); } catch (e: any) { say(e.message); }
-      finally { busy.current--; }
-    });
-  }, [id, adopt, say]);
+  const undo = useCallback(() => send({ undo: true }), [send]);
 
-  const names = Object.fromEntries(POWERS.map((p) => [p, view?.seats.find((s) => s.power === p)?.userName ?? null])) as Record<PowerId, string | null>;
+  // name plus handle, so two players with the same display name can be told apart ("Ann (@ann_1234)"); iOS: bridge seatName
+  const seatName = (s?: GameView["seats"][number]) => !s?.userName ? null : s.handle ? `${s.userName} (@${s.handle})` : s.userName;
+  const names = Object.fromEntries(POWERS.map((p) => [p, seatName(view?.seats.find((s) => s.power === p))])) as Record<PowerId, string | null>;
   const controllers = Object.fromEntries(POWERS.map((p) => [p, (view?.seats.find((s) => s.power === p)?.kind === "bot" ? "bot" : "human") as Controller])) as Record<PowerId, Controller>;
   const session: Session | null = game ? { game, history: view?.canUndo ? [game] : [], controllers } : null;
   const gameApi: GameApi = { session, act, undo, quit: onExit, toast, say, setController: () => {}, isBot: false };
-  const remote: RemoteInfo = { mine: view?.mine ?? [], names, deadline: view?.deadline ?? null, inviteCode: view?.inviteCode, onExit };
+  const remote: RemoteInfo = { mine: view?.mine ?? [], names, deadline: view?.deadline ?? null, inviteCode: view?.inviteCode, onExit, pending, live, offline: offline ? { retry } : null };
   return { api: gameApi, remote, view, reload };
 }

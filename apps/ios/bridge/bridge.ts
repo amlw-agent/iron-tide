@@ -8,7 +8,7 @@ import {
   zonePowerLines, canLand, unitById, plannedOrders, describeOrder, cancelOrder, cancelOrders, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, botDefenderDive, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, CAPITALS, CAPITAL_NAMES, CAPITAL_RULE, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, boardingChoices, stackKey, cargoText, moveLegs, botChatter, visibleChat, filterText, isClean, FILTER_MESSAGE, REPORT_EMAIL, diaryView, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
-import { matchSplits, defaultLossOrder } from "../../../packages/engine/src/index";
+import { matchSplits, defaultLossOrder, moveHint } from "../../../packages/engine/src/index";
 import { buildWarReportHtml, makeFinishedWar, pickViewer } from "../../../packages/warbook/src/index";
 import world from "../../web/src/data/world.json";
 import { runScenario, stateDigest } from "../../../packages/scenarios/src/run";
@@ -286,7 +286,7 @@ function chatView(game: GameState) {
       return { id: m.id, round: m.round, power: m.from, channel: m.channel, text: filterText(m.text).masked, own: sp.includes(m.from),
         author: seat?.kind === "human" && !sp.includes(m.from) ? seat.userName : null,
         // who is talking, for display: the human who controls this power, or CPU
-        player: seat ? (seat.kind === "human" ? seat.userName ?? "Player" : "CPU") : null };
+        player: seat ? (seat.kind === "human" ? seatName(seat) ?? "Player" : "CPU") : null };
     }),
     // Everyone else in the online game, so a player can be reported or blocked even before they have said anything.
     players: otherPlayers(),
@@ -322,12 +322,12 @@ function onlineView(o: Online) {
   const active = seatOf(g.active);
   return {
     gameId: o.gameId, name: v.name, status: v.status, version: v.version, holdsTurn: holds, players: groups.length, turnHours: v.config.turnHours,
-    waitingFor: holds || g.winner || v.status !== "active" ? null : { player: active?.kind === "human" ? active.userName : "CPU", power: RULES.factions[g.active].name },
+    waitingFor: holds || g.winner || v.status !== "active" ? null : { player: active?.kind === "human" ? seatName(active) : "CPU", power: RULES.factions[g.active].name },
     deadline: g.winner || !v.deadline ? null : Date.parse(v.deadline),
     mine: v.mine,
     sending: o.outbox.length > 0,
     outbox: o.outbox.map((x) => ({ seq: x.seq, kind: x.kind, requestId: x.requestId, action: x.action ? JSON.stringify(x.action) : null })),
-    roster: POWERS.map((p) => { const st = seatOf(p); const human = st?.kind === "human"; return { power: p, name: RULES.factions[p].name, player: human ? st!.userName ?? "Player" : "CPU", you: v.mine.includes(p), cpu: !human, joined: human }; }),
+    roster: POWERS.map((p) => { const st = seatOf(p); const human = st?.kind === "human"; return { power: p, name: RULES.factions[p].name, player: human ? seatName(st) ?? "Player" : "CPU", you: v.mine.includes(p), cpu: !human, joined: human }; }),
   };
 }
 
@@ -337,6 +337,9 @@ function telemetryOf(s: Session) {
   if (!r || !r.ok || s.online) return null;
   return { id: s.warId, seed: r.seed, toggles: r.toggles, controllers: r.start, actions: r.log, finalDigest: stateDigest({ ...s.game, chat: undefined } as GameState), finished: !!s.game.winner };
 }
+
+/** A seated player's name plus handle ("Ann (@ann_1234)"), so equal display names can be told apart. Web: remote.ts seatName. */
+const seatName = (s?: ServerSeat | null): string | null => !s?.userName ? (s?.handle ? `@${s.handle}` : null) : s.handle ? `${s.userName} (@${s.handle})` : s.userName;
 
 function handle(e: any) {
   if (e.kind === "newGame" || e.kind === "load") lastTurn = null;
@@ -543,6 +546,12 @@ function panel(game: GameState) {
   if (ui.advanceAsk) out.advanceAsk = ui.advanceAsk;
   if (ui.build) out.help = "Tap a highlighted territory to build a facility there (ready next turn).";
   if (ui.deployHub) out.help = "Now tap a highlighted sea zone beside the facility.";
+  if (me && (ph === "combat_move" || ph === "noncombat")) {
+    // the move coach, same wording as the web panel (engine moveHint)
+    const sel = ui.selected;
+    const canMoveHere = !!sel && game.units.some((u) => u.loc === sel && u.owner === p && (u.moves > 0 || (!!u.loadedOn && def(u.type).dom === "land")));
+    out.moveHint = moveHint({ phase: ph, selected: !!sel, canMoveHere, picked: ui.picked.length, planning: !!ui.plan, verb: "Tap" });
+  }
   if (me && ph === "research") {
     const c = researchCost(game, p);
     out.research = [0, 1, 2, 3].map((n) => ({ n, title: n === 0 ? "Skip" : `${n} ${n === 1 ? "try" : "tries"} · ${n * c}`, enabled: n * c <= game.credits[p] }));

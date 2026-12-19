@@ -116,7 +116,7 @@ struct ServerLobbyView: View {
                             }
                             Spacer()
                             if let h {
-                                Text((h.userName ?? "Player") + (h.userId == service.account?.id ? " (you)" : "")).font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
+                                Text((h.userName ?? "Player") + (h.handle.map { " (@\($0))" } ?? "") + (h.userId == service.account?.id ? " (you)" : "")).font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
                             } else {
                                 Text("Open").font(.caption).foregroundStyle(Theme.dim)
                             }
@@ -209,6 +209,9 @@ struct OnlineListView: View {
     @State private var leaving: OnlineService.Row?
     @State private var handle = ""
     @State private var note: String?
+    /// The handle the note is about (lowercased, no @).
+    @State private var noteFor: String?
+    private static func bare(_ h: String) -> String { h.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "@", with: "").lowercased() }
     @State private var account = false
 
     var body: some View {
@@ -239,7 +242,7 @@ struct OnlineListView: View {
                     let waiting = service.rows.filter { !$0.yourTurn && !$0.finished }
                     let finished = service.rows.filter(\.finished)
                     if service.rows.isEmpty {
-                        Section { Text(service.loading ? "Loading…" : "No online games yet. Start one from the home screen.").font(.footnote).foregroundStyle(Theme.dim) }
+                        Section { Text(service.loading || !service.listLoaded ? "Loading your games…" : "No online games yet. Start one from the home screen.").font(.footnote).foregroundStyle(Theme.dim) }
                     }
                     if !mine.isEmpty {
                         Section {
@@ -295,10 +298,17 @@ struct OnlineListView: View {
             }
             HStack {
                 TextField("Friend's handle, e.g. @ann_1234", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button("Add") { let h = handle; handle = ""; Task { note = await service.addFriend(handle: h) } }
+                Button("Add") {
+                    let h = handle; handle = ""
+                    Task { note = await service.addFriend(handle: h); noteFor = Self.bare(h) }
+                }
                     .disabled(handle.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            if let note { Text(note).font(.caption).foregroundStyle(Theme.dim) }
+            // the message follows the request: once the friend list has them, the request was accepted
+            if let note {
+                let accepted = noteFor.map { h in service.friends.contains { $0.handle.lowercased() == h } } ?? false
+                Text(accepted ? "You and @\(noteFor ?? "") are now friends." : note).font(.caption).foregroundStyle(Theme.dim)
+            }
         } header: { Text("Friends") } footer: {
             Text("Your handle is @\(service.account?.handle ?? "…"). Friends see when you're online and can invite you to games.")
         }
@@ -338,6 +348,18 @@ struct OnlineBanner: View {
         online.deadline.map { Date(timeIntervalSince1970: $0 / 1000).formatted(.dateTime.weekday(.abbreviated).hour().minute()) }
     }
 
+    /// Seconds left when the turn is in its final minute (web: `countdown` in App.tsx shows "0:25 left" the same way).
+    private func finalSeconds(_ now: Date) -> Int? {
+        guard online.status != "finished", let d = online.deadline else { return nil }
+        let left = d / 1000 - now.timeIntervalSince1970
+        return left > 0 && left < 60 ? Int(left.rounded(.up)) : nil
+    }
+
+    private func finalMinute(_ s: Int) -> String {
+        let who = online.holdsTurn ? "Your turn" : online.waitingFor.map { "Waiting for \($0.player ?? "an opponent")" } ?? online.name
+        return "\(who) · 0:\(String(format: "%02d", s)) left"
+    }
+
     private var text: String {
         if online.status == "finished" { return "Online game finished." }
         if compact {
@@ -345,7 +367,7 @@ struct OnlineBanner: View {
             if online.holdsTurn { return "Your turn" + (deadline.map { " · by \($0)" } ?? "") }
             return online.name
         }
-        if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent") (\(w.power))" + (deadline.map { ". Their turn passes at \($0)." } ?? ".") }
+        if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent") · \(w.power)" + (deadline.map { ". Their turn passes at \($0)." } ?? ".") }
         if online.holdsTurn { return "Your turn" + (deadline.map { ". It passes automatically at \($0)." } ?? ".") }
         return online.name
     }
@@ -353,7 +375,13 @@ struct OnlineBanner: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "person.2.wave.2").font(.caption)
-            Text(text).font(.caption).lineLimit(compact ? 1 : 2).minimumScaleFactor(0.85)
+            TimelineView(.periodic(from: .now, by: 1)) { tl in
+                if let s = finalSeconds(tl.date) {
+                    Text(finalMinute(s)).font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(Theme.warn).lineLimit(1)
+                } else {
+                    Text(text).font(.caption).lineLimit(compact ? 1 : 2).minimumScaleFactor(0.85)
+                }
+            }
             Spacer(minLength: 4)
             if store.online.sendFailed {
                 Button("Retry") { store.online.retry() }.font(.caption.weight(.bold)).buttonStyle(.brass)

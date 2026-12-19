@@ -61,6 +61,8 @@ final class OnlineService: NSObject {
     private(set) var signInNote: String?
     private(set) var rows: [Row] = []
     private(set) var loading = false
+    /// The game list has come back from the server at least once since signing in, so an empty list really is empty.
+    private(set) var listLoaded = false
     private(set) var friends: [Friend] = []
     private(set) var incoming: [Friend] = []
     private(set) var outgoing: [Friend] = []
@@ -169,6 +171,7 @@ final class OnlineService: NSObject {
         poller?.cancel()
         account = nil
         rows = []; friends = []; incoming = []; outgoing = []; invites = []; blocked = []
+        listLoaded = false
         lobby = nil
         signInNote = note
         launchChecked = true
@@ -201,6 +204,7 @@ final class OnlineService: NSObject {
             async let f: FriendLists = api.call("GET", "/friends")
             async let i: InvitesResponse = api.call("GET", "/invites")
             async let b: BlocksResponse = api.call("GET", "/blocks")
+            defer { listLoaded = true }
             if let list = try? await g {
                 rows = list.games.map { x in
                     let mine = x.mine ?? []
@@ -429,7 +433,7 @@ final class OnlineService: NSObject {
                 // no connection: keep the move and offer Retry (the request id makes a repeat safe)
                 inFlight = nil
                 sendFailed = true
-                store?.show(e.message)
+                store?.show("You're offline. Your move wasn't sent: reconnect, then tap Retry.") // same words as the web offline bar
             } catch {
                 inFlight = nil
                 store?.send(["kind": "serverFailed", "message": error.localizedDescription])
