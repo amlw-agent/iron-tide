@@ -108,3 +108,21 @@ describe("foundations", () => {
     expect(ran).toBe(1);
   });
 });
+
+describe("privacy policy page", () => {
+  it("serves docs/PRIVACY.md as a page at /privacy", async () => {
+    for (const url of ["/privacy", "/privacy/", "/api/privacy"]) {
+      const r = await app.inject({ method: "GET", url });
+      expect(r.statusCode).toBe(200);
+      expect(r.headers["content-type"]).toMatch(/^text\/html/);
+      expect(r.body).toContain("<title>Iron Tide privacy policy</title>");
+      expect(r.body).toContain("<h1>Iron Tide privacy policy</h1>");
+    }
+  });
+  it("renders the markdown it uses and escapes HTML", async () => {
+    const { renderMarkdown } = await import("./privacy");
+    const html = renderMarkdown("## Hi\n\n- **Bold** `code`\n  more\n\nMail a@b.com or see https://x.dev/p. <script>");
+    expect(html).toBe('<h2>Hi</h2>\n<ul><li><strong>Bold</strong> <code>code</code> more</li></ul>\n'
+      + '<p>Mail <a href="mailto:a@b.com">a@b.com</a> or see <a href="https://x.dev/p">https://x.dev/p</a>. &lt;script&gt;</p>');
+  });
+});
