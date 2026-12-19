@@ -61,9 +61,15 @@ and which outside services handle it.
   it goes to our email provider (Resend) and the server does not store it (except when email delivery isn't set up; see "How long we keep things").
 - **Your record.** Finished online wars are added to your profile. When you first sign in, the wars already on your device
   (results only, not the report documents) are copied to your account once.
-- **IP addresses.** The server uses your IP address in memory to limit how many requests one address can make. It is not
-  written to the database or to our server logs, which record only the request method, path and result. Paths that
-  would contain a push token or another player's account id are logged without it.
+- **IP addresses and request logs.** Our server code uses your IP address in memory to limit how many requests one address
+  can make, and does not store it: not in the database and not in the server's own logs, which record only the request
+  method, path and result (paths that would contain a push token or another player's account id are logged without it).
+  Separately, our hosting provider, Railway, records every request that reaches the server in our project's request logs:
+  your IP address, your browser's or app's user agent, the host and path requested, the result, timings, sizes and the
+  region that served it. We treat those logs as if they also include the part of the address after "?" (which carries
+  only things like a game id, an invitation code or a handle you searched for, never an email address or a token).
+  Earlier iPhone and iPad builds of the app put the device's push token in the path when you sign out, so for those
+  builds it appears in Railway's request logs; newer builds send it in the request body instead.
 
 ## Gameplay data (on by default)
 
@@ -104,7 +110,10 @@ no expiry date, and it is not removed when you delete your account.
 - Emails: when email delivery is set up, the server sends each email through Resend and keeps no copy. When email
   delivery isn't set up, emails are recorded in a server table (recipient, subject and text) instead of being sent. Those
   records are deleted when the account with that address is deleted; records for addresses with no account (such as an
-  emailed invitation) have no deletion step. Resend keeps its own delivery logs under its own policy.
+  emailed invitation) have no deletion step. Resend keeps sent emails and its logs per Resend's policy (currently 30 days
+  for sent email and logs; see https://resend.com/security).
+- Request logs at our host: Railway keeps the request logs described under "IP addresses and request logs" according
+  to its own policy and our plan.
 - Database backups: our host keeps daily backups for 6 days, weekly backups for 27 days and monthly backups for 89 days, so
   deleted data can remain in a backup for up to 89 days until that backup expires.
 
@@ -141,11 +150,14 @@ Deleting the app removes the games, settings and profile it stored on your devic
 No ads, no advertising identifiers, no trackers, no third-party analytics, and no selling of data. We share data only with
 these services, which handle it for us:
 
-- **Railway:** hosts the server and its database, so everything the server keeps is stored there.
+- **Railway:** hosts the server and its database, so everything the server keeps is stored there. Every request to the
+  server passes through Railway's edge, which records each request's IP address, user agent and path in our project's
+  logs, kept under Railway's retention policy.
 - **Resend:** sends our emails (sign-in codes, turn and invitation emails, and chat reports to the moderator) from
-  mail.irontide1942.com, and keeps its own delivery logs under its own policy.
+  mail.irontide1942.com. It keeps sent emails and its logs per its policy (currently 30 days for sent email and logs;
+  see https://resend.com/security).
 - **Cloudflare:** runs the domain's DNS and forwards email sent to support@irontide1942.com and moderation@irontide1942.com,
-  including chat reports, to our inbox.
+  including chat reports, to our inbox. Traffic to the game and the server does not pass through Cloudflare.
 - **Apple:** Sign in with Apple, and push notifications (Apple's push service receives each notification's text). Once
   token revocation is switched on, the server also sends Apple the one-time sign-in code (to get the token) and, when you
   delete your account, the token (to revoke it).
@@ -178,7 +190,8 @@ This policy is published at https://irontide1942.com/privacy.
 - 2026-12-19 (later): Describes email delivery tracking for chat reports, suspensions and what they keep (including
   hashed sign-in ids that outlast a deleted account), deletion on request for suspended players, and the Sign in with
   Apple token used to revoke sign-in on account deletion (not switched on yet). The report email no longer includes the
-  sender's power.
+  sender's power. Describes the request logs our host, Railway, keeps (IP address, user agent, path) and Resend's
+  retention.
 
 - 2026-12-19: Says plainly that push tokens and the random install id are stored, and that platform and app version are
   kept with gameplay data. Says who can turn gameplay sharing off. Lists what deletion removes and what stays, how long

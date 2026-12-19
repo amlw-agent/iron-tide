@@ -81,7 +81,13 @@ Manual deploy of the working tree:
   `/friends/:id`, `/blocks/:id`. Game, invite, session and report ids are kept.
 - Without a mail provider, mail is recorded in the `outbox` table and the log says only `[mail:outbox] recorded #<id>
   (<category>)`: never the address, subject (it can hold a sign-in code) or body.
-- The client IP is used in memory for rate limiting and never stored.
+- The client IP is used in memory for rate limiting and never stored by our code.
+- Railway's edge, outside our code, records every request in the project's HTTP logs (`railway logs --http`): client
+  IP, user agent, host, method, path, status, timings, byte counts, edge region and request id. Treat its `path` as if
+  it includes the query string. So no route may put a token, an email address or another secret in the path or query:
+  send them in the body. (`DELETE /me/devices/:token` is the one exception, kept only for app builds made before
+  `DELETE /me/devices {token}`; those builds put the push token in Railway's logs at sign-out until they update.)
+  Retention is Railway's, by plan; app traffic does not go through Cloudflare (DNS and Email Routing only).
 - Session tokens are stored as sha256 hashes.
 - Sign in with Apple refresh tokens are stored encrypted and are never returned or logged. Delivery and revocation
   errors are recorded and logged as a status or error kind only.
