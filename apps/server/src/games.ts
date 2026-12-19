@@ -37,6 +37,15 @@ export function viewerState(s: GameState | null, mine: PowerId[]): GameState | n
   return { ...s, rng: 0, tech, lastResearch: s.lastResearch && mine.includes(s.lastResearch.power) ? s.lastResearch : undefined } as GameState;
 }
 
+/**
+ * The game settings a client may see. The dice seed stays on the server: the engine's dice are a deterministic
+ * stream from it, so the seed plus the public move history would let a client predict every roll.
+ */
+export function publicConfig(c: GameRow["config"]): Omit<GameRow["config"], "seed"> {
+  const { seed: _seed, ...rest } = c;
+  return rest;
+}
+
 export async function loadSeats(db: Pool | Db, gameId: string): Promise<SeatRow[]> {
   const { rows } = await db.query(
     "select s.power, s.kind, s.user_id, s.cpu_fill, u.name, u.handle, u.email, u.notify, u.push_team_chat, u.push_global_chat from seats s left join users u on u.id = s.user_id where s.game_id = $1", [gameId]);
@@ -64,7 +73,7 @@ function view(g: GameRow, seats: SeatRow[], me: User, blocked: Set<string> = new
   const mine = seats.filter((s) => s.user_id === me.id).map((s) => s.power);
   const muted = new Set(seats.filter((s) => s.user_id && blocked.has(s.user_id)).map((s) => s.power));
   return {
-    id: g.id, name: g.name, status: g.status, version: g.version, config: g.config, winner: g.winner,
+    id: g.id, name: g.name, status: g.status, version: g.version, config: publicConfig(g.config), winner: g.winner,
     inviteCode: mine.length || g.host_id === me.id ? g.invite_code : undefined, hostId: g.host_id,
     deadline: g.turn_deadline, mine,
     seats: seats.map((s) => ({ power: s.power, kind: s.kind, userName: s.name, handle: s.handle ?? null, userId: s.user_id, cpuFill: !!s.cpu_fill })),
@@ -259,7 +268,7 @@ export function registerRoutes(app: FastifyInstance) {
   app.get("/games", async (req) => {
     const u = await need(req);
     const { rows } = await pool.query(
-      `select g.id, g.name, g.status, g.version, g.turn_deadline, g.updated_at, g.winner, g.config, g.state->>'active' as active, g.state->>'round' as round,
+      `select g.id, g.name, g.status, g.version, g.turn_deadline, g.updated_at, g.winner, g.config - 'seed' as config, g.state->>'active' as active, g.state->>'round' as round,
               array_agg(s.power) filter (where s.user_id = $1) as mine
          from games g join seats s on s.game_id = g.id
         where g.id in (select game_id from seats where user_id = $1) group by g.id order by g.updated_at desc`, [u.id]);
