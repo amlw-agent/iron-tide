@@ -6,6 +6,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useModal } from "./a11y/modal";
 import { COPY, REPORT_REASONS, reportDetailMax, reportReason, safetyFailure, type ReportReasonId, type SafetyFailure } from "./safety";
+
+/** A reason the player can pick. Chat uses the community-rules list (safety.ts REPORT_REASONS); Open games its own. */
+export interface ReasonChoice { id: string; label: string }
 import "./safety.css";
 
 export type DialogResult = "done" | "cancel" | "already";
@@ -21,15 +24,19 @@ function Failure({ f, retry, signInHref }: { f: SafetyFailure; retry: () => void
 /**
  * Report something to the moderator, with a reason from the community rules and optional detail.
  * `who`: "@ben" or the power's name. `quote`: the reported text, shown so the player sees what they are reporting.
- * `send(reason)` posts it; a 409 (already reported, or already removed by a moderator) ends as "already".
+ * `send(reason, picked)` posts it (reason: "<label>: <detail>" for chat; picked: the reason's id and the detail, for a
+ * server that takes them apart). A 409 (already reported, or already removed by a moderator) ends as "already".
+ * `reasons`, `about` and `detailMax` let Open games (#192) use the same dialog with its own reasons and limit.
  */
-export function ReportDialog({ who, quote, title = COPY.reportTitle, body, send, onClose, fallback, signInHref }: {
-  who: string; quote?: string; title?: string; body?: string; send: (reason: string) => Promise<unknown>;
+export function ReportDialog({ who, quote, title = COPY.reportTitle, body, send, onClose, fallback, signInHref, reasons, about = "message", detailMax }: {
+  who: string; quote?: string; title?: string; body?: string; send: (reason: string, picked: { id: string; detail: string }) => Promise<unknown>;
   onClose: (r: DialogResult) => void; fallback?: () => HTMLElement | null | undefined; signInHref?: string;
+  reasons?: readonly ReasonChoice[]; about?: "message" | "game"; detailMax?: number;
 }) {
+  const choices: readonly ReasonChoice[] = reasons ?? REPORT_REASONS;
   const box = useRef<HTMLDivElement>(null);
   const head = useId(), desc = useId(), detailId = useId(), countId = useId();
-  const [reason, setReason] = useState<ReportReasonId | null>(null);
+  const [reason, setReason] = useState<string | null>(null);
   const [detail, setDetail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "already">("idle");
   const [fail, setFail] = useState<SafetyFailure | null>(null);
@@ -39,9 +46,10 @@ export function ReportDialog({ who, quote, title = COPY.reportTitle, body, send,
   const go = async () => {
     if (!reason || state === "sending") return;
     setState("sending"); setFail(null);
-    try { await send(reportReason(reason, detail)); setState("sent"); result.current = "done"; }
+    const text = reasons ? (detail.trim() ? `${choices.find((r) => r.id === reason)!.label}: ${detail.trim()}` : choices.find((r) => r.id === reason)!.label) : reportReason(reason as ReportReasonId, detail);
+    try { await send(text, { id: reason, detail: detail.trim() }); setState("sent"); result.current = "done"; }
     catch (e) {
-      const f = safetyFailure(e, "report");
+      const f = safetyFailure(e, "report", about);
       setFail(f);
       setState((e as { status?: number })?.status === 409 ? "already" : "idle");
     }
@@ -64,14 +72,14 @@ export function ReportDialog({ who, quote, title = COPY.reportTitle, body, send,
           <p id={desc} className="rnote">{body ?? COPY.reportBody(who)}</p>
           <fieldset className="sfreasons" disabled={state === "sending"}>
             <legend>Why are you reporting it?</legend>
-            {REPORT_REASONS.map((r, i) => <label key={r.id} className="sfreason">
+            {choices.map((r, i) => <label key={r.id} className="sfreason">
               <input type="radio" name={`reason-${head}`} value={r.id} checked={reason === r.id} onChange={() => setReason(r.id)} data-autofocus={i === 0 || undefined} />
               <span>{r.label}</span>
             </label>)}
           </fieldset>
           <label className="sfdetail" htmlFor={detailId}>What happened (optional)</label>
           <textarea id={detailId} className="sfdetailbox" rows={3} value={detail} disabled={state === "sending"} aria-describedby={countId}
-            maxLength={reason ? reportDetailMax(reason) : reportDetailMax("impersonation")} onChange={(e) => setDetail(e.target.value)} />
+            maxLength={detailMax ?? (reason ? reportDetailMax(reason as ReportReasonId) : reportDetailMax("impersonation"))} onChange={(e) => setDetail(e.target.value)} />
           <small id={countId} className="sfcount">Only our moderator reads this.</small>
           {fail && <Failure f={fail} retry={go} signInHref={signInHref} />}
           <div className="row">
@@ -85,9 +93,9 @@ export function ReportDialog({ who, quote, title = COPY.reportTitle, body, send,
 }
 
 /** Block a player, after saying exactly what that does. Focus starts on Cancel (the safe choice). */
-export function BlockDialog({ who, block, onClose, fallback, signInHref, points = COPY.blockPoints }: {
+export function BlockDialog({ who, block, onClose, fallback, signInHref, points = COPY.blockPoints, title }: {
   who: string; block: () => Promise<unknown>; onClose: (r: DialogResult) => void;
-  fallback?: () => HTMLElement | null | undefined; signInHref?: string; points?: readonly string[];
+  fallback?: () => HTMLElement | null | undefined; signInHref?: string; points?: readonly string[]; title?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const head = useId(), desc = useId();
@@ -103,7 +111,7 @@ export function BlockDialog({ who, block, onClose, fallback, signInHref, points 
   return createPortal(
     <div className="rmodal sfmodal" onClick={() => onClose("cancel")}>
       <div ref={box} tabIndex={-1} className="rbox sfbox" role="alertdialog" aria-modal="true" aria-labelledby={head} aria-describedby={desc} onClick={(e) => e.stopPropagation()}>
-        <div className="rhead"><span className="rbadge">Block</span><h3 id={head}>{COPY.blockTitle(who)}</h3></div>
+        <div className="rhead"><span className="rbadge">Block</span><h3 id={head}>{title ?? COPY.blockTitle(who)}</h3></div>
         <ul id={desc} className="sfpoints">{points.map((p) => <li key={p}>{p}</li>)}</ul>
         <p className="rnote">{COPY.blockWhere}</p>
         {fail && <Failure f={fail} retry={go} signInHref={signInHref} />}

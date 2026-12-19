@@ -122,6 +122,7 @@ struct AccountView: View {
     @State private var message: String?
     @State private var confirmDelete = false
     @State private var deleteText = ""
+    @State private var showBlocked = false
 
     private static let avatars = ["anchor", "eagle", "star", "bear", "lion", "sun", "wings", "tank", "ship", "plane"]
 
@@ -181,6 +182,14 @@ struct AccountView: View {
                     } header: {
                         Text("Local games on this device")
                     }
+                    // The one Blocked players list (also opened from the chat's Safety menu): blocks made in chat, Open games
+                    // or a lobby, on any device. "You can unblock them in Account." in every block dialog points here.
+                    Section {
+                        Button("Blocked players (\(service.blocked.count))") { showBlocked = true }
+                            .accessibilityIdentifier("account.blockedPlayers")
+                    } footer: {
+                        Text("Players you blocked in chat, in Open games or in a lobby, on any of your devices. Unblock them here.")
+                    }
                     Section {
                         Button("Sign out") { service.signOut(); dismiss() }
                         Button("Delete account", role: .destructive) { confirmDelete = true }
@@ -193,6 +202,7 @@ struct AccountView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
             .onAppear { name = service.account?.name ?? ""; handle = service.account?.handle ?? "" }
+            .sheet(isPresented: $showBlocked) { BlockedPlayersView(service: service) }
             .alert("Delete your account?", isPresented: $confirmDelete) {
                 TextField("Type your handle to confirm", text: $deleteText).textInputAutocapitalization(.never)
                 Button("Delete", role: .destructive) {

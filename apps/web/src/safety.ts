@@ -69,11 +69,16 @@ export const COPY = {
 
 /** What went wrong, in words for players, and what they can do next. */
 export interface SafetyFailure { message: string; retry: boolean; signIn: boolean }
-export function safetyFailure(e: unknown, what: "report" | "block" | "unblock"): SafetyFailure {
+/** `about`: a chat message (the default), or a game in Open games or the lobby (#192: its name or its host's). A repeat
+ * report is 409 for both and ends the same way ("already", nothing more to do); only the words name what was reported. */
+export function safetyFailure(e: unknown, what: "report" | "block" | "unblock", about: "message" | "game" = "message"): SafetyFailure {
   const status = e instanceof ApiError ? e.status : 0;
   const again = what === "report" ? "send the report" : what === "block" ? "block them" : "unblock them";
-  if (status === 409) return { message: "This message has already been reported, or a moderator has already removed it. There's nothing more to do.", retry: false, signIn: false };
-  if (status === 429) return { message: "Too many reports in a short time. Wait a minute, then try again.", retry: false, signIn: false };
+  if (status === 409) return { message: about === "message" || !(e instanceof ApiError) || !e.message
+    ? "This message has already been reported, or a moderator has already removed it. There's nothing more to do."
+    : `${e.message.replace(/\.?$/, ".")} There's nothing more to do.`, retry: false, signIn: false };
+  // Chat reports are limited per minute; reports about names and games, 10 an hour (server safety.ts).
+  if (status === 429) return { message: `Too many reports in a short time. Wait ${about === "message" ? "a minute" : "a while"}, then try again.`, retry: false, signIn: false };
   if (status === 401) return { message: `Your sign-in has expired. Sign in again to ${again}.`, retry: false, signIn: true };
   if (status === 404) return { message: e instanceof ApiError ? e.message : "That's gone.", retry: false, signIn: false };
   if (status === 0 || status >= 500) return { message: `Couldn't reach the Iron Tide server, so we couldn't ${again}. Check your connection and try again.`, retry: true, signIn: false };
