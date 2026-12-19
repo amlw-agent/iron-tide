@@ -8,7 +8,7 @@ Plan: "Iron Tide online: move from Game Center to our own server" (2026-12-19).
     podman run -d --name iron-tide-pg -p 5432:5432 -e POSTGRES_USER=game -e POSTGRES_PASSWORD=game \
       -e POSTGRES_DB=game_dev docker.io/library/postgres:16 && podman exec iron-tide-pg createdb -U game game_test
     pnpm --filter @game/server dev      # http://localhost:3001 (the web dev server proxies /api to it)
-    pnpm --filter @game/server test     # uses game_test
+    pnpm --filter @game/server test     # uses game_test; TEST_DATABASE_URL=postgres://... points it at another database
 
 ## Schema changes
 
