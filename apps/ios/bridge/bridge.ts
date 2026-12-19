@@ -8,7 +8,7 @@ import {
   zonePowerLines, canLand, unitById, plannedOrders, describeOrder, cancelOrder, cancelOrders, droppedSummary, simulateBattle, previewBattle, retreatOptions, submergeable, botDefenderDive, canalState, EngineError, powerStats, teamStats, knownTech, TECH_INFO, techText, OPTION_INFO, POWER_ABILITIES, CAPITALS, CAPITAL_NAMES, CAPITAL_RULE, lendLeaseStatus, groupPlannedOrders, plannedOrderOdds, autoLoadOptions, autoLoadActions, boardingChoices, stackKey, cargoText, moveLegs, botChatter, visibleChat, filterText, isClean, FILTER_MESSAGE, REPORT_EMAIL, diaryView, teamOfPower, CHAT_MAX,
   type Action, type Breakthrough, type GameState, type PowerId, type Unit, type UnitType,
 } from "../../../packages/engine/src/index";
-import { matchSplits, defaultLossOrder } from "../../../packages/engine/src/index";
+import { matchSplits, defaultLossOrder, moveHint } from "../../../packages/engine/src/index";
 import { buildWarReportHtml, makeFinishedWar, pickViewer } from "../../../packages/warbook/src/index";
 import world from "../../web/src/data/world.json";
 import { runScenario, stateDigest } from "../../../packages/scenarios/src/run";
@@ -543,6 +543,12 @@ function panel(game: GameState) {
   if (ui.advanceAsk) out.advanceAsk = ui.advanceAsk;
   if (ui.build) out.help = "Tap a highlighted territory to build a facility there (ready next turn).";
   if (ui.deployHub) out.help = "Now tap a highlighted sea zone beside the facility.";
+  if (me && (ph === "combat_move" || ph === "noncombat")) {
+    // the move coach, same wording as the web panel (engine moveHint)
+    const sel = ui.selected;
+    const canMoveHere = !!sel && game.units.some((u) => u.loc === sel && u.owner === p && (u.moves > 0 || (!!u.loadedOn && def(u.type).dom === "land")));
+    out.moveHint = moveHint({ phase: ph, selected: !!sel, canMoveHere, picked: ui.picked.length, planning: !!ui.plan, verb: "Tap" });
+  }
   if (me && ph === "research") {
     const c = researchCost(game, p);
     out.research = [0, 1, 2, 3].map((n) => ({ n, title: n === 0 ? "Skip" : `${n} ${n === 1 ? "try" : "tries"} · ${n * c}`, enabled: n * c <= game.credits[p] }));

@@ -28,7 +28,7 @@ export function LossOrderEditor({ units, order, onChange, title }: { units: Unit
     const up = () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", up); };
     window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", up);
   };
-  if (rows.length < 2) return <div className="lossarmy"><b>{title}</b><small>{rows.length ? `${counts.get(rows[0]!)} ${NAME[rows[0]!]} — nothing to order` : ""}</small></div>;
+  if (rows.length < 2) return <div className="lossarmy"><b>{title}</b><small>{rows.length ? (counts.get(rows[0]!) === 1 ? `1 ${NAME[rows[0]!]}: only one unit, so there's no casualty order to set.` : `${counts.get(rows[0]!)} ${NAME[rows[0]!]}: all one kind of unit, so there's no casualty order to set.`) : ""}</small></div>;
   return (
     <div className="lossarmy">
       <b>{title}</b><small>Casualty order: lost first at the top. Drag the grip or use the arrows.</small>

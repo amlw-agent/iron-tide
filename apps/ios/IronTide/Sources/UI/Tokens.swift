@@ -9,13 +9,14 @@ enum Tokens {
     static let lineSoft = "#2b241b"
     static let text = "#efe6d0"
     static let dim = "#a39577"
-    static let faint = "#75694f"
+    static let faint = "#968a6e"
     static let brass = "#d6a94a"
     static let brass2 = "#b8892e"
     static let paper = "#eadcb6"
     static let paperInk = "#2c2110"
     static let good = "#4fae73"
     static let bad = "#cf5a49"
+    static let warn = "#f0a03c"
     static let powers: [String: String] = ["J": "#d4a017", "B": "#7a3fb0", "G": "#4a5d73", "A": "#2f9e4f", "R": "#c0392b", "N": "#9a8f6c"]
     static let teams: [String: String] = ["Allies": "#2f6fe0", "Axis": "#0a0a0b", "edge": "#9b9279"]
     /// Label colour on a button filled with the power colour.
@@ -27,6 +28,11 @@ enum Tokens {
     static let fontUI = "Inter"
     static let fontSerif = "Cormorant Garamond"
     static let fontCaps = "Cinzel"
+    /// Text sizes (pt) and the minimum tap target, shared with the web.
+    static let textBody: CGFloat = 15
+    static let textSmall: CGFloat = 13.5
+    static let textMicro: CGFloat = 12
+    static let minTarget: CGFloat = 40
     static let radius: CGFloat = 10
     static let radiusSmall: CGFloat = 7
     /// Currency mark (cog-coin), polygons in a 24-unit box, filled even-odd.

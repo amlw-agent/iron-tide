@@ -15,6 +15,8 @@ export const teamColors = ${JSON.stringify(t.teams, null, 2)} as const;
 export const powerInks = ${JSON.stringify(t.powerInk)} as const;
 export const fonts = ${JSON.stringify(t.fonts, null, 2)} as const;
 export const radius = ${JSON.stringify(t.radius)} as const;
+/** Text sizes (px) and the minimum tap target. */
+export const typeScale = ${JSON.stringify(Object.fromEntries(Object.entries(t.type).filter(([k]) => k !== "_")))} as const;
 /** Move arrows: a dark casing under every line keeps them readable on any terrain. */
 export const arrows = ${JSON.stringify(t.arrows)} as const;
 /** The currency mark (cog-coin): one even-odd path in a ${t.currency.viewBox}x${t.currency.viewBox} box. */
@@ -31,6 +33,7 @@ ${Object.entries(t.powers).map(([k, v]) => `  --power-${k.toLowerCase()}: ${v};`
 ${Object.entries(t.teams).map(([k, v]) => `  --team-${k.toLowerCase()}: ${v};`).join("\n")}
   --arrow-casing: ${t.arrows.casing}; --arrow-casing-alpha: ${t.arrows.casingAlpha}; --arrow-width: ${t.arrows.width}; --arrow-casing-width: ${t.arrows.casingWidth};
   --r: ${t.radius.default}px; --r-sm: ${t.radius.small}px;
+  --fs-body: ${t.type.body}px; --fs-small: ${t.type.small}px; --fs-micro: ${t.type.micro}px; --target: ${t.type.target}px;
 }
 `;
 
@@ -51,6 +54,11 @@ ${Object.entries(t.chrome).map(([k, v]) => `    static let ${k} = "${v}"`).join(
     static let fontUI = "${t.fonts.ui}"
     static let fontSerif = "${t.fonts.serif}"
     static let fontCaps = "${t.fonts.caps}"
+    /// Text sizes (pt) and the minimum tap target, shared with the web.
+    static let textBody: CGFloat = ${t.type.body}
+    static let textSmall: CGFloat = ${t.type.small}
+    static let textMicro: CGFloat = ${t.type.micro}
+    static let minTarget: CGFloat = ${t.type.target}
     static let radius: CGFloat = ${t.radius.default}
     static let radiusSmall: CGFloat = ${t.radius.small}
     /// Currency mark (${t.currency.name}), polygons in a ${t.currency.viewBox}-unit box, filled even-odd.

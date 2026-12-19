@@ -1,4 +1,4 @@
-import { AircraftList, FinishMoves, MoveList, unlandedAir } from "./TurnPanel";
+import { AircraftList, FinishMoves, MoveList, MoveHint, unlandedAir } from "./TurnPanel";
 import { Coin } from "./Coin";
 import { ConfirmAdvance, type AdvanceAsk } from "./ConfirmAdvance";
 import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
@@ -37,19 +37,32 @@ const UNIT_ORDER: UnitType[] = ["infantry", "artillery", "tank", "aa_gun", "mobi
 const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const label = (t: UnitType) => (t === "aa_gun" ? "Anti Air Gun" : t === "mobile_aa_gun" ? "Mobile Anti Air Gun" : t[0]!.toUpperCase() + t.slice(1).replace("_", " "));
 
-export function App() {
+/** The local game. `askResume`: open on the setup screen with Resume on top instead of jumping straight into a saved game
+ * (used by the online home's Play locally). `onOnline`: a way back to the online home. */
+export function App({ askResume = false, onOnline }: { askResume?: boolean; onOnline?: () => void } = {}) {
   const api = useGame();
   const [cfg, setCfg] = useState<NewGameConfig>(defaultConfig);
-  const [home, setHome] = useState(false); // main menu with a game still running (it is autosaved)
-  if (!api.session || home) return <Setup cfg={cfg} setCfg={setCfg} onStart={() => { setHome(false); api.start(cfg); }} onResume={api.session ? () => setHome(false) : undefined} />;
+  const [home, setHome] = useState(askResume); // main menu with a game still running (it is autosaved)
+  const g = api.session?.game;
+  const resume = g && !g.winner ? { label: `${RULES.factions[g.active].name} to move · Round ${g.round} of ${g.toggles.turn_limit} · ${PHASE_LABEL[g.phase]}`, go: () => setHome(false) } : undefined;
+  if (!api.session || home) return <Setup cfg={cfg} setCfg={setCfg} onStart={() => { setHome(false); api.start(cfg); }} resume={resume} onOnline={onOnline} />;
   return <Game api={api} onHome={() => setHome(true)} />;
 }
 
-function countdown(iso: string) {
-  const ms = new Date(iso).getTime() - Date.now();
-  if (ms <= 0) return "overdue";
+/** Time left on the turn. In the final minute it counts seconds ("0:25 left") in the warning colour. iOS: OnlineBar.left. */
+export function countdown(iso: string, now = Date.now()): { text: string; urgent: boolean } {
+  const ms = new Date(iso).getTime() - now;
+  if (ms <= 0) return { text: "overdue", urgent: true };
+  if (ms < 60_000) { const s = Math.ceil(ms / 1000); return { text: s >= 60 ? "1:00 left" : `0:${String(s).padStart(2, "0")} left`, urgent: true }; }
   const h = Math.floor(ms / 3600_000), m = Math.floor((ms % 3600_000) / 60_000);
-  return h >= 1 ? `${h}h ${m}m left` : `${m}m left`;
+  return { text: h >= 1 ? `${h}h ${m}m left` : `${m}m left`, urgent: false };
+}
+function Countdown({ iso }: { iso: string }) {
+  const [now, setNow] = useState(Date.now());
+  const left = new Date(iso).getTime() - now;
+  useEffect(() => { const t = setTimeout(() => setNow(Date.now()), left < 61_000 ? 1000 - (left % 1000 || 0) : 15_000); return () => clearTimeout(t); }, [now, iso]); // eslint-disable-line react-hooks/exhaustive-deps
+  const c = countdown(iso, now);
+  return <span className={c.urgent ? "timeleft urgent" : "timeleft"} role="timer">{c.text}</span>;
 }
 
 export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInfo; onHome?: () => void }) {
@@ -274,25 +287,29 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
       <header className="top">
         <div className="who" style={{ borderColor: f.color }}>
           <i style={{ background: f.color }} />
-          <div><b>{f.name}{remote ? ` · ${remote.names[game.active] ?? "Bot"}` : ""}</b><small>{f.team} · Round {game.round}/{game.toggles.turn_limit} · <span className={seasonOf(game.round).winter ? "season winter" : "season"} title={game.toggles.arctic_winter === false ? "Seasons are cosmetic (Arctic ice rule off)" : arcticFrozen(game) ? "Winter: the Arctic Ocean is frozen to ships; ships left there cannot attack, are easier for aircraft to hit, and must sail out or be lost" : arcticFreezesNext(game) ? "Ice forming: the Arctic closes to ships next round" : "The Arctic Ocean is open to ships"}>{seasonOf(game.round).winter ? "❄ " : ""}{seasonOf(game.round).label}{game.toggles.arctic_winter !== false && arcticFreezesNext(game) ? " · ice soon" : ""}</span>{remote?.deadline ? ` · ${countdown(remote.deadline)}` : ""}</small></div>
+          <div><b>{f.name}{remote ? ` · ${remote.names[game.active] ?? "Bot"}` : ""}</b><small>{f.team} · Round {game.round}/{game.toggles.turn_limit} · <span className={seasonOf(game.round).winter ? "season winter" : "season"} title={game.toggles.arctic_winter === false ? "Seasons are cosmetic (Arctic ice rule off)" : arcticFrozen(game) ? "Winter: the Arctic Ocean is frozen to ships; ships left there cannot attack, are easier for aircraft to hit, and must sail out or be lost" : arcticFreezesNext(game) ? "Ice forming: the Arctic closes to ships next round" : "The Arctic Ocean is open to ships"}>{seasonOf(game.round).winter ? "❄ " : ""}{seasonOf(game.round).label}{game.toggles.arctic_winter !== false && arcticFreezesNext(game) ? " · ice soon" : ""}</span>{remote?.deadline ? <> · <Countdown iso={remote.deadline} /></> : null}</small></div>
         </div>
-        <ol className="phases">
-          {PHASES.filter((p) => game.toggles.research || p !== "research").map((p) => (
-            <li key={p} className={p === game.phase ? "on" : PHASES.indexOf(p) < PHASES.indexOf(game.phase) ? "done" : ""}>{PHASE_LABEL[p]}</li>
-          ))}
-        </ol>
+        <PhaseTrack game={game} />
         <div className="stats">
           <span title="Credits"><b>{game.credits[game.active]}</b><Coin /></span>
           <span title="Income per turn">+{incomeOf(game, game.active)}</span>
           <VpTally game={game} axis={axis} allies={allies} onFocus={(id) => setFocus({ id, n: Date.now() })} />
         </div>
+        {remote && !remote.offline && (remote.pending ? <span className="syncing" role="status" title="Your last order is on its way to the server"><i aria-hidden />Waiting for server…</span>
+          : remote.live === false ? <span className="syncing" role="status" title="The live connection dropped; the game still checks for changes every 15 seconds"><i aria-hidden />Reconnecting…</span> : null)}
         <div className="menu">
-          {onHome && <button onClick={onHome} aria-label="Main menu" title="Main menu (your game is saved)">⌂ Menu</button>}
-          <button onClick={undo} disabled={!session.history.length || !human}>↶ Undo</button>
-          <button onClick={() => setSheet(sheet === "diary" ? null : "diary")}>Diary</button>
-          <button onClick={() => setSheet(sheet === "report" ? null : "report")}>Report</button>
-          <button onClick={() => setSheet(sheet === "chat" ? null : "chat")}>Chat{unread > 0 && sheet !== "chat" ? <span className="badge">{unread}</span> : null}</button>
-          <button onClick={() => setSheet(sheet === "setup" ? null : "setup")} aria-label="Settings and new game" title="Settings / New game">⚙</button>
+          {onHome && <button onClick={onHome} aria-label="Main menu" title="Main menu (your game is saved)"><span aria-hidden>⌂</span><span className="lbl"> Menu</span></button>}
+          <button onClick={undo} disabled={!session.history.length || !human} aria-label="Undo" title="Undo the last order"><span aria-hidden>↶</span><span className="lbl"> Undo</span></button>
+          <button className="m-wide" onClick={() => setSheet(sheet === "diary" ? null : "diary")}>Diary</button>
+          <button className="m-wide" onClick={() => setSheet(sheet === "report" ? null : "report")}>Report</button>
+          <button onClick={() => setSheet(sheet === "chat" ? null : "chat")} aria-label={unread > 0 ? `Chat, ${unread} unread` : "Chat"} title="Chat"><ChatIcon /><span className="lbl"> Chat</span>{unread > 0 && sheet !== "chat" ? <span className="badge">{unread}</span> : null}</button>
+          <button className="m-wide" onClick={() => setSheet(sheet === "setup" ? null : "setup")} aria-label="Settings and new game" title="Settings / New game">⚙</button>
+          <MoreMenu items={[
+            ...(remote ? [{ label: "← Back to my games", run: remote.onExit }] : []),
+            { label: "War diary", run: () => setSheet("diary") },
+            { label: "War report", run: () => setSheet("report") },
+            { label: remote ? "Game info and rulebook" : "Players, rulebook, new game", run: () => setSheet("setup") },
+          ]} />
         </div>
       </header>
 
@@ -316,6 +333,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
               <section className="phase">
                 {((!remote && isBot) || (remote && !human)) && <h2><span className="botbadge">{!remote ? "Bot thinking…" : `Waiting for ${remote.names[game.active] ?? "bot"}`}</span></h2>}
                 {hint && <p>{hint}</p>}
+                {human && (game.phase === "combat_move" || game.phase === "noncombat") && <MoveHint game={game} selected={selected} picked={picked.length} planning={!!plan} />}
                 {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} build={build} setBuild={setBuild} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
                   selected={selected} setSelected={setSelected} say={say} openBattle={setBattleLoc} />}
                 {human && <MoveList session={session} game={game} undo={undo} cancelAt={cancelOrd} />}
@@ -388,6 +406,10 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
       <Combat3DHost game={game} controllers={session.controllers} />
       {researchShow && <ResearchModal r={researchShow} onClose={() => setResearchShow(null)} />}
       {toast && <div className="toast">{toast}</div>}
+      {remote?.offline && <div className="offlinebar" role="alert">
+        <span><b>You're offline.</b> Your {(remote.pending ?? 0) > 1 ? `last ${remote.pending} orders weren't` : "move wasn't"} sent. Reconnect, then try again.</span>
+        <button className="primary" onClick={remote.offline.retry}>Retry</button>
+      </div>}
       <button className="fab" onClick={() => setSheet(sheet === "panel" ? null : "panel")}>{sheet === "panel" ? "Map" : "Panel"}</button>
     </div>
   );
@@ -446,10 +468,10 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
         const d = def(t), cost = unitCost(game, p, t);
         return <div key={t} className="shoprow">
           <span className="un">{label(t)}</span>
-          <span className="st">{cost}<Coin /> · {d.atk}/{d.def_} · mv {d.move}{d.hp > 1 ? " · 2hp" : ""}{cost > game.credits[p] ? ` · need ${cost - game.credits[p]} more` : ""}</span>
-          <button disabled={!counts(t)} onClick={() => act({ type: "unbuy", unit: t, n: 1 })}>−</button>
+          <span className="st" title="Cost · attack / defence · movement">{cost}<Coin /> · att {d.atk} · def {d.def_} · move {d.move}{d.hp > 1 ? " · takes 2 hits" : ""}{cost > game.credits[p] ? ` · need ${cost - game.credits[p]} more` : ""}</span>
+          <button disabled={!counts(t)} aria-label={`Buy one less ${label(t)}`} onClick={() => act({ type: "unbuy", unit: t, n: 1 })}>−</button>
           <b>{counts(t)}</b>
-          <button disabled={cost > game.credits[p] || room < 1} title={room < 1 ? "Your facilities can't deploy any more units this turn" : undefined} onClick={() => act({ type: "buy", unit: t, n: 1 })}>+</button>
+          <button disabled={cost > game.credits[p] || room < 1} title={room < 1 ? "Your facilities can't deploy any more units this turn" : undefined} aria-label={`Buy one ${label(t)}`} onClick={() => act({ type: "buy", unit: t, n: 1 })}>+</button>
         </div>;
       })}</div>
       <div className="industry">
@@ -739,8 +761,10 @@ function AboutPanel({ onClose }: { onClose: () => void }) {
   </div>;
 }
 
-function Setup({ cfg, setCfg, onStart, onResume }: { cfg: NewGameConfig; setCfg: (c: NewGameConfig) => void; onStart: () => void; onResume?: () => void }) {
+function Setup({ cfg, setCfg, onStart, resume, onOnline }: { cfg: NewGameConfig; setCfg: (c: NewGameConfig) => void; onStart: () => void; resume?: { label: string; go: () => void }; onOnline?: () => void }) {
   const [openInfo, setOpenInfo] = useState<string | null>(null);
+  const [openAbility, setOpenAbility] = useState<PowerId | null>(null);
+  const newGame = useRef<HTMLDivElement>(null);
   const [about, setAbout] = useState(false);
   const [signedOut, setSignedOut] = useState(0); // re-render the profile card's wording after signing out
   const tg = (k: OptionKey) => {
@@ -756,22 +780,34 @@ function Setup({ cfg, setCfg, onStart, onResume }: { cfg: NewGameConfig; setCfg:
   return <div className="setup">
     {about && <AboutPanel onClose={() => setAbout(false)} />}
     <h1>IRON TIDE <button type="button" className="info" aria-label="About and AI use" title="About and AI use" onClick={() => setAbout(true)} style={{ verticalAlign: "middle" }}>About / AI use</button></h1>
-    <div className="row acctrow"><AccountEntry onSignedOut={() => setSignedOut((n) => n + 1)} /></div>
+    {resume && <section className="resumecard" aria-label="Game in progress">
+      <div><small>Game in progress (saved)</small><b>{resume.label}</b></div>
+      <div className="row">
+        <button className="primary big" onClick={resume.go} autoFocus>Resume game</button>
+        <button type="button" onClick={() => newGame.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>New local game ↓</button>
+      </div>
+    </section>}
+    <div className="row acctrow">{onOnline && <button type="button" onClick={onOnline}>← Online games</button>}<AccountEntry onSignedOut={() => setSignedOut((n) => n + 1)} /></div>
     {staleSave && <div className="note" style={{ border: "1px solid #c9a227", padding: 10, borderRadius: 6, margin: "8px 0" }}><b>Your saved game is from an older version.</b> Rules and starting fleets have changed (new carriers, map and unit updates), so it can't be resumed. Start a new game with the latest rules below.</div>}
     <p className="sub">Five powers. One world. Hold {RULES.toggles.victory_vp} of thirteen victory points to win.</p>
+    <div ref={newGame} className="newgame">{resume && <h2 className="sect">New local game</h2>}</div>
     <div className="players">{POWERS.map((p) => (
       <div key={p} className="prow">
-        <i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}<small> {RULES.factions[p].team}</small>{cfg.toggles.power_abilities && <small className="ability"><b>{POWER_ABILITIES[p].name}.</b> {POWER_ABILITIES[p].text}</small>}</span>
-        <select value={cfg.controllers[p]} onChange={(e) => setCfg({ ...cfg, controllers: { ...cfg.controllers, [p]: e.target.value as any } })}>
+        <i style={{ background: powerColor(p) }} /><span className="pname">{RULES.factions[p].name}<small> {RULES.factions[p].team}</small></span>
+        <select value={cfg.controllers[p]} aria-label={`${RULES.factions[p].name}: human or bot`} onChange={(e) => setCfg({ ...cfg, controllers: { ...cfg.controllers, [p]: e.target.value as any } })}>
           <option value="human">Human</option><option value="bot">Bot</option>
         </select>
+        {cfg.toggles.power_abilities && (
+          <button type="button" className={`ability ${openAbility === p ? "open" : ""}`} aria-expanded={openAbility === p} onClick={() => setOpenAbility(openAbility === p ? null : p)}
+            title={openAbility === p ? "Show less" : "Show the full ability"}>
+            <span className="abtext"><b>{POWER_ABILITIES[p].name}.</b> {POWER_ABILITIES[p].text}</span><span className="abmore" aria-hidden>{openAbility === p ? "Less" : "More"}</span>
+          </button>)}
       </div>))}</div>
     <div className="toggles">
       {OPTION_INFO.map((o) => tg(o.key))}
     </div>
-    <div className="row">
-      {onResume && <button className="big" onClick={onResume}>Resume game in progress</button>}
-      <button className="primary big" onClick={onStart}>Start game</button>
+    <div className="row wrap">
+      <button className="primary big" onClick={onStart}>{resume ? "Start new game" : "Start game"}</button>
       <button onClick={() => setCfg({ ...cfg, controllers: Object.fromEntries(POWERS.map((p) => [p, "human"])) as any })}>Hotseat (all human)</button>
       <button onClick={() => setCfg({ ...cfg, controllers: { ...cfg.controllers, ...Object.fromEntries(POWERS.filter((p) => p !== "G").map((p) => [p, "bot"])) } as any })}>Solo as Germany</button>
     </div>
@@ -796,4 +832,54 @@ function Watch3dToggle() {
       <input type="checkbox" checked={dice} onChange={(e) => { setDice(e.target.checked); setAnimatedDice(e.target.checked); }} /> Animated dice (2D board)
     </label>
   </div>;
+}
+
+/** The phase strip. Wide screens show every phase; narrower ones show the current phase with a step counter and dots,
+ * so nothing is cut off (the full list is in the tooltip). */
+function PhaseTrack({ game }: { game: GameState }) {
+  const list = PHASES.filter((p) => game.toggles.research || p !== "research");
+  const i = list.indexOf(game.phase);
+  // The strip stays in the layout (invisible when compact) so it can measure whether every label fits.
+  const strip = useRef<HTMLOListElement>(null);
+  const [compact, setCompact] = useState(true);
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const check = () => setCompact(el.scrollWidth > el.clientWidth + 1);
+    const ro = new ResizeObserver(check);
+    ro.observe(el); ro.observe(el.parentElement!);
+    check();
+    return () => ro.disconnect();
+  }, []);
+  return <>
+    <div className={`phasecompact ${compact ? "show" : ""}`} role="status" title={list.map((p, k) => `${k + 1}. ${PHASE_LABEL[p]}${p === game.phase ? " (now)" : ""}`).join("\n")}>
+      <b>{PHASE_LABEL[game.phase]}</b>
+      <span className="pdots" aria-hidden>{list.map((p, k) => <i key={p} className={k < i ? "done" : k === i ? "on" : ""} />)}</span>
+      <small>{i + 1}/{list.length}</small>
+    </div>
+    <ol ref={strip} className={`phases ${compact ? "measure" : ""}`} aria-hidden={compact || undefined}>
+      {list.map((p, k) => <li key={p} className={p === game.phase ? "on" : k < i ? "done" : ""} aria-current={p === game.phase ? "step" : undefined}>{PHASE_LABEL[p]}</li>)}
+    </ol>
+  </>;
+}
+
+/** Header overflow (narrower screens): the buttons that do not fit. */
+function MoreMenu({ items }: { items: { label: string; run: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("pointerdown", off); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", off); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  return <div className="moremenu m-narrow" ref={box}>
+    <button aria-label="More" aria-haspopup="menu" aria-expanded={open} title="Menu, diary, report, settings" onClick={() => setOpen(!open)}><span aria-hidden>☰</span><span className="lbl"> More</span></button>
+    {open && <div className="morepop" role="menu">{items.map((it) => <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.run(); }}>{it.label}</button>)}</div>}
+  </div>;
+}
+
+function ChatIcon() {
+  return <svg className="ico" viewBox="0 0 20 20" width="16" height="16" aria-hidden><path d="M3 4.5h14v9H8l-4 3v-3H3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>;
 }

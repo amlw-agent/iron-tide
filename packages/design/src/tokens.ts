@@ -7,13 +7,14 @@ export const chrome = {
   "lineSoft": "#2b241b",
   "text": "#efe6d0",
   "dim": "#a39577",
-  "faint": "#75694f",
+  "faint": "#968a6e",
   "brass": "#d6a94a",
   "brass2": "#b8892e",
   "paper": "#eadcb6",
   "paperInk": "#2c2110",
   "good": "#4fae73",
-  "bad": "#cf5a49"
+  "bad": "#cf5a49",
+  "warn": "#f0a03c"
 } as const;
 export const powerColors = {
   "J": "#d4a017",
@@ -35,6 +36,8 @@ export const fonts = {
   "caps": "Cinzel"
 } as const;
 export const radius = {"default":10,"small":7} as const;
+/** Text sizes (px) and the minimum tap target. */
+export const typeScale = {"body":15,"small":13.5,"micro":12,"target":40} as const;
 /** Move arrows: a dark casing under every line keeps them readable on any terrain. */
 export const arrows = {"casing":"#1b140a","casingAlpha":0.85,"width":3.6,"casingWidth":7.2} as const;
 /** The currency mark (cog-coin): one even-odd path in a 24x24 box. */
