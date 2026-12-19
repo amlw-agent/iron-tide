@@ -7,6 +7,8 @@ import { createSession, hashPassword, userFromRequest, verifyPassword, type User
 import { mailer } from "./mailer";
 
 const NO_UNDO = new Set(["fight", "retreat", "submerge", "raid", "research", "policy"]);
+/** Tighter per-client limit for sign-in, joining by code and sending invite emails (brute force and spam). */
+const AUTH_LIMIT = { max: Number(process.env.AUTH_RATE_LIMIT_PER_MIN ?? 10), timeWindow: "1 minute" };
 const APP_URL = () => process.env.APP_URL ?? "http://localhost:5173";
 type Db = pg.PoolClient;
 
@@ -168,12 +170,13 @@ export function registerRoutes(app: FastifyInstance) {
   app.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message });
     if (err instanceof EngineError) return reply.code(422).send({ error: err.message });
+    if (err.validation) return reply.code(400).send({ error: "Invalid request" });
     app.log.error(err);
     return reply.code(err.statusCode ?? 500).send({ error: err.statusCode && err.statusCode < 500 ? err.message : "Server error" });
   });
   const need = async (req: FastifyRequest): Promise<User> => { const u = await userFromRequest(req); if (!u) throw httpError(401, "Sign in first"); return u; };
 
-  app.post("/auth/register", async (req: FastifyRequest<{ Body: { email: string; password: string; name: string } }>, reply: FastifyReply) => {
+  app.post("/auth/register", { config: { rateLimit: AUTH_LIMIT }, schema: { body: { type: "object", required: ["email", "password", "name"], properties: { email: { type: "string", maxLength: 254 }, password: { type: "string", maxLength: 200 }, name: { type: "string", maxLength: 40 } } } } }, async (req: FastifyRequest<{ Body: { email: string; password: string; name: string } }>, reply: FastifyReply) => {
     const { email, password, name } = req.body ?? ({} as any);
     if (!email || !/^\S+@\S+\.\S+$/.test(email)) throw httpError(400, "Enter a valid email");
     if (!password || password.length < 8) throw httpError(400, "Password must be at least 8 characters");
@@ -183,7 +186,7 @@ export function registerRoutes(app: FastifyInstance) {
       return reply.send({ token: await createSession(rows[0].id), user: rows[0] });
     } catch (e: any) { if (e.code === "23505") throw httpError(409, "That email is already registered"); throw e; }
   });
-  app.post("/auth/login", async (req: FastifyRequest<{ Body: { email: string; password: string } }>) => {
+  app.post("/auth/login", { config: { rateLimit: AUTH_LIMIT }, schema: { body: { type: "object", required: ["email", "password"], properties: { email: { type: "string", maxLength: 254 }, password: { type: "string", maxLength: 200 } } } } }, async (req: FastifyRequest<{ Body: { email: string; password: string } }>) => {
     const { email, password } = req.body ?? ({} as any);
     const { rows } = await pool.query("select * from users where email=$1", [String(email ?? "").toLowerCase()]);
     if (!rows[0] || !verifyPassword(String(password ?? ""), rows[0].pass_hash)) throw httpError(401, "Wrong email or password");
@@ -226,7 +229,7 @@ export function registerRoutes(app: FastifyInstance) {
     } catch (e) { await db.query("rollback"); throw e; } finally { db.release(); }
   });
 
-  app.post("/games/join", async (req: FastifyRequest<{ Body: { code: string; power?: PowerId } }>) => {
+  app.post("/games/join", { config: { rateLimit: AUTH_LIMIT }, schema: { body: { type: "object", required: ["code"], properties: { code: { type: "string", maxLength: 32 }, power: { type: "string", maxLength: 8 } } } } }, async (req: FastifyRequest<{ Body: { code: string; power?: PowerId } }>) => {
     const u = await need(req);
     const { rows } = await pool.query("select id from games where invite_code=$1", [String(req.body?.code ?? "")]);
     if (!rows[0]) throw httpError(404, "That invite code doesn't match a game");
@@ -317,7 +320,7 @@ export function registerRoutes(app: FastifyInstance) {
     });
   });
 
-  app.post("/games/:id/invite", async (req: FastifyRequest<{ Params: { id: string }; Body: { email: string } }>) => {
+  app.post("/games/:id/invite", { config: { rateLimit: AUTH_LIMIT }, schema: { body: { type: "object", required: ["email"], properties: { email: { type: "string", maxLength: 254 } } } } }, async (req: FastifyRequest<{ Params: { id: string }; Body: { email: string } }>) => {
     const u = await need(req);
     const { rows } = await pool.query("select * from games where id=$1 and host_id=$2", [req.params.id, u.id]);
     if (!rows[0]) throw httpError(403, "Only the host can invite");

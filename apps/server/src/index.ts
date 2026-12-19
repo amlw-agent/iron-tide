@@ -1,22 +1,65 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
-import { migrate, pool } from "./db";
+import rateLimit from "@fastify/rate-limit";
+import { LOCK, exclusively, migrate, pool } from "./db";
 import { passOverdue, registerRoutes, warnSoon } from "./games";
 
+/** CORS_ORIGINS: comma-separated list of allowed browser origins. Unset (dev, tests) allows any origin. */
+function corsOrigins(): true | string[] {
+  const list = (process.env.CORS_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return list.length ? list : true;
+}
+
 export async function buildApp() {
-  const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
-  await app.register(cors, { origin: true });
-  app.get("/health", async () => ({ ok: true }));
+  const app = Fastify({
+    // Behind Railway's proxy: take the client address from X-Forwarded-For, used only in memory for rate limits.
+    trustProxy: true,
+    logger: process.env.NODE_ENV === "test" ? false : {
+      // Never log IPs, user agents, auth headers or query strings: method, path and status only.
+      serializers: {
+        req: (req) => ({ method: req.method, url: req.url.split("?")[0] }),
+        res: (res) => ({ statusCode: res.statusCode }),
+      },
+    },
+  });
+  await app.register(cors, { origin: corsOrigins() });
+  await app.register(rateLimit, {
+    global: true,
+    max: Number(process.env.RATE_LIMIT_PER_MIN ?? 300),
+    timeWindow: "1 minute",
+    allowList: (req) => req.url === "/health",
+  });
+  app.get("/health", async (_req, reply) => {
+    try { await pool.query("select 1"); return { ok: true }; }
+    catch { return reply.code(503).send({ ok: false }); }
+  });
   registerRoutes(app);
   return app;
 }
 
-if (process.env.NODE_ENV !== "test") {
-  await migrate();
+async function main() {
+  const cmd = process.argv[2];
+  if (cmd === "migrate") {
+    const n = await migrate(console.log);
+    console.log(n ? `applied ${n} migration(s)` : "schema up to date");
+    await pool.end();
+    return;
+  }
+  await migrate(console.log);
   const app = await buildApp();
-  const tick = async () => { try { await passOverdue(); await warnSoon(); } catch (e) { app.log.error(e); } };
-  setInterval(tick, 15_000);
+  // Every instance ticks, but only the one holding the advisory lock does the work.
+  const tick = async () => {
+    try { await exclusively(LOCK.timers, async () => { await passOverdue(); await warnSoon(); }); }
+    catch (e) { app.log.error(e); }
+  };
+  const timer = setInterval(tick, 15_000);
   const port = Number(process.env.PORT ?? 3001);
-  app.listen({ port, host: "0.0.0.0" }).catch((err) => { app.log.error(err); process.exit(1); });
-  process.on("SIGTERM", async () => { await app.close(); await pool.end(); });
+  await app.listen({ port, host: "0.0.0.0" });
+  const stop = async () => { clearInterval(timer); await app.close(); await pool.end(); process.exit(0); };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+}
+
+if (process.env.NODE_ENV !== "test") {
+  main().catch((err) => { console.error(err); process.exit(1); });
 }

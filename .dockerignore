@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+.git
+.licensed-assets
+apps/ios
+apps/web/public
+spikes
+screenshots
+build
+data
+.env
+.env.*
