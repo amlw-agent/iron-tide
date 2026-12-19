@@ -3,10 +3,11 @@
 .git
 .licensed-assets
 apps/ios
-apps/web/public
+# paid art never goes into the image (it is not in the GitHub checkout either)
+apps/web/public/models/infantry
 spikes
 screenshots
-build
+/build
 data
 .env
 .env.*
