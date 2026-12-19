@@ -11,7 +11,7 @@ This is decision input for the name filter (`filterName` in `packages/engine/src
     `wordfilter.json`. Entries in plain text are the ones the filter passes.
   - Vulgar non-English words were left out: they aren't benign, and the list doesn't cover them.
 - `compare.ts` decodes the corpus and builds the objectionable set at run time: every listed word of 3 or more letters
-  in 13 disguises, plus `1488`, 704 strings in all.
+  in 13 disguises, plus the list's number code alone and as a handle suffix, 704 strings in all.
   - It scores the options: (a) current, (a+) current plus stretched letters, (b) whole words only, (c) an allow-list of
     real-name tokens, (d) reject exact words and mask the rest, (e) human review.
   - It checks that its rebuilt matcher agrees with the engine's `filterName` on every string.

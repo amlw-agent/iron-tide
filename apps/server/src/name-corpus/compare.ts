@@ -69,7 +69,8 @@ const VARIANTS: Record<string, (w: string) => string> = {
 const words = [...TERMS].filter((t) => /^[a-z]{3,}$/.test(t));
 const objectionable = [
   ...words.flatMap((w) => Object.entries(VARIANTS).map(([variant, f]) => ({ variant, text: f(w) }))),
-  { variant: "plain", text: "1488" }, { variant: "handle", text: "ann_1488" },
+  // The list's number codes, alone and as a handle suffix.
+  ...[...TERMS].filter((t) => /^\d+$/.test(t)).flatMap((n) => [{ variant: "plain", text: n }, { variant: "handle", text: `ann_${n}` }]),
 ];
 
 // Whole-word tokens of real names the current filter catches (surnames, nicknames, towns): the "plausible" set that
