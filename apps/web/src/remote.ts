@@ -7,8 +7,8 @@ import type { GameApi, RemoteInfo, Session, Controller } from "./store";
 export interface GameView {
   id: string; name: string; status: "lobby" | "active" | "finished"; version: number; winner: string | null;
   inviteCode?: string; hostId: string; deadline: string | null; mine: PowerId[]; canUndo: boolean;
-  config: { turnHours: number; toggles: Record<string, boolean | number> };
-  seats: { power: PowerId; kind: "open" | "human" | "bot"; userName: string | null }[];
+  config: { turnHours: number; toggles: Record<string, boolean | number>; players?: number; groups?: PowerId[][]; public?: boolean };
+  seats: { power: PowerId; kind: "open" | "human" | "bot"; userName: string | null; handle?: string | null; userId?: string | null; cpuFill?: boolean }[];
   state: GameState | null;
 }
 const RANDOM = new Set(["fight", "retreat", "raid", "research"]);

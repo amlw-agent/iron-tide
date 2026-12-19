@@ -14,12 +14,13 @@ const authLimit = () => ({ max: Number(process.env.AUTH_RATE_LIMIT_PER_MIN ?? 10
 const APP_URL = () => process.env.APP_URL ?? "http://localhost:5173";
 type Db = pg.PoolClient;
 
-interface GameRow {
+export interface GameRow {
   id: string; name: string; status: "lobby" | "active" | "finished"; host_id: string; invite_code: string;
-  config: { seed: number; toggles: Record<string, boolean | number>; turnHours: number };
+  /** groups: the powers each player plays (engine buildGroups), host first; absent in per-power games. */
+  config: { seed: number; toggles: Record<string, boolean | number>; turnHours: number; players?: number; groups?: PowerId[][]; public?: boolean; joinHours?: number };
   state: GameState | null; version: number; history: GameState[]; turn_deadline: Date | null; warned: boolean; winner: string | null;
 }
-interface SeatRow { power: PowerId; kind: "open" | "human" | "bot"; user_id: string | null; name: string | null; email: string | null; notify: boolean | null }
+export interface SeatRow { power: PowerId; kind: "open" | "human" | "bot"; user_id: string | null; name: string | null; email: string | null; notify: boolean | null; cpu_fill?: boolean; handle?: string | null }
 
 /**
  * What a viewer may see of the game: never the dice state, and of other powers' research only the breakthroughs
@@ -31,9 +32,9 @@ export function viewerState(s: GameState | null, mine: PowerId[]): GameState | n
   return { ...s, rng: 0, tech, lastResearch: s.lastResearch && mine.includes(s.lastResearch.power) ? s.lastResearch : undefined } as GameState;
 }
 
-async function loadSeats(db: Pool | Db, gameId: string): Promise<SeatRow[]> {
+export async function loadSeats(db: Pool | Db, gameId: string): Promise<SeatRow[]> {
   const { rows } = await db.query(
-    "select s.power, s.kind, s.user_id, u.name, u.email, u.notify from seats s left join users u on u.id = s.user_id where s.game_id = $1", [gameId]);
+    "select s.power, s.kind, s.user_id, s.cpu_fill, u.name, u.handle, u.email, u.notify from seats s left join users u on u.id = s.user_id where s.game_id = $1", [gameId]);
   return POWERS.map((p) => rows.find((r) => r.power === p) ?? { power: p, kind: "open", user_id: null, name: null, email: null, notify: null });
 }
 type Pool = pg.Pool;
@@ -49,7 +50,7 @@ function filterChat<T extends { chat?: { from: PowerId; channel: string }[] } | 
 }
 
 /** The view with blocked players' chat removed. Every response that carries a game goes through this. */
-async function viewFor(g: GameRow, seats: SeatRow[], me: User) { return view(g, seats, me, await blockedBy(me.id)); }
+export async function viewFor(g: GameRow, seats: SeatRow[], me: User) { return view(g, seats, me, await blockedBy(me.id)); }
 
 function view(g: GameRow, seats: SeatRow[], me: User, blocked: Set<string> = new Set()) {
   const mine = seats.filter((s) => s.user_id === me.id).map((s) => s.power);
@@ -58,7 +59,7 @@ function view(g: GameRow, seats: SeatRow[], me: User, blocked: Set<string> = new
     id: g.id, name: g.name, status: g.status, version: g.version, config: g.config, winner: g.winner,
     inviteCode: mine.length || g.host_id === me.id ? g.invite_code : undefined, hostId: g.host_id,
     deadline: g.turn_deadline, mine,
-    seats: seats.map((s) => ({ power: s.power, kind: s.kind, userName: s.name })),
+    seats: seats.map((s) => ({ power: s.power, kind: s.kind, userName: s.name, handle: s.handle ?? null, userId: s.user_id, cpuFill: !!s.cpu_fill })),
     state: muteChat(filterChat(viewerState(g.state, mine), mine), muted),
     canUndo: g.history.length > 0,
   };
@@ -122,7 +123,7 @@ async function save(db: Db, g: GameRow, state: GameState, history: GameState[], 
   return ng;
 }
 
-async function withGame<T>(id: string, fn: (db: Db, g: GameRow, seats: SeatRow[]) => Promise<T>): Promise<T> {
+export async function withGame<T>(id: string, fn: (db: Db, g: GameRow, seats: SeatRow[]) => Promise<T>): Promise<T> {
   const db = await pool.connect();
   try {
     await db.query("begin");
@@ -134,8 +135,14 @@ async function withGame<T>(id: string, fn: (db: Db, g: GameRow, seats: SeatRow[]
     return out;
   } catch (e) { await db.query("rollback"); throw e; } finally { db.release(); }
 }
-class HttpError extends Error { constructor(public status: number, m: string) { super(m); } }
-const httpError = (s: number, m: string) => new HttpError(s, m);
+export class HttpError extends Error { constructor(public status: number, m: string) { super(m); } }
+export const httpError = (s: number, m: string) => new HttpError(s, m);
+
+/** Deal the opening position and hand the first turn out (bots move first if they hold it). Caller holds the game lock. */
+export async function startGame(db: Db, g: GameRow, seats: SeatRow[], userId: string | null) {
+  const state = newGame(g.config.seed, g.config.toggles as any);
+  return advance(db, { ...g, state: null, status: "active" }, seats, state, [], "start", userId);
+}
 
 export async function advance(db: Db, g: GameRow, seats: SeatRow[], state: GameState, history: GameState[], kind: string, userId: string | null) {
   const before = g.state;
@@ -273,10 +280,7 @@ export function registerRoutes(app: FastifyInstance) {
       if (g.status !== "lobby") throw httpError(409, "Already started");
       if (seats.some((s) => s.kind === "open")) throw httpError(409, "Fill or bot every open seat first");
       if (!seats.some((s) => s.kind === "human")) throw httpError(409, "Need at least one human");
-      g.state = null;
-      const state = newGame(g.config.seed, g.config.toggles as any);
-      const ng = await advance(db, { ...g, status: "active" }, seats, state, [], "start", u.id);
-      return await viewFor(ng, seats, u);
+      return await viewFor(await startGame(db, g, seats, u.id), seats, u);
     });
   });
 

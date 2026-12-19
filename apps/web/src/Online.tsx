@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { POWERS, RULES, type PowerId } from "@game/engine";
+import { POWERS, RULES, groupLabels, type PowerId } from "@game/engine";
 import { api, ApiError, getToken, setTokens } from "./api";
 import { AccountPanel, AVATARS, SignIn, type Me } from "./Account";
+import { FriendsPanel, useFriends, type Friend } from "./Friends";
+import { watchUser } from "./live";
 import { useRemoteGame, type GameView } from "./remote";
 import { Game, App as LocalApp } from "./App";
 import { powerColor } from "./MapView";
@@ -31,12 +33,18 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
   const [err, setErr] = useState("");
   const [creating, setCreating] = useState(false);
   const [account, setAccount] = useState(false);
+  const [findN, setFindN] = useState(2);
+  const friendData = useFriends();
   const load = () => api<{ games: Summary[] }>("GET", "/games").then((r) => setGames(r.games)).catch((e) => setErr(e.message));
-  useEffect(() => { void load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, []);
+  useEffect(() => { void load(); const stop = watchUser(() => void load()); const t = setInterval(load, 30000); return () => { stop(); clearInterval(t); }; }, []);
   useEffect(() => { if (params.get("join")) void join(params.get("join")!); /* eslint-disable-next-line */ }, []);
   const join = async (c: string) => {
     setErr("");
-    try { const r = await api<{ id: string }>("POST", "/games/join", { code: c.trim() }); history.replaceState(null, "", "/"); open(r.id); }
+    try {
+      const r = await api<{ id: string }>("POST", "/lobbies/join", { code: c.trim() })
+        .catch((e) => (e instanceof ApiError && e.status === 409 && /older per-power/.test(e.message) ? api<{ id: string }>("POST", "/games/join", { code: c.trim() }) : Promise.reject(e)));
+      history.replaceState(null, "", "/"); open(r.id);
+    }
     catch (e: any) { setErr(e instanceof ApiError ? e.message : "Couldn't join"); }
   };
   const yourTurn = (g: Summary) => g.status === "active" && g.active && g.mine.includes(g.active as PowerId);
@@ -46,7 +54,10 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
     <div className="row"><button className="primary" onClick={() => setCreating(true)}>New online game</button><button onClick={local}>Play locally</button>
       <button className="linkish" onClick={() => setAccount(true)}>Account</button></div>
     {account && <AccountPanel me={me} setMe={setMe} onClose={() => setAccount(false)} />}
-    {creating && <CreateGame onClose={() => setCreating(false)} onCreated={open} />}
+    {creating && <CreateGame friends={friendData.friends} onClose={() => setCreating(false)} onCreated={open} />}
+    <div className="row"><span className="note">Find a game with other players:</span>
+      <select value={findN} onChange={(e) => setFindN(Number(e.target.value))}>{[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} players</option>)}</select>
+      <button onClick={async () => { setErr(""); try { const r = await api<{ id: string }>("POST", "/matchmaking", { players: findN }); open(r.id); } catch (e: any) { setErr(e.message); } }}>Find a game</button></div>
     <h3 className="sect">Your games</h3>
     {!games.length && <p className="note">No games yet. Create one or join with an invite code.</p>}
     <div className="glist">{games.map((g) => (
@@ -55,34 +66,41 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
         <span>{g.status === "lobby" ? "Waiting to start" : g.status === "finished" ? `Finished · ${g.winner} won` : `Round ${g.round} · ${RULES.factions[g.active as PowerId]?.name ?? ""} to move`}</span>
         {yourTurn(g) && <em>Your turn</em>}
       </button>))}</div>
+    <FriendsPanel data={friendData} open={open} />
     <h3 className="sect">Join with a code</h3>
     <div className="row"><input placeholder="Invite code" value={code} onChange={(e) => setCode(e.target.value)} /><button onClick={() => join(code)} disabled={!code.trim()}>Join</button></div>
     {err && <div className="formerr">{err}</div>}
   </div>;
 }
 
-function CreateGame({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
+function CreateGame({ friends, onClose, onCreated }: { friends: Friend[]; onClose: () => void; onCreated: (id: string) => void }) {
   const [name, setName] = useState("");
-  const [power, setPower] = useState<PowerId>("G");
+  const [players, setPlayers] = useState(2);
+  const [side, setSide] = useState(0);
   const [hours, setHours] = useState(24);
-  const [bots, setBots] = useState<Record<string, boolean>>({});
   const [research, setResearch] = useState(true);
+  const [invite, setInvite] = useState<string[]>([]);
   const [err, setErr] = useState("");
+  const labels = groupLabels(players);
   const go = async () => {
     try {
-      const r = await api<{ id: string }>("POST", "/games", { name, power, turnHours: hours, toggles: { research }, seats: Object.fromEntries(Object.entries(bots).filter(([, v]) => v).map(([k]) => [k, "bot"])) });
+      const r = await api<{ id: string }>("POST", "/lobbies", { name, players, hostGroup: side, turnHours: hours, toggles: { research }, invite });
       onCreated(r.id);
     } catch (e: any) { setErr(e.message); }
   };
   return <div className="card create">
     <h3>New online game</h3>
     <input placeholder="Game name" value={name} onChange={(e) => setName(e.target.value)} />
-    <label>You play <select value={power} onChange={(e) => setPower(e.target.value as PowerId)}>{POWERS.map((p) => <option key={p} value={p}>{RULES.factions[p].name}</option>)}</select></label>
+    <label>Players <select value={players} onChange={(e) => { setPlayers(Number(e.target.value)); setSide(0); setInvite([]); }}>{[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+    <label>You play <select value={side} onChange={(e) => setSide(Number(e.target.value))}>{labels.map((l, i) => <option key={i} value={i}>{l}</option>)}</select></label>
     <label>Time per turn <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
       <option value={0.25}>15 minutes (blitz)</option><option value={1}>1 hour</option><option value={12}>12 hours</option><option value={24}>24 hours</option><option value={48}>48 hours</option><option value={72}>3 days</option></select></label>
     <label className="chk"><input type="checkbox" checked={research} onChange={(e) => setResearch(e.target.checked)} /> Research breakthroughs</label>
-    <div className="note">Other seats are filled by invited players. Tick to make a seat a bot instead:</div>
-    <div className="botpick">{POWERS.filter((p) => p !== power).map((p) => <label key={p} className="chk"><input type="checkbox" checked={!!bots[p]} onChange={(e) => setBots({ ...bots, [p]: e.target.checked })} /><i style={{ background: powerColor(p) }} className="dot" /> {RULES.factions[p].name}</label>)}</div>
+    {friends.length > 0 && <>
+      <div className="note">Invite friends (up to {players - 1}). You can also share the invite link from the lobby.</div>
+      <div className="botpick">{friends.map((f) => <label key={f.id} className="chk"><input type="checkbox" checked={invite.includes(f.id)} disabled={!invite.includes(f.id) && invite.length >= players - 1}
+        onChange={(e) => setInvite(e.target.checked ? [...invite, f.id] : invite.filter((x) => x !== f.id))} /> {f.name} <small>@{f.handle}</small></label>)}</div>
+    </>}
     {err && <div className="formerr">{err}</div>}
     <div className="row"><button className="primary" onClick={go} disabled={!name.trim()}>Create</button><button onClick={onClose}>Cancel</button></div>
   </div>;
@@ -98,28 +116,35 @@ function OnlineGame({ id, onExit }: { id: string; onExit: () => void }) {
 
 function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise<void>; onExit: () => void }) {
   const [err, setErr] = useState("");
-  const [email, setEmail] = useState("");
-  const [sent, setSent] = useState("");
+  const { friends } = useFriends();
   const link = `${location.origin}/?join=${view.inviteCode}`;
-  useEffect(() => { const t = setInterval(reload, 4000); return () => clearInterval(t); }, [reload]);
-  const isHost = view.mine.length > 0 && view.seats.some((s) => view.mine.includes(s.power)) && view.inviteCode !== undefined;
+  const groups: PowerId[][] = view.config.groups ?? POWERS.map((p) => [p]); // older games: one seat per power
+  const isHost = view.mine.length > 0 && groups[0]?.every((p) => view.mine.includes(p));
   const call = async (path: string, body?: unknown) => { setErr(""); try { await api("POST", `/games/${view.id}${path}`, body); await reload(); } catch (e: any) { setErr(e.message); } };
+  const holder = (powers: PowerId[]) => view.seats.find((s) => powers.includes(s.power) && s.kind === "human");
+  const seated = new Set(view.seats.map((s) => s.userId).filter(Boolean));
+  const openGroups = groups.map((g, i) => ({ g, i })).filter(({ g }) => !holder(g));
   return <div className="setup wide">
     <h1>{view.name}</h1>
-    <p className="sub">Waiting for players · {view.config.turnHours >= 1 ? `${view.config.turnHours}h` : `${Math.round(view.config.turnHours * 60)}m`} per turn · Research {view.config.toggles.research === false ? "off" : "on"}</p>
-    <div className="players">{view.seats.map((s) => (
-      <div key={s.power} className="prow"><i style={{ background: powerColor(s.power) }} /><span>{RULES.factions[s.power].name}<small> {RULES.factions[s.power].team}</small></span>
-        {s.kind === "human" ? <b>{s.userName}</b> : isHost ? (
-          <select value={s.kind} onChange={(e) => call("/seat", { power: s.power, kind: e.target.value })}><option value="open">Open</option><option value="bot">Bot</option></select>
-        ) : <span className="note">{s.kind === "bot" ? "Bot" : "Open"}</span>}
-      </div>))}</div>
-    {view.inviteCode && <div className="card"><div className="note">Share this link, or send it by email:</div>
+    <p className="sub">Waiting for players · {groups.length} players · {view.config.turnHours >= 1 ? `${view.config.turnHours}h` : `${Math.round(view.config.turnHours * 60)}m`} per turn · Research {view.config.toggles.research === false ? "off" : "on"}</p>
+    <div className="players">{groups.map((g, i) => { const h = holder(g); return (
+      <div key={i} className="prow"><span className="dots">{g.map((p) => <i key={p} style={{ background: powerColor(p) }} />)}</span>
+        <span>{g.map((p) => RULES.factions[p].name).join(" and ")}<small> {RULES.factions[g[0]!].team}</small></span>
+        {h ? <b>{h.userName}{h.handle ? <small> @{h.handle}</small> : null}{i === 0 ? <small> (host)</small> : null}</b> : <span className="note">Open</span>}
+      </div>); })}</div>
+    {view.inviteCode && <div className="card"><div className="note">Share this link to invite anyone:</div>
       <div className="row"><input readOnly value={link} onFocus={(e) => e.target.select()} /><button onClick={() => navigator.clipboard?.writeText(link)}>Copy</button></div>
-      <div className="row"><input placeholder="friend@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <button onClick={async () => { await call("/invite", { email }); setSent(email); setEmail(""); }} disabled={!email.includes("@")}>Email invite</button></div>
-      {sent && <div className="note">Invite sent to {sent}.</div>}</div>}
+      {openGroups.length > 0 && friends.filter((f) => !seated.has(f.id)).length > 0 && <div className="note">Or invite a friend:</div>}
+      {openGroups.length > 0 && friends.filter((f) => !seated.has(f.id)).map((f) => (
+        <div key={f.id} className="row"><span>{f.name} <small>@{f.handle}</small>{f.online && <small className="online"> · online</small>}</span>
+          <button onClick={() => call("/invites", { userId: f.id })}>Invite</button></div>))}
+    </div>}
     {err && <div className="formerr">{err}</div>}
-    <div className="row"><button className="primary big" onClick={() => call("/start")} disabled={view.seats.some((s) => s.kind === "open")}>Start game</button><button onClick={onExit}>Back</button></div>
-    {view.seats.some((s) => s.kind === "open") && <p className="note">Every seat needs a player or a bot before the game can start.</p>}
+    <div className="row">
+      {isHost && <button className="primary big" onClick={() => call("/start-now")}>{openGroups.length ? "Start now (CPU plays empty seats)" : "Start game"}</button>}
+      <button onClick={async () => { await call("/leave"); onExit(); }}>{isHost ? "Cancel game" : "Leave"}</button>
+      <button onClick={onExit}>Back</button>
+    </div>
+    <p className="note">The game starts by itself when every seat has a player. A player who joins after Start now takes over from the CPU.</p>
   </div>;
 }

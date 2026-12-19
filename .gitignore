@@ -15,3 +15,6 @@ screenshots/
 apps/web/public/models/infantry/
 apps/ios/IronTide/Resources/Licensed/*
 !apps/ios/IronTide/Resources/Licensed/README.md
+
+# local build outputs (scripts/ci-ios.sh, e2e runs)
+build/
