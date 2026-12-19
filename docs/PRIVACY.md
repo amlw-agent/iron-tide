@@ -30,7 +30,9 @@ and which outside services handle it.
   Whether the text shows on your lock screen follows your phone's notification preview setting (Settings > Notifications >
   Show Previews).
 - **Finding players.** Anyone signed in who types your exact handle sees your name and avatar. Friends see whether you are
-  online; that is worked out live and not stored.
+  online; that is worked out live and not stored. If you open or join a public game, anyone signed in (except players
+  you have blocked) sees it under Open games until it starts: the game's name and settings, and the handles of the
+  players who have joined. Games are private unless you switch Public on.
 - **Friends and blocks.** Who you are friends with, friend requests, game invitations, and the players you have blocked.
   Blocking someone hides their chat from you on every device, ends any friendship, and stops them finding you by handle,
   sending you friend requests or joining games you host (and you theirs).

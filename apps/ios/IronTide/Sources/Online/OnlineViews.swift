@@ -19,6 +19,7 @@ struct OnlineLobbyView: View {
     @State private var invite: Set<String> = []
     @State private var code = ""
     @State private var toggles = HomeView.defaultToggles
+    @State private var isPublic = false
 
     private var sides: [[String]] { store.rules.onlineSplits["\(players)"] ?? [] }
     private func label(_ g: [String]) -> String { g.map(store.powerName).joined(separator: " and ") }
@@ -36,8 +37,10 @@ struct OnlineLobbyView: View {
                     Picker("Time per turn", selection: $hours) {
                         ForEach(turnChoices, id: \.self) { Text(hoursText($0)).tag($0) }
                     }
+                    Toggle("Public game", isOn: $isPublic).tint(Theme.brass)
                 } header: { Text("Game") } footer: {
-                    Text("When a player's time runs out, their turn passes automatically. Everyone gets a notification when it's their turn.")
+                    Text((isPublic ? "Anyone can find a public game under Open games and join it. " : "Only players you invite or give the code to can join. ")
+                         + "When a player's time runs out, their turn passes automatically. Everyone gets a notification when it's their turn.")
                 }
                 if !service.friends.isEmpty {
                     Section {
@@ -65,13 +68,14 @@ struct OnlineLobbyView: View {
                 Section {
                     Button("Create game") {
                         service.create(.init(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "\(service.account?.name ?? "My") war" : name,
-                                             players: players, hostGroup: side, turnHours: hours, toggles: toggles, invite: Array(invite)))
+                                             players: players, hostGroup: side, turnHours: hours, toggles: toggles, isPublic: isPublic, invite: Array(invite)))
                         done()
                     }.buttonStyle(.brassProminent)
                     Button("Find a game with \(players) players") { service.find(players: players); done() }.buttonStyle(.brass)
                 } footer: {
                     Text("Find a game puts you in an open game of that size, or opens one that other players can find.")
                 }
+                openGamesSection
                 Section("Join with a code") {
                     HStack {
                         TextField("Invite code", text: $code).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -80,11 +84,53 @@ struct OnlineLobbyView: View {
                 }
             }
             .onChange(of: players) { side = 0; invite = [] }
+            .onAppear { service.loadOpenLobbies() }
+            .refreshable { service.loadOpenLobbies() }
             .navigationTitle("New online game")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Cancel", action: done) }
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+extension OnlineLobbyView {
+    /// Open games: public lobbies other players opened, each side with a Join button while it's free.
+    @ViewBuilder var openGamesSection: some View {
+        Section {
+            if let lobbies = service.openLobbies {
+                if lobbies.isEmpty {
+                    Text("No open games right now. Use Find a game, or create a public game.").font(.footnote).foregroundStyle(Theme.dim)
+                }
+                ForEach(lobbies) { l in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(l.name).font(.headline)
+                        Text("\(l.players) players · \(hoursText(l.turnHours)) per turn" + (l.host.handle.map { " · hosted by @\($0)" } ?? ""))
+                            .font(.caption).foregroundStyle(Theme.dim)
+                        ForEach(l.groups, id: \.index) { g in
+                            HStack(spacing: 10) {
+                                HStack(spacing: 3) { ForEach(g.powers, id: \.self) { Circle().fill(store.color($0)).frame(width: 9, height: 9) } }
+                                Text(g.label).font(.subheadline)
+                                Spacer()
+                                if g.open {
+                                    Button("Join") { service.join(lobby: l.id, side: g.index); done() }.buttonStyle(.brass)
+                                } else {
+                                    Text("@\(g.player ?? "player")").font(.caption).foregroundStyle(Theme.dim)
+                                }
+                            }
+                        }
+                    }.padding(.vertical, 4)
+                }
+            } else if service.signedIn {
+                Text("Loading…").font(.footnote).foregroundStyle(Theme.dim)
+            } else {
+                Text("Sign in to see public games waiting for players.").font(.footnote).foregroundStyle(Theme.dim)
+            }
+        } header: {
+            HStack { Text("Open games"); Spacer(); Button("Refresh", systemImage: "arrow.clockwise") { service.loadOpenLobbies() }.labelStyle(.iconOnly) }
+        } footer: {
+            Text("Public games waiting for players. Pick the side you want to play.")
+        }
     }
 }
 
@@ -122,7 +168,7 @@ struct ServerLobbyView: View {
                             }
                         }
                     }
-                } header: { Text("\(game.name) · \(hoursText(game.config.turnHours)) per turn") } footer: {
+                } header: { Text("\(game.name) · \(hoursText(game.config.turnHours)) per turn · \(game.config.public == true ? "Public" : "Invite only")") } footer: {
                     Text(isHost ? "The game starts by itself when every side has a player. Start now gives empty sides to the CPU; a player who joins later takes over."
                                 : "The game starts when every side has a player, or when the host starts it.")
                 }

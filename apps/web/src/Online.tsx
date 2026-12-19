@@ -58,6 +58,7 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
     <div className="row"><span className="note">Find a game with other players:</span>
       <select value={findN} onChange={(e) => setFindN(Number(e.target.value))}>{[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} players</option>)}</select>
       <button onClick={async () => { setErr(""); try { const r = await api<{ id: string }>("POST", "/matchmaking", { players: findN }); open(r.id); } catch (e: any) { setErr(e.message); } }}>Find a game</button></div>
+    <OpenLobbies open={open} />
     <h3 className="sect">Your games</h3>
     {!loaded && !games.length && <p className="note loading" role="status"><span className="spin" aria-hidden />Loading your games…</p>}
     {loaded && !games.length && <p className="note">No games yet. Create one or join with an invite code.</p>}
@@ -80,12 +81,13 @@ function CreateGame({ friends, onClose, onCreated }: { friends: Friend[]; onClos
   const [side, setSide] = useState(0);
   const [hours, setHours] = useState(24);
   const [research, setResearch] = useState(true);
+  const [isPublic, setPublic] = useState(false);
   const [invite, setInvite] = useState<string[]>([]);
   const [err, setErr] = useState("");
   const labels = groupLabels(players);
   const go = async () => {
     try {
-      const r = await api<{ id: string }>("POST", "/lobbies", { name, players, hostGroup: side, turnHours: hours, toggles: { research }, invite });
+      const r = await api<{ id: string }>("POST", "/lobbies", { name, players, hostGroup: side, turnHours: hours, toggles: { research }, public: isPublic, invite });
       onCreated(r.id);
     } catch (e: any) { setErr(e.message); }
   };
@@ -97,6 +99,7 @@ function CreateGame({ friends, onClose, onCreated }: { friends: Friend[]; onClos
     <label>Time per turn <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
       <option value={0.25}>15 minutes (blitz)</option><option value={1}>1 hour</option><option value={12}>12 hours</option><option value={24}>24 hours</option><option value={48}>48 hours</option><option value={72}>3 days</option></select></label>
     <label className="chk"><input type="checkbox" checked={research} onChange={(e) => setResearch(e.target.checked)} /> Research breakthroughs</label>
+    <label className="chk"><input type="checkbox" checked={isPublic} onChange={(e) => setPublic(e.target.checked)} /> Public: anyone can find it under Open games and join</label>
     {friends.length > 0 && <>
       <div className="note">Invite friends (up to {players - 1}). You can also share the invite link from the lobby.</div>
       <div className="botpick">{friends.map((f) => <label key={f.id} className="chk"><input type="checkbox" checked={invite.includes(f.id)} disabled={!invite.includes(f.id) && invite.length >= players - 1}
@@ -105,6 +108,45 @@ function CreateGame({ friends, onClose, onCreated }: { friends: Friend[]; onClos
     {err && <div className="formerr">{err}</div>}
     <div className="row"><button className="primary" onClick={go} disabled={!name.trim()}>Create</button><button onClick={onClose}>Cancel</button></div>
   </div>;
+}
+
+interface OpenLobby {
+  id: string; name: string; players: number; turnHours: number; toggles: Record<string, boolean | number>;
+  host: { handle: string | null };
+  groups: { index: number; label: string; powers: PowerId[]; open: boolean; player: string | null }[];
+}
+const turnTime = (h: number) => (h >= 1 ? `${h}h` : `${Math.round(h * 60)}m`);
+
+/** Public lobbies with a free seat: pick a game and the side to play in it. */
+function OpenLobbies({ open }: { open: (id: string) => void }) {
+  const [lobbies, setLobbies] = useState<OpenLobby[] | null>(null);
+  const [size, setSize] = useState(0); // 0: any number of players
+  const [err, setErr] = useState("");
+  const load = () => api<{ lobbies: OpenLobby[] }>("GET", `/lobbies/open${size ? `?players=${size}` : ""}`).then((r) => setLobbies(r.lobbies)).catch((e) => setErr(e.message));
+  useEffect(() => { void load(); const t = setInterval(load, 20000); return () => clearInterval(t); /* eslint-disable-next-line */ }, [size]);
+  const join = async (id: string, group: number) => {
+    setErr("");
+    try { const r = await api<{ id: string }>("POST", "/lobbies/join", { gameId: id, group }); open(r.id); }
+    catch (e: any) { setErr(e.message); void load(); }
+  };
+  return <>
+    <h3 className="sect">Open games</h3>
+    <div className="row"><span className="note">Public lobbies waiting for players.</span>
+      <select value={size} onChange={(e) => setSize(Number(e.target.value))}><option value={0}>Any size</option>{[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} players</option>)}</select>
+      <button onClick={() => void load()}>Refresh</button></div>
+    {lobbies && !lobbies.length && <p className="note">No open games right now. Use Find a game, or create a public game.</p>}
+    <div className="glist">{(lobbies ?? []).map((l) => (
+      <div key={l.id} className="grow open-lobby">
+        <b>{l.name}</b>
+        <span>{l.players} players · {turnTime(l.turnHours)} per turn · Research {l.toggles.research === false ? "off" : "on"}{l.host.handle ? ` · hosted by @${l.host.handle}` : ""}</span>
+        <div className="ol-sides">{l.groups.map((g) => (
+          <div key={g.index} className="ol-side"><span className="dots">{g.powers.map((p) => <i key={p} style={{ background: powerColor(p) }} />)}</span>
+            <span>{g.label}</span>
+            {g.open ? <button onClick={() => join(l.id, g.index)}>Join</button> : <small>@{g.player ?? "player"}</small>}
+          </div>))}</div>
+      </div>))}</div>
+    {err && <div className="formerr">{err}</div>}
+  </>;
 }
 
 function OnlineGame({ id, onExit }: { id: string; onExit: () => void }) {
@@ -127,7 +169,7 @@ function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise
   const openGroups = groups.map((g, i) => ({ g, i })).filter(({ g }) => !holder(g));
   return <div className="setup wide">
     <h1>{view.name}</h1>
-    <p className="sub">Waiting for players · {groups.length} players · {view.config.turnHours >= 1 ? `${view.config.turnHours}h` : `${Math.round(view.config.turnHours * 60)}m`} per turn · Research {view.config.toggles.research === false ? "off" : "on"}</p>
+    <p className="sub">Waiting for players · {groups.length} players · {view.config.turnHours >= 1 ? `${view.config.turnHours}h` : `${Math.round(view.config.turnHours * 60)}m`} per turn · Research {view.config.toggles.research === false ? "off" : "on"} · {view.config.public ? "Public" : "Invite only"}</p>
     <div className="players">{groups.map((g, i) => { const h = holder(g); return (
       <div key={i} className="prow"><span className="dots">{g.map((p) => <i key={p} style={{ background: powerColor(p) }} />)}</span>
         <span>{g.map((p) => RULES.factions[p].name).join(" and ")}<small> {RULES.factions[g[0]!].team}</small></span>

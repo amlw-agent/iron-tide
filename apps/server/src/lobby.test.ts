@@ -121,10 +121,113 @@ describe("Find a game", () => {
     const second = await call("POST", "/matchmaking", dee.accessToken, { players: 2 });
     expect(second.body).toMatchObject({ id: first.body.id, created: false, started: true });
   });
+  it("lists open public lobbies to browse, and joins the side picked", async () => {
+    const pub = (await call("POST", "/lobbies", cy.accessToken, { name: "Open four", players: 4, hostGroup: 3, public: true, turnHours: 12 })).body;
+    const priv = (await call("POST", "/lobbies", cy.accessToken, { name: "Closed four", players: 4 })).body;
+    const list = async (who: S, q = "") => (await call("GET", `/lobbies/open${q}`, who.accessToken)).body.lobbies as any[];
+    const seen = (await list(dee)).find((l) => l.id === pub.id);
+    expect(seen).toMatchObject({ name: "Open four", players: 4, turnHours: 12, host: { handle: cy.user.handle } });
+    expect(seen.groups.map((g: any) => [g.label, g.open, g.player])).toEqual([
+      ["Germany", false, cy.user.handle], ["United Kingdom", true, null], ["United States and Russia", true, null], ["Japan", true, null]]);
+    expect((await list(dee)).some((l) => l.id === priv.id)).toBe(false); // private lobbies stay hidden
+    expect((await list(cy)).some((l) => l.id === pub.id)).toBe(false); // not your own
+    expect((await list(dee, "?players=4")).some((l) => l.id === pub.id)).toBe(true);
+    expect((await list(dee, "?players=3")).some((l) => l.id === pub.id)).toBe(false);
+    const j = await call("POST", "/lobbies/join", dee.accessToken, { gameId: pub.id, group: 2 });
+    expect(j.body).toMatchObject({ id: pub.id, group: 2, started: false });
+    expect((await list(dee)).some((l) => l.id === pub.id)).toBe(false); // you're in it now
+    expect((await list(ann)).find((l) => l.id === pub.id).groups[2]).toMatchObject({ open: false, player: dee.user.handle });
+  });
   it("never pairs players who blocked each other", async () => {
     await call("POST", "/blocks", ann.accessToken, { userId: ben.user.id });
     const a = await call("POST", "/matchmaking", ann.accessToken, { players: 5 });
     const b = await call("POST", "/matchmaking", ben.accessToken, { players: 5 });
     expect(b.body.id).not.toBe(a.body.id);
+  });
+});
+
+describe("Open games (public lobbies)", () => {
+  let eve: S, fay: S, gus: S, hal: S;
+  beforeAll(async () => {
+    eve = await signIn(app, "eve@lb.dev", "Eve");
+    fay = await signIn(app, "fay@lb.dev", "Fay");
+    gus = await signIn(app, "gus@lb.dev", "Gus");
+    hal = await signIn(app, "hal@lb.dev", "Hal");
+  });
+  const list = async (who: S, q = "") => (await call("GET", `/lobbies/open${q}`, who.accessToken)).body.lobbies as any[];
+  const listed = async (who: S, id: string) => (await list(who)).some((l) => l.id === id);
+  const lobby = async (host: S, body: Record<string, unknown>) => (await call("POST", "/lobbies", host.accessToken, { name: "Test", players: 2, ...body })).body;
+
+  it("needs a signed-in player", async () => {
+    expect((await call("GET", "/lobbies/open", "")).status).toBe(401);
+  });
+  it("lists only games made public: never by default or with public off", async () => {
+    const plain = await lobby(eve, {});
+    const off = await lobby(eve, { public: false });
+    const on = await lobby(eve, { public: true });
+    expect(await listed(fay, plain.id)).toBe(false);
+    expect(await listed(fay, off.id)).toBe(false);
+    expect(await listed(fay, on.id)).toBe(true);
+    expect((await call("GET", `/games/${plain.id}`, eve.accessToken)).body.config.public).toBe(false);
+    for (const g of [plain, off, on]) await call("POST", `/games/${g.id}/leave`, eve.accessToken);
+    expect(await listed(fay, on.id)).toBe(false); // the host cancelled it
+  });
+  it("never seats anyone in a private game by its id; its code still works", async () => {
+    const priv = await lobby(eve, { players: 3 });
+    const r = await call("POST", "/lobbies/join", fay.accessToken, { gameId: priv.id });
+    expect(r.status).toBe(404);
+    const v = (await call("GET", `/games/${priv.id}`, eve.accessToken)).body;
+    expect(v.seats.filter((x: any) => x.kind === "human").map((x: any) => x.userId)).toEqual([eve.user.id]);
+    expect((await call("POST", "/lobbies/join", fay.accessToken, { code: priv.inviteCode })).status).toBe(200);
+    await call("POST", `/games/${priv.id}/leave`, eve.accessToken);
+  });
+  it("drops a game once it is full or started, and refuses a side that is taken", async () => {
+    const three = await lobby(eve, { players: 3, public: true });
+    expect((await call("POST", "/lobbies/join", fay.accessToken, { gameId: three.id, group: 1 })).body).toMatchObject({ group: 1, started: false });
+    const taken = await call("POST", "/lobbies/join", gus.accessToken, { gameId: three.id, group: 1 });
+    expect(taken.status).toBe(409);
+    expect((await list(gus)).find((l) => l.id === three.id).groups.map((g: any) => g.open)).toEqual([false, false, true]);
+    expect((await call("POST", "/lobbies/join", gus.accessToken, { gameId: three.id, group: 2 })).body.started).toBe(true);
+    expect(await listed(hal, three.id)).toBe(false); // full and running
+    expect((await call("POST", "/lobbies/join", hal.accessToken, { gameId: three.id })).status).toBe(409); // no CPU seat to take
+
+    const early = await lobby(eve, { players: 2, public: true });
+    await call("POST", `/games/${early.id}/start-now`, eve.accessToken);
+    expect(await listed(hal, early.id)).toBe(false); // started with the CPU: no longer a lobby
+  });
+  it("lists a seat again when a guest leaves", async () => {
+    const g = await lobby(eve, { players: 3, public: true });
+    await call("POST", "/lobbies/join", fay.accessToken, { gameId: g.id });
+    await call("POST", `/games/${g.id}/leave`, fay.accessToken);
+    expect(await listed(fay, g.id)).toBe(true);
+    expect((await list(gus)).find((l) => l.id === g.id).groups.filter((x: any) => x.open)).toHaveLength(2);
+    await call("POST", `/games/${g.id}/leave`, eve.accessToken);
+  });
+  it("hides a game across a block either way, and refuses joining it", async () => {
+    const g = await lobby(eve, { players: 2, public: true });
+    await call("POST", "/blocks", eve.accessToken, { userId: hal.user.id }); // host blocks the viewer
+    expect(await listed(hal, g.id)).toBe(false);
+    expect((await call("POST", "/lobbies/join", hal.accessToken, { gameId: g.id })).status).toBe(404);
+    await call("DELETE", `/blocks/${hal.user.id}`, eve.accessToken);
+    expect(await listed(hal, g.id)).toBe(true);
+    await call("POST", "/blocks", gus.accessToken, { userId: eve.user.id }); // the viewer blocks the host
+    expect(await listed(gus, g.id)).toBe(false);
+    await call("DELETE", `/blocks/${eve.user.id}`, gus.accessToken);
+    await call("POST", `/games/${g.id}/leave`, eve.accessToken);
+  });
+  it("shows handles only, and treats a bad size filter as any size", async () => {
+    const g = await lobby(eve, { players: 2, public: true });
+    const l = (await list(fay, "?players=9")).find((x) => x.id === g.id);
+    expect(l.host).toEqual({ handle: eve.user.handle });
+    expect(JSON.stringify(l)).not.toContain("eve@lb.dev"); // no email
+    expect(JSON.stringify(l)).not.toContain(g.inviteCode); // the list never hands out invite codes
+    await call("POST", `/games/${g.id}/leave`, eve.accessToken);
+  });
+  it("removes a deleted host's lobbies from the list", async () => {
+    const g = await lobby(hal, { players: 2, public: true });
+    expect(await listed(fay, g.id)).toBe(true);
+    const del = await call("DELETE", "/me", hal.accessToken);
+    expect(del.status).toBe(200);
+    expect(await listed(fay, g.id)).toBe(false);
   });
 });

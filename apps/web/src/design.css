@@ -521,3 +521,10 @@ button.movehint.closed em { font-style: normal; color: var(--brass); font-size: 
 .setup .startbar { position: sticky; bottom: 0; z-index: 5; margin: 8px -24px 0; padding: 12px 24px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--ink) 14px); display: flex; gap: 10px; align-items: center; }
 .setup .startbar .primary { min-width: 220px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .setup .startbar .primary:disabled { opacity: 1; cursor: progress; }
+
+/* Open games: a public lobby and its sides to join */
+.grow.open-lobby { grid-template-columns: 1fr; }
+.ol-sides { margin-top: 6px; display: flex; flex-direction: column; }
+.ol-side { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.ol-side .dots { display: inline-flex; gap: 3px; } .ol-side .dots i { width: 10px; height: 10px; border-radius: 50%; }
+.ol-side > span:nth-child(2) { flex: 1; } .ol-side small { color: var(--dim); } .ol-side button { padding: 4px 14px; }

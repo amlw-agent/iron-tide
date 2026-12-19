@@ -210,7 +210,7 @@ route, and runs only where Railway access already exists.
 - Friends: `GET /users/search?handle=` (exact handle), `POST /friends {handle}` (asking someone who already asked you
   accepts), `POST /friends/:id/accept`, `DELETE /friends/:id`, `GET /friends` (friends with online presence, incoming,
   outgoing). Blocked pairs can't find or friend each other.
-- Lobbies: `POST /lobbies {name, players 2-5, hostGroup, turnHours, joinHours, toggles, invite: [friend ids]}`. The
+- Lobbies: `POST /lobbies {name, players 2-5, hostGroup, turnHours, joinHours, toggles, public, invite: [friend ids]}`. The
   engine's `buildGroups` splits the powers into one group per player, the host's first; each group's powers are seats.
   `POST /lobbies/join {code | gameId, group?}` takes a whole group. When every group has a player the game starts by
   itself. `POST /games/:id/start-now` (host) gives empty groups to the CPU (`seats.cpu_fill`); a later player joining
@@ -219,6 +219,9 @@ route, and runs only where Railway access already exists.
   `POST /invites/:id/accept | decline`.
 - Leaving: `POST /games/:id/leave`. In a lobby a guest's seat opens and the host leaving cancels it; in a running game
   the CPU takes over and the leaver's turn passes at the next timer tick.
+- Open games: `GET /lobbies/open?players=` lists public lobbies (`public: true`) with a free group, newest first, never
+  your own or across a block, each with its groups (label, powers, open, the player's handle). Both apps show it as
+  Open games and join a side with `POST /lobbies/join {gameId, group}`. Private lobbies are only joined by code or invite.
 - Find a game: `POST /matchmaking {players}` joins the oldest public lobby of that size with a free seat (never your
   own, never across a block), or opens a new public lobby with a random side for you.
 - Email sign-in is only offered (`/auth/config`) and accepted when a real mail provider is set in production.
