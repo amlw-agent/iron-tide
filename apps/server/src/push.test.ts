@@ -78,7 +78,7 @@ describe("push", () => {
       const tok = `cXyZ_0123456789AbCdEf:APA91b${"AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_".repeat(3)}End99`;
       expect(tok.length).toBeGreaterThan(140);
       expect((await call("POST", "/me/devices", droid.accessToken, { token: tok, platform: "android" })).body).toEqual({ ok: true, push: true });
-      expect((await call("POST", "/me/devices", droid.accessToken, { token: "bad token spaces", platform: "android" })).status).toBe(400);
+      expect((await call("POST", "/me/devices", droid.accessToken, { token: "a bad token with spaces in it", platform: "android" })).status).toBe(400);
 
       await pushUser(droid.user.id, { kind: "turn", game: "game-1", title: "Your turn", body: "Japan, round 1" });
       expect(fcmSent).toHaveLength(1);
