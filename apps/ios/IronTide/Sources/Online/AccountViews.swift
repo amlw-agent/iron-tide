@@ -130,6 +130,9 @@ struct AccountView: View {
                                 }
                             }
                         }
+                        if me.nameNeedsChange == true {
+                            Text("Your name or handle isn't allowed, so other players see it starred out. Please choose another.").font(.caption).foregroundStyle(.red)
+                        }
                         Button("Save name and handle") { save(["name": name, "handle": handle]) }
                         if let message { Text(message).font(.caption).foregroundStyle(Theme.dim) }
                     }

@@ -3,6 +3,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { REPORT_EMAIL, type GameState } from "@game/engine";
 import { pool } from "./db";
+import { masked } from "./names";
 import { mailer } from "./mailer";
 import { AuthError, sessionFromRequest } from "./auth";
 import { backoffMin, later, safeError } from "./background";
@@ -101,7 +102,7 @@ export function registerSafetyRoutes(app: FastifyInstance) {
   app.get("/blocks", async (req) => {
     const me = await need(req);
     const { rows } = await pool.query("select u.id, u.handle, u.name from blocks b join users u on u.id = b.blocked_id where b.user_id = $1 order by b.created_at desc", [me.id]);
-    return { blocks: rows };
+    return { blocks: rows.map((r) => ({ ...r, handle: masked(r.handle), name: masked(r.name) })) };
   });
   app.post("/blocks", { schema: { body: { type: "object", properties: { userId: { type: "string", maxLength: 36 }, handle: { type: "string", maxLength: 20 }, game: { type: "string", maxLength: 36 }, power: { type: "string", maxLength: 4 } } } } },
     async (req: FastifyRequest<{ Body: { userId?: string; handle?: string; game?: string; power?: string } }>) => {

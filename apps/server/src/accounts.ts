@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { POWERS, RULES, type GameState, type PowerId, type Team } from "@game/engine";
 import { makeFinishedWar, pickViewer, summarize, type FinishedWar } from "@game/warbook";
+import { allowedName, needsNewName } from "./names";
 import { pool } from "./db";
 import { mailer } from "./mailer";
 import { later } from "./background";
@@ -18,7 +19,12 @@ export const AVATARS = ["anchor", "eagle", "star", "bear", "lion", "sun", "wings
 const authLimit = () => ({ max: Number(process.env.AUTH_RATE_LIMIT_PER_MIN ?? 10), timeWindow: "1 minute" });
 const device = { type: "object", properties: { platform: { type: "string", maxLength: 10 }, label: { type: "string", maxLength: 60 } } } as const;
 const body = (required: string[], properties: Record<string, unknown>) => ({ body: { type: "object", required, properties } });
-const signedIn = (t: Tokens, user: User, created = false) => ({ ...t, token: t.accessToken, user, created });
+/**
+ * The account as its owner sees it. nameNeedsChange: the stored name or handle would now be refused by the name filter
+ * (other players see it starred out), so the apps ask the player to pick another. Older apps ignore the field.
+ */
+const own = (u: User) => ({ ...u, nameNeedsChange: needsNewName(u.name) || needsNewName(u.handle) });
+const signedIn = (t: Tokens, user: User, created = false) => ({ ...t, token: t.accessToken, user: own(user), created });
 
 async function need(req: FastifyRequest) {
   const s = await sessionFromRequest(req);
@@ -96,7 +102,7 @@ export function registerAccountRoutes(app: FastifyInstance) {
 
   // ---------- the account ----------
 
-  app.get("/me", async (req) => ({ user: (await need(req)).user }));
+  app.get("/me", async (req) => ({ user: own((await need(req)).user) }));
 
   app.patch("/me", { schema: body([], { notify: { type: "boolean" }, shareAnalytics: { type: "boolean" }, pushTeamChat: { type: "boolean" }, pushGlobalChat: { type: "boolean" }, name: { type: "string", maxLength: 40 }, handle: { type: "string", maxLength: 20 }, avatar: { type: "string", maxLength: 20 } }) },
     async (req: FastifyRequest<{ Body: { notify?: boolean; shareAnalytics?: boolean; pushTeamChat?: boolean; pushGlobalChat?: boolean; name?: string; handle?: string; avatar?: string } }>) => {
@@ -106,16 +112,18 @@ export function registerAccountRoutes(app: FastifyInstance) {
       if (b.handle !== undefined) {
         handle = normalizeHandle(b.handle);
         if (!handle) throw new AuthError(400, "A handle is 3 to 20 letters, numbers or underscores");
+        allowedName(handle);
       }
       if (b.avatar !== undefined && !(AVATARS as readonly string[]).includes(b.avatar)) throw new AuthError(400, "Pick one of the avatars");
       if (b.name !== undefined && !b.name.trim()) throw new AuthError(400, "Enter a display name");
+      if (b.name !== undefined) allowedName(b.name.trim());
       try {
         const { rows } = await pool.query(
           `update users u set notify = coalesce($2, notify), name = coalesce($3, name), handle = coalesce($4, handle), avatar = coalesce($5, avatar), share_analytics = coalesce($6, share_analytics),
                   push_team_chat = coalesce($7, push_team_chat), push_global_chat = coalesce($8, push_global_chat)
             where id = $1 returning ${USER_COLS}`,
           [user.id, b.notify ?? null, b.name?.trim() || null, handle, b.avatar ?? null, b.shareAnalytics ?? null, b.pushTeamChat ?? null, b.pushGlobalChat ?? null]);
-        return { user: rows[0] };
+        return { user: own(rows[0]) };
       } catch (e: any) { if (e.code === "23505") throw new AuthError(409, "That handle is taken"); throw e; }
     });
 

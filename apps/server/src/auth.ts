@@ -2,7 +2,9 @@ import crypto from "node:crypto";
 import type { FastifyRequest } from "fastify";
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import type pg from "pg";
+import { filterName } from "@game/engine";
 import { pool } from "./db";
+import { startingName } from "./names";
 
 export interface User { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics: boolean; push_team_chat: boolean; push_global_chat: boolean }
 export const USER_COLS = "u.id, u.email, u.name, u.handle, u.avatar, u.notify, u.share_analytics, u.push_team_chat, u.push_global_chat";
@@ -116,11 +118,14 @@ export function normalizeHandle(h: string): string | null {
   const x = h.trim().toLowerCase();
   return HANDLE_RE.test(x) ? x : null;
 }
-/** A free handle based on a name, e.g. "Ann Smith" -> "annsmith_4821". */
+/** A free handle based on a name, e.g. "Ann Smith" -> "annsmith_4821". Never one the name filter rejects. */
 async function freeHandle(db: pg.PoolClient, name: string): Promise<string> {
-  const base = (name.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 14) || "player").padEnd(3, "0");
+  const squeezed = (name.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 14) || "player").padEnd(3, "0");
+  // Words run together can spell something the separate words didn't ("Tusk Ankle"), so the base is checked again.
+  const base = filterName(squeezed).clean ? squeezed : "player";
   for (let i = 0; i < 20; i++) {
     const h = `${base}_${crypto.randomInt(1000, 10000)}`;
+    if (!filterName(h).clean) continue;
     const { rowCount } = await db.query("select 1 from users where handle = $1", [h]);
     if (!rowCount) return h;
   }
@@ -153,7 +158,8 @@ export async function accountFor(id: VerifiedIdentity): Promise<{ user: User; cr
     }
     if (userId && await isBanned(userId, db)) throw bannedError();
     if (!userId) {
-      const name = (id.name?.trim() || email?.split("@")[0] || "Player").slice(0, 40);
+      // Apple's or Google's name, else the email's local part; a neutral "Player 1234" if the name filter rejects it.
+      const name = startingName((id.name?.trim() || email?.split("@")[0] || "Player").slice(0, 40));
       const { rows } = await db.query("insert into users (email, name, handle) values ($1, $2, $3) returning id",
         [email && id.emailVerified ? email : null, name, await freeHandle(db, name)]);
       userId = rows[0].id as string;
