@@ -87,7 +87,7 @@ function CreateGame({ friends, onClose, onCreated }: { friends: Friend[]; onClos
     try {
       const r = await api<{ id: string }>("POST", "/lobbies", { name, players, hostGroup: side, turnHours: hours, toggles: { research }, invite });
       onCreated(r.id);
-    } catch (e: any) { setErr(e.message); if (e instanceof ApiError && e.data.field === "gameName") nameRef.current?.focus(); }
+    } catch (e: any) { setErr(e.message); if (e instanceof ApiError && e.data?.field === "gameName") nameRef.current?.focus(); }
   };
   return <div className="card create">
     <h3>New online game</h3>

@@ -1,9 +1,11 @@
 // Sign-in (Apple, Google, emailed code) and the account panel (handle, avatar, devices, delete) for online play.
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, ApiError, setTokens, type SignedIn } from "./api";
-import { appealDisclosure, appealHref, appealText } from "./appeal";
+import { api, setTokens, type SignedIn } from "./api";
 import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
+
+import { ApiError } from "./api";
+import { appealDisclosure, appealHref, appealText } from "./appeal";
 
 export interface Me { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics?: boolean; push_team_chat?: boolean; push_global_chat?: boolean;
   /** The stored name or handle is one the name filter now refuses; other players see it starred out. */
@@ -98,34 +100,6 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
   </div>;
 }
 
-// ---------- "Think this is a mistake?" for a refused name ----------
-
-/**
- * An email the player sends themself (like a chat report). Opening it needs an email app; with none set up a mailto
- * link does nothing or opens an empty setup screen, so the address and the text are shown with Copy buttons as well.
- */
-function NameAppeal({ tried, report }: { tried: string; report: string }) {
-  const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState("");
-  const text = appealText(tried);
-  const href = appealHref(report, tried);
-  const copy = async (what: string, value: string) => {
-    try { await navigator.clipboard.writeText(value); setStatus(`${what} copied.`); }
-    catch { setStatus(`Couldn't copy. Select the ${what.toLowerCase()} below and copy it.`); }
-  };
-  return <div className="appeal">
-    <button className="linkish" aria-expanded={open} aria-controls="name-appeal" onClick={() => setOpen(!open)}>Think this is a mistake? Report it</button>
-    {open && <div id="name-appeal">
-      <p className="note" id="name-appeal-about">{appealDisclosure(report)}</p>
-      <div className="row"><a href={href} aria-describedby="name-appeal-about">Open my email app</a></div>
-      <p className="note">If no email app opens, send this text to <b>{report}</b> from any email account.</p>
-      <div className="row"><button onClick={() => copy("Address", report)}>Copy address</button><button onClick={() => copy("Text", text)}>Copy text</button></div>
-      <label>Text to send <textarea readOnly rows={4} value={text} /></label>
-      <div role="status" className="note">{status}</div>
-    </div>}
-  </div>;
-}
-
 interface SessionRow { id: string; platform: string | null; label: string | null; last_used_at: string; current: boolean }
 
 export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | null) => void; onClose: () => void }) {
@@ -143,9 +117,9 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
   const patch = async (b: Partial<Me>) => {
     setErr(""); setSaved(false); setNameErr(null);
     try { setMe((await api<{ user: Me }>("PATCH", "/me", b)).user); setSaved(true); } catch (e: any) {
-      if (e instanceof ApiError && e.data.code === "name_not_allowed") {
-        const field = e.data.field === "handle" ? "handle" : "name";
-        setNameErr({ message: e.message, field, tried: String(field === "handle" ? b.handle : b.name), report: e.data.report });
+      if (e instanceof ApiError && e.data?.code === "name_not_allowed") {
+        const field = e.data?.field === "handle" ? "handle" : "name";
+        setNameErr({ message: e.message, field, tried: String(field === "handle" ? b.handle : b.name), report: e.data?.report ?? "moderation@irontide1942.com" });
         (field === "handle" ? handleRef : nameRef).current?.focus();
       } else setErr(e.message);
     }
@@ -184,5 +158,33 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
     <div className="row"><input placeholder={`Type ${me.handle} to confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
       <button className="danger" onClick={del} disabled={confirm !== me.handle}>Delete my account</button></div>
     <div role="alert">{err && <div className="formerr">{err}</div>}</div>
+  </div>;
+}
+
+// ---------- "Think this is a mistake?" for a refused name ----------
+
+/**
+ * An email the player sends themself (like a chat report). Opening it needs an email app; with none set up a mailto
+ * link does nothing or opens an empty setup screen, so the address and the text are shown with Copy buttons as well.
+ */
+function NameAppeal({ tried, report }: { tried: string; report: string }) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState("");
+  const text = appealText(tried);
+  const href = appealHref(report, tried);
+  const copy = async (what: string, value: string) => {
+    try { await navigator.clipboard.writeText(value); setStatus(`${what} copied.`); }
+    catch { setStatus(`Couldn't copy. Select the ${what.toLowerCase()} below and copy it.`); }
+  };
+  return <div className="appeal">
+    <button className="linkish" aria-expanded={open} aria-controls="name-appeal" onClick={() => setOpen(!open)}>Think this is a mistake? Report it</button>
+    {open && <div id="name-appeal">
+      <p className="note" id="name-appeal-about">{appealDisclosure(report)}</p>
+      <div className="row"><a href={href} aria-describedby="name-appeal-about">Open my email app</a></div>
+      <p className="note">If no email app opens, send this text to <b>{report}</b> from any email account.</p>
+      <div className="row"><button onClick={() => copy("Address", report)}>Copy address</button><button onClick={() => copy("Text", text)}>Copy text</button></div>
+      <label>Text to send <textarea readOnly rows={4} value={text} /></label>
+      <div role="status" className="note">{status}</div>
+    </div>}
   </div>;
 }

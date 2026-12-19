@@ -79,11 +79,17 @@ describe("new names are checked", () => {
     const a = await signIn(app, "host@names.dev", "Hosta");
     expect(await call("POST", "/lobbies", a.accessToken, { name: `${BAD} war`, players: 2 })).toMatchObject({ status: 400, body: { error: NAME_MESSAGE, code: "name_not_allowed", field: "gameName" } });
     expect(await call("POST", "/games", a.accessToken, { name: `War${BAD2}`, power: "J" })).toMatchObject({ status: 400, body: { error: NAME_MESSAGE, field: "gameName" } });
+    // An unnamed game from the iOS app is called "<your name> war"; with a refused stored name it becomes "My war".
+    await pool.query("update users set name = $2 where id = $1", [a.user.id, `Lord ${BAD}`]);
+    const auto = (await call("POST", "/lobbies", a.accessToken, { name: `Lord ${BAD} war`, players: 2 })).body.id;
+    expect((await pool.query("select name from games where id = $1", [auto])).rows[0].name).toBe("My war");
+    expect((await call("POST", "/lobbies", a.accessToken, { name: `Lady ${BAD} war`, players: 2 })).status).toBe(400);
+    await pool.query("update users set name = 'Hosta' where id = $1", [a.user.id]);
     // Other 400s keep their plain shape.
     expect((await call("POST", "/lobbies", a.accessToken, { name: " ", players: 2 })).body).toEqual({ error: "Name the game" });
     expect((await call("POST", "/lobbies", a.accessToken, { name: "Essex Grape Assassin's Creed", players: 2 })).status).toBe(200);
     expect((await call("POST", "/games", a.accessToken, { name: "Battle of Midway", power: "J" })).status).toBe(200);
-    expect((await pool.query("select count(*)::int n from games where host_id = $1", [a.user.id])).rows[0].n).toBe(2);
+    expect((await pool.query("select count(*)::int n from games where host_id = $1", [a.user.id])).rows[0].n).toBe(3);
   });
 });
 
