@@ -38,4 +38,4 @@ export const isClean = (text: string): boolean => filterText(text).clean;
 export const FILTER_MESSAGE = "That message has language that isn't allowed here. Please reword it.";
 
 /** Where players send chat reports. A report is only ever an email the player sends themself. */
-export const REPORT_EMAIL = "jt@johntyler.nyc";
+export const REPORT_EMAIL = "moderation@irontide1942.com";

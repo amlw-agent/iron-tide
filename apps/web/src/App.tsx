@@ -337,7 +337,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
                 <section className="phase pending" role="status"><h2>Victory pending end of round</h2><p>{(game.vpPending ?? []).join(" and ")} hold{(game.vpPending ?? []).length === 1 ? "s" : ""} {game.toggles.victory_vp} victory points. The round finishes first; they win only if they still hold the threshold when it ends.</p></section>
               )}
               <section className="phase">
-                {((!remote && isBot) || (remote && !human)) && <h2><span className="botbadge">{!remote ? "Bot thinking…" : `Waiting for ${remote.names[game.active] ?? "bot"}`}</span></h2>}
+                {((!remote && isBot) || (remote && !human)) && <h2><span className="botbadge">{!remote ? "Bot thinking…" : `Waiting for ${remote.names[game.active] ?? "the CPU"} · ${RULES.factions[game.active].name}`}</span></h2>}
                 {hint && <p>{hint}</p>}
                 {human && (game.phase === "combat_move" || game.phase === "noncombat") && <MoveHint game={game} selected={selected} picked={picked.length} planning={!!plan} />}
                 {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} build={build} setBuild={setBuild} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
@@ -750,7 +750,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
 }
 
 /** About / AI use disclosure. Keep the wording in step with AboutView.swift (iOS). */
-const ABOUT_EMAIL = "jt@johntyler.nyc";
+const ABOUT_EMAIL = "support@irontide1942.com";
 const PRIVACY_URL = "https://irontide1942.com/privacy";
 function AboutPanel({ onClose }: { onClose: () => void }) {
   return <div role="dialog" aria-modal="true" aria-label="About and AI use" onClick={onClose}
@@ -809,7 +809,7 @@ function Setup({ cfg, setCfg, onStart, resume, onOnline }: { cfg: NewGameConfig;
         {cfg.toggles.power_abilities && (
           <button type="button" className={`ability ${openAbility === p ? "open" : ""}`} aria-expanded={openAbility === p} onClick={() => setOpenAbility(openAbility === p ? null : p)}
             title={openAbility === p ? "Show less" : "Show the full ability"}>
-            <span className="abtext"><b>{POWER_ABILITIES[p].name}.</b> {POWER_ABILITIES[p].text}</span><span className="abmore" aria-hidden>{openAbility === p ? "Less" : "More"}</span>
+            <span className="abtext"><b>{POWER_ABILITIES[p].name}.</b> {POWER_ABILITIES[p].text}</span><span className="abmore">{openAbility === p ? "Less" : "More"}</span>
           </button>)}
       </div>))}</div>
     <div className="toggles">

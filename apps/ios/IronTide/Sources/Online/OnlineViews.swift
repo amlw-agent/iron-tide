@@ -116,7 +116,7 @@ struct ServerLobbyView: View {
                             }
                             Spacer()
                             if let h {
-                                Text((h.userName ?? "Player") + (h.userId == service.account?.id ? " (you)" : "")).font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
+                                Text((h.userName ?? "Player") + (h.handle.map { " (@\($0))" } ?? "") + (h.userId == service.account?.id ? " (you)" : "")).font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
                             } else {
                                 Text("Open").font(.caption).foregroundStyle(Theme.dim)
                             }
@@ -367,7 +367,7 @@ struct OnlineBanner: View {
             if online.holdsTurn { return "Your turn" + (deadline.map { " · by \($0)" } ?? "") }
             return online.name
         }
-        if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent") (\(w.power))" + (deadline.map { ". Their turn passes at \($0)." } ?? ".") }
+        if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent") · \(w.power)" + (deadline.map { ". Their turn passes at \($0)." } ?? ".") }
         if online.holdsTurn { return "Your turn" + (deadline.map { ". It passes automatically at \($0)." } ?? ".") }
         return online.name
     }

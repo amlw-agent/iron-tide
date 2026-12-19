@@ -288,7 +288,7 @@ function chatView(game: GameState) {
       return { id: m.id, round: m.round, power: m.from, channel: m.channel, text: filterText(m.text).masked, own: sp.includes(m.from),
         author: seat?.kind === "human" && !sp.includes(m.from) ? seat.userName : null,
         // who is talking, for display: the human who controls this power, or CPU
-        player: seat ? (seat.kind === "human" ? seat.userName ?? "Player" : "CPU") : null };
+        player: seat ? (seat.kind === "human" ? seatName(seat) ?? "Player" : "CPU") : null };
     }),
     // Everyone else in the online game, so a player can be reported or blocked even before they have said anything.
     players: otherPlayers(),
@@ -324,12 +324,12 @@ function onlineView(o: Online) {
   const active = seatOf(g.active);
   return {
     gameId: o.gameId, name: v.name, status: v.status, version: v.version, holdsTurn: holds, players: groups.length, turnHours: v.config.turnHours,
-    waitingFor: holds || g.winner || v.status !== "active" ? null : { player: active?.kind === "human" ? active.userName : "CPU", power: RULES.factions[g.active].name },
+    waitingFor: holds || g.winner || v.status !== "active" ? null : { player: active?.kind === "human" ? seatName(active) : "CPU", power: RULES.factions[g.active].name },
     deadline: g.winner || !v.deadline ? null : Date.parse(v.deadline),
     mine: v.mine,
     sending: o.outbox.length > 0,
     outbox: o.outbox.map((x) => ({ seq: x.seq, kind: x.kind, requestId: x.requestId, action: x.action ? JSON.stringify(x.action) : null })),
-    roster: POWERS.map((p) => { const st = seatOf(p); const human = st?.kind === "human"; return { power: p, name: RULES.factions[p].name, player: human ? st!.userName ?? "Player" : "CPU", you: v.mine.includes(p), cpu: !human, joined: human }; }),
+    roster: POWERS.map((p) => { const st = seatOf(p); const human = st?.kind === "human"; return { power: p, name: RULES.factions[p].name, player: human ? seatName(st) ?? "Player" : "CPU", you: v.mine.includes(p), cpu: !human, joined: human }; }),
   };
 }
 
@@ -339,6 +339,9 @@ function telemetryOf(s: Session) {
   if (!r || !r.ok || s.online) return null;
   return { id: s.warId, seed: r.seed, toggles: r.toggles, controllers: r.start, actions: r.log, finalDigest: stateDigest({ ...s.game, chat: undefined } as GameState), finished: !!s.game.winner };
 }
+
+/** A seated player's name plus handle ("Ann (@ann_1234)"), so equal display names can be told apart. Web: remote.ts seatName. */
+const seatName = (s?: ServerSeat | null): string | null => !s?.userName ? (s?.handle ? `@${s.handle}` : null) : s.handle ? `${s.userName} (@${s.handle})` : s.userName;
 
 function handle(e: any) {
   if (e.kind === "newGame" || e.kind === "load") lastTurn = null;

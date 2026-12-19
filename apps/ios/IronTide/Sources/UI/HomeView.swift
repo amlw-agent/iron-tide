@@ -48,15 +48,14 @@ struct HomeView: View {
             }
         }
         .background(Theme.ink)
+        // `-demo setup` opens the new-game screen (simulator checks of the setup layout, e.g. at the largest text sizes)
+        .onAppear { if UserDefaults.standard.string(forKey: "demo") == "setup" { sheet = .solo } }
         .overlay {
             if let row = leaving {
                 ConfirmDialog(title: "Leave this game?", message: "You drop out of the match and it comes off your list. Other players are told you have left.", confirm: "Leave game",
                               onConfirm: { leaving = nil; store.online.leave(row.id) }, onCancel: { leaving = nil })
             }
         }
-        #if DEBUG
-        .onAppear { if let s = store.demoSheet.flatMap(HomeSheet.init(rawValue:)) { store.demoSheet = nil; sheet = s } }
-        #endif
         .sheet(item: $sheet) { s in
             switch s {
             case .solo: SetupView(store: store) { sheet = nil }

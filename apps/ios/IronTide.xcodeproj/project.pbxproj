@@ -1650,7 +1650,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = IronTide/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.board-games";
-				IRONTIDE_SERVER = "https://server-production-86b77396.up.railway.app";
+				IRONTIDE_SERVER = "https://irontide1942.com";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1747,7 +1747,7 @@
 				"ENABLE_DEBUG_DYLIB[sdk=iphonesimulator*]" = NO;
 				INFOPLIST_FILE = IronTide/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.board-games";
-				IRONTIDE_SERVER = "https://server-staging-1a4c516f.up.railway.app";
+				IRONTIDE_SERVER = "https://staging.irontide1942.com";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
