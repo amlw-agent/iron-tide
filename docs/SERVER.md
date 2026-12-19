@@ -13,13 +13,22 @@ Plan: "Iron Tide online: move from Game Center to our own server" (2026-12-19).
 ## Schema changes
 
 Migrations live in `apps/server/src/migrations.ts`. Append a new entry with the next id; never edit or reorder one
-that has shipped. They run on deploy (Railway pre-deploy `node server.mjs migrate`) and on boot, under an advisory lock.
+that has shipped. They run on deploy (the Railway pre-deploy command) and on boot, under an advisory lock.
 
 ## Hosting: Railway
 
 Project **Iron Tide**, environments `staging` (deploys from `main` automatically) and `production` (promoted by
-hand). Each has a `server` service and its own Postgres. Config as code: `apps/server/railway.json` and
-`apps/server/Dockerfile` (build context is the repo root; the image runs a single esbuild bundle).
+hand). Each has a `server` service and its own Postgres. The image is `apps/server/Dockerfile` (build context is the
+repo root; it runs a single esbuild bundle). Service settings live in Railway, not the repo (Railway deprecated
+`railway.json`; its replacement `.railway/railway.ts` can adopt them later):
+
+| Setting | Value |
+| --- | --- |
+| Dockerfile path | `apps/server/Dockerfile` |
+| Pre-deploy command | `node server.mjs migrate` |
+| Healthcheck | `/health`, 60 s |
+| Restart | on failure, 5 retries |
+| Watch paths | `apps/server/**`, `packages/engine/**`, `pnpm-lock.yaml`, `package.json` |
 
 | Variable | Value |
 | --- | --- |
