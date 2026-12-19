@@ -424,7 +424,10 @@ final class OnlineService: NSObject {
                     data = try await api.post("/games/\(vm.gameId)/undo")
                 } else {
                     guard let a = next.action, let action = try JSONSerialization.jsonObject(with: Data(a.utf8)) as? [String: Any] else { throw ServerError(status: 0, message: "Couldn't read that move.") }
-                    data = try await api.post("/games/\(vm.gameId)/action", ["action": action, "requestId": next.requestId])
+                    var body: [String: Any] = ["action": action, "requestId": next.requestId]
+                    // a phase advance says where the game was, so a second one for the same phase changes nothing
+                    if let e = next.expect, let expect = try? JSONSerialization.jsonObject(with: Data(e.utf8)) { body["expect"] = expect }
+                    data = try await api.post("/games/\(vm.gameId)/action", body)
                 }
                 inFlight = nil
                 show(data, id: vm.gameId, ack: next.seq, reveal: false)
@@ -432,6 +435,7 @@ final class OnlineService: NSObject {
                 // no connection: keep the move and offer Retry (the request id makes a repeat safe)
                 inFlight = nil
                 sendFailed = true
+                store?.send(["kind": "serverOffline"]) // the advance buttons work again; the move stays queued for Retry
                 store?.show("You're offline. Your move wasn't sent: reconnect, then tap Retry.") // same words as the web offline bar
             } catch {
                 inFlight = nil

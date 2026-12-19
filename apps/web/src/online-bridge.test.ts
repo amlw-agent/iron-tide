@@ -1,7 +1,7 @@
 // Drives the iOS bridge (the same code the app runs in JavaScriptCore) through an online game on our server: the app
 // hands it the server's view of the game, the bridge plays moves locally where no dice are needed, queues every move for
 // the app to send, and takes the server's state when the queue is empty.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { apply, botDefenderDive, newGame, POWERS, type GameState, type PowerId } from "@game/engine";
 import { beforeEach } from "vitest";
 import { stateDigest } from "@game/scenarios";
@@ -119,5 +119,82 @@ describe("solo wars for gameplay sharing", () => {
     let g = newGame(99, { research: false, turn_limit: 1 });
     for (const a of t.actions) g = botDefenderDive(apply(g, a), a, () => true);
     expect(stateDigest({ ...g, chat: undefined } as GameState)).toBe(t.finalDigest);
+  });
+});
+
+describe("online advances through the bridge: a double tap moves on once", () => {
+  const start = newGame(7, { research: false });
+  let now = 1_000_000;
+  beforeEach(() => { send({ kind: "quit" }); now = 1_000_000; vi.spyOn(Date, "now").mockImplementation(() => now); });
+  afterEach(() => { vi.restoreAllMocks(); });
+  const advances = (v: any) => v.game.online.outbox.filter((x: any) => x.action && JSON.parse(x.action).type === "endPhase");
+
+  it("a second tap within the gap (now on the next phase's button) is ignored; the advance carries expect", () => {
+    send({ kind: "serverView", view: viewOf(start, ["J", "G"]) });
+    send({ kind: "buy", unit: "infantry" });
+    let v = send({ kind: "endPhase" });
+    expect(v.game.header.phase).toBe("combat_move");
+    expect(v.game.online.advancing).toBe(true);
+    expect(v.game.online.advanceWait).toBeGreaterThan(0);
+    now += 50;
+    v = send({ kind: "endPhase" });                 // "Go to combat", where "Done buying" was
+    expect(v.game.panel.advanceAsk).toBeFalsy();    // not even the "move on without moving?" question
+    v = send({ kind: "advanceConfirm" });
+    expect(v.game.header.phase).toBe("combat_move");
+    expect(advances(v)).toHaveLength(1);
+    expect(JSON.parse(advances(v)[0].expect)).toEqual({ phase: "purchase", round: 1, active: "J" });
+    expect(v.game.online.outbox[0].expect).toBeNull(); // the buy carries none
+  });
+
+  it("the iOS unit test's sequence: research, double tap, then three buys (OnlineTests.testBridgeQueuesOneAdvanceForADoubleTap)", () => {
+    send({ kind: "serverView", view: viewOf(newGame(7), ["J", "G"]) });
+    for (const kind of ["endPhase", "advanceConfirm", "endPhase", "advanceConfirm"]) send({ kind });
+    let v: any;
+    for (let i = 0; i < 3; i++) v = send({ kind: "buy", unit: "infantry" });
+    expect(v.game.header.phase).toBe("purchase");
+    expect(advances(v)).toHaveLength(1);
+    expect(JSON.parse(advances(v)[0].expect).phase).toBe("research");
+    expect(v.game.online.outbox.filter((x: any) => JSON.parse(x.action).type === "buy")).toHaveLength(3);
+  });
+
+  it("repeat buys are never held back", () => {
+    send({ kind: "serverView", view: viewOf(start, ["J", "G"]) });
+    let v: any;
+    for (let i = 0; i < 3; i++) v = send({ kind: "buy", unit: "infantry" });
+    expect(v.game.online.outbox).toHaveLength(3);
+    expect(new Set(v.game.online.outbox.map((x: any) => x.requestId)).size).toBe(3);
+    expect(v.game.online.advancing).toBe(false);
+  });
+
+  it("the answer and the gap reopen advances; a server that never answers stops blocking after the timeout", () => {
+    send({ kind: "serverView", view: viewOf(start, ["J", "G"]) });
+    send({ kind: "buy", unit: "infantry" });
+    next();
+    // the server answers both moves after 100 ms: still inside the gap
+    const s2 = apply(apply(start, { type: "buy", unit: "infantry", n: 1 }), { type: "endPhase" });
+    now += 100;
+    let v = send({ kind: "serverView", view: viewOf(s2, ["J", "G"], 3), ack: 2 });
+    expect(v.game.online.advancing).toBe(true);
+    now += 600;
+    v = send({ kind: "refresh" });
+    expect(v.game.online.advancing).toBe(false);
+    expect(v.game.online.advanceWait).toBeNull();
+    // a deliberate "Go to combat": queued, and this time nothing answers
+    v = next();
+    expect(advances(v)).toHaveLength(1);
+    expect(JSON.parse(advances(v)[0].expect).phase).toBe("combat_move");
+    now += 7_000;
+    expect(send({ kind: "refresh" }).game.online.advancing).toBe(true);
+    now += 1_100;
+    expect(send({ kind: "refresh" }).game.online.advancing).toBe(false);
+  });
+
+  it("an advance that can't reach the server re-enables the buttons at once and stays queued for Retry", () => {
+    send({ kind: "serverView", view: viewOf(start, ["J", "G"]) });
+    send({ kind: "buy", unit: "infantry" });
+    next();
+    const v = send({ kind: "serverOffline" });
+    expect(v.game.online.advancing).toBe(false);
+    expect(advances(v)).toHaveLength(1);
   });
 });

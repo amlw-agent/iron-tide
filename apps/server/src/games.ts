@@ -11,6 +11,22 @@ import { analyticsAction, analyticsBotTurn, analyticsFinish, analyticsStart, ana
 import { mailer } from "./mailer";
 
 const NO_UNDO = new Set(["fight", "retreat", "submerge", "raid", "research", "policy"]);
+/** Actions that move the game to its next phase (research also leaves the research phase). */
+const ADVANCE = new Set(["endPhase", "research"]);
+/** Where the client thought the game was when it sent an advance. */
+export interface ExpectPhase { phase?: string; round?: number; active?: string }
+/**
+ * An advance sent for a phase the game has already left (a double click, a second tap, a replay) is a no-op: the client
+ * gets the current view instead of the game moving on twice. Only fields the client sent are compared, and a request
+ * without `expect` (older clients) is never held back.
+ */
+export function staleAdvance(state: GameState, a: Action, expect: unknown): boolean {
+  if (!ADVANCE.has(a.type) || !expect || typeof expect !== "object") return false;
+  const e = expect as ExpectPhase;
+  return (typeof e.phase === "string" && e.phase !== state.phase)
+    || (typeof e.round === "number" && e.round !== state.round)
+    || (typeof e.active === "string" && e.active !== state.active);
+}
 /** Tighter per-client limit for sign-in, joining by code and sending invite emails (brute force and spam). */
 const authLimit = () => ({ max: Number(process.env.AUTH_RATE_LIMIT_PER_MIN ?? 10), timeWindow: "1 minute" });
 const APP_URL = () => process.env.APP_URL ?? "http://localhost:5173";
@@ -348,7 +364,7 @@ export function registerRoutes(app: FastifyInstance) {
     });
   });
 
-  app.post("/games/:id/action", async (req: FastifyRequest<{ Params: { id: string }; Body: { action: Action; version?: number; requestId?: string } }>) => {
+  app.post("/games/:id/action", async (req: FastifyRequest<{ Params: { id: string }; Body: { action: Action; version?: number; requestId?: string; expect?: ExpectPhase } }>) => {
     const u = await need(req);
     const afterCommit: (() => Promise<void>)[] = [];
     const out = await withGame(req.params.id, async (db, g, seats) => {
@@ -371,6 +387,9 @@ export function registerRoutes(app: FastifyInstance) {
         return await viewFor(rows[0], seats, u);
       }
       const seat = seats.find((s) => s.power === g.state!.active);
+      // An advance for a phase (round, power) the game has already left changes nothing: it gets the current view.
+      // Checked before the turn: a double "End turn" arrives when the turn has already passed to someone else.
+      if (seats.some((s) => s.user_id === u.id) && staleAdvance(g.state, a, req.body.expect)) return await viewFor(g, seats, u);
       if (seat?.user_id !== u.id) throw httpError(403, "It isn't your turn");
       const next = apply(g.state, a);
       const turnStart = g.turn_deadline ? new Date(g.turn_deadline.getTime() - g.config.turnHours * 3_600_000) : null;

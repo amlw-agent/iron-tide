@@ -65,6 +65,8 @@ struct GameView: View {
         }
         .onAppear { if game.header.winner != nil, sheet == nil, !endReportShown { endReportShown = true; sheet = .report } }
         .onChange(of: sheet) { _, s in store.paused = s != nil }
+        // VoiceOver: the advance button just tapped is replaced by the next phase's, so say why taps wait (web: the header's live region)
+        .onChange(of: game.online?.advancing ?? false) { _, busy in if busy { AccessibilityNotification.Announcement("Waiting for server").post() } }
         .onDisappear { store.paused = false }
         .sheet(item: $sheet) { s in
             switch s {
@@ -128,6 +130,7 @@ struct GameView: View {
                     let unlanded = game.panel.unlanded ?? []
                     EndTurnButton(title: game.header.phase == "combat_move" ? "Go to combat" : "Finish moves",
                                   warning: unlanded.isEmpty ? nil : "Lose \(unlanded.count) aircraft") { store.send(["kind": "endPhase"]) }
+                        .advanceBusy(store.advancing)
                         .frame(width: 170)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                         .padding(.trailing, max(safe.trailing, 8) + 8)

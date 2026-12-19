@@ -1,4 +1,4 @@
-import { AircraftList, FinishMoves, MoveList, MoveHint, unlandedAir } from "./TurnPanel";
+import { AircraftList, FinishMoves, MoveList, MoveHint, busyAttrs, unlandedAir } from "./TurnPanel";
 import { Coin } from "./Coin";
 import { ConfirmAdvance, type AdvanceAsk } from "./ConfirmAdvance";
 import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
@@ -259,8 +259,11 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
   const [advanceAsk, setAdvanceAsk] = useState<AdvanceAsk | null>(null);
   const nmr = (id?: string) => (id && RULES.regions[id]?.name) || "that territory";
   const doEndPhase = () => { setAdvanceAsk(null); clearPick(); setDeployUnit(null); setDeployHub(null); act({ type: "endPhase" }); };
+  // Online, while the last advance is on its way a second press does nothing (not even the "move on?" question).
+  const advBusy = !!remote?.advancing;
   /** Asks first when the phase had no action (idleAdvance) or units would stay in reserve; bots never come through here. */
   const endPhase = () => {
+    if (advBusy) return;
     if (game.phase === "deploy" && human && game.reserve[game.active].length) {
       const left = game.reserve[game.active].length;
       const room = game.heldHubs.some((h) => (game.deployed[h] ?? 0) < hubCapacity(game, h));
@@ -295,8 +298,9 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
           <span title="Income per turn">+{incomeOf(game, game.active)}</span>
           <VpTally game={game} axis={axis} allies={allies} onFocus={(id) => setFocus({ id, n: Date.now() })} />
         </div>
-        {remote && !remote.offline && (remote.pending ? <span className="syncing" role="status" title="Your last order is on its way to the server"><i aria-hidden />Waiting for server…</span>
-          : remote.live === false ? <span className="syncing" role="status" title="The live connection dropped; the game still checks for changes every 15 seconds"><i aria-hidden />Reconnecting…</span> : null)}
+        {remote && !remote.offline && (remote.pending ? <span className="syncing" aria-hidden title="Your last order is on its way to the server"><i />Waiting for server…</span>
+          : remote.live === false ? <span className="syncing" aria-hidden title="The live connection dropped; the game still checks for changes every 15 seconds"><i />Reconnecting…</span> : null)}
+        {remote && <span className="sr" role="status">{remote.offline ? "" : remote.pending ? "Waiting for server…" : remote.live === false ? "Reconnecting…" : ""}</span>}
         <div className="menu">
           {onHome && <button onClick={onHome} aria-label="Main menu" title="Main menu (your game is saved)"><span aria-hidden>⌂</span><span className="lbl"> Menu</span></button>}
           <button onClick={undo} disabled={!session.history.length || !human} aria-label="Undo" title="Undo the last order"><span aria-hidden>↶</span><span className="lbl"> Undo</span></button>
@@ -322,7 +326,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
           {cargoPop.aboard && <><small className="cargohead">Aboard</small>{Object.entries(cargoPop.aboard).map(([t, n]) => <div key={"a" + t} className="cargorow"><Piece owner={game.active as PowerId} type={t as UnitType} size={22} /><span>{n}× {label(t as UnitType)}</span></div>)}</>}
         </div>}
         <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
-        {showTray && <MoveTray game={game} session={session} cancelAt={cancelOrd} loc={selected} endPhase={endPhase} endLabel={game.phase === "combat_move" ? "Go to combat" : "Finish moves"} picked={picked} setPicked={setPicked} onClose={() => { clearPick(); setSelected(null); }} onOrders={openPanel} onUndo={undo} canUndo={session.history.length > 0} />}
+        {showTray && <MoveTray game={game} session={session} cancelAt={cancelOrd} loc={selected} endPhase={endPhase} busy={advBusy} endLabel={game.phase === "combat_move" ? "Go to combat" : "Finish moves"} picked={picked} setPicked={setPicked} onClose={() => { clearPick(); setSelected(null); }} onOrders={openPanel} onUndo={undo} canUndo={session.history.length > 0} />}
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
           {game.winner ? <Winner game={game} warId={session.id} onNew={quit} onReport={() => setSheet("report")} /> : (
@@ -334,7 +338,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
                 {((!remote && isBot) || (remote && !human)) && <h2><span className="botbadge">{!remote ? "Bot thinking…" : `Waiting for ${remote.names[game.active] ?? "the CPU"} · ${RULES.factions[game.active].name}`}</span></h2>}
                 {hint && <p>{hint}</p>}
                 {human && (game.phase === "combat_move" || game.phase === "noncombat") && <MoveHint game={game} selected={selected} picked={picked.length} planning={!!plan} />}
-                {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} build={build} setBuild={setBuild} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
+                {human && <PhaseControls game={game} act={act} endPhase={endPhase} busy={advBusy} deployUnit={deployUnit} build={build} setBuild={setBuild} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
                   selected={selected} setSelected={setSelected} say={say} openBattle={setBattleLoc} />}
                 {human && <MoveList session={session} game={game} undo={undo} cancelAt={cancelOrd} />}
                 {human && game.phase === "noncombat" && <AircraftList game={game} onFocus={(id) => setFocus({ id, n: Date.now() })} />}
@@ -448,15 +452,15 @@ function Pips({ left, of }: { left: number; of: number }) {
   return <span className="pips" aria-label={`${left} of ${of} left`}><span className="pipdots" aria-hidden>{Array.from({ length: Math.min(of, 12) }, (_, i) => <i key={i} className={i < left ? "f" : ""} />)}</span><span className="cap">{left} of {of} left</span></span>;
 }
 
-function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDeployUnit, selected, setSelected, say, openBattle }: {
-  game: GameState; openBattle: (l: string) => void; act: (a: Action) => boolean; endPhase: () => void; deployUnit: UnitType | null; build: boolean; setBuild: (b: boolean) => void;
+function PhaseControls({ game, act, endPhase, busy, deployUnit, build, setBuild, setDeployUnit, selected, setSelected, say, openBattle }: {
+  game: GameState; openBattle: (l: string) => void; act: (a: Action) => boolean; endPhase: () => void; /** an advance is on its way to the server */ busy?: boolean; deployUnit: UnitType | null; build: boolean; setBuild: (b: boolean) => void;
   setDeployUnit: (u: UnitType | null) => void; selected: string | null; setSelected: (s: string | null) => void; say: (m: string) => void;
 }) {
   const p = game.active;
   if (game.phase === "research") {
     const c = researchCost(game, p);
     return <div className="row">{[0, 1, 2, 3].map((n) => (
-      <button key={n} disabled={n * c > game.credits[p]} onClick={() => act({ type: "research", attempts: n })}>{n === 0 ? "Skip" : <>{n} try · {n * c}<Coin /></>}</button>
+      <button key={n} disabled={n * c > game.credits[p]} {...busyAttrs(busy)} onClick={() => act({ type: "research", attempts: n })}>{n === 0 ? "Skip" : <>{n} try · {n * c}<Coin /></>}</button>
     ))}</div>;
   }
   if (game.phase === "purchase") {
@@ -487,7 +491,7 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
         })}
         <button className={build ? "on" : ""} disabled={!build && game.credits[p] < FACILITY_COST} onClick={() => setBuild(!build)}>{build ? "Cancel — tap a territory" : <>Build a facility · {FACILITY_COST}<Coin /></>}</button>
       </div>
-      <button className="primary" onClick={() => { setBuild(false); endPhase(); }}>Done buying</button>
+      <button className="primary" {...busyAttrs(busy)} onClick={() => { setBuild(false); endPhase(); }}>Done buying</button>
     </>;
   }
   if (game.phase === "combat") {
@@ -505,7 +509,7 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
         <div className="row">{c.options.map((l) => <button key={l} className={c.pick === l ? "on" : ""} onClick={() => act({ type: "bombardTarget", shipId: c.shipId, loc: l })}>{nm(l)}</button>)}</div>
       </div>)}
       {bombers.map((b) => <button key={b.id} onClick={() => act({ type: "raid", unitId: b.id })}>Bombing raid on the facility at {nm(b.loc)}</button>)}
-      <button className="primary" onClick={endPhase} disabled={pend.length > 0}>{pend.length ? "Resolve battles first" : "Continue"}</button>
+      <button className="primary" {...busyAttrs(busy)} onClick={endPhase} disabled={pend.length > 0}>{pend.length ? "Resolve battles first" : "Continue"}</button>
     </>;
   }
   if (game.phase === "deploy") {
@@ -542,10 +546,10 @@ function PhaseControls({ game, act, endPhase, deployUnit, build, setBuild, setDe
           </>}
       </div>)}{!opts.length && <div className="note">You own no industrial facilities.</div>}</div>}
       {types.length > 0 && !chosen && <div className="industry"><h5>Capacity left</h5>{game.heldHubs.map((h) => <div key={h} className="facrow"><span>{nm(h)}</span><span className="cap">{Math.max(0, hubCapacity(game, h) - (game.deployed[h] ?? 0))} of {hubCapacity(game, h)}</span><span /></div>)}</div>}
-      <button className="primary" onClick={endPhase}>End turn</button>
+      <button className="primary" {...busyAttrs(busy)} onClick={endPhase}>End turn</button>
     </>;
   }
-  return <FinishMoves game={game} endPhase={endPhase} label={game.phase === "combat_move" ? "Go to combat" : "Finish moves"} />;
+  return <FinishMoves game={game} endPhase={endPhase} busy={busy} label={game.phase === "combat_move" ? "Go to combat" : "Finish moves"} />;
   void say; void selected;
 }
 
@@ -604,8 +608,8 @@ function useWide() {
 }
 
 /** Panel-closed move controls: tap a stack to add one, the minus to take one back, then tap a destination on the map. */
-function MoveTray({ game, session, cancelAt, loc, picked, setPicked, onClose, onOrders, onUndo, canUndo, endPhase, endLabel }: {
-  game: GameState; session: Session; cancelAt?: (i: number | number[]) => boolean; loc: string | null; endPhase: () => void; endLabel: string; picked: string[]; setPicked: (p: string[]) => void; onClose: () => void; onOrders: () => void; onUndo: () => void; canUndo: boolean;
+function MoveTray({ game, session, cancelAt, loc, picked, setPicked, onClose, onOrders, onUndo, canUndo, endPhase, endLabel, busy }: {
+  game: GameState; session: Session; cancelAt?: (i: number | number[]) => boolean; loc: string | null; endPhase: () => void; endLabel: string; busy?: boolean; picked: string[]; setPicked: (p: string[]) => void; onClose: () => void; onOrders: () => void; onUndo: () => void; canUndo: boolean;
 }) {
   const groups = new Map<string, Unit[]>();
   for (const u of game.units) {
@@ -635,7 +639,7 @@ function MoveTray({ game, session, cancelAt, loc, picked, setPicked, onClose, on
           {canUndo && <button onClick={onUndo} aria-label="Undo last order" title="Undo last order">↶</button>}
           <button onClick={onOrders} title="Show the orders panel">Orders ▸</button>
           {loc && <button onClick={onClose} aria-label="Close" title="Close">✕</button>}
-          <FinishMoves game={game} endPhase={endPhase} label={endLabel} />
+          <FinishMoves game={game} endPhase={endPhase} label={endLabel} busy={busy} />
         </span>
       </div>
       {here.length > 0 && picked.length === 0 && (

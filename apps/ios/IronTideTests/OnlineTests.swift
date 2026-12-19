@@ -52,6 +52,52 @@ final class OnlineTests: XCTestCase {
         await fulfillment(of: [exp], timeout: 10)
     }
 
+    /// A double tap on an advance (Done buying, Go to combat, End turn) queues one advance, which says where the game was
+    /// so the server ignores a repeat; buys are never held back. Same rules as the web (apps/web/src/remote.ts).
+    @MainActor func testBridgeQueuesOneAdvanceForADoubleTap() async throws {
+        let engine = EngineHost()
+        let state = try XCTUnwrap(engine.debugNewGameState(seed: 7))
+        let view = """
+        {"id":"g1","name":"Test","status":"active","version":1,"winner":null,"deadline":null,"mine":["J","G"],"canUndo":false,
+         "config":{"turnHours":24,"groups":[["J","G"],["B","A","R"]]},"seats":[],"state":\(state)}
+        """
+        let exp = expectation(description: "views")
+        engine.send(["kind": "serverView", "view": view], failed: nil) { _ in }
+        // the game opens in research: move on (confirming the "move on?" question), then tap twice more at once
+        engine.send(["kind": "endPhase"], failed: nil) { _ in }
+        engine.send(["kind": "advanceConfirm"], failed: nil) { _ in }
+        engine.send(["kind": "endPhase"], failed: nil) { _ in }       // the second tap, now on "Done buying"
+        engine.send(["kind": "advanceConfirm"], failed: nil) { _ in }
+        for _ in 0..<3 { engine.send(["kind": "buy", "unit": "infantry"], failed: nil) { _ in } }
+        engine.send(["kind": "refresh"], failed: nil) { vm in
+            let o = vm.game?.online
+            XCTAssertEqual(vm.game?.header.phase, "purchase")
+            let advances = o?.outbox.filter { $0.action?.contains("endPhase") ?? false } ?? []
+            XCTAssertEqual(advances.count, 1)
+            XCTAssertTrue(advances.first?.expect?.contains("\"research\"") ?? false)
+            XCTAssertEqual(o?.outbox.filter { $0.action?.contains("\"buy\"") ?? false }.count, 3)
+            XCTAssertNil(o?.outbox.last?.expect)
+            XCTAssertEqual(o?.advancing, true)
+            XCTAssertGreaterThan(o?.advanceWait ?? 0, 0)
+            exp.fulfill()
+        }
+        await fulfillment(of: [exp], timeout: 10)
+    }
+
+    func testAdvanceTapGateDropsADoubleTapButNotRepeatBuys() {
+        var gate = AdvanceTapGate()
+        let t = Date(timeIntervalSince1970: 1_000)
+        XCTAssertTrue(gate.allow("endPhase", at: t))
+        XCTAssertFalse(gate.allow("endPhase", at: t.addingTimeInterval(0.05)))   // double tap
+        XCTAssertTrue(gate.allow("advanceConfirm", at: t.addingTimeInterval(0.3))) // the "move on?" confirm is its own button
+        XCTAssertTrue(gate.allow("endPhase", at: t.addingTimeInterval(0.7)))      // a deliberate next advance
+        XCTAssertTrue(gate.allow("research", at: t))
+        XCTAssertFalse(gate.allow("research", at: t.addingTimeInterval(0.1)))
+        for i in 0..<3 { XCTAssertTrue(gate.allow("buy", at: t.addingTimeInterval(Double(i) * 0.01))) } // + three times buys three
+        XCTAssertTrue(gate.allow("unbuy", at: t))
+        XCTAssertTrue(gate.allow(nil, at: t))
+    }
+
     @MainActor func testRulesOfferTheOnlineSides() {
         let rules = EngineHost().rules()
         XCTAssertEqual(rules.onlineSplits.keys.sorted(), ["2", "3", "4", "5"])

@@ -101,6 +101,7 @@ struct CoverView: View {
         let unlanded = game.panel.unlanded ?? []
         return EndTurnButton(title: h.phase == "combat_move" ? "Go to combat" : "Finish moves",
                              warning: unlanded.isEmpty ? nil : "Lose \(unlanded.count) aircraft") { store.send(["kind": "endPhase"]) }
+            .advanceBusy(store.advancing)
     }
 }
 
