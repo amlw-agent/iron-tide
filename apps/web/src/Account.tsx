@@ -10,7 +10,9 @@ import { SoloShareSwitch, useSoloChoice } from "./SoloSharing";
 /** handleShown: the handle as other players see it (the name filter stars out a flagged one); absent from older servers. */
 export interface Me { id: string; email: string | null; name: string; handle: string; handleShown?: string; avatar: string; notify: boolean; share_analytics?: boolean; push_team_chat?: boolean; push_global_chat?: boolean;
   /** The stored name or handle is one the name filter now refuses; other players see it starred out. */
-  nameNeedsChange?: boolean }
+  nameNeedsChange?: boolean;
+  /** A moderator's neutral name and handle, shown to other players in place of yours (null when none). */
+  shown_name?: string | null; shown_handle?: string | null }
 interface AuthConfig { email: boolean; apple: { serviceId: string } | null; google: { clientId: string } | null }
 type SignInResult = SignedIn & { user: Me; created: boolean };
 
@@ -165,6 +167,11 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
   return <div className="card create">
     <h3>Your account</h3>
     {me.email && <div className="note">Signed in as {me.email}</div>}
+    {(me.shown_name || me.shown_handle) && <div className="card moderated" role="status">
+      <b>A moderator changed how your name is shown</b>
+      <div className="note">Other players see you as {[me.shown_name, me.shown_handle && `@${me.shown_handle}`].filter(Boolean).join(" ")}. Your own name and handle are kept.
+        Choose a new {me.shown_name && me.shown_handle ? "display name and handle" : me.shown_name ? "display name" : "handle"} below; once {me.shown_name && me.shown_handle ? "they pass" : "it passes"} the language filter, everyone sees {me.shown_name && me.shown_handle ? "them" : "it"} instead.</div>
+    </div>}
     <label>Display name <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
     <label>Handle (how friends find you) <input value={handle} maxLength={20} onChange={(e) => setHandle(e.target.value.toLowerCase())} /></label>
     {me.nameNeedsChange && <div className="formerr">Your name or handle isn't allowed, so other players see it starred out. Please choose another.</div>}

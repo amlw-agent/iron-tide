@@ -467,6 +467,27 @@ final class OnlineService: NSObject {
         catch { return error.localizedDescription }
     }
 
+    /// Reports a game from Open games or the lobby: its host's name, its name, or something else. Returns the line to show.
+    func reportGame(_ gameId: String, reason: ReportReason, note: String) async -> String {
+        do {
+            _ = try await api.post("/games/\(gameId)/report-name", Self.reportBody(reason: reason, note: note))
+            return SafetyText.reported
+        } catch let e as ServerError where e.status == 409 {
+            return SafetyText.already(e.message)
+        } catch { return error.localizedDescription }
+    }
+    nonisolated static func reportBody(reason: ReportReason, note: String) -> [String: Any] {
+        let n = String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(SafetyText.noteLimit))
+        return n.isEmpty ? ["reason": reason.rawValue] : ["reason": reason.rawValue, "note": n]
+    }
+    /// Blocks the host of a game (Open games or the lobby): their games leave Open games and Find a game, as with any block.
+    func blockHost(of gameId: String) {
+        Task {
+            do { _ = try await api.post("/blocks", ["game": gameId]); store?.show("Blocked."); refresh(); loadOpenLobbies() }
+            catch { store?.show(error.localizedDescription) }
+        }
+    }
+
     // MARK: - Opening a game
 
     func open(_ id: String) {

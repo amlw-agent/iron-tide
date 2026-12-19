@@ -11,9 +11,9 @@ import { AuthError, sessionFromRequest, type User } from "./auth";
 import { eitherBlocked } from "./safety";
 import { notifyUser, onlineHere } from "./realtime";
 import { pushUser } from "./push";
-import { allowedName, masked } from "./names";
 import { HttpError, loadSeats, startGame, viewFor, withGame, type GameRow, type SeatRow } from "./games";
 import { JOIN_OPEN_SQL, lobbyClock } from "./listing";
+import { allowedName, masked, shownGame, shownGameSql, shownHandle, shownHandleSql, shownName, shownNameSql } from "./names";
 
 const APP_URL = () => process.env.APP_URL ?? "http://localhost:5173";
 const need = async (req: FastifyRequest): Promise<User> => { const s = await sessionFromRequest(req); if (!s) throw new AuthError(401, "Sign in first"); return s.user; };
@@ -99,7 +99,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
     const me = await need(req);
     const h = String(req.query.handle ?? "").trim().toLowerCase().replace(/^@/, "");
     if (!/^[a-z0-9_]{3,20}$/.test(h)) return { user: null };
-    const { rows: [u] } = await pool.query("select id, handle, name, avatar from users where handle = $1", [h]);
+    const { rows: [u] } = await pool.query(`select u.id, ${shownHandleSql()} as handle, ${shownNameSql()} as name, u.avatar from users u where u.handle = $1`, [h]);
     if (!u || u.id === me.id || (await eitherBlocked(me.id, u.id))) return { user: null };
     return { user: publicUser(u) };
   });
@@ -107,7 +107,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
   app.get("/friends", async (req) => {
     const me = await need(req);
     const { rows } = await pool.query(
-      `select f.a, f.b, f.status, u.id, u.handle, u.name, u.avatar from friendships f
+      `select f.a, f.b, f.status, u.id, ${shownHandleSql()} as handle, ${shownNameSql()} as name, u.avatar from friendships f
          join users u on u.id = case when f.a = $1 then f.b else f.a end
         where f.a = $1 or f.b = $1 order by u.handle`, [me.id]);
     const card = (r: any) => ({ ...publicUser(r), online: onlineHere(r.id) });
@@ -133,7 +133,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
       }
       await pool.query("insert into friendships (a, b) values ($1, $2) on conflict do nothing", [me.id, u.id]);
       await notifyUser(u.id, "friends");
-      await pushUser(u.id, { kind: "friends", title: "Friend request", body: `${masked(me.name)} (@${masked(me.handle)}) wants to be friends` }).catch(() => {});
+      await pushUser(u.id, { kind: "friends", title: "Friend request", body: `${masked(shownName(me))} (@${masked(shownHandle(me))}) wants to be friends` }).catch(() => {});
       const { rows: [f] } = await pool.query("select status from friendships where a = $1 and b = $2", [me.id, u.id]);
       return { status: f.status };
     });
@@ -205,18 +205,18 @@ export function registerLobbyRoutes(app: FastifyInstance) {
         return { g, pick };
       });
       await notifyUser(to.id, "invite");
-      // The invited player isn't the host or the sender, so every name goes through the filter.
-      const from = masked(me.name), game = masked(out.g.name);
+      // The invited player isn't the host or the sender: the override first, then the filter.
+      const from = masked(shownName(me)), game = masked(shownGame(out.g));
       await pushUser(to.id, { kind: "invite", game: out.g.id, title: "Game invitation", body: `${from} invited you to play ${out.pick.label} in "${game}"` }).catch(() => {});
       if (to.email && to.notify) await mailer.send({ to: to.email, subject: `${from} invited you to "${game}"`,
-        text: `${from} (@${masked(me.handle)}) invited you to play ${out.pick.label} in "${game}".\n\nOpen Iron Tide to accept: ${APP_URL()}/?game=${out.g.id}` }).catch(() => {});
+        text: `${from} (@${masked(shownHandle(me))}) invited you to play ${out.pick.label} in "${game}".\n\nOpen Iron Tide to accept: ${APP_URL()}/?game=${out.g.id}` }).catch(() => {});
       return { ok: true, group: out.pick.index };
     });
 
   app.get("/invites", async (req) => {
     const me = await need(req);
     const { rows } = await pool.query(
-      `select i.id, i.game_id, i.grp, g.name, g.status, g.config, u.handle as from_handle, u.name as from_name
+      `select i.id, i.game_id, i.grp, ${shownGameSql()} as name, g.status, g.config, ${shownHandleSql()} as from_handle, ${shownNameSql()} as from_name
          from game_invites i join games g on g.id = i.game_id left join users u on u.id = i.from_user
         where i.to_user = $1 and i.status = 'pending' and g.status <> 'finished' order by i.created_at desc`, [me.id]);
     return { invites: rows.map((r) => ({ id: r.id, gameId: r.game_id, name: masked(r.name), status: r.status, group: r.grp,
@@ -287,7 +287,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
     const n = Number(req.query.players);
     const players = Number.isInteger(n) && n >= 2 && n <= 5 ? n : null;
     const { rows } = await pool.query(
-      `select g.id, g.name, g.host_id, g.config, g.created_at, u.handle as host_handle from games g
+      `select g.id, ${shownGameSql()} as name, g.host_id, g.config, g.created_at, ${shownHandleSql()} as host_handle from games g
          left join users u on u.id = g.host_id
         where g.status = 'lobby' and (g.config->>'public')::boolean and g.config ? 'groups'
           and ($1::int is null or (g.config->>'players')::int = $1)
@@ -298,7 +298,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
         order by g.created_at desc limit ${OPEN_LOBBIES_CAP}`, [players, me.id, lobbyClock.now()]);
     if (!rows.length) return { lobbies: [] };
     const { rows: seats } = await pool.query(
-      `select s.game_id, s.power, s.kind, s.user_id, s.cpu_fill, u.handle from seats s left join users u on u.id = s.user_id
+      `select s.game_id, s.power, s.kind, s.user_id, s.cpu_fill, ${shownHandleSql()} as handle from seats s left join users u on u.id = s.user_id
         where s.game_id = any($1)`, [rows.map((r) => r.id)]);
     return {
       lobbies: rows.map((r) => {
@@ -358,7 +358,7 @@ async function createLobby(me: User, b: { name: string; players: number; hostGro
     if (grp >= groups.length) continue;
     await pool.query("insert into game_invites (game_id, from_user, to_user, grp) values ($1,$2,$3,$4) on conflict do nothing", [id, me.id, friend, grp]);
     await notifyUser(friend, "invite");
-    await pushUser(friend, { kind: "invite", game: id, title: "Game invitation", body: `${masked(me.name)} invited you to "${masked(b.name.trim())}"` }).catch(() => {});
+    await pushUser(friend, { kind: "invite", game: id, title: "Game invitation", body: `${masked(shownName(me))} invited you to "${masked(b.name.trim())}"` }).catch(() => {});
   }
   return { id, inviteCode: code, groups };
 }

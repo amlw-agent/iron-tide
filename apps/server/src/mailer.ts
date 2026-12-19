@@ -9,6 +9,7 @@ export interface Mailer { name: string; send(m: Mail): Promise<void> }
 export function mailCategory(subject: string): string {
   if (subject.startsWith("Your Iron Tide sign-in code")) return "sign-in code";
   if (subject.startsWith("Iron Tide chat report")) return "chat report";
+  if (subject.startsWith("Iron Tide name report")) return "name report";
   if (/invited you to/.test(subject)) return "invite";
   if (/your turn|Your turn|is over:/.test(subject)) return "game";
   return "other";

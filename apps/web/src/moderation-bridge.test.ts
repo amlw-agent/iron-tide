@@ -31,7 +31,7 @@ describe("a hidden message on iOS (bridge)", () => {
     let v = send({ kind: "buy", unit: "infantry" });
     expect(v.game.online.outbox).toHaveLength(1);
     const queued = v.game.online.outbox[0];
-    expect(Object.keys(queued).sort()).toEqual(["action", "kind", "requestId", "seq"]); // no game version to go stale
+    expect(Object.keys(queued).sort()).toEqual(["action", "expect", "kind", "requestId", "seq"]); // no game version to go stale (expect: the phase, #196)
     // the hide's refresh arrives while the move is on its way: the move stays queued and on screen
     v = send({ kind: "serverView", view: viewOf(hide(start), 2), ack: 0 });
     expect(v.game.online.outbox).toEqual([queued]);

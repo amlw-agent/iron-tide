@@ -528,3 +528,13 @@ button.movehint.closed em { font-style: normal; color: var(--brass); font-size: 
 .ol-side { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
 .ol-side .dots { display: inline-flex; gap: 3px; } .ol-side .dots i { width: 10px; height: 10px; border-radius: 50%; }
 .ol-side > span:nth-child(2) { flex: 1; } .ol-side small { color: var(--dim); } .ol-side button { padding: 4px 14px; }
+
+/* Report and Block host (OpenGameSafety.tsx) */
+.safety-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.safety-actions button { padding: 6px 8px; min-height: 32px; }
+.safety-dialog h2 { font: 700 20px var(--serif, serif); margin: 0; }
+.safety-dialog:focus-visible, .safety-reasons input:focus-visible, .safety-note textarea:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.safety-reasons { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.safety-note { display: flex; flex-direction: column; gap: 4px; }
+.safety-note textarea { resize: vertical; font: inherit; }
+.card.moderated { border-color: var(--brass); display: flex; flex-direction: column; gap: 4px; }

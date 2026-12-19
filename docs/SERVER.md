@@ -147,6 +147,22 @@ Manual deploy of the working tree:
 `MODERATOR_EMAIL` (default the engine's `REPORT_EMAIL`) in the background; see [Moderation](#moderation) for delivery and
 what to do next. `POST /blocks` (by user id, handle, or the game and power a player holds),
 `GET /blocks`, `DELETE /blocks/:id`: a blocked player's messages are left out of every game view sent to you.
+`POST /blocks {game}` (no power) blocks that game's host: "Block host" in Open games and the lobby, for a public lobby
+or a game you are in. Blocking also keeps the host's lobbies out of your Open games and Find a game (both ways).
+
+**Reports about names and games** (`POST /games/:id/report-name {reason, note?}`, Report in Open games and the lobby):
+`reason` is `player_name` (the host's name or handle), `game_name` or `game_other`; `note` is up to 300 characters. The
+report goes into `chat_reports` with `target_type` and is emailed (`Iron Tide name report #<id>`) through the same
+delivery and retries as chat reports. Safeguards:
+
+- one report per reporter per target (the reported player for a name, the game otherwise; a unique index on
+  `reported_id`/`game_id`, so deleting the account or game clears it); a repeat is
+  409 "You've already reported this game" (or "this player's name") and stores nothing, as for a repeated chat report;
+- at most 10 such reports per player per hour (429 after that), and the usual per-client request limit;
+- never about your own game (400), and only for a game you can see (a public lobby, or a game you are in);
+- a report hides, renames or penalises nothing by itself: a moderator reads it and decides (an override, a ban, or
+  `resolve-report --dismiss`);
+- the moderator sees who reported it (in the email and `show-report`); the reported player is never shown it.
 
 ## Moderation (`src/safety.ts`, `src/moderation.ts`)
 
@@ -174,6 +190,10 @@ run where someone already has access to the Railway project, so it adds no new w
 | `unhide-message <gameId> <messageId> [--reason <category>] [--report <id>] [--operator <name>]` | put a hidden message back, while its original is still kept |
 | `list-hidden [--all]` | hidden messages, ids and dates only (read-only) |
 | `show-hidden <gameId> <messageId>` | one hidden message with its original, for an appeal or a rollback (read-only) |
+| `override-name user <handle\|userId> --reason <category> --operator <name> [--field name\|handle\|both] [--text "..."] [--report <id>]` | show a neutral name in place of a player's (below) |
+| `override-name game <gameId> --reason <category> --operator <name> [--text "..."] [--report <id>]` | show a neutral name in place of a game's |
+| `clear-override user\|game <ref> --operator <name> [--reason appeal-upheld\|mistake\|other]` | show the original again |
+| `list-overrides [--all]` | overrides in force (or all, with cleared ones) |
 
 Output carries handles, report text, reasons and dates only: never email addresses, IPs or Apple/Google subjects.
 
@@ -321,6 +341,30 @@ are written into the game states and undo snapshots. So, before reverting:
 Messages whose original was already purged (`list-hidden --all` shows them as "original purged") can't be restored by
 anyone: they stay as placeholders after the revert. If the tables are later dropped by hand, export `list-hidden --all`
 first, as that is the only record of which slots were moderated.
+**Neutral names instead of objectionable ones** (`src/name-overrides.ts`). For an offensive player name, handle or game name the
+first step is `override-name`, not a ban, a cancelled lobby or a deletion: it changes only what is shown and is fully
+reversible. `override-name user @handle --reason offensive --operator john` shows "Player 4821" and the handle
+"@player-4821" (`--field name` or `handle` covers only one; `--text` picks the words); `override-name game <id> ...`
+shows "Open war". Reason categories: offensive, hate, sexual, harassment, impersonation, personal-info, spam, other.
+
+- Nothing is renamed. `users.name`, `users.handle` and `games.name` keep the original; the override in force is in
+  `name_overrides` (with who, when, why and the report) and copied to `users.shown_name`/`shown_handle` and
+  `games.shown_name`, which every output reads: game views and seats, Your games, Open games, invitations, friends,
+  handle search, the blocked list, and push and email text (turns, the end of a war, invitations, friend requests).
+- Handles stay unique: the player keeps their handle (nobody else can take it, and search by it still finds them, shown
+  neutrally); the shown handle has a hyphen, which a real handle can't, so it is never taken, reserved or found.
+- The player is told: `/me` returns `nameOverride` (what is covered and shown, since when; never the operator) and
+  both apps say so in Account, asking for a new name. Saving a new name (and handle, if both are covered) that passes the
+  language filter clears the override (`cleared_by 'player'`); one the filter catches leaves it in force.
+- `clear-override` shows the original again (through the name filter's output masking once #188 lands, so a stored
+  name that still fails it shows starred out to others, and its owner is asked for a new one). Every set and clear is a
+  `moderation_actions` row: the target's uuid, a category, the operator's name and the time.
+- What these rows hold: `name_overrides` and `moderation_actions` keep the target's user or game uuid (no foreign key)
+  and the operator's name. While the account or game exists, the uuid identifies that account (a game uuid leads to its
+  players through `seats`); the rows stay after deletion, when the uuid no longer matches a row. Neither is purged yet.
+  Only people with Railway access read them, through these commands; no HTTP route returns them.
+- One override per target at a time; clear before setting another. Output shows the neutral text and ids, never the
+  original name. Open screens refresh (the games' versions bump and the players get a live event).
 
 ## Friends, lobbies and Find a game (`src/lobby.ts`)
 

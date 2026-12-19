@@ -6,8 +6,12 @@ import { filterName } from "@game/engine";
 import { pool } from "./db";
 import { startingName } from "./names";
 
-export interface User { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics: boolean; push_team_chat: boolean; push_global_chat: boolean }
-export const USER_COLS = "u.id, u.email, u.name, u.handle, u.avatar, u.notify, u.share_analytics, u.push_team_chat, u.push_global_chat";
+export interface User {
+  id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics: boolean; push_team_chat: boolean; push_global_chat: boolean;
+  /** A moderator's neutral name and handle in force (name-overrides.ts), or null. Others see these; name and handle stay the player's own. */
+  shown_name?: string | null; shown_handle?: string | null;
+}
+export const USER_COLS = "u.id, u.email, u.name, u.handle, u.avatar, u.notify, u.share_analytics, u.push_team_chat, u.push_global_chat, u.shown_name, u.shown_handle";
 
 /** `extra` goes into the error response next to `error` (e.g. `suspended: true`, so the apps can offer deletion). */
 export class AuthError extends Error { constructor(public status: number, m: string, public extra?: Record<string, unknown>) { super(m); } }

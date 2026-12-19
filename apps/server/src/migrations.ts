@@ -376,4 +376,62 @@ export const MIGRATIONS: Migration[] = [
       );
       create index hidden_messages_purge_idx on hidden_messages(hidden_at) where original_text is not null;`,
   },
+  {
+    id: 13,
+    name: "name overrides and reports about names and games",
+    sql: `
+      -- The moderation audit (migration 12 creates it first; "if not exists" keeps this safe in either order). It holds ids, a reason category and the operator's name, never a name or message text. A target_id or
+      -- game_id is a user or game uuid with no foreign key: it points at that account (or at the game, and through its
+      -- seats at its players) for as long as the account or game exists, and stays after either is deleted.
+      create table if not exists moderation_actions (
+        id bigserial primary key,
+        action text not null,                     -- hide_message | unhide_message | override_name | clear_override
+        operator text not null,                   -- who ran it (--operator), or 'player' when a rename cleared an override
+        game_id uuid,
+        message_id int,
+        reason text not null,                     -- a category, never free text
+        report_id bigint references chat_reports(id) on delete set null,
+        created_at timestamptz not null default now()
+      );
+      alter table moderation_actions add column if not exists target_type text;  -- user | game (name overrides)
+      alter table moderation_actions add column if not exists target_id uuid;
+      alter table moderation_actions add column if not exists override_id bigint;
+
+      -- A neutral name shown in place of a player's name or handle, or a game's name ("node server.mjs moderation
+      -- override-name"). The original stays where it is (users.name, users.handle, games.name), untouched; clearing the
+      -- override shows it again. One override in force per target. It holds the target's uuid, the neutral text, a reason
+      -- category and the operator's name. No foreign key: the row stays after the account or game is deleted, and its
+      -- uuid then matches no row here.
+      create table name_overrides (
+        id bigserial primary key,
+        target_type text not null check (target_type in ('user', 'game')),
+        target_id uuid not null,
+        field text not null default 'both' check (field in ('name', 'handle', 'both')), -- what of a user it covers (a game: 'name')
+        shown_name text,                          -- shown in place of the name (null: the name is not covered)
+        shown_handle text,                        -- shown in place of the handle: 'player-1234' (a hyphen, so never a real handle)
+        reason text not null,                     -- a category (name-overrides.ts OVERRIDE_REASONS)
+        operator text not null,
+        report_id bigint references chat_reports(id) on delete set null,
+        created_at timestamptz not null default now(),
+        cleared_at timestamptz,
+        cleared_by text,                          -- the operator, or 'player' (they picked a new name that passed the filter)
+        clear_reason text
+      );
+      create unique index name_overrides_active_idx on name_overrides(target_type, target_id) where cleared_at is null;
+      -- What every view reads: a copy of the override in force (null when none), kept in step by name-overrides.ts in the same
+      -- transaction as name_overrides.
+      alter table users add column shown_name text;
+      alter table users add column shown_handle text;
+      alter table games add column shown_name text;
+
+      -- Reports about a player's name or a game (Open games and the lobby), in the same table and delivery as chat reports.
+      alter table chat_reports add column target_type text not null default 'message'
+        check (target_type in ('message', 'player_name', 'game_name', 'game_other'));
+      -- One report per reporter per target: the reported player for a name, the game otherwise. Indexed on the existing
+      -- reported_id and game_id columns, so account and game deletion (on delete set null) also clear the target.
+      create unique index chat_reports_dedupe_idx on chat_reports
+        (reporter_id, (target_type = 'player_name'), (case when target_type = 'player_name' then reported_id else game_id end))
+        where target_type <> 'message';
+      create index chat_reports_reporter_idx on chat_reports(reporter_id, created_at) where target_type <> 'message';`,
+  },
 ];

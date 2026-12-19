@@ -129,6 +129,14 @@ struct AccountView: View {
         NavigationStack {
             Form {
                 if let me = service.account {
+                    if let shown = me.moderatedAs {
+                        Section {
+                            Label("A moderator changed how your name is shown", systemImage: "exclamationmark.shield").font(.subheadline.weight(.semibold))
+                            Text("Other players see you as \(shown). Your own name and handle are kept. Choose a new \(me.shown_name != nil && me.shown_handle != nil ? "name and handle" : me.shown_name != nil ? "name" : "handle") below; once it passes the language filter, everyone sees it instead.")
+                                .font(.footnote).foregroundStyle(Theme.dim)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
                     Section("Profile") {
                         TextField("Name", text: $name).onSubmit { save(["name": name]) }
                         HStack {

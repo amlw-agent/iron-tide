@@ -9,6 +9,7 @@ import { appleSigninConfig, openToken, revokeAppleTokens, sealToken } from "./ap
 import { notifyUser } from "./realtime";
 import { HttpError } from "./games";
 import { HIDE_REASONS, ModerationError, UNHIDE_REASONS, hideMessage, operatorName, purgeEnabled, retentionDays, unhideMessage } from "./chat-moderation";
+import { OVERRIDE_USAGE, clearCmd, listOverrides, overrideCmd } from "./names";
 
 type Out = (line: string) => void;
 
@@ -40,7 +41,8 @@ const USAGE = `Usage: node server.mjs moderation <command>
                                                ids, dates and categories only (read-only)
   show-hidden <gameId> <messageId>             one hidden message with its original text and its moderation actions,
                                                for an appeal or before a rollback (read-only)
-  --operator: who is running the command, kept in moderation_actions (defaults to the OS user, except root/node)`;
+  --operator: who is running the command, kept in moderation_actions (defaults to the OS user, except root/node)
+${OVERRIDE_USAGE}`;
 
 
 export const BAN_CATEGORIES = ["harassment", "hate", "spam", "cheating", "other"] as const;
@@ -68,13 +70,17 @@ async function findUser(ref: string | undefined): Promise<{ id: string; handle: 
   return h ? (await pool.query("select id, handle from users where handle = $1", [h])).rows[0] ?? null : null;
 }
 
+/** What a report is about (chat_reports.target_type): a chat message, or a name or game from Open games and the lobby. */
+const KIND: Record<string, string> = { message: "message", player_name: "player name", game_name: "game name", game_other: "game (other)" };
+const kindOf = (t: string | undefined) => KIND[t ?? "message"] ?? t ?? "message";
+
 const NOTIFY_LABEL: Record<string, string> = {
   pending: "email pending", retrying: "email retrying", sent: "emailed", no_provider: "not emailed (no mail provider)", failed: "EMAIL FAILED", unknown: "-",
 };
 
 async function listReports(all: boolean, out: Out) {
   const { rows } = await pool.query(
-    `select c.id, c.created_at, c.status, c.text, c.reason, c.notify_state, c.notify_attempts, g.name as game,
+    `select c.id, c.created_at, c.status, c.text, c.reason, c.target_type, c.notify_state, c.notify_attempts, g.name as game,
             (select handle from users where id = c.reporter_id) as reporter, (select handle from users where id = c.reported_id) as sender
        from chat_reports c left join games g on g.id = c.game_id
       ${all ? "" : "where c.status = 'open'"} order by c.id desc limit 200`);
@@ -82,7 +88,7 @@ async function listReports(all: boolean, out: Out) {
   for (const r of rows) {
     out(`#${r.id}  ${day(r.created_at)}  ${r.status}  ${NOTIFY_LABEL[r.notify_state] ?? r.notify_state}${r.notify_state === "retrying" ? ` (${r.notify_attempts} tries)` : ""}`);
     out(`    ${at(r.sender)} reported by ${at(r.reporter)} in "${r.game ?? "(deleted game)"}"`);
-    out(`    message: ${JSON.stringify(r.text)}${r.reason ? `   reason: ${JSON.stringify(r.reason)}` : ""}`);
+    out(`    ${kindOf(r.target_type)}: ${JSON.stringify(r.text)}${r.reason ? `   reason: ${JSON.stringify(r.reason)}` : ""}`);
   }
 }
 
@@ -97,7 +103,7 @@ async function showReport(id: string | undefined, out: Out): Promise<number> {
   out(`Game:      "${r.game ?? "(deleted game)"}" ${r.game_id ?? ""}`);
   out(`Sender:    ${at(r.sender)}${r.reported_id ? `  (user ${r.reported_id})` : ""}`);
   out(`Reporter:  ${at(r.reporter)}`);
-  out(`Message:   ${JSON.stringify(r.text)}`);
+  out(`${r.target_type && r.target_type !== "message" ? `Reported:  ${kindOf(r.target_type)}, ` : "Message:   "}${JSON.stringify(r.text)}`);
   out(`Reason:    ${r.reason ? JSON.stringify(r.reason) : "(none given)"}`);
   out(`Moderator email: ${NOTIFY_LABEL[r.notify_state] ?? r.notify_state}${r.notified_at ? ` ${day(r.notified_at)}` : ""}${r.last_error ? ` (last error: ${r.last_error}, ${r.notify_attempts} tries)` : ""}`);
   if (r.reported_id) {
@@ -113,6 +119,8 @@ async function showReport(id: string | undefined, out: Out): Promise<number> {
     out(h ? `Message:   hidden from players${h.purged_at ? ", original purged" : ""}`
       : `To hide:   node server.mjs moderation hide-message ${r.game_id} ${r.message_id} --reason <${HIDE_REASONS.join("|")}> --report ${r.id} --operator <you>`);
   }
+  if (r.target_type === "player_name" && r.reported_id) out(`To override: node server.mjs moderation override-name user ${r.reported_id} --reason <category> --operator <you> --report ${r.id}`);
+  if ((r.target_type === "game_name" || r.target_type === "game_other") && r.game_id) out(`To override: node server.mjs moderation override-name game ${r.game_id} --reason <category> --operator <you> --report ${r.id}`);
   if (r.status === "open") out(`To close:  node server.mjs moderation resolve-report ${r.id} [--dismiss]`);
   return 0;
 }
@@ -386,6 +394,9 @@ export async function runModeration(args: string[], out: Out = console.log): Pro
     case "unhide-message": return messageCmd(false, pos, opt, out);
     case "list-hidden": await listHidden(!!opt.all, out); return 0;
     case "show-hidden": return showHidden(pos, out);
+    case "override-name": return overrideCmd(pos, opt, out);
+    case "clear-override": return clearCmd(pos, opt, out);
+    case "list-overrides": await listOverrides(!!opt.all, out); return 0;
     default: out(USAGE); return cmd && cmd !== "help" ? 2 : 0;
   }
 }

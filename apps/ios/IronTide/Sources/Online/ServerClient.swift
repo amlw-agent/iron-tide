@@ -76,6 +76,14 @@ struct Account: Decodable, Sendable, Equatable {
     let push_global_chat: Bool?
     /// The stored name or handle is one the name filter now refuses; other players see it starred out (absent from older servers).
     let nameNeedsChange: Bool?
+    /// A moderator's neutral name and handle, shown to other players in place of the player's own (absent: none).
+    var shown_name: String? = nil
+    var shown_handle: String? = nil
+    /// What other players see instead, when a moderator changed it: "Player 4821 @player-4821".
+    var moderatedAs: String? {
+        let parts = [shown_name, shown_handle.map { "@\($0)" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
 }
 
 struct SignInResult: Decodable, Sendable { let accessToken: String; let refreshToken: String; let user: Account; let created: Bool? }

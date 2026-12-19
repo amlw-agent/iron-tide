@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { POWERS, RULES, type GameState, type PowerId, type Team } from "@game/engine";
 import { makeFinishedWar, pickViewer, summarize, type FinishedWar } from "@game/warbook";
-import { allowedName, masked, needsNewName } from "./names";
+import { allowedName, clearOnRename, masked, needsNewName, overrideNote, tellEveryone } from "./names";
 import { LOCK, pool } from "./db";
 import { mailer } from "./mailer";
 import { later } from "./background";
@@ -182,7 +182,9 @@ export function registerAccountRoutes(app: FastifyInstance) {
 
   // ---------- the account ----------
 
-  app.get("/me", async (req) => ({ user: own((await need(req)).user) }));
+  // nameOverride: a moderator put a neutral name in place of the player's (names.ts); the apps say so and offer a new one.
+  // own(): #188's nameNeedsChange (the stored name now fails the filter).
+  app.get("/me", async (req) => { const { user } = await need(req); return { user: own(user), nameOverride: await overrideNote(user.id) }; });
 
   app.patch("/me", { schema: body([], { notify: { type: "boolean" }, shareAnalytics: { type: "boolean" }, pushTeamChat: { type: "boolean" }, pushGlobalChat: { type: "boolean" }, name: { type: "string", maxLength: 40 }, handle: { type: "string", maxLength: 20 }, avatar: { type: "string", maxLength: 20 } }) },
     async (req: FastifyRequest<{ Body: { notify?: boolean; shareAnalytics?: boolean; pushTeamChat?: boolean; pushGlobalChat?: boolean; name?: string; handle?: string; avatar?: string } }>) => {
@@ -203,7 +205,20 @@ export function registerAccountRoutes(app: FastifyInstance) {
                   push_team_chat = coalesce($7, push_team_chat), push_global_chat = coalesce($8, push_global_chat)
             where id = $1 returning ${USER_COLS}`,
           [user.id, b.notify ?? null, b.name?.trim() || null, handle, b.avatar ?? null, b.shareAnalytics ?? null, b.pushTeamChat ?? null, b.pushGlobalChat ?? null]);
-        return { user: own(rows[0]) };
+        // A new name (and handle, as the override covers) lifts a moderator's override. allowedName() above already
+        // refused one the filter catches, so a name that reaches here is clean.
+        if ((b.name !== undefined || b.handle !== undefined) && (rows[0].shown_name || rows[0].shown_handle)) {
+          const db = await pool.connect();
+          let games: string[] | null = null;
+          try { await db.query("begin"); games = await clearOnRename(db, user.id, user, rows[0]); await db.query("commit"); }
+          catch (e) { await db.query("rollback"); throw e; } finally { db.release(); }
+          if (games) {
+            await tellEveryone("user", user.id, games);
+            const { rows: [u] } = await pool.query(`select ${USER_COLS} from users u where u.id = $1`, [user.id]);
+            return { user: own(u), nameOverride: null };
+          }
+        }
+        return { user: own(rows[0]), nameOverride: await overrideNote(user.id) };
       } catch (e: any) { if (e.code === "23505") throw new AuthError(409, "That handle is taken"); throw e; }
     });
 

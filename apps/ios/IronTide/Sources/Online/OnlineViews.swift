@@ -32,6 +32,8 @@ struct OnlineLobbyView: View {
     @State private var code = ""
     @State private var toggles = HomeView.defaultToggles
     @State private var isPublic = false
+    @State private var reporting: SafetyTarget?
+    @State private var blocking: SafetyTarget?
 
     private var sides: [[String]] { store.rules.onlineSplits["\(players)"] ?? [] }
     private func label(_ g: [String]) -> String { g.map(store.powerName).joined(separator: " and ") }
@@ -104,6 +106,7 @@ struct OnlineLobbyView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Cancel", action: done) }
         }
+        .modifier(SafetyOverlay(service: service, report: $reporting, block: $blocking))
         .preferredColorScheme(.dark)
     }
 }
@@ -135,10 +138,16 @@ extension OnlineLobbyView {
                     Text("No open games right now. Use Find a game, or create a public game.").font(.footnote).foregroundStyle(Theme.dim)
                 }
                 ForEach(lobbies) { l in
+                    let target = SafetyTarget(l)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(l.name).font(.headline)
-                        Text("\(l.players) players · \(hoursText(l.turnHours)) per turn" + (l.host.handle.map { " · hosted by @\($0)" } ?? ""))
-                            .font(.caption).foregroundStyle(Theme.dim)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(l.name).font(.headline)
+                            Text("\(l.players) players · \(hoursText(l.turnHours)) per turn" + (l.host.handle.map { " · hosted by @\($0)" } ?? ""))
+                                .font(.caption).foregroundStyle(Theme.dim)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .safetyActions(target, report: { reporting = target }, block: { blocking = target })
+                        SafetyButtons(target: target, report: { reporting = target }, block: { blocking = target })
                         ForEach(l.groups, id: \.index) { g in
                             HStack(spacing: 10) {
                                 HStack(spacing: 3) { ForEach(g.powers, id: \.self) { Circle().fill(store.color($0)).frame(width: 9, height: 9) } }
@@ -174,6 +183,8 @@ struct ServerLobbyView: View {
     let game: ServerGame
     @State private var confirmStart = false
     @State private var confirmLeave = false
+    @State private var reporting: SafetyTarget?
+    @State private var blocking: SafetyTarget?
     private var service: OnlineService { store.online }
 
     private var groups: [[String]] { game.config.groups ?? game.seats.map { [$0.power] } }
@@ -229,6 +240,12 @@ struct ServerLobbyView: View {
                         }
                     }
                 }
+                if let target = SafetyTarget(game, me: service.account?.id) {
+                    Section {
+                        SafetyButtons(target: target, report: { reporting = target }, block: { blocking = target })
+                            .safetyActions(target, report: { reporting = target }, block: { blocking = target })
+                    } footer: { Text("Something wrong with this game or its host? A moderator reads every report.") }
+                }
                 Section {
                     if isHost {
                         Button(open == 0 ? "Start the game" : "Start now, CPU plays \(open == 1 ? "the empty side" : "\(open) empty sides")") {
@@ -254,6 +271,7 @@ struct ServerLobbyView: View {
                               onConfirm: { confirmLeave = false; service.leave(game.id) }, onCancel: { confirmLeave = false })
             }
         }
+        .modifier(SafetyOverlay(service: service, report: $reporting, block: $blocking))
         .preferredColorScheme(.dark)
     }
 }
@@ -476,5 +494,161 @@ struct OnlineBanner: View {
         .padding(.horizontal, 10).padding(.vertical, 5)
         .background(Theme.ink3, in: .rect(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line.opacity(0.6)))
+    }
+}
+
+// MARK: - Report and Block host (Open games and the lobby)
+// Web counterpart: apps/web/src/OpenGameSafety.tsx. The server keeps one report per target, at most 10 an hour, never
+// about your own game, and hides nothing by itself: a moderator decides.
+
+/// What a report from Open games or the lobby is about. Raw values are what the server takes.
+enum ReportReason: String, CaseIterable, Identifiable, Sendable {
+    case playerName = "player_name", gameName = "game_name", other = "game_other"
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .playerName: "The host's name is offensive"
+        case .gameName: "The game name is offensive"
+        case .other: "Something else"
+        }
+    }
+}
+
+/// A game someone can report, or whose host they can block.
+struct SafetyTarget: Identifiable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let hostHandle: String?
+    init(id: String, name: String, hostHandle: String?) { self.id = id; self.name = name; self.hostHandle = hostHandle }
+    init(_ l: OpenLobby) { self.init(id: l.id, name: l.name, hostHandle: l.host.handle) }
+    /// The lobby you're in; nil when you're its host (you can't report your own game).
+    init?(_ g: ServerGame, me: String?) {
+        guard let host = g.hostId, host != me else { return nil }
+        self.init(id: g.id, name: g.name, hostHandle: g.seats.first { $0.userId == host }?.handle)
+    }
+}
+
+/// The words for these actions, shared by the buttons, the VoiceOver actions and the tests.
+enum SafetyText {
+    /// "Report game Open war (4 players)".
+    static func reportLabel(_ t: SafetyTarget) -> String { "Report game \(t.name)" }
+    /// "Block host @ann_1", or "Block the host of Open war" when the handle isn't known.
+    static func blockLabel(_ t: SafetyTarget) -> String { t.hostHandle.map { "Block host @\($0)" } ?? "Block the host of \(t.name)" }
+    /// The same words as the chat's Report and Block (web safety.ts COPY, #194).
+    static let reported = "Reported. Our moderator will review it."
+    /// A repeat report: the server answers 409 with what was already reported, as it does for chat messages.
+    static func already(_ serverMessage: String) -> String { "\(serverMessage). There's nothing more to do." }
+    static let reportFooter = "What you report, the game and your reason go to our moderator. Nothing is hidden or changed until they decide, and the host isn't told who reported it."
+    static let blockPoints = [
+        "Their chat is hidden from you in every game, on all your devices.",
+        "If you are friends, the friendship ends.",
+        "Neither of you can find the other by handle, send a friend request or invite, or join a game the other hosts, including through Find a game.",
+        "You could still meet in a game someone else hosts. Iron Tide doesn't tell them you blocked them.",
+    ]
+    static var blockMessage: String { (blockPoints.map { "• \($0)" } + ["You can unblock them in Account."]).joined(separator: "\n") }
+    /// The longest note the server takes.
+    static let noteLimit = 300
+}
+
+/// Report and Block host buttons for one game, sized by Dynamic Type.
+struct SafetyButtons: View {
+    let target: SafetyTarget
+    let report: () -> Void
+    let block: () -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            Button("Report", systemImage: "flag", action: report).accessibilityLabel(SafetyText.reportLabel(target))
+            Button("Block host", systemImage: "hand.raised", action: block).accessibilityLabel(SafetyText.blockLabel(target))
+        }
+        .font(.footnote)
+        .buttonStyle(.borderless)
+        .tint(Theme.dim)
+    }
+}
+
+extension View {
+    /// The same two actions as VoiceOver custom actions on the row (swipe up or down to pick, double-tap to run).
+    func safetyActions(_ t: SafetyTarget, report: @escaping () -> Void, block: @escaping () -> Void) -> some View {
+        accessibilityActions {
+            Button(SafetyText.reportLabel(t), action: report)
+            Button(SafetyText.blockLabel(t), action: block)
+        }
+    }
+}
+
+/// The report dialog: pick what's wrong, add a note if you like, send. Modal for VoiceOver; the escape gesture closes it.
+struct ReportGameDialog: View {
+    let target: SafetyTarget
+    let send: (ReportReason, String) async -> String
+    let onClose: () -> Void
+    @State private var reason: ReportReason?
+    @State private var note = ""
+    @State private var result: String?
+    @State private var busy = false
+
+    var body: some View {
+        GameDialog(badge: "Report", title: "Report \u{201C}\(target.name)\u{201D}", onClose: onClose) {
+            if let result {
+                Text(result).font(.subheadline).foregroundStyle(Theme.text)
+                Button(action: onClose) { Text("Close").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
+            } else {
+                Text("What's wrong?").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                ForEach(ReportReason.allCases) { r in
+                    Button { reason = r } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: reason == r ? "largecircle.fill.circle" : "circle").foregroundStyle(Theme.brass)
+                            Text(r.title).font(.body).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(reason == r ? .isSelected : [])
+                }
+                TextField("Details (optional)", text: $note, axis: .vertical)
+                    .lineLimit(2...4).font(.body).textFieldStyle(.roundedBorder)
+                    .onChange(of: note) { if note.count > SafetyText.noteLimit { note = String(note.prefix(SafetyText.noteLimit)) } }
+                Text(SafetyText.reportFooter).font(.footnote).foregroundStyle(Theme.dim)
+                HStack {
+                    Button(action: onClose) { Text("Cancel").frame(maxWidth: .infinity) }.buttonStyle(.brass)
+                    Button {
+                        guard let reason else { return }
+                        busy = true
+                        Task { result = await send(reason, note); busy = false }
+                    } label: { Text("Send report").frame(maxWidth: .infinity) }
+                    .buttonStyle(.brassProminent).disabled(reason == nil || busy)
+                }
+            }
+        }
+        .accessibilityAction(.escape, onClose)
+    }
+}
+
+/// "Block @ann_1?" with what blocking does.
+struct BlockHostDialog: View {
+    let target: SafetyTarget
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
+    var body: some View {
+        ConfirmDialog(title: "Block \(target.hostHandle.map { "@\($0)" } ?? "this host")?", message: SafetyText.blockMessage, confirm: "Block",
+                      onConfirm: onConfirm, onCancel: onCancel)
+            .accessibilityAction(.escape, onCancel)
+    }
+}
+
+/// Shows whichever safety dialog is asked for, over the screen it is attached to.
+struct SafetyOverlay: ViewModifier {
+    let service: OnlineService
+    @Binding var report: SafetyTarget?
+    @Binding var block: SafetyTarget?
+    var blocked: () -> Void = {}
+    func body(content: Content) -> some View {
+        content.overlay {
+            if let t = report {
+                ReportGameDialog(target: t, send: { await service.reportGame(t.id, reason: $0, note: $1) }, onClose: { report = nil })
+            } else if let t = block {
+                BlockHostDialog(target: t, onConfirm: { block = nil; service.blockHost(of: t.id); blocked() }, onCancel: { block = nil })
+            }
+        }
     }
 }

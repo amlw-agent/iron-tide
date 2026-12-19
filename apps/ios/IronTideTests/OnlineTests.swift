@@ -86,6 +86,44 @@ final class OnlineTests: XCTestCase {
         XCTAssertEqual(g.public, true)
     }
 
+    /// Report and Block host: the VoiceOver and button names, what is sent to the server, and who can be reported.
+    func testOpenGamesSafetyLabelsAndRequests() throws {
+        let t = SafetyTarget(id: "g1", name: "Open war (4 players)", hostHandle: "ann_1")
+        XCTAssertEqual(SafetyText.reportLabel(t), "Report game Open war (4 players)")
+        XCTAssertEqual(SafetyText.blockLabel(t), "Block host @ann_1")
+        XCTAssertEqual(SafetyText.blockLabel(SafetyTarget(id: "g1", name: "Open war", hostHandle: nil)), "Block the host of Open war")
+        XCTAssertEqual(ReportReason.allCases.map(\.rawValue), ["player_name", "game_name", "game_other"]) // what the server takes
+        XCTAssertEqual(ReportReason.allCases.map(\.title), ["The host's name is offensive", "The game name is offensive", "Something else"])
+        XCTAssertEqual(OnlineService.reportBody(reason: .gameName, note: "  ") as? [String: String], ["reason": "game_name"])
+        let long = OnlineService.reportBody(reason: .other, note: " " + String(repeating: "x", count: 400))
+        XCTAssertEqual((long["note"] as? String)?.count, SafetyText.noteLimit)
+        XCTAssertEqual(SafetyText.reported, "Reported. Our moderator will review it.") // the same words as chat reports (web #194)
+        XCTAssertEqual(SafetyText.already("You've already reported this game"), "You've already reported this game. There's nothing more to do.")
+        XCTAssertTrue(SafetyText.reportFooter.contains("isn't told who reported it"))
+        XCTAssertTrue(SafetyText.blockMessage.hasSuffix("You can unblock them in Account."))
+
+        let lobby = try JSONDecoder().decode(OpenLobby.self, from: Data(#"{"id":"g2","name":"Rude","players":2,"turnHours":24,"host":{"handle":"player-4821"},"groups":[]}"#.utf8))
+        XCTAssertEqual(SafetyTarget(lobby), SafetyTarget(id: "g2", name: "Rude", hostHandle: "player-4821"))
+        let game = try JSONDecoder().decode(ServerGame.self, from: Data("""
+        {"id":"g3","name":"Friday war","status":"lobby","version":1,"inviteCode":null,"hostId":"u1","mine":["B"],"config":{"turnHours":24},
+         "seats":[{"power":"J","kind":"human","userName":"Ann","handle":"ann_1","userId":"u1"},{"power":"B","kind":"human","userName":"Ben","handle":"ben_1","userId":"u2"}]}
+        """.utf8))
+        XCTAssertEqual(SafetyTarget(game, me: "u2")?.hostHandle, "ann_1")
+        XCTAssertNil(SafetyTarget(game, me: "u1"), "the host can't report their own game")
+    }
+
+    /// A moderator's neutral name comes with the account; the app says so in Account.
+    func testAccountShowsAModeratorOverride() throws {
+        let base = #""id":"u1","email":null,"name":"Ann Rude","handle":"rude_ann","avatar":"star","notify":true"#
+        let plain = try JSONDecoder().decode(Account.self, from: Data("{\(base)}".utf8))
+        XCTAssertNil(plain.moderatedAs)
+        let moderated = try JSONDecoder().decode(Account.self, from: Data(#"{\#(base),"shown_name":"Player 4821","shown_handle":"player-4821"}"#.utf8))
+        XCTAssertEqual(moderated.moderatedAs, "Player 4821 @player-4821")
+        XCTAssertEqual(moderated.name, "Ann Rude") // the player's own name is kept
+        let nameOnly = try JSONDecoder().decode(Account.self, from: Data(#"{\#(base),"shown_name":"Commander","shown_handle":null}"#.utf8))
+        XCTAssertEqual(nameOnly.moderatedAs, "Commander")
+    }
+
     /// The bridge's view of an online game, end to end in JavaScriptCore: queued moves come back with ids for the server.
     @MainActor func testBridgeQueuesMovesForTheServer() async throws {
         let engine = EngineHost()
