@@ -223,6 +223,86 @@ describe("hide-message", () => {
   });
 });
 
+describe("a hide racing a player's move", () => {
+  const act = (gameId: string, body: object) => call("POST", `/games/${gameId}/action`, ann.accessToken, body);
+  const move = (v: any) => (v.state.phase === "research" ? { type: "research", attempts: 0 } : { type: "endPhase" });
+
+  it("refuses a move pinned to the version before the hide; refresh and retry apply it once", async () => {
+    const t = await table("race");
+    const m = await t.say(ben, "B", "all", "zebra-race");
+    const held = await view(t.id, ann); // A's client holds version N
+    const N = held.version;
+    const r = await hideMessage(t.id, m.id, { reason: "spam", operator: "op-test" });
+    expect(r.version).toBe(N + 1);
+    // A sends a move against version N
+    const stale = await act(t.id, { action: move(held), version: N, requestId: "race-1" });
+    expect(stale).toEqual({ status: 409, body: { error: "The game has moved on; refreshing" } });
+    expect((await view(t.id, ann)).version).toBe(N + 1); // nothing applied, the request id not used up
+    // the client's refresh path: fetch the view (now with the placeholder), re-apply the move against it
+    const fresh = await view(t.id, ann);
+    expect(fresh.state.chat.map((x: any) => x.text)).toEqual([REMOVED_TEXT]);
+    const ok = await act(t.id, { action: move(fresh), version: fresh.version, requestId: "race-1" });
+    expect(ok.status).toBe(200);
+    expect(ok.body.version).toBeGreaterThan(N + 1);
+    expect(ok.body.state.phase).not.toBe(held.state.phase);
+    // the same request again (a lost answer, retried): applied once, no duplicate
+    const again = await act(t.id, { action: move(fresh), version: fresh.version, requestId: "race-1" });
+    expect(again.status).toBe(200);
+    expect([again.body.version, again.body.state.phase]).toEqual([ok.body.version, ok.body.state.phase]);
+    expect((await pool.query("select count(*)::int as n from action_requests where game_id = $1 and request_id = 'race-1'", [t.id])).rows[0].n).toBe(1);
+    expect(ok.body.state.chat.map((x: any) => x.text)).toEqual([REMOVED_TEXT]);
+  });
+
+  it("never refuses what the shipped clients send: neither pins a version", async () => {
+    const t = await table("shapes");
+    const m1 = await t.say(ben, "B", "all", "zebra-shape-1");
+    const m2 = await t.say(ben, "B", "all", "zebra-shape-2");
+    let v = await view(t.id, ann);
+    await hideMessage(t.id, m1.id, { reason: "spam", operator: "op-test" });
+    // web (remote.ts): { action }
+    const web = await act(t.id, { action: move(v) });
+    expect(web.status).toBe(200);
+    v = web.body;
+    await hideMessage(t.id, m2.id, { reason: "spam", operator: "op-test" });
+    // iOS (OnlineService.sync): { action, requestId }
+    const ios = await act(t.id, { action: move(v), requestId: "ios-tag-1" });
+    expect(ios.status).toBe(200);
+    expect(ios.body.state.chat.map((x: any) => x.text)).toEqual([REMOVED_TEXT, REMOVED_TEXT]);
+  });
+});
+
+describe("list-hidden and show-hidden (rollback and appeal)", () => {
+  it("are read-only, show the original only in show-hidden, and drive the rollback", async () => {
+    const t = await table("rollback");
+    const a = await t.say(ann, "J", "all", "zebra-rb-a");
+    const b = await t.say(ben, "B", "all", "zebra-rb-b");
+    await hideMessage(t.id, a.id, { reason: "spam", operator: "op-test" });
+    await hideMessage(t.id, b.id, { reason: "hate", operator: "op-test" });
+    const v = (await view(t.id, ann)).version;
+    const actions = (await pool.query("select count(*)::int as n from moderation_actions")).rows[0].n;
+    const list = await run("list-hidden");
+    expect(list.code).toBe(0);
+    expect(list.text).toContain(`${t.id} ${a.id}`);
+    expect(list.text).toContain(`${t.id} ${b.id}`);
+    expect(list.text).toContain("original kept (purge off");
+    expect(list.text).not.toContain("zebra-rb");
+    const show = await run("show-hidden", t.id, String(a.id));
+    expect(show.code).toBe(0);
+    expect(show.text).toContain('Original:  "zebra-rb-a"');
+    expect(show.text).toContain("hide_message  spam");
+    expect(show.text).toContain(`moderation unhide-message ${t.id} ${a.id} --reason <`);
+    expect((await run("show-hidden", t.id, "999")).code).toBe(1);
+    expect((await run("show-hidden", "x", "1")).code).toBe(2);
+    // reading changed nothing
+    expect((await view(t.id, ann)).version).toBe(v);
+    expect((await pool.query("select count(*)::int as n from moderation_actions")).rows[0].n).toBe(actions);
+    // rollback: restore each listed message, then nothing is left hidden in this game
+    for (const id of [a.id, b.id]) expect((await run("unhide-message", t.id, String(id), "--reason", "mistake", "--operator", "op-test")).code).toBe(0);
+    expect((await run("list-hidden")).text).not.toContain(t.id);
+    expect((await chatOf(t.id, cy)).map((x) => x.text)).toEqual(["zebra-rb-a", "zebra-rb-b"]);
+  });
+});
+
 describe("retention", () => {
   it("is off by default; turned on, it drops originals older than the retention period", async () => {
     const t = await table("purge");
@@ -249,6 +329,9 @@ describe("retention", () => {
     // the player view still shows the placeholder; a purged message can't be restored
     expect((await chatOf(t.id, ben)).map((x) => x.text)).toEqual([REMOVED_TEXT, REMOVED_TEXT]);
     expect((await run("unhide-message", t.id, String(old.id), "--operator", "op-test")).text).toContain("purged");
+    expect((await run("show-hidden", t.id, String(old.id))).text).toContain("(purged: it can't be restored)");
+    expect((await run("list-hidden")).text).not.toContain(`${t.id} ${old.id}`);
+    expect((await run("list-hidden", "--all")).text).toContain(`${t.id} ${old.id}`);
     // the period is configurable
     process.env.MODERATION_RETENTION_DAYS = "7";
     await pool.query("update hidden_messages set hidden_at = now() - interval '8 days' where game_id = $1 and message_id = $2", [t.id, recent.id]);

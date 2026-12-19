@@ -356,14 +356,16 @@ export function registerRoutes(app: FastifyInstance) {
     const afterCommit: (() => Promise<void>)[] = [];
     const out = await withGame(req.params.id, async (db, g, seats) => {
       if (g.status !== "active" || !g.state) throw httpError(409, "The game isn't running");
-      if (req.body.version !== undefined && req.body.version !== g.version) throw httpError(409, "The game has moved on; refreshing");
       const a = req.body.action;
       if (!a || typeof a !== "object") throw httpError(400, "Missing action");
-      // A retried request (same requestId) is applied once; the retry just gets the current view.
+      // A retried request (same requestId) is applied once; the retry just gets the current view. Checked before the
+      // version: the game has moved on since the first try (by that very move, or a moderator hiding a message), so a
+      // retry of an applied move must get the view, not a 409. A refused request rolls back, so its id stays unused.
       if (typeof req.body.requestId === "string" && req.body.requestId) {
         const { rowCount } = await db.query("insert into action_requests (game_id, request_id) values ($1, $2) on conflict do nothing", [g.id, req.body.requestId.slice(0, 64)]);
         if (!rowCount) return await viewFor(g, seats, u);
       }
+      if (req.body.version !== undefined && req.body.version !== g.version) throw httpError(409, "The game has moved on; refreshing");
       if (a.type === "chat") {
         // chat is allowed any time, from any seat the user holds; it never advances the game
         if (seats.find((s) => s.power === a.from)?.user_id !== u.id) throw httpError(403, "You can only speak as your own power");

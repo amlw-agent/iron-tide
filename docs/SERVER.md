@@ -153,6 +153,8 @@ run where someone already has access to the Railway project, so it adds no new w
 | `delete-account <handle\|userId> (--confirm-email <address> \| --no-email-check)` | delete an account on the player's emailed request (below); any ban stays |
 | `hide-message <gameId> <messageId> --reason <category> [--report <id>] [--operator <name>]` | remove one chat message from every player's view (below); `--report` also marks that report actioned |
 | `unhide-message <gameId> <messageId> [--reason <category>] [--report <id>] [--operator <name>]` | put a hidden message back, while its original is still kept |
+| `list-hidden [--all]` | hidden messages, ids and dates only (read-only) |
+| `show-hidden <gameId> <messageId>` | one hidden message with its original, for an appeal or a rollback (read-only) |
 
 Output carries handles, report text, reasons and dates only: never email addresses, IPs or Apple/Google subjects.
 
@@ -203,6 +205,12 @@ sha256 of each identity means `ban_identities` holds no readable Apple or Google
 extra secret to manage), so someone with database access who already knows an address can check whether it is banned;
 Apple and Google subjects are opaque ids that can't be guessed. Write ban reasons without personal data.
 
+Options considered for this, and why the operator command was chosen: letting a banned identity sign in to a restricted
+"delete my account" session would mean a second kind of session that every route must refuse, so one missed check gives
+a banned player access again; it would also confirm to anyone holding the identity that the account exists and is banned.
+An emailed request alone needs someone to act on it anyway. The command keeps the ban check in sign-in absolute, adds no
+route, and runs only where Railway access already exists.
+
 ### Removing a message
 
 `show-report <id>` prints the exact `hide-message` command for the reported message (game id and message number).
@@ -217,21 +225,54 @@ message can't be reported again.
   `other` (for `unhide-message`: `appeal-upheld`, `mistake`, `other`, default `other`). No free text, so no personal
   data lands in the audit.
 - `--operator` says who ran it. Without it the OS user is used, except a container's `root` or `node`, where the
-  command refuses: inside `railway ssh` always pass `--operator`.
+  command refuses: inside `railway ssh` always pass `--operator`. It is an **asserted label, not an authenticated
+  identity**: anyone with shell access to the Railway project can type any name. The audit is only as trustworthy as
+  Railway's access control (who is a member of the project), and is not proof of who acted. To cross-check an entry,
+  compare its time with who had access then, and with Railway's own record of the session, if it keeps one: whether
+  Railway records `railway ssh` / `railway run` sessions in an audit log for our plan is **not verified**.
 - Every hide and unhide is a row in `moderation_actions` (action, operator, time, game and message ids, category,
   report). The command's output and the server logs carry ids only, never the message, handles or the operator.
 - The original text is kept only in `hidden_messages`, for an appeal. `unhide-message` puts it back in the game and
   deletes that copy. (The report, if there was one, keeps its own copy in `chat_reports`, as before, and so does the
   report email.)
-- Retention: with `MODERATION_PURGE=on`, the timer drops originals hidden more than `MODERATION_RETENTION_DAYS`
-  (default 90) days ago, leaving the row (ids, sender power, channel, dates) with no text; it logs only a count. A
-  purged message can no longer be restored. The purge is off unless that variable is set.
+- `list-hidden [--all]` lists hidden messages (game id, message number, date, sender power, channel, action, category,
+  report, and what retention will do), without text. `show-hidden <gameId> <messageId>` shows one with its original and
+  every action on it. Both only read.
+- Retention: the original is kept until it is purged. The purge is **off by default**: with `MODERATION_PURGE=on`, the
+  timer drops originals hidden more than `MODERATION_RETENTION_DAYS` (default 90) days ago, leaving the row (ids,
+  sender power, channel, dates) with no text; it logs only a count. A purged message can no longer be restored. While
+  the purge is off, originals stay until it is turned on.
+- Moves are not refused because of a hide. Neither app pins a move to a game version (web sends `{action}`, iOS
+  `{action, requestId}`), so the version bump can't make the server refuse one. A caller that does send `version` and
+  gets "The game has moved on; refreshing" fetches the game and sends the move again; a retry with the same
+  `requestId` is applied once (the request id is checked before the version).
 
-Options considered for this, and why the operator command was chosen: letting a banned identity sign in to a restricted
-"delete my account" session would mean a second kind of session that every route must refuse, so one missed check gives
-a banned player access again; it would also confirm to anyone holding the identity that the account exists and is banned.
-An emailed request alone needs someone to act on it anyway. The command keeps the ban check in sign-in absolute, adds no
-route, and runs only where Railway access already exists.
+**Appeal.** A player whose message was removed asks by email (support@irontide1942.com or moderation@irontide1942.com),
+naming the game and roughly when. The operator:
+
+1. finds it with `list-hidden` (or `show-report <id>` if it was reported), then `show-hidden <gameId> <messageId>` to
+   read the original and the earlier actions;
+2. decides against the community rules, ideally someone other than whoever hid it;
+3. to restore: `unhide-message <gameId> <messageId> --reason appeal-upheld --operator <name>`. To keep it hidden: do
+   nothing to the game, and reply to the player.
+
+Each unhide adds a `moderation_actions` row (`unhide_message`, the operator label, time, ids, category). Keeping it
+hidden adds no row: note the decision in the reply. Time limit: an appeal can restore the message only while its
+original is kept, which is until the purge drops it (`MODERATION_RETENTION_DAYS` after the hide, once
+`MODERATION_PURGE=on`; indefinitely while it is off). After that the decision can still be reviewed from the action
+rows and any report, but the text is gone.
+
+**Rollback (before reverting this feature).** Reverting the code does not bring hidden messages back: their placeholders
+are written into the game states and undo snapshots. So, before reverting:
+
+1. `list-hidden` to list every hidden message whose original is still kept;
+2. decide each one (a removal that was right can stay a placeholder: the old code shows it as ordinary text);
+3. `unhide-message <gameId> <messageId> --reason other --operator <name>` for each to restore, then `list-hidden` again;
+4. revert. Migration 10 is additive (two new tables) and can stay; the old code never reads them.
+
+Messages whose original was already purged (`list-hidden --all` shows them as "original purged") can't be restored by
+anyone: they stay as placeholders after the revert. If the tables are later dropped by hand, export `list-hidden --all`
+first, as that is the only record of which slots were moderated.
 
 ## Friends, lobbies and Find a game (`src/lobby.ts`)
 
