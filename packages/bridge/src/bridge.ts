@@ -10,11 +10,11 @@ import {
 } from "../../../packages/engine/src/index";
 import { matchSplits, defaultLossOrder } from "../../../packages/engine/src/index";
 import { buildWarReportHtml, makeFinishedWar, pickViewer } from "../../../packages/warbook/src/index";
-import world from "../../web/src/data/world.json";
+import world from "../../../apps/web/src/data/world.json";
 import { runScenario, stateDigest } from "../../../packages/scenarios/src/run";
 import { powerColors } from "../../../packages/design/src/tokens";
-import { freshBattleScene, markPlayed, type Replay } from "../../web/src/combat3d/replay";
-import { buildScene2D, type Scene2D } from "../../web/src/battle2d/scene2d";
+import { freshBattleScene, markPlayed, type Replay } from "../../../apps/web/src/combat3d/replay";
+import { buildScene2D, type Scene2D } from "../../../apps/web/src/battle2d/scene2d";
 
 /** "remote" is a power another player (or the server's CPU) runs: this device only watches it. */
 type Controller = "human" | "bot" | "remote";
