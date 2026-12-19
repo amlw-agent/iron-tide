@@ -28,13 +28,16 @@ export function registerAccountRoutes(app: FastifyInstance) {
   /** What the sign-in screen can offer. Client ids are public by design. */
   app.get("/auth/config", async () => {
     const c = providerConfig();
-    return { email: true, apple: c.appleServiceId ? { serviceId: c.appleServiceId } : null, google: c.googleWebClientId ? { clientId: c.googleWebClientId } : null };
+    // Email codes need a real mail provider in production (the outbox stub only records them).
+    const email = mailer.name !== "outbox" || process.env.NODE_ENV !== "production";
+    return { email, apple: c.appleServiceId ? { serviceId: c.appleServiceId } : null, google: c.googleWebClientId ? { clientId: c.googleWebClientId } : null };
   });
 
   app.post("/auth/email/start", { config: { rateLimit: authLimit() }, schema: body(["email"], { email: { type: "string", maxLength: 254 } }) },
     async (req: FastifyRequest<{ Body: { email: string } }>) => {
       const email = req.body.email.trim().toLowerCase();
       if (!EMAIL_RE.test(email)) throw new AuthError(400, "Enter a valid email");
+      if (mailer.name === "outbox" && process.env.NODE_ENV === "production") throw new AuthError(503, "Email sign-in isn't available yet. Use Sign in with Apple.");
       const code = await issueEmailCode(email);
       await mailer.send({ to: email, subject: `Your Iron Tide sign-in code: ${code}`,
         text: `Your sign-in code is ${code}\n\nIt works for ${CODE_TTL_MIN} minutes. If you didn't ask for it, ignore this email.` });

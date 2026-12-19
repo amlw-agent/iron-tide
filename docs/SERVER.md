@@ -87,3 +87,21 @@ Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual depl
 `POST /games/:id/report {messageId, reason}` stores a report (`chat_reports`) and emails `MODERATOR_EMAIL`
 (default the engine's `REPORT_EMAIL`). `POST /blocks` (by user id, handle, or the game and power a player holds),
 `GET /blocks`, `DELETE /blocks/:id`: a blocked player's messages are left out of every game view sent to you.
+
+## Friends, lobbies and Find a game (`src/lobby.ts`)
+
+- Friends: `GET /users/search?handle=` (exact handle), `POST /friends {handle}` (asking someone who already asked you
+  accepts), `POST /friends/:id/accept`, `DELETE /friends/:id`, `GET /friends` (friends with online presence, incoming,
+  outgoing). Blocked pairs can't find or friend each other.
+- Lobbies: `POST /lobbies {name, players 2-5, hostGroup, turnHours, joinHours, toggles, invite: [friend ids]}`. The
+  engine's `buildGroups` splits the powers into one group per player, the host's first; each group's powers are seats.
+  `POST /lobbies/join {code | gameId, group?}` takes a whole group. When every group has a player the game starts by
+  itself. `POST /games/:id/start-now` (host) gives empty groups to the CPU (`seats.cpu_fill`); a later player joining
+  by link or invite takes such a group over.
+- Invites: `POST /games/:id/invites {userId | handle, group?}` (friends only; live event + email), `GET /invites`,
+  `POST /invites/:id/accept | decline`.
+- Leaving: `POST /games/:id/leave`. In a lobby a guest's seat opens and the host leaving cancels it; in a running game
+  the CPU takes over and the leaver's turn passes at the next timer tick.
+- Find a game: `POST /matchmaking {players}` joins the oldest public lobby of that size with a free seat (never your
+  own, never across a block), or opens a new public lobby with a random side for you.
+- Email sign-in is only offered (`/auth/config`) and accepted when a real mail provider is set in production.

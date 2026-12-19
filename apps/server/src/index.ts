@@ -6,6 +6,7 @@ import { passOverdue, registerRoutes, warnSoon } from "./games";
 import { registerAccountRoutes } from "./accounts";
 import { registerRealtime } from "./realtime";
 import { registerSafetyRoutes } from "./safety";
+import { registerLobbyRoutes } from "./lobby";
 
 /** CORS_ORIGINS: comma-separated list of allowed browser origins. Unset (dev, tests) allows any origin. */
 function corsOrigins(): true | string[] {
@@ -41,6 +42,7 @@ export async function buildApp() {
   registerRoutes(app);
   registerAccountRoutes(app);
   registerSafetyRoutes(app);
+  registerLobbyRoutes(app);
   await registerRealtime(app);
   return app;
 }

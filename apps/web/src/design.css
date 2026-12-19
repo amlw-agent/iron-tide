@@ -386,3 +386,7 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .gsi { display: flex; justify-content: center; min-height: 44px; }
 .row.avatars { flex-wrap: wrap; gap: 6px; }
 .row.avatars button { width: 44px; height: 44px; padding: 0; font-size: 20px; }
+/* friends and lobbies */
+.prow .dots { display: inline-flex; gap: 3px; }
+.online { color: #8fcf8a; }
+.avatar { display: inline-block; width: 1.4em; text-align: center; }

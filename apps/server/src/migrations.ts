@@ -166,4 +166,31 @@ export const MIGRATIONS: Migration[] = [
         primary key (user_id, blocked_id)
       );`,
   },
+  {
+    id: 5,
+    name: "friends, invites, group lobbies",
+    sql: `
+      create table friendships (
+        a uuid not null references users(id) on delete cascade,   -- who asked
+        b uuid not null references users(id) on delete cascade,   -- who was asked
+        status text not null default 'pending',                    -- pending | accepted
+        created_at timestamptz not null default now(),
+        primary key (a, b),
+        check (a <> b)
+      );
+      create index friendships_b_idx on friendships(b);
+      create table game_invites (
+        id bigserial primary key,
+        game_id uuid not null references games(id) on delete cascade,
+        from_user uuid references users(id) on delete cascade,
+        to_user uuid not null references users(id) on delete cascade,
+        grp int not null,                                           -- index into games.config.groups
+        status text not null default 'pending',                     -- pending | accepted | declined
+        created_at timestamptz not null default now(),
+        unique (game_id, to_user)
+      );
+      create index game_invites_to_idx on game_invites(to_user) where status = 'pending';
+      alter table seats add column cpu_fill boolean not null default false;  -- CPU holding an empty seat; a player may take it over
+      create index games_public_lobby_idx on games ((config->>'players')) where status = 'lobby' and (config->>'public')::boolean;`,
+  },
 ];

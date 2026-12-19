@@ -1,0 +1,273 @@
+// Friends, group lobbies, invites and Find a game. A lobby game is split into player groups by the engine
+// (buildGroups: 2 to 5 players, each playing a fixed set of powers, the host's group first). Each group's powers are
+// seats; a player joining takes every seat of one group.
+import crypto from "node:crypto";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { RULES, buildGroups, type PowerId } from "@game/engine";
+import type pg from "pg";
+import { pool } from "./db";
+import { mailer } from "./mailer";
+import { AuthError, sessionFromRequest, type User } from "./auth";
+import { eitherBlocked } from "./safety";
+import { notifyUser, onlineHere } from "./realtime";
+import { HttpError, loadSeats, startGame, viewFor, withGame, type GameRow, type SeatRow } from "./games";
+
+const APP_URL = () => process.env.APP_URL ?? "http://localhost:5173";
+const need = async (req: FastifyRequest): Promise<User> => { const s = await sessionFromRequest(req); if (!s) throw new AuthError(401, "Sign in first"); return s.user; };
+const UUID = /^[0-9a-f-]{36}$/;
+const groupName = (powers: PowerId[]) => powers.map((p) => RULES.factions[p].name).join(" and ");
+
+export interface GroupState { index: number; powers: PowerId[]; label: string; kind: "human" | "open" | "bot"; userId: string | null; cpuFill: boolean }
+export function groupsOf(g: GameRow, seats: SeatRow[]): GroupState[] {
+  return (g.config.groups ?? []).map((powers, index) => {
+    const s = seats.filter((x) => powers.includes(x.power));
+    const human = s.find((x) => x.kind === "human");
+    const kind = human ? "human" : s.every((x) => x.kind === "bot") ? "bot" : "open";
+    return { index, powers, label: groupName(powers), kind, userId: human?.user_id ?? null, cpuFill: s.some((x) => x.cpu_fill) };
+  });
+}
+
+async function setGroup(db: pg.PoolClient, gameId: string, powers: PowerId[], kind: "human" | "open" | "bot", userId: string | null, cpuFill = false) {
+  await db.query("update seats set kind = $3, user_id = $4, cpu_fill = $5 where game_id = $1 and power = any($2)", [gameId, powers, kind, userId, cpuFill]);
+}
+/**
+ * Seat `user` in group `want` (or the first open one). In a lobby the game starts by itself once every group has a
+ * player. In a running game only a group the CPU is holding for an absent player can be taken over.
+ */
+async function seatPlayer(gameId: string, user: User, want?: number) {
+  return withGame(gameId, async (db, g, seats) => {
+    if (!g.config.groups) throw new HttpError(409, "This game uses the older per-power seats; join it with its invite link");
+    const groups = groupsOf(g, seats);
+    if (groups.some((x) => x.userId === user.id)) return { id: g.id, started: g.status !== "lobby" };
+    if (g.status === "finished") throw new HttpError(409, "That game is over");
+    if (g.host_id && (await eitherBlocked(g.host_id, user.id))) throw new HttpError(404, "That game isn't available");
+    const free = groups.filter((x) => (g.status === "lobby" ? x.kind === "open" : x.cpuFill));
+    const pick = want !== undefined ? free.find((x) => x.index === want) : free[0];
+    if (!pick) throw new HttpError(409, g.status === "lobby" ? "No seat is free" : "There's no CPU seat to take over");
+    await setGroup(db, g.id, pick.powers, "human", user.id);
+    await db.query("update game_invites set status = 'accepted' where game_id = $1 and to_user = $2", [g.id, user.id]);
+    let started = g.status !== "lobby";
+    if (g.status === "lobby") {
+      const now = await loadSeats(db, g.id);
+      if (!now.some((s) => s.kind === "open")) { await startGame(db, g, now, null); started = true; }
+    }
+    return { id: g.id, group: pick.index, started };
+  });
+}
+
+async function areFriends(a: string, b: string) {
+  const { rowCount } = await pool.query("select 1 from friendships where status = 'accepted' and ((a = $1 and b = $2) or (a = $2 and b = $1))", [a, b]);
+  return !!rowCount;
+}
+const publicUser = (r: any) => ({ id: r.id, handle: r.handle, name: r.name, avatar: r.avatar });
+
+export function registerLobbyRoutes(app: FastifyInstance) {
+  // ---------- friends ----------
+
+  app.get("/users/search", async (req: FastifyRequest<{ Querystring: { handle?: string } }>) => {
+    const me = await need(req);
+    const h = String(req.query.handle ?? "").trim().toLowerCase().replace(/^@/, "");
+    if (!/^[a-z0-9_]{3,20}$/.test(h)) return { user: null };
+    const { rows: [u] } = await pool.query("select id, handle, name, avatar from users where handle = $1", [h]);
+    if (!u || u.id === me.id || (await eitherBlocked(me.id, u.id))) return { user: null };
+    return { user: publicUser(u) };
+  });
+
+  app.get("/friends", async (req) => {
+    const me = await need(req);
+    const { rows } = await pool.query(
+      `select f.a, f.b, f.status, u.id, u.handle, u.name, u.avatar from friendships f
+         join users u on u.id = case when f.a = $1 then f.b else f.a end
+        where f.a = $1 or f.b = $1 order by u.handle`, [me.id]);
+    const card = (r: any) => ({ ...publicUser(r), online: onlineHere(r.id) });
+    return {
+      friends: rows.filter((r) => r.status === "accepted").map(card),
+      incoming: rows.filter((r) => r.status === "pending" && r.b === me.id).map(card),
+      outgoing: rows.filter((r) => r.status === "pending" && r.a === me.id).map(card),
+    };
+  });
+
+  app.post("/friends", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } }, schema: { body: { type: "object", properties: { handle: { type: "string", maxLength: 21 }, userId: { type: "string", maxLength: 36 } } } } },
+    async (req: FastifyRequest<{ Body: { handle?: string; userId?: string } }>) => {
+      const me = await need(req);
+      const h = req.body.handle?.trim().toLowerCase().replace(/^@/, "");
+      const { rows: [u] } = h ? await pool.query("select id from users where handle = $1", [h])
+        : req.body.userId && UUID.test(req.body.userId) ? await pool.query("select id from users where id = $1", [req.body.userId]) : { rows: [] as any[] };
+      if (!u || u.id === me.id || (await eitherBlocked(me.id, u.id))) throw new HttpError(404, "No player has that handle");
+      const { rows: [back] } = await pool.query("select status from friendships where a = $1 and b = $2", [u.id, me.id]);
+      if (back) {
+        await pool.query("update friendships set status = 'accepted' where a = $1 and b = $2", [u.id, me.id]);
+        await notifyUser(u.id, "friends");
+        return { status: "accepted" };
+      }
+      await pool.query("insert into friendships (a, b) values ($1, $2) on conflict do nothing", [me.id, u.id]);
+      await notifyUser(u.id, "friends");
+      const { rows: [f] } = await pool.query("select status from friendships where a = $1 and b = $2", [me.id, u.id]);
+      return { status: f.status };
+    });
+
+  app.post("/friends/:id/accept", async (req: FastifyRequest<{ Params: { id: string } }>) => {
+    const me = await need(req);
+    if (!UUID.test(req.params.id)) throw new HttpError(404, "No such request");
+    const { rowCount } = await pool.query("update friendships set status = 'accepted' where a = $1 and b = $2 and status = 'pending'", [req.params.id, me.id]);
+    if (!rowCount) throw new HttpError(404, "No such request");
+    await notifyUser(req.params.id, "friends");
+    return { status: "accepted" };
+  });
+
+  /** Remove a friend, decline a request or withdraw one. */
+  app.delete("/friends/:id", async (req: FastifyRequest<{ Params: { id: string } }>) => {
+    const me = await need(req);
+    if (!UUID.test(req.params.id)) throw new HttpError(404, "Not a friend");
+    await pool.query("delete from friendships where (a = $1 and b = $2) or (a = $2 and b = $1)", [me.id, req.params.id]);
+    await notifyUser(req.params.id, "friends");
+    return { ok: true };
+  });
+
+  // ---------- lobbies ----------
+
+  app.post("/lobbies", { schema: { body: { type: "object", required: ["name", "players"], properties: {
+    name: { type: "string", maxLength: 60 }, players: { type: "integer", minimum: 2, maximum: 5 }, hostGroup: { type: "integer", minimum: 0, maximum: 4 },
+    turnHours: { type: "number" }, joinHours: { type: "number" }, toggles: { type: "object" }, public: { type: "boolean" },
+    invite: { type: "array", maxItems: 4, items: { type: "string", maxLength: 36 } } } } } },
+    async (req: FastifyRequest<{ Body: { name: string; players: number; hostGroup?: number; turnHours?: number; joinHours?: number; toggles?: Record<string, boolean | number>; public?: boolean; invite?: string[] } }>) => {
+      const me = await need(req);
+      const b = req.body;
+      if (!b.name.trim()) throw new HttpError(400, "Name the game");
+      return createLobby(me, b);
+    });
+
+  app.post("/lobbies/join", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } }, schema: { body: { type: "object", properties: { code: { type: "string", maxLength: 32 }, gameId: { type: "string", maxLength: 36 }, group: { type: "integer", minimum: 0, maximum: 4 } } } } },
+    async (req: FastifyRequest<{ Body: { code?: string; gameId?: string; group?: number } }>) => {
+      const me = await need(req);
+      const { rows: [g] } = req.body.code ? await pool.query("select id from games where invite_code = $1", [req.body.code.trim()])
+        : req.body.gameId && UUID.test(req.body.gameId) ? await pool.query("select id from games where id = $1", [req.body.gameId]) : { rows: [] as any[] };
+      if (!g) throw new HttpError(404, "That invite code doesn't match a game");
+      return seatPlayer(g.id, me, req.body.group);
+    });
+
+  app.post("/games/:id/invites", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } }, schema: { body: { type: "object", properties: { userId: { type: "string", maxLength: 36 }, handle: { type: "string", maxLength: 21 }, group: { type: "integer", minimum: 0, maximum: 4 } } } } },
+    async (req: FastifyRequest<{ Params: { id: string }; Body: { userId?: string; handle?: string; group?: number } }>) => {
+      const me = await need(req);
+      const h = req.body.handle?.trim().toLowerCase().replace(/^@/, "");
+      const { rows: [to] } = h ? await pool.query("select id, email, notify from users where handle = $1", [h])
+        : req.body.userId && UUID.test(req.body.userId) ? await pool.query("select id, email, notify from users where id = $1", [req.body.userId]) : { rows: [] as any[] };
+      if (!to || !(await areFriends(me.id, to.id))) throw new HttpError(404, "You can only invite friends");
+      const out = await withGame(req.params.id, async (db, g, seats) => {
+        if (!groupsOf(g, seats).some((x) => x.userId === me.id)) throw new HttpError(403, "You're not in this game");
+        const groups = groupsOf(g, seats);
+        if (groups.some((x) => x.userId === to.id)) throw new HttpError(409, "They're already playing");
+        const free = groups.filter((x) => (g.status === "lobby" ? x.kind === "open" : x.cpuFill));
+        const pick = req.body.group !== undefined ? free.find((x) => x.index === req.body.group) : free[0];
+        if (!pick) throw new HttpError(409, "No seat is free for them");
+        await db.query(
+          `insert into game_invites (game_id, from_user, to_user, grp) values ($1,$2,$3,$4)
+           on conflict (game_id, to_user) do update set grp = excluded.grp, status = 'pending', from_user = excluded.from_user, created_at = now()`,
+          [g.id, me.id, to.id, pick.index]);
+        return { g, pick };
+      });
+      await notifyUser(to.id, "invite");
+      if (to.email && to.notify) await mailer.send({ to: to.email, subject: `${me.name} invited you to "${out.g.name}"`,
+        text: `${me.name} (@${me.handle}) invited you to play ${out.pick.label} in "${out.g.name}".\n\nOpen Iron Tide to accept: ${APP_URL()}/?game=${out.g.id}` }).catch(() => {});
+      return { ok: true, group: out.pick.index };
+    });
+
+  app.get("/invites", async (req) => {
+    const me = await need(req);
+    const { rows } = await pool.query(
+      `select i.id, i.game_id, i.grp, g.name, g.status, g.config, u.handle as from_handle, u.name as from_name
+         from game_invites i join games g on g.id = i.game_id left join users u on u.id = i.from_user
+        where i.to_user = $1 and i.status = 'pending' and g.status <> 'finished' order by i.created_at desc`, [me.id]);
+    return { invites: rows.map((r) => ({ id: r.id, gameId: r.game_id, name: r.name, status: r.status, group: r.grp,
+      groupLabel: r.config.groups?.[r.grp] ? groupName(r.config.groups[r.grp]) : "", from: { handle: r.from_handle, name: r.from_name } })) };
+  });
+  app.post("/invites/:id/accept", async (req: FastifyRequest<{ Params: { id: string } }>) => {
+    const me = await need(req);
+    const { rows: [i] } = await pool.query("select game_id, grp from game_invites where id = $1 and to_user = $2 and status = 'pending'", [Number(req.params.id) || 0, me.id]);
+    if (!i) throw new HttpError(404, "That invite has gone");
+    try { return await seatPlayer(i.game_id, me, i.grp); }
+    catch (e) { if (e instanceof HttpError && e.status === 409) return seatPlayer(i.game_id, me); throw e; } // their seat went: any free one
+  });
+  app.post("/invites/:id/decline", async (req: FastifyRequest<{ Params: { id: string } }>) => {
+    const me = await need(req);
+    await pool.query("update game_invites set status = 'declined' where id = $1 and to_user = $2", [Number(req.params.id) || 0, me.id]);
+    return { ok: true };
+  });
+
+  /** Start without waiting: the CPU plays every empty group until a player takes it over. */
+  app.post("/games/:id/start-now", async (req: FastifyRequest<{ Params: { id: string } }>) => {
+    const me = await need(req);
+    return withGame(req.params.id, async (db, g, seats) => {
+      if (g.host_id !== me.id) throw new HttpError(403, "Only the host can start the game");
+      if (g.status !== "lobby") throw new HttpError(409, "Already started");
+      await db.query("update seats set kind = 'bot', cpu_fill = true where game_id = $1 and kind = 'open'", [g.id]);
+      const now = await loadSeats(db, g.id);
+      return viewFor(await startGame(db, g, now, me.id), now, me);
+    });
+  });
+
+  /** Leave a game. A lobby seat opens again (the host leaving cancels the lobby); in a running game the CPU takes over. */
+  app.post("/games/:id/leave", async (req: FastifyRequest<{ Params: { id: string } }>) => {
+    const me = await need(req);
+    const r = await withGame(req.params.id, async (db, g, seats) => {
+      const mine = seats.filter((s) => s.user_id === me.id).map((s) => s.power);
+      if (!mine.length) throw new HttpError(404, "You're not in this game");
+      if (g.status === "lobby" && g.host_id === me.id) { await db.query("delete from games where id = $1", [g.id]); return { cancelled: true, others: seats.filter((s) => s.user_id && s.user_id !== me.id).map((s) => s.user_id!) }; }
+      if (g.status === "lobby") await db.query("update seats set kind = 'open', user_id = null where game_id = $1 and user_id = $2", [g.id, me.id]);
+      else if (g.status === "active") {
+        await db.query("update seats set kind = 'bot', user_id = null, cpu_fill = true where game_id = $1 and user_id = $2", [g.id, me.id]);
+        if (g.state && mine.includes(g.state.active)) await db.query("update games set turn_deadline = now() where id = $1", [g.id]);
+        if (g.host_id === me.id) await db.query("update games set host_id = (select user_id from seats where game_id = $1 and user_id is not null limit 1) where id = $1", [g.id]);
+      } else await db.query("update seats set user_id = null where game_id = $1 and user_id = $2", [g.id, me.id]);
+      return { cancelled: false, others: [] as string[] };
+    });
+    for (const u of new Set(r.others)) await notifyUser(u, "games");
+    return { ok: true, cancelled: r.cancelled };
+  });
+
+  // ---------- Find a game ----------
+
+  /** Join the oldest public lobby for this many players with a free seat, or open a new one. */
+  app.post("/matchmaking", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } }, schema: { body: { type: "object", required: ["players"], properties: { players: { type: "integer", minimum: 2, maximum: 5 } } } } },
+    async (req: FastifyRequest<{ Body: { players: number } }>) => {
+      const me = await need(req);
+      const { rows } = await pool.query(
+        `select g.id from games g
+          where g.status = 'lobby' and (g.config->>'public')::boolean and (g.config->>'players')::int = $1
+            and exists (select 1 from seats s where s.game_id = g.id and s.kind = 'open')
+            and not exists (select 1 from seats s where s.game_id = g.id and s.user_id = $2)
+            and not exists (select 1 from blocks b where (b.user_id = g.host_id and b.blocked_id = $2) or (b.user_id = $2 and b.blocked_id = g.host_id))
+          order by g.created_at limit 5`, [req.body.players, me.id]);
+      for (const r of rows) {
+        try { return { ...(await seatPlayer(r.id, me)), created: false }; } catch (e) { if (!(e instanceof HttpError)) throw e; }
+      }
+      const made = await createLobby(me, { name: `Open war (${req.body.players} players)`, players: req.body.players, hostGroup: crypto.randomInt(0, req.body.players), public: true });
+      return { id: made.id, created: true, started: false };
+    });
+}
+
+async function createLobby(me: User, b: { name: string; players: number; hostGroup?: number; turnHours?: number; joinHours?: number; toggles?: Record<string, boolean | number>; public?: boolean; invite?: string[] }) {
+  const groups = buildGroups(b.players, b.hostGroup ?? 0);
+  const config = {
+    seed: crypto.randomInt(1, 2 ** 31), toggles: b.toggles ?? {}, players: b.players, groups, public: !!b.public,
+    turnHours: Math.min(168, Math.max(0.05, Number(b.turnHours ?? 24))), joinHours: Math.min(168, Math.max(1, Number(b.joinHours ?? 24))),
+  };
+  const code = crypto.randomBytes(5).toString("hex");
+  const db = await pool.connect();
+  let id: string;
+  try {
+    await db.query("begin");
+    id = (await db.query("insert into games (name, host_id, invite_code, config) values ($1,$2,$3,$4) returning id", [b.name.trim(), me.id, code, JSON.stringify(config)])).rows[0].id;
+    for (const [i, powers] of groups.entries()) for (const p of powers)
+      await db.query("insert into seats (game_id, power, kind, user_id) values ($1,$2,$3,$4)", [id, p, i === 0 ? "human" : "open", i === 0 ? me.id : null]);
+    await db.query("commit");
+  } catch (e) { await db.query("rollback"); throw e; } finally { db.release(); }
+  for (const friend of (b.invite ?? []).filter((x) => UUID.test(x))) {
+    if (!(await areFriends(me.id, friend))) continue;
+    const grp = 1 + (b.invite ?? []).indexOf(friend);
+    if (grp >= groups.length) continue;
+    await pool.query("insert into game_invites (game_id, from_user, to_user, grp) values ($1,$2,$3,$4) on conflict do nothing", [id, me.id, friend, grp]);
+    await notifyUser(friend, "invite");
+  }
+  return { id, inviteCode: code, groups };
+}

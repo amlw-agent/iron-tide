@@ -1,0 +1,130 @@
+import { beforeAll, afterAll, describe, expect, it } from "vitest";
+process.env.NODE_ENV = "test";
+process.env.DATABASE_URL = "postgres://game:game@localhost:5432/game_test";
+process.env.AUTH_RATE_LIMIT_PER_MIN = "1000";
+const { buildApp } = await import("./index");
+const { migrate, pool } = await import("./db");
+const { passOverdue } = await import("./games");
+const { caller, signIn } = await import("./test-helpers");
+
+let app: Awaited<ReturnType<typeof buildApp>>;
+let call: ReturnType<typeof caller>;
+type S = Awaited<ReturnType<typeof signIn>>;
+let ann: S, ben: S, cy: S, dee: S;
+
+beforeAll(async () => {
+  await migrate();
+  await pool.query("truncate users, games, outbox, email_codes cascade");
+  app = await buildApp();
+  await app.ready();
+  call = caller(app);
+  ann = await signIn(app, "ann@lb.dev", "Ann");
+  ben = await signIn(app, "ben@lb.dev", "Ben");
+  cy = await signIn(app, "cy@lb.dev", "Cy");
+  dee = await signIn(app, "dee@lb.dev", "Dee");
+});
+afterAll(async () => { await app.close(); await pool.end(); });
+
+const befriend = async (a: S, b: S) => {
+  expect((await call("POST", "/friends", a.accessToken, { handle: b.user.handle })).body.status).toBe("pending");
+  expect((await call("POST", `/friends/${a.user.id}/accept`, b.accessToken)).body.status).toBe("accepted");
+};
+
+describe("friends", () => {
+  it("finds a player by exact handle", async () => {
+    expect((await call("GET", `/users/search?handle=@${ben.user.handle}`, ann.accessToken)).body.user.id).toBe(ben.user.id);
+    expect((await call("GET", "/users/search?handle=nobody_here", ann.accessToken)).body.user).toBe(null);
+    expect((await call("GET", `/users/search?handle=${ann.user.handle}`, ann.accessToken)).body.user).toBe(null); // not yourself
+  });
+  it("requests, lists and accepts", async () => {
+    await call("POST", "/friends", ann.accessToken, { handle: ben.user.handle });
+    expect((await call("GET", "/friends", ann.accessToken)).body.outgoing.map((f: any) => f.id)).toEqual([ben.user.id]);
+    const benSide = (await call("GET", "/friends", ben.accessToken)).body;
+    expect(benSide.incoming.map((f: any) => f.handle)).toEqual([ann.user.handle]);
+    // asking back accepts
+    expect((await call("POST", "/friends", ben.accessToken, { handle: ann.user.handle })).body.status).toBe("accepted");
+    expect((await call("GET", "/friends", ann.accessToken)).body.friends.map((f: any) => f.id)).toEqual([ben.user.id]);
+  });
+  it("removes, and blocking hides a player from requests", async () => {
+    await befriend(ann, dee);
+    expect((await call("DELETE", `/friends/${dee.user.id}`, ann.accessToken)).status).toBe(200);
+    expect((await call("GET", "/friends", dee.accessToken)).body.friends).toEqual([]);
+    await call("POST", "/blocks", dee.accessToken, { userId: ann.user.id });
+    expect((await call("POST", "/friends", ann.accessToken, { handle: dee.user.handle })).status).toBe(404);
+    expect((await call("GET", `/users/search?handle=${dee.user.handle}`, ann.accessToken)).body.user).toBe(null);
+    await call("DELETE", `/blocks/${ann.user.id}`, dee.accessToken);
+  });
+});
+
+describe("group lobbies", () => {
+  it("splits a 3-player game into groups and seats the host's group", async () => {
+    const r = await call("POST", "/lobbies", ann.accessToken, { name: "Three-way", players: 3, hostGroup: 2 });
+    expect(r.status).toBe(200);
+    expect(r.body.groups).toEqual([["J", "G"], ["B"], ["A", "R"]]);
+    const v = (await call("GET", `/games/${r.body.id}`, ann.accessToken)).body;
+    expect(v.mine.sort()).toEqual(["G", "J"]);
+    expect(v.config.groups).toEqual(r.body.groups);
+    expect(v.seats.filter((s: any) => s.kind === "open").map((s: any) => s.power).sort()).toEqual(["A", "B", "R"]);
+  });
+  it("invites a friend into a seat, and starts by itself when every group has joined", async () => {
+    const lobby = (await call("POST", "/lobbies", ann.accessToken, { name: "Duel", players: 2, hostGroup: 1 })).body; // Ann: Axis
+    expect((await call("POST", `/games/${lobby.id}/invites`, ann.accessToken, { handle: cy.user.handle })).status).toBe(404); // not a friend
+    const inv = await call("POST", `/games/${lobby.id}/invites`, ann.accessToken, { handle: ben.user.handle });
+    expect(inv.body.group).toBe(1);
+    const mine = (await call("GET", "/invites", ben.accessToken)).body.invites;
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ gameId: lobby.id, groupLabel: "United Kingdom and United States and Russia", from: { handle: ann.user.handle } });
+    const acc = await call("POST", `/invites/${mine[0].id}/accept`, ben.accessToken);
+    expect(acc.body).toMatchObject({ id: lobby.id, started: true });
+    const v = (await call("GET", `/games/${lobby.id}`, ben.accessToken)).body;
+    expect(v.status).toBe("active");
+    expect(v.mine.sort()).toEqual(["A", "B", "R"]);
+    expect((await call("GET", "/invites", ben.accessToken)).body.invites).toEqual([]);
+  });
+  it("starts now with the CPU in empty seats, and a late player takes a CPU seat over", async () => {
+    const lobby = (await call("POST", "/lobbies", ann.accessToken, { name: "Start now", players: 4 })).body;
+    expect((await call("POST", `/games/${lobby.id}/start-now`, ben.accessToken)).status).toBe(403);
+    const s = await call("POST", `/games/${lobby.id}/start-now`, ann.accessToken);
+    expect(s.body.status).toBe("active");
+    expect(s.body.seats.filter((x: any) => x.cpuFill).length).toBe(4); // B, A+R, J... every power but Ann's group
+    const j = await call("POST", "/lobbies/join", cy.accessToken, { code: lobby.inviteCode, group: 3 });
+    expect(j.status).toBe(200);
+    const v = (await call("GET", `/games/${lobby.id}`, cy.accessToken)).body;
+    expect(v.mine).toEqual(lobby.groups[3]);
+    expect(v.seats.find((x: any) => x.power === lobby.groups[3][0])).toMatchObject({ kind: "human", cpuFill: false });
+  });
+  it("lets a guest leave a lobby and the host cancel it", async () => {
+    const lobby = (await call("POST", "/lobbies", ann.accessToken, { name: "Leaving", players: 3 })).body;
+    await call("POST", "/lobbies/join", dee.accessToken, { code: lobby.inviteCode });
+    expect((await call("POST", `/games/${lobby.id}/leave`, dee.accessToken)).body.cancelled).toBe(false);
+    expect((await call("GET", `/games/${lobby.id}`, dee.accessToken)).status).toBe(403);
+    expect((await call("POST", `/games/${lobby.id}/leave`, ann.accessToken)).body.cancelled).toBe(true);
+    expect((await pool.query("select 1 from games where id = $1", [lobby.id])).rowCount).toBe(0);
+  });
+  it("hands a leaver's running seats to the CPU and passes their turn", async () => {
+    const lobby = (await call("POST", "/lobbies", ann.accessToken, { name: "Walkout", players: 2, hostGroup: 1 })).body; // Ann: J+G, moves first
+    await call("POST", "/lobbies/join", ben.accessToken, { code: lobby.inviteCode });
+    expect((await call("POST", `/games/${lobby.id}/leave`, ann.accessToken)).status).toBe(200);
+    await passOverdue();
+    const v = (await call("GET", `/games/${lobby.id}`, ben.accessToken)).body;
+    expect(v.seats.filter((s: any) => s.kind === "bot").map((s: any) => s.power).sort()).toEqual(["G", "J"]);
+    expect(["B", "A", "R"]).toContain(v.state.active);
+  });
+});
+
+describe("Find a game", () => {
+  it("opens a public lobby, then pairs the next player into it and starts", async () => {
+    const first = await call("POST", "/matchmaking", cy.accessToken, { players: 2 });
+    expect(first.body.created).toBe(true);
+    const again = await call("POST", "/matchmaking", cy.accessToken, { players: 2 }); // not into your own
+    expect(again.body.created).toBe(true);
+    const second = await call("POST", "/matchmaking", dee.accessToken, { players: 2 });
+    expect(second.body).toMatchObject({ id: first.body.id, created: false, started: true });
+  });
+  it("never pairs players who blocked each other", async () => {
+    await call("POST", "/blocks", ann.accessToken, { userId: ben.user.id });
+    const a = await call("POST", "/matchmaking", ann.accessToken, { players: 5 });
+    const b = await call("POST", "/matchmaking", ben.accessToken, { players: 5 });
+    expect(b.body.id).not.toBe(a.body.id);
+  });
+});
