@@ -30,19 +30,24 @@ struct GameView: View {
     static func dialogCoversGame(_ game: GameVM?, sharing: SoloSharing?) -> Bool {
         guard let game else { return false }
         if game.panel.researchResult != nil || game.panel.advanceAsk != nil { return true }
-        // the sharing question's own condition, as in the overlay below (it waits while a sheet is over the game; the
+        // the sharing question's own condition, as in `dialogs` below (it waits while a sheet is over the game; the
         // sheet is then the screen VoiceOver is on, so hiding the game under it changes nothing)
         guard let sharing, game.online == nil, game.header.winner != nil, let id = game.header.warId else { return false }
         return sharing.askingFor == id || (sharing.awaitingAnswer && sharing.waitingWar == id)
     }
 
     var body: some View {
-        Group {
-            // The foldable's small outer screen has a layout of its own.
-            if folded { CoverView(store: store, game: game, home: home, orderOwner: orderOwner, sheet: $sheet) } else { adaptive }
+        // The game and its own dialogs are siblings, as RootView does for the battle board: hiding the game from
+        // VoiceOver only works this way. On a view that carries the dialog in an .overlay it had no effect (the gate's
+        // XCUITest still listed the panel and the shop behind the purchase confirmation).
+        ZStack {
+            Group {
+                // The foldable's small outer screen has a layout of its own.
+                if folded { CoverView(store: store, game: game, home: home, orderOwner: orderOwner, sheet: $sheet) } else { adaptive }
+            }
+            .accessibilityHidden(Self.dialogCoversGame(game, sharing: store.online.sharing))
+            dialogs
         }
-        // nothing behind a dialog in the overlay below is reachable by VoiceOver (the overlay itself is not hidden)
-        .accessibilityHidden(Self.dialogCoversGame(game, sharing: store.online.sharing))
         .environment(\.activePower, game.header.active)
         .foldedState($folded)
         // Apple Pencil double-tap or squeeze takes back the last move, unless the person has turned gestures off
@@ -72,16 +77,6 @@ struct GameView: View {
                 }
             }
         }
-        .overlay {
-            if let r = game.panel.researchResult { ResearchDialog(r: r) { store.send(["kind": "closeResearch"]) } }
-            if let a = game.panel.advanceAsk { AdvanceDialog(ask: a, confirm: { store.send(["kind": "advanceConfirm"]) }, cancel: { store.send(["kind": "advanceCancel"]) }) }
-            // gameplay sharing asks once, after the finished war's report is closed (nothing is sent before the answer)
-            // (by itself only while the device choice isn't made; after that only from this war's own "Choose for this war")
-            if game.online == nil, game.header.winner != nil, sheet == nil, let id = game.header.warId,
-               store.online.sharing.askingFor == id || (store.online.sharing.awaitingAnswer && store.online.sharing.waitingWar == id) {
-                SoloShareDialog(sharing: store.online.sharing, warId: id).id("\(id)-\(store.online.sharing.askingFor ?? "")")
-            }
-        }
         .onChange(of: game.header.winner) { _, w in
             // The war is over: open the war report first so it is not missed; Done goes back to the map
             if w != nil, sheet == nil { endReportShown = true; sheet = .report }
@@ -98,6 +93,18 @@ struct GameView: View {
             case .chat: ChatView(store: store, game: game) { sheet = nil }
             case .settings: SettingsView(store: store, game: game) { sheet = nil }
             }
+        }
+    }
+
+    /// The game's own dialogs, over the game (formerly its .overlay; the conditions are unchanged).
+    @ViewBuilder private var dialogs: some View {
+        if let r = game.panel.researchResult { ResearchDialog(r: r) { store.send(["kind": "closeResearch"]) } }
+        if let a = game.panel.advanceAsk { AdvanceDialog(ask: a, confirm: { store.send(["kind": "advanceConfirm"]) }, cancel: { store.send(["kind": "advanceCancel"]) }) }
+        // gameplay sharing asks once, after the finished war's report is closed (nothing is sent before the answer)
+        // (by itself only while the device choice isn't made; after that only from this war's own "Choose for this war")
+        if game.online == nil, game.header.winner != nil, sheet == nil, let id = game.header.warId,
+           store.online.sharing.askingFor == id || (store.online.sharing.awaitingAnswer && store.online.sharing.waitingWar == id) {
+            SoloShareDialog(sharing: store.online.sharing, warId: id).id("\(id)-\(store.online.sharing.askingFor ?? "")")
         }
     }
 
