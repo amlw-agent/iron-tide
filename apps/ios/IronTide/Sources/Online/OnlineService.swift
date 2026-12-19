@@ -87,6 +87,8 @@ final class OnlineService: NSObject {
     @ObservationIgnored private var afterSignIn: (() -> Void)?
     @ObservationIgnored private var poller: Task<Void, Never>?
     @ObservationIgnored private var deviceToken: String?
+    /// Solo gameplay sharing: asked first, per device, and only with the account's sharing on (SoloSharing.swift).
+    @ObservationIgnored let sharing = SoloSharing()
 
     /// How many games are waiting for this player.
     var yourMoveCount: Int { rows.filter(\.yourTurn).count }
@@ -98,6 +100,16 @@ final class OnlineService: NSObject {
         api.onSignedOut = { [weak self] in self?.signedOut(note: "You were signed out. Sign in again to play online.") }
         live.onGame = { [weak self] id, v in self?.gameChanged(id, version: v) }
         live.onUser = { [weak self] _ in self?.refresh() }
+        sharing.send = { [api] body in
+            do { _ = try await api.post("/telemetry/games", body); return true }
+            // the server turned this war down for good (it didn't replay, say): stop trying
+            catch let e as ServerError where (400..<500).contains(e.status) && e.status != 401 && e.status != 429 { return true }
+            catch { return false }
+        }
+        sharing.account = { [weak self, api] in
+            if let a = self?.account { return a.share_analytics == false ? .off : .on }
+            return api.hasSession ? .loading : .signedOut
+        }
     }
 
     // MARK: - Signing in
@@ -147,6 +159,7 @@ final class OnlineService: NSObject {
         refresh()
         registerForPush()
         startPolling()
+        sharing.flush() // the account has loaded: a waiting solo war may go now (never changes this device's choice)
     }
 
     func signOut() {
@@ -176,12 +189,14 @@ final class OnlineService: NSObject {
         signInNote = note
         launchChecked = true
         if store?.game?.online != nil { store?.send(["kind": "quit"]); store?.goHome() }
+        sharing.flush()
     }
 
     func updateAccount(_ fields: [String: Any]) async throws {
         let me: MeResponse = try await api.call("PATCH", "/me", fields)
         account = me.user
-        if let share = fields["shareAnalytics"] as? Bool { UserDefaults.standard.set(share, forKey: "shareGameplay") }
+        // the account's switch: off also turns this device's solo sharing off, on never turns it on
+        if let share = fields["shareAnalytics"] as? Bool { sharing.accountChanged(on: share) }
     }
 
     /// The wars finished on this device before the first sign-in go to the account once, so the profile follows the player.
@@ -449,20 +464,9 @@ final class OnlineService: NSObject {
 
     // MARK: - Gameplay sharing (solo wars; see apps/server/src/analytics.ts)
 
-    /// A finished solo war's moves (never chat), if the player shares gameplay. Signed-out players send a random install id only.
-    func uploadSolo(_ record: String) {
-        guard UserDefaults.standard.object(forKey: "shareGameplay") as? Bool ?? true,
-              var body = try? JSONSerialization.jsonObject(with: Data(record.utf8)) as? [String: Any] else { return }
-        body["platform"] = "ios"
-        body["appVersion"] = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "ios"
-        if !signedIn {
-            let key = "installId"
-            let id = UserDefaults.standard.string(forKey: key) ?? UUID().uuidString.lowercased()
-            UserDefaults.standard.set(id, forKey: key)
-            body["installId"] = id
-        }
-        Task { _ = try? await api.post("/telemetry/games", body) }
-    }
+    /// A finished solo war's record from the bridge (seed, settings, moves, never chat). Nothing is sent until the player
+    /// has chosen Share on this device and, when signed in, the account shares too; SoloSharing decides and retries.
+    func uploadSolo(_ record: String, label: String) { sharing.finished(record, label: label) }
 
     // MARK: - Push notifications ("your turn", invitations)
 

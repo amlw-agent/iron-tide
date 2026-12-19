@@ -1,0 +1,28 @@
+/* Gameplay sharing prompt and switch (SoloSharing.tsx). Colours come from the shared tokens (packages/design). */
+.soloprompt { z-index: 60; }
+.soloprompt .rbox:focus { outline: none; }
+.soloprompt .rbox:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+/* Share and Don't share: the same style, size and weight, side by side. Neither is the "primary" button. */
+.soloprompt-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.soloprompt-choices button { min-height: 44px; font-weight: 600; background: var(--ink-3); color: var(--text); border: 1px solid var(--brass-2); }
+.soloprompt-choices button:focus-visible, .soloswitch input:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.soloprompt-link { align-self: flex-start; color: var(--dim); font-size: 13px; }
+.soloswitch { display: flex; flex-direction: column; gap: 2px; }
+.soloswitch-note { margin: 0 0 0 24px; font-size: 12px; line-height: 1.4; color: var(--dim); }
+.soloswitch-note a { color: var(--dim); }
+.soloreminder { margin-top: 8px; }
+.soloprompt-war { margin: 0; padding: 8px 10px; border-left: 3px solid var(--brass); background: var(--ink-3); border-radius: var(--r-sm); color: var(--text); }
+/* Legible at phone width: body-size text, at least 4.5:1 contrast (text 14:1, dim 6:1 on --ink-2) */
+.soloprompt .rbox { font-size: var(--fs-body, 15px); line-height: 1.45; }
+.soloprompt-war { font-size: var(--fs-body, 15px); }
+.soloprompt-scope { margin: 0; display: flex; flex-direction: column; gap: 4px; color: var(--text); }
+.soloprompt-scope div { margin: 0; }
+.soloprompt-scope dt { display: inline; font-weight: 700; }
+.soloprompt-scope dd { display: inline; margin: 0; }
+.soloprompt-details { color: var(--dim); font-size: var(--fs-body, 15px); }
+.soloprompt-details summary { cursor: pointer; color: var(--text); min-height: 32px; display: flex; align-items: center; }
+.soloprompt-details summary:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.soloprompt-details p { margin: 6px 0 0; }
+.soloprompt-link { font-size: var(--fs-body, 15px); }
+.soloprompt-choices button { font-size: var(--fs-body, 15px); }
+.soloswitch-note { font-size: var(--fs-small, 13.5px); }

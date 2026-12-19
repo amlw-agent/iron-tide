@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCinematicBusy } from "./combat3d/busy";
 import { recordFinishedWar, humansOf } from "./profileStore";
-import { uploadSolo, type LogEntry } from "./telemetry";
+import { flushSolo, noteFinished, onSoloSharing, type LogEntry, type SoloRecord } from "./telemetry";
 import { apply, botDefenderDive, botAction, cancelOrder, cancelOrders, droppedSummary, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 
 export type Controller = "human" | "bot";
@@ -41,6 +41,12 @@ export const defaultConfig = (): NewGameConfig => ({
   toggles: { research: true, power_abilities: true, loot: true, neutral_penalty: true, panama_canal: true, suez_canal: true, impassable_borders: true, arctic_winter: true },
 });
 
+/** A finished war that can be shared (its log still replays exactly), or null. */
+export function soloRecordOf(s: Session | null): SoloRecord | null {
+  if (!s?.game.winner || !s.id || !s.log || !s.logOk || s.seed === undefined || !s.toggles || !s.startControllers) return null;
+  return { id: s.id, seed: s.seed, toggles: s.toggles, controllers: s.startControllers, log: s.log, game: s.game };
+}
+
 const NO_UNDO = new Set(["fight", "retreat", "raid", "research"]);
 /** Undo takes back the latest move (never a controller change: those stay in effect). */
 function dropLast(log?: LogEntry[]): LogEntry[] | undefined {
@@ -64,9 +70,20 @@ export function useGame() {
   const warId = session?.id ?? (session?.game.winner ? `legacy-${session.game.round}-${session.game.winner}-${session.game.log.length}` : undefined);
   useEffect(() => {
     if (session?.game.winner && warId) { try { recordFinishedWar(session.game, humansOf(session.controllers), warId); } catch { /* the profile is a nicety; never break the game */ } }
-    if (session?.game.winner && session.id && session.log && session.logOk && session.seed !== undefined && session.toggles && session.startControllers)
-      void uploadSolo({ id: session.id, seed: session.seed, toggles: session.toggles, controllers: session.startControllers, log: session.log, game: session.game });
+    // gameplay sharing asks first (telemetry.ts): the war gets its sharing state now, from the choice at this moment
+    const rec = soloRecordOf(session);
+    if (rec) { noteFinished(rec); void flushSolo(); }
   }, [session?.game.winner, warId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // queued wars (kept apart from the save) go when they may: at launch, back online, after an answer, and on retry times
+  useEffect(() => {
+    const send = () => { void flushSolo(); };
+    send();
+    window.addEventListener("online", send);
+    const off = onSoloSharing(send);
+    const t = setInterval(send, 60_000);
+    return () => { off(); clearInterval(t); window.removeEventListener("online", send); };
+  }, []);
 
   const say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? null : t)), 3200); }, []);
 

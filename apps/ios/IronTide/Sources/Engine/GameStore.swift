@@ -111,6 +111,14 @@ final class GameStore {
     func focus(on loc: String) { focus = (loc, (focus?.n ?? 0) + 1) }
     func tap(_ loc: String?) { send(loc.map { ["kind": "tap", "loc": $0] } ?? ["kind": "tap"]) }
 
+    /// How the sharing question names a finished war: the human power(s), the result, the round and the day (web: describeWar).
+    func warLabel(_ g: GameVM?) -> String {
+        guard let g else { return "" }
+        let humans = rules.powers.filter { g.controllers[$0.id] == "human" }.map(\.name)
+        let result = g.header.winner == "draw" ? "a draw" : g.header.winner.map { "\($0) won" } ?? "unfinished"
+        return "\(humans.isEmpty ? "CPU only" : humans.joined(separator: ", ")), \(result) in round \(g.header.round), \(Date().formatted(date: .abbreviated, time: .omitted))"
+    }
+
     func power(_ id: String) -> Rules.Power? { rules.powers.first { $0.id == id } }
     func color(_ id: String) -> Color { Color(hex: power(id)?.color ?? "#9a8f6c") }
     func powerName(_ id: String) -> String { power(id)?.name ?? "Neutral" }
@@ -121,7 +129,7 @@ final class GameStore {
         ready = true
         game = view.game
         if let f = view.finished { profile.add(f) }
-        if let t = view.telemetry { online.uploadSolo(t) }
+        if let t = view.telemetry { online.uploadSolo(t, label: warLabel(view.game)) }
         if view.game == nil { atHome = true }
         online.sync(view.game?.online)
         if view.replay?.replay.key != replay?.replay.key { replay = view.replay }

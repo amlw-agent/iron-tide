@@ -145,7 +145,15 @@ struct AccountView: View {
                         Toggle("Email me when it's my turn", isOn: Binding(get: { me.notify }, set: { v in save(["notify": v]) })).tint(Theme.brass)
                         Toggle("Share gameplay data", isOn: Binding(get: { me.share_analytics ?? true }, set: { v in save(["shareAnalytics": v]) })).tint(Theme.brass)
                     } footer: {
-                        Text("Gameplay data is the moves played and the result, stored under a random id, not your name or email. Solo games also send the platform and app version, and when you're signed out a random install id. It is used to balance the game and improve the CPU. Chat is never included.")
+                        Text("Gameplay data is the moves played and the result, stored under a random id, not your name or email. It covers your online games. A local game (solo or hotseat) is shared only when this and \"Share finished local games\" below are both on, and it also sends the platform and app version. Turning this off also stops sharing from this device; turning it on never turns this device on. It is used to balance the game and improve the CPU. Chat is never included.")
+                    }
+                    Section {
+                        SoloShareToggle(sharing: service.sharing)
+                        if let clash = soloClash(account: me.share_analytics != false) {
+                            Text(clash).font(.caption).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                        }
+                    } header: {
+                        Text("Local games on this device")
                     }
                     Section {
                         Button("Sign out") { service.signOut(); dismiss() }
@@ -170,6 +178,16 @@ struct AccountView: View {
             } message: { Text("This can't be undone. Type @\(service.account?.handle ?? "") to confirm.") }
         }
         .preferredColorScheme(.dark)
+    }
+
+    /// This device's solo sharing is kept apart from the account's switch; a solo game is shared only when both are on.
+    private func soloClash(account on: Bool) -> String? {
+        switch (on, service.sharing.choice) {
+        case (true, .dont): "Sharing is off on this device, so local games played here aren't shared."
+        case (true, nil): "Sharing isn't chosen on this device yet, so local games played here aren't shared."
+        case (false, .share): "Gameplay sharing is off for your account, so local games aren't shared while you're signed in."
+        default: nil
+        }
     }
 
     private func save(_ fields: [String: Any]) {

@@ -58,6 +58,12 @@ struct GameView: View {
         .overlay {
             if let r = game.panel.researchResult { ResearchDialog(r: r) { store.send(["kind": "closeResearch"]) } }
             if let a = game.panel.advanceAsk { AdvanceDialog(ask: a, confirm: { store.send(["kind": "advanceConfirm"]) }, cancel: { store.send(["kind": "advanceCancel"]) }) }
+            // gameplay sharing asks once, after the finished war's report is closed (nothing is sent before the answer)
+            // (by itself only while the device choice isn't made; after that only from this war's own "Choose for this war")
+            if game.online == nil, game.header.winner != nil, sheet == nil, let id = game.header.warId,
+               store.online.sharing.askingFor == id || (store.online.sharing.awaitingAnswer && store.online.sharing.waitingWar == id) {
+                SoloShareDialog(sharing: store.online.sharing, warId: id).id("\(id)-\(store.online.sharing.askingFor ?? "")")
+            }
         }
         .onChange(of: game.header.winner) { _, w in
             // The war is over: open the war report first so it is not missed; Done goes back to the map

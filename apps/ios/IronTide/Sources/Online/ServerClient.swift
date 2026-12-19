@@ -1,6 +1,7 @@
 // Talks to the Iron Tide server (apps/server): HTTPS for requests, a WebSocket for "something changed" notes.
 // The same server the web app uses, so an account, its friends and its games are the same on every device.
-// Tokens are kept in this device's Keychain. Nothing about the device itself is sent beyond "ios" and its model name.
+// Tokens are kept in this device's Keychain. Nothing about the device itself is sent beyond "ios", its kind ("iPhone" or "iPad")
+// and, with shared solo games (SoloSharing.swift), the app version.
 import CryptoKit
 import Foundation
 import Security
