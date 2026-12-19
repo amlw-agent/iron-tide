@@ -7,6 +7,7 @@ import { registerAccountRoutes } from "./accounts";
 import { registerRealtime } from "./realtime";
 import { registerSafetyRoutes } from "./safety";
 import { registerLobbyRoutes } from "./lobby";
+import { registerAnalyticsRoutes } from "./analytics";
 
 /** CORS_ORIGINS: comma-separated list of allowed browser origins. Unset (dev, tests) allows any origin. */
 function corsOrigins(): true | string[] {
@@ -43,6 +44,7 @@ export async function buildApp() {
   registerAccountRoutes(app);
   registerSafetyRoutes(app);
   registerLobbyRoutes(app);
+  registerAnalyticsRoutes(app);
   await registerRealtime(app);
   return app;
 }

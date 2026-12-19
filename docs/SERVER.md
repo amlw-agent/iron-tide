@@ -105,3 +105,19 @@ Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual depl
 - Find a game: `POST /matchmaking {players}` joins the oldest public lobby of that size with a free seat (never your
   own, never across a block), or opens a new public lobby with a random side for you.
 - Email sign-in is only offered (`/auth/config`) and accepted when a real mail provider is set in production.
+
+## Gameplay analytics (`src/analytics.ts`)
+
+What is stored: a random `analytics_id` per player (never the account id), platform, app version, seed, toggles, which
+powers were human or CPU, every move with its round, phase, power and time into the turn, undo marks, and the result.
+Never stored: IPs, device identifiers, names, emails or chat. A player who turns "Share gameplay data" off
+(`PATCH /me {shareAnalytics:false}`, and the toggle in the apps) is not logged. Deleting an account removes the
+only link from the analytics id to the person.
+
+- Online games: logged in the same transaction as each move (`analytics_games` id `online:<game>`); the CPU's turns
+  are one `botTurn` entry each.
+- Solo games: the apps upload a finished war to `POST /telemetry/games` (seed, toggles, starting controllers, the move
+  list with `$controllers` markers when a seat changes hands, and the final digest without chat). The server replays it
+  with the engine (including the CPU's defensive dives) and rejects anything that does not end at the reported digest.
+  Signed-out uploads carry only a random install id.
+- `POST /games/:id/action` takes an optional `requestId`; a retry with the same id is applied once.
