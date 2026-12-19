@@ -580,6 +580,7 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
   if (moveTargets(s, u).has(to)) return null;
   if (u.type === "aa_gun") return "An Anti Air Gun never moves: it guards the territory where it is bought. A Mobile Anti Air Gun can travel and go with an assault.";
   if (d.dom === "air" && s.phase === "noncombat" && s.takenThisTurn?.includes(to)) return `${nm(to)} was captured this turn, so aircraft can't land there until next turn.`;
+  if (to === u.loc) return `Those units are already in ${nm(to)}. Pick a different territory, or tap it again to deselect.`;
   const r = reachable(s, u);
   if (s.phase === "combat_move" && isShellShip(u) && isSea(to) && r.has(to) && !hostileAt(s, to, team).length && coastRegions(to).some((l) => regionTeam(s, l) !== team))
     return `To shell a coast, pick the enemy territory itself: your ${u.type} sails to the nearest sea zone that can bombard it, and fires only when a landing goes in there.`;
@@ -612,6 +613,11 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
     if (block && s.toggles.impassable_borders) return `Blocked by the ${block.name}: ${block.why}`;
     if (isClosed(to)) return `${nm(to)} is sealed terrain; no army can stop there.`;
     if (!landNeighborsAll(u.loc).includes(to)) return `No border between ${nm(u.loc)} and ${nm(to)}.`;
+    const toTeam = regionTeam(s, to);
+    if (s.phase === "noncombat" && toTeam !== team) {
+      if (toTeam === "N") return `${nm(to)} is neutral. Entering neutral territory is an attack: do it in the attack-move phase${s.toggles.neutral_penalty ? " (the neutral attack penalty applies)" : ""}.`;
+      return `${nm(to)} is enemy territory. Entering it is an attack: do it in the attack-move phase.`;
+    }
   }
   return `${nm(to)} is out of reach for that unit this phase (distance, closed borders, or blocked terrain).`;
 }

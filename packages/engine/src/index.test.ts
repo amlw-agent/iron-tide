@@ -1080,6 +1080,43 @@ describe("border refusals and real borders", () => {
     expect(whyCantMove(s, u, "gobi_khanate")).toMatch(/Sayan Mountains/);
     expect(whyCantMove(s, u, "volga")).toMatch(/No border between Siberia and Volga/);
   });
+
+  // Wording only: these two refusals used to read "No border between Manchuria and Manchuria" and the generic
+  // "out of reach". What is legal must not change, so each test also pins the legal moves.
+  const at = (phase: "combat_move" | "noncombat", p: PowerId, loc: string, toggles: Partial<Record<"neutral_penalty", boolean>> = {}) => {
+    const s = { ...newGame(1942, toggles), active: p, phase } as ReturnType<typeof newGame>;
+    const u = s.units.find((x) => x.loc === loc && x.owner === p && x.type === "infantry")!;
+    u.moves = 1; // a fresh game hands out movement when the move phase begins
+    return { s, u };
+  };
+  it("says a stack is already where it is, instead of 'no border between X and X'", () => {
+    for (const phase of ["combat_move", "noncombat"] as const) {
+      const { s, u } = at(phase, "J", "manchu_steppe");
+      expect(whyCantMove(s, u, "manchu_steppe")).toBe("Those units are already in Manchuria. Pick a different territory, or tap it again to deselect.");
+      expect(moveTargets(s, u).has("manchu_steppe")).toBe(false);
+      expect(() => apply(s, { type: "move", unitIds: [u.id], to: "manchu_steppe" })).toThrow();
+    }
+  });
+  it("explains that entering neutral ground in the support move is an attack (still refused)", () => {
+    const { s, u } = at("noncombat", "B", "raj");
+    expect(s.owners.iranian_plateau).toBe("N");
+    expect(whyCantMove(s, u, "iranian_plateau")).toBe("Iran is neutral. Entering neutral territory is an attack: do it in the attack-move phase (the neutral attack penalty applies).");
+    expect(moveTargets(s, u).has("iranian_plateau")).toBe(false);
+    expect(reachable(s, u).has("iranian_plateau")).toBe(false);
+    expect(() => apply(s, { type: "move", unitIds: [u.id], to: "iranian_plateau" })).toThrow();
+    const off = at("noncombat", "B", "raj", { neutral_penalty: false });
+    expect(whyCantMove(off.s, off.u, "iranian_plateau")).toBe("Iran is neutral. Entering neutral territory is an attack: do it in the attack-move phase.");
+    // the attack-move phase is unchanged: Iran is a target there
+    const cm = at("combat_move", "B", "raj");
+    expect(moveTargets(cm.s, cm.u).has("iranian_plateau")).toBe(true);
+    expect(whyCantMove(cm.s, cm.u, "iranian_plateau")).toBeNull();
+  });
+  it("explains that entering enemy ground in the support move is an attack", () => {
+    const { s, u } = at("noncombat", "J", "manchu_steppe");
+    expect(s.owners.kamchatka).toBe("R");
+    expect(whyCantMove(s, u, "kamchatka")).toBe("Russian Far East is enemy territory. Entering it is an attack: do it in the attack-move phase.");
+    expect(moveTargets(s, u).has("kamchatka")).toBe(false);
+  });
 });
 
 describe("land borders follow real geography", () => {
