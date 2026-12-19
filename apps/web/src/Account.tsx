@@ -1,9 +1,9 @@
 // Sign-in (Apple, Google, emailed code) and the account panel (handle, avatar, devices, delete) for online play.
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { markCommunitySeen, SignInAgreement } from "./Community";
 import { api, getToken, setTokens, type SignedIn } from "./api";
 import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
-import { markCommunitySeen, SignInAgreement } from "./Community";
 
 export interface Me { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics?: boolean; push_team_chat?: boolean; push_global_chat?: boolean }
 interface AuthConfig { email: boolean; apple: { serviceId: string } | null; google: { clientId: string } | null }
