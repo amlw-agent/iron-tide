@@ -10,7 +10,7 @@ import { later } from "./background";
 import { queueAppleRevocations, revokeAppleTokens, storeAppleToken } from "./apple";
 import {
   AuthError, CODE_TTL_MIN, EMAIL_RE, USER_COLS, accountFor, consumeEmailCode, createSession, issueEmailCode, normalizeHandle,
-  bannedError, claimIdToken, isBanned, providerConfig, refreshSession, sessionFromRequest, verifyIdToken, verifyPassword, type DeviceInfo, type Tokens, type User,
+  banHash, bannedError, claimIdToken, isBanned, providerConfig, refreshSession, sessionFromRequest, verifyIdToken, verifyPassword, type DeviceInfo, type Tokens, type User,
 } from "./auth";
 
 export const AVATARS = ["anchor", "eagle", "star", "bear", "lion", "sun", "wings", "tank", "ship", "plane"] as const;
@@ -78,46 +78,75 @@ export function registerAccountRoutes(app: FastifyInstance) {
    * play; it only works for accounts with a ban in force (everyone else uses DELETE /me); it never creates or links an
    * account; it is rate-limited like sign-in; and the log line names only the kind of sign-in.
    */
-  app.post("/auth/delete-suspended", { config: { rateLimit: authLimit() }, schema: body(["provider"], {
+  const proofSchema = body(["provider"], {
     provider: { type: "string", enum: ["apple", "google", "email"] }, idToken: { type: "string", maxLength: 8192 }, nonce: { type: "string", maxLength: 200 },
-    email: { type: "string", maxLength: 254 }, code: { type: "string", maxLength: 10 } }) },
-    async (req: FastifyRequest<{ Body: { provider: "apple" | "google" | "email"; idToken?: string; nonce?: string; email?: string; code?: string } }>) => {
-      const b = req.body;
-      let subject: string;
-      if (b.provider === "email") {
-        const email = (b.email ?? "").trim().toLowerCase();
-        if (!EMAIL_RE.test(email) || !b.code) throw new AuthError(400, "Enter your email and the code we sent");
-        if (!(await consumeEmailCode(email, b.code))) throw new AuthError(401, "That code is wrong or has expired. Ask for a new one.");
-        subject = email;
-      } else {
-        // The nonce is required here (it is optional for sign-in), so a token can't be reused outside the app's own request.
-        if (!b.idToken || !b.nonce) throw new AuthError(400, "Sign in again to confirm");
-        const id = await verifyIdToken(b.provider, b.idToken, b.nonce);
-        // Each token works once here: a copy of an earlier request can't be replayed while the token is still valid.
-        if (!(await claimIdToken(b.idToken, id.expiresAt))) throw new AuthError(401, "That confirmation was already used. Confirm again.", { code: "replayed" });
-        subject = id.subject;
-      }
-      // An emailed code also proves the account's own (verified) address, as it does at sign-in.
-      const userId: string | undefined = (await pool.query(
-        `select user_id from identities where provider = $1 and subject = $2
-         union select id from users where $1 = 'email' and email = $2 limit 1`, [b.provider, subject])).rows[0]?.user_id;
-      if (!userId) throw new AuthError(404, "There is no account for that sign-in, so there is nothing to delete.", { code: "not_found" });
+    email: { type: "string", maxLength: 254 }, code: { type: "string", maxLength: 10 } });
+  type Proof = { provider: "apple" | "google" | "email"; idToken?: string; nonce?: string; email?: string; code?: string };
+
+  /** Checks the proof (each ID token once; an emailed code once) and returns the identity it proves. */
+  async function proven(b: Proof): Promise<{ provider: string; subject: string }> {
+    if (b.provider === "email") {
+      const email = (b.email ?? "").trim().toLowerCase();
+      if (!EMAIL_RE.test(email) || !b.code) throw new AuthError(400, "Enter your email and the code we sent");
+      if (!(await consumeEmailCode(email, b.code))) throw new AuthError(401, "That code is wrong or has expired. Ask for a new one.");
+      return { provider: "email", subject: email };
+    }
+    // The nonce is required here (it is optional for sign-in), so a token can't be reused outside the app's own request.
+    if (!b.idToken || !b.nonce) throw new AuthError(400, "Sign in again to confirm");
+    const id = await verifyIdToken(b.provider, b.idToken, b.nonce);
+    // Each token works once here: a copy of an earlier request can't be replayed while the token is still valid.
+    if (!(await claimIdToken(b.idToken, id.expiresAt))) throw new AuthError(401, "That confirmation was already used. Confirm again.", { code: "replayed" });
+    return { provider: b.provider, subject: id.subject };
+  }
+  /** The account behind a proven identity (an emailed code also proves the account's own verified address). */
+  const accountOf = async (p: { provider: string; subject: string }): Promise<string | undefined> => (await pool.query(
+    `select user_id from identities where provider = $1 and subject = $2
+     union select id from users where $1 = 'email' and email = $2 limit 1`, [p.provider, p.subject])).rows[0]?.user_id;
+  /**
+   * True if an account behind this identity was deleted while it had a ban on record: the ban outlives the account with
+   * user_id cleared and only the hashed identity left. Asked only after the identity is proven, so it tells the holder
+   * of that identity about their own account and nothing about anyone else's.
+   */
+  const deletedWhileBanned = async (p: { provider: string; subject: string }) => !!(await pool.query(
+    "select 1 from ban_identities i join bans b on b.id = i.ban_id where b.user_id is null and i.provider = $1 and i.subject_hash = $2 limit 1",
+    [p.provider, banHash(p.provider, p.subject)])).rowCount;
+  const gone = async (p: { provider: string; subject: string }) => (await deletedWhileBanned(p))
+    ? new AuthError(404, "This account has already been deleted.", { code: "already_deleted" })
+    : new AuthError(404, "There is no account for that sign-in, so there is nothing to delete.", { code: "not_found" });
+
+  app.post("/auth/delete-suspended", { config: { rateLimit: authLimit() }, schema: proofSchema },
+    async (req: FastifyRequest<{ Body: Proof }>) => {
+      const who = await proven(req.body);
+      const userId = await accountOf(who);
+      if (!userId) throw await gone(who);
       // One deletion per account at a time: a second request while one runs is told so, and finds nothing once it's done.
       const lock = await pool.connect();
       try {
         const { rows: [l] } = await lock.query("select pg_try_advisory_lock($1, hashtext($2)) as ok", [LOCK.deletion, userId]);
         if (!l.ok) throw new AuthError(409, "A deletion for this account is already in progress.", { code: "in_progress" });
         try {
-          if (!(await pool.query("select 1 from users where id = $1", [userId])).rowCount)
-            throw new AuthError(404, "There is no account for that sign-in, so there is nothing to delete.", { code: "not_found" });
+          if (!(await pool.query("select 1 from users where id = $1", [userId])).rowCount) throw await gone(who);
           if (!(await isBanned(userId))) throw new AuthError(409, "This account isn't suspended. Sign in and use Account > Delete account.", { code: "not_suspended" });
           await revokeAppleTokens(userId); // never throws; what it can't revoke is queued by deleteAccount
           // One transaction: on any failure nothing is deleted and the ban stays; the player can simply try again.
-          if (!(await deleteAccount(userId))) throw new AuthError(404, "There is no account for that sign-in, so there is nothing to delete.", { code: "not_found" });
+          if (!(await deleteAccount(userId))) throw await gone(who);
         } finally { await lock.query("select pg_advisory_unlock($1, hashtext($2))", [LOCK.deletion, userId]); }
       } finally { lock.release(); }
-      console.log(`moderation: a suspended account was deleted at the player's request (sign-in: ${b.provider})`);
+      console.log(`moderation: a suspended account was deleted at the player's request (sign-in: ${req.body.provider})`);
       return { ok: true, deleted: true };
+    });
+
+  /**
+   * Whether a suspended player's deletion went through, for when the answer to delete-suspended was lost. Read-only: it
+   * needs the same fresh proof, changes nothing and issues nothing. `deleted` (the account is gone and its ban remains),
+   * `exists` (the account is still there; `suspended` says whether it is suspended) or `none` (no record of it).
+   */
+  app.post("/auth/delete-suspended/status", { config: { rateLimit: authLimit() }, schema: proofSchema },
+    async (req: FastifyRequest<{ Body: Proof }>) => {
+      const who = await proven(req.body);
+      const userId = await accountOf(who);
+      if (userId) return { status: "exists", suspended: await isBanned(userId) };
+      return { status: (await deletedWhileBanned(who)) ? "deleted" : "none" };
     });
 
   /** Legacy: accounts created with a password before Apple/Google/email-code sign-in. No new password accounts. */

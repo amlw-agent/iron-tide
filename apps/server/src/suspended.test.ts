@@ -91,7 +91,7 @@ describe("delete-suspended", () => {
     expect(statuses[0]).toBe(200);
     expect([404, 409]).toContain(statuses[1]);
     const loser = a.status === 200 ? b : a;
-    expect(["in_progress", "not_found"]).toContain(loser.body.code);
+    expect(["in_progress", "not_found", "already_deleted"]).toContain(loser.body.code);
     expect(await exists(id)).toBe(false);
     expect(revokes).toEqual(["synthetic-refresh"]); // revoked once
     const ban = (await pool.query("select user_id, handle, note from bans where reason_category = 'harassment' order by id desc limit 1")).rows[0];
@@ -124,6 +124,33 @@ describe("delete-suspended", () => {
       await pool.query("drop trigger if exists it_test_fail on users");
       await pool.query("drop function if exists it_test_fail()");
     }
+  });
+  it("after a deletion that committed but whose answer was lost, the status check (and a retry) says it was deleted", async () => {
+    const id = await suspended("s-lost");
+    const sent = await token("s-lost", "d");
+    // the server processes and commits; the client never sees this answer (dropped by the network)
+    void (await del(sent));
+    expect(await exists(id)).toBe(false);
+    // the old proof is refused: it was used once already
+    expect((await call("POST", "/auth/delete-suspended/status", undefined, { provider: "apple", idToken: sent, nonce: "d" })).body).toMatchObject({ code: "replayed" });
+    // Check status with a fresh proof: deleted
+    const st = await call("POST", "/auth/delete-suspended/status", undefined, { provider: "apple", idToken: await token("s-lost", "d"), nonce: "d" });
+    expect(st).toEqual({ status: 200, body: { status: "deleted" } });
+    // a retry of the deletion itself with a fresh proof says so too, rather than "nothing to delete"
+    expect(await del(await token("s-lost", "d"))).toMatchObject({ status: 404, body: { code: "already_deleted", error: "This account has already been deleted." } });
+  });
+  it("the status check is read-only, issues nothing and tells only the holder of the proof", async () => {
+    const id = await suspended("s-status");
+    const before = await tokenCount();
+    const st = await call("POST", "/auth/delete-suspended/status", undefined, { provider: "apple", idToken: await token("s-status", "d"), nonce: "d" });
+    expect(st.body).toEqual({ status: "exists", suspended: true });
+    expect(await exists(id)).toBe(true);
+    expect(await tokenCount()).toEqual(before);
+    // no account and no ban for this identity
+    expect((await call("POST", "/auth/delete-suspended/status", undefined, { provider: "apple", idToken: await token("s-nobody", "d"), nonce: "d" })).body).toEqual({ status: "none" });
+    // without a valid proof it says nothing about anyone
+    expect((await call("POST", "/auth/delete-suspended/status", undefined, { provider: "apple", idToken: "not.a.jwt", nonce: "d" })).status).toBe(401);
+    expect((await call("POST", "/auth/delete-suspended/status", undefined, { provider: "apple" })).status).toBe(400);
   });
   it("logs nothing personal", async () => {
     const id = await suspended("s-logs");
