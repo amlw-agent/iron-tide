@@ -25,6 +25,8 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   /** Orders not yet accepted by the server, in order. Each keeps its request id, so sending one again is applied once. */
   const outbox = useRef<{ action?: Action; undo?: true; requestId: string }[]>([]);
   const stalled = useRef(false);
+  /** The newest game version the server announced while orders were in flight (those notes are not acted on then). */
+  const heard = useRef(-1);
   const [offline, setOffline] = useState(false);
   const [live, setLive] = useState(true);
   useEffect(() => watchStatus(setLive), []);
@@ -36,11 +38,12 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   useEffect(() => { void reload(); }, [reload]);
   // Live: the server pushes a note when the game changes. While the socket is down, poll every 15 s instead.
   useEffect(() => {
+    // While orders are in flight a note is remembered, not acted on: the outbox reloads once it is idle (see pump).
     const check = async (version?: number) => {
-      if (busy.current) return;
+      if (busy.current) { if (version !== undefined) heard.current = Math.max(heard.current, version); return; }
       try {
         const v = version ?? (await api<{ version: number }>("GET", `/games/${id}/version`)).version;
-        if (v !== known.current && !busy.current) await reload();
+        if (v !== known.current) { if (busy.current) heard.current = Math.max(heard.current, v); else await reload(); }
       } catch { /* offline: try again later */ }
     };
     const stop = watchGame(id, (v) => void check(v));
@@ -59,10 +62,17 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
           outbox.current.shift();
         } catch (e: any) {
           // an undo has no request id, so it is never sent twice: a lost one is dropped and the player undoes again
-          if (e instanceof NetworkError) { if (next.undo) outbox.current.shift(); stalled.current = true; setOffline(true); break; }
+          // (it may still have been applied, so the game is reloaded once the player taps Retry, before they undo again)
+          if (e instanceof NetworkError) { if (next.undo) { outbox.current.shift(); heard.current = Infinity; } stalled.current = true; setOffline(true); break; }
           outbox.current.shift();
           say(e.message); await reload();
         }
+      }
+      // Idle again: if the game changed after the last answer was made (another player's chat, a hide) or a lost undo
+      // leaves the game unknown, load it now. Orders queued meanwhile skip this: their own answers bring the game.
+      if (!outbox.current.length && !stalled.current && heard.current > known.current) {
+        try { const v = await api<GameView>("GET", `/games/${id}`); if (!outbox.current.length) { heard.current = -1; adopt(v); } }
+        catch { /* still unreachable: the next note, poll or Retry tries again */ }
       }
       busy.current = outbox.current.length; setPending(outbox.current.length);
     });
