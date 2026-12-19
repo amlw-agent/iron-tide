@@ -76,11 +76,11 @@ describe("foundations", () => {
     // the web app calls the API under /api on the same origin
     expect(await call("GET", "/api/health")).toEqual({ status: 200, body: { ok: true } });
   });
-  it("migration ids are unique and ascending, and every 0.3.0 candidate 2 migration (10 on) is additive", () => {
+  it("migration ids are unique and ascending, and every migration from 0.3.0 candidate 2 (10 on) is additive", () => {
     const ids = MIGRATIONS.map((m) => m.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect([...ids].sort((a, b) => a - b)).toEqual(ids);
-    expect(ids.slice(-4)).toEqual([10, 11, 12, 13]); // #185, #190, #186, #192 in merge order
+    expect(ids.slice(-5)).toEqual([10, 11, 12, 13, 14]); // #185, #190, #186, #192 in merge order, then Android push (14)
     for (const m of MIGRATIONS.filter((x) => x.id >= 10)) {
       // comments out; "alter column ... drop not null" (relaxing a constraint, old code still works) is the only drop
       const sql = m.sql.replace(/--[^\n]*/g, "").replace(/alter column \w+ drop not null/gi, "");
