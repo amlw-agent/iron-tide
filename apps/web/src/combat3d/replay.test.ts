@@ -66,5 +66,5 @@ describe("freshBattleScene (shared by web and iOS)", () => {
       expect(freshBattleScene(g, bots, new Map(), true)).toBeNull();
       expect(freshBattleScene(g, humans, new Map(), false)).toBeNull();
     }
-  });
+  }, 30_000); // 600 bot moves: about 5 s on a CI runner, over vitest's 5 s default
 });
