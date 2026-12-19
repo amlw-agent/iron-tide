@@ -62,6 +62,21 @@ enum TokenStore {
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(add as CFDictionary, nil)
     }
+
+    /// Set in UserDefaults on the first launch of this install. Deleting the app deletes UserDefaults but iOS can keep
+    /// the Keychain, so a launch without it is a fresh install (or a reinstall).
+    static let installMarker = "keychainInstallChecked"
+    /// R3 (candidate 2): on the first launch after an install, forget a sign-in the Keychain kept from before the app was
+    /// deleted, so reinstalling doesn't sign the player straight back in. An update of an install that has signed in
+    /// before (its UserDefaults survive, with "onlineUsed") keeps its sign-in. Returns true when it cleared.
+    @discardableResult
+    static func clearIfReinstalled(_ defaults: UserDefaults = .standard, clear: () -> Void = { set("access", nil); set("refresh", nil) }) -> Bool {
+        guard !defaults.bool(forKey: installMarker) else { return false }
+        defaults.set(true, forKey: installMarker)
+        if defaults.bool(forKey: "onlineUsed") { return false } // updated in place, not reinstalled
+        clear()
+        return true
+    }
 }
 
 /// A signed-in player, as `/me` returns it.
@@ -99,6 +114,8 @@ final class ServerClient {
     /// Called when the server no longer accepts this device's sign-in (signed out elsewhere, or the account was deleted).
     var onSignedOut: (() -> Void)?
     private var refreshing: Task<Bool, Never>?
+
+    init() { TokenStore.clearIfReinstalled() } // before anything reads the tokens
 
     var hasSession: Bool { TokenStore.get("refresh") != nil }
     var accessToken: String? { TokenStore.get("access") }

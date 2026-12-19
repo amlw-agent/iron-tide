@@ -106,6 +106,24 @@ final class OnlineTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(ServerGame.Seat.self, from: Data(#"{"power":"B","kind":"open"}"#.utf8)).blockedByYou)
     }
 
+    /// R3: a reinstall (no UserDefaults marker) clears the Keychain sign-in once; an update of a signed-in install doesn't.
+    func testAReinstallForgetsTheKeychainSignInOnce() throws {
+        let name = "irontide.tests.r3.\(UUID().uuidString)"
+        let d = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { d.removePersistentDomain(forName: name) }
+        var cleared = 0
+        XCTAssertTrue(TokenStore.clearIfReinstalled(d) { cleared += 1 })   // first launch after (re)install
+        XCTAssertFalse(TokenStore.clearIfReinstalled(d) { cleared += 1 })  // every later launch
+        XCTAssertEqual(cleared, 1)
+        let updated = "irontide.tests.r3u.\(UUID().uuidString)"
+        let u = try XCTUnwrap(UserDefaults(suiteName: updated))
+        defer { u.removePersistentDomain(forName: updated) }
+        u.set(true, forKey: "onlineUsed") // an earlier build of this install signed in: its defaults survived the update
+        XCTAssertFalse(TokenStore.clearIfReinstalled(u) { cleared += 1 })
+        XCTAssertEqual(cleared, 1)
+        XCTAssertTrue(u.bool(forKey: TokenStore.installMarker))
+    }
+
     func testServerTimesParse() {
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48.037Z"))
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48Z"))
