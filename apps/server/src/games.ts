@@ -281,7 +281,7 @@ export async function warnSoon(): Promise<number> {
 
 export function registerRoutes(app: FastifyInstance) {
   app.setErrorHandler((err: any, _req, reply) => {
-    if (err instanceof HttpError || err instanceof AuthError) return reply.code(err.status).send({ error: err.message });
+    if (err instanceof HttpError || err instanceof AuthError) return reply.code(err.status).send({ error: err.message, ...(err instanceof AuthError ? err.extra : undefined) });
     if (err instanceof EngineError) return reply.code(422).send({ error: err.message });
     if (err.validation) return reply.code(400).send({ error: "Invalid request" });
     app.log.error(err);

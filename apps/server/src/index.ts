@@ -9,6 +9,7 @@ import { registerSafetyRoutes, retryReportNotifications } from "./safety";
 import { retryAppleRevocations } from "./apple";
 import { safeError } from "./background";
 import { logPath } from "./logpath";
+import { scheduledBanPurge } from "./moderation";
 import { registerLobbyRoutes } from "./lobby";
 import { registerAnalyticsRoutes } from "./analytics";
 import { registerPushRoutes } from "./push";
@@ -110,6 +111,8 @@ async function main() {
         // Retries with backoff: moderator emails about chat reports, Sign in with Apple revocations still owed.
         await retryReportNotifications().catch((e) => app.log.error(`report notify retry failed: ${safeError(e)}`));
         await retryAppleRevocations().catch((e) => app.log.error(`apple revoke retry failed: ${safeError(e)}`));
+        // Off unless BAN_RETENTION_PURGE=1 (not set anywhere): deletes bans that ended long ago.
+        await scheduledBanPurge().catch((e) => app.log.error(`ban purge failed: ${safeError(e)}`));
       });
     }
     catch (e) { app.log.error(e); }
