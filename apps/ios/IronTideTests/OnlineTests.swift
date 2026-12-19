@@ -58,6 +58,28 @@ final class OnlineTests: XCTestCase {
         XCTAssertEqual(AccountView.appealText("Ann Smith"), "I think this name was refused by mistake: Ann Smith\n\nWhy it's fine (for example, it's my real name):\n")
     }
 
+    /// R4 (iOS twin of #193): a live note heard while a move is in flight is remembered and the game reloads once the
+    /// queue is idle: after the answer, or after Retry when the send failed; never while more moves are queued.
+    func testANoteHeardWhileAMoveIsInFlightReloadsOnceIdle() {
+        // what is remembered: the newest version; a note without a version (a block on another device) always reloads
+        XCTAssertEqual(OnlineService.heard(nil, version: 7), 7)
+        XCTAssertEqual(OnlineService.heard(9, version: 7), 9)
+        XCTAssertEqual(OnlineService.heard(7, version: -1), Int.max)
+        XCTAssertEqual(OnlineService.heard(Int.max, version: 12), Int.max)
+        // nothing heard: no reload
+        XCTAssertFalse(OnlineService.shouldCatchUp(heard: nil, version: 6, inFlight: false, failed: false, queued: 0))
+        // a hide (v7) heard while the move (answered as v6) was in flight: reload once idle
+        XCTAssertFalse(OnlineService.shouldCatchUp(heard: 7, version: 6, inFlight: true, failed: false, queued: 1))
+        XCTAssertTrue(OnlineService.shouldCatchUp(heard: 7, version: 6, inFlight: false, failed: false, queued: 0))
+        // the answer already included it (v7 or later): nothing to do
+        XCTAssertFalse(OnlineService.shouldCatchUp(heard: 7, version: 7, inFlight: false, failed: false, queued: 0))
+        // more moves queued: their answers bring the game, so wait
+        XCTAssertFalse(OnlineService.shouldCatchUp(heard: 7, version: 6, inFlight: false, failed: false, queued: 2))
+        // stalled offline: wait for Retry; once Retry's answer is in and the queue is empty, reload
+        XCTAssertFalse(OnlineService.shouldCatchUp(heard: Int.max, version: 6, inFlight: false, failed: true, queued: 1))
+        XCTAssertTrue(OnlineService.shouldCatchUp(heard: Int.max, version: 8, inFlight: false, failed: false, queued: 0))
+    }
+
     func testServerTimesParse() {
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48.037Z"))
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48Z"))

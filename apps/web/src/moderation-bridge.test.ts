@@ -44,3 +44,40 @@ describe("a hidden message on iOS (bridge)", () => {
     expect(v.toast ?? null).toBeNull(); // nothing to tell the player
   });
 });
+
+describe("[0.3.0 candidate 2] a block notice on iOS (bridge) while moves are queued or stalled", () => {
+  const start: GameState = { ...newGame(7, { research: false }), chat: [msg, { id: 2, round: 1, from: "R", channel: "all", text: "from the Soviets", at: 2 }] };
+  const blocked = (s: GameState): GameState => ({ ...s, chat: (s.chat ?? []).filter((m) => m.from !== "B") }); // the server leaves B out (muteChat)
+  beforeEach(() => { send({ kind: "quit" }); });
+
+  it("R4's reload after the queue drains drops the blocked player's chat; unblock brings it back; the move is sent once", () => {
+    send({ kind: "serverView", view: viewOf(start, 1) });
+    let v = send({ kind: "buy", unit: "infantry" });
+    const queued = v.game.online.outbox[0];
+    // the move is answered (v2) without the block, which landed after the server built the answer
+    const after = apply(start, { type: "buy", unit: "infantry", n: 1 });
+    v = send({ kind: "serverView", view: viewOf(after, 2), ack: queued.seq });
+    expect(v.game.online.outbox).toEqual([]);
+    expect(texts(v)).toEqual(["zebra original", "from the Soviets"]);
+    // OnlineService.sync then reloads (heardInFlight = Int.max from the version-less note): ack 0, the blocked view
+    v = send({ kind: "serverView", view: viewOf(blocked(after), 2), ack: 0 });
+    expect(texts(v)).toEqual(["from the Soviets"]);
+    expect(v.game.online.outbox).toEqual([]); // nothing re-queued: the move went once
+    v = send({ kind: "serverView", view: viewOf(after, 2), ack: 0 }); // unblock: reloaded again
+    expect(texts(v)).toEqual(["zebra original", "from the Soviets"]);
+  });
+
+  it("stalled offline: the unsent move is kept through a reload; Retry's answer then shows the block", () => {
+    send({ kind: "serverView", view: viewOf(start, 1) });
+    let v = send({ kind: "buy", unit: "infantry" });
+    const queued = v.game.online.outbox[0];
+    send({ kind: "serverOffline" });
+    // a reload while stalled (ack 0): the queued move stays queued and on screen (#186: iOS keeps its own moves shown)
+    v = send({ kind: "serverView", view: viewOf(blocked(start), 1), ack: 0 });
+    expect(v.game.online.outbox).toEqual([queued]);
+    // Retry: the same request id; the server applies it once and answers with the blocked view
+    v = send({ kind: "serverView", view: viewOf(blocked(apply(start, { type: "buy", unit: "infantry", n: 1 })), 2), ack: queued.seq });
+    expect(v.game.online.outbox).toEqual([]);
+    expect(texts(v)).toEqual(["from the Soviets"]);
+  });
+});

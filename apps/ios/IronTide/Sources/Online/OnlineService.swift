@@ -131,6 +131,9 @@ final class OnlineService: NSObject {
     @ObservationIgnored private var current: String?
     @ObservationIgnored private var currentVersion = -1
     @ObservationIgnored private var inFlight: Int?
+    /// The newest game version the server announced while a move was in flight (Int.max: a note without a version, such
+    /// as a block made on another device). Those notes aren't acted on then; the game is reloaded once the queue is idle.
+    @ObservationIgnored private(set) var heardInFlight: Int?
     @ObservationIgnored private var afterSignIn: (() -> Void)?
     @ObservationIgnored private var poller: Task<Void, Never>?
     @ObservationIgnored private var deviceToken: String?
@@ -545,11 +548,22 @@ final class OnlineService: NSObject {
         if reveal { store?.atHome = false }
     }
 
-    /// The live connection says a game changed.
+    /// The live connection says a game changed. While a move is in flight the note is remembered, not acted on (the
+    /// move's answer would race the reload); `sync` reloads once the queue is idle (web: remote.ts `heard`, #193).
     private func gameChanged(_ id: String, version: Int) {
         refresh()
-        guard id == current, version != currentVersion, inFlight == nil else { return }
+        guard id == current, version != currentVersion else { return }
+        if inFlight != nil { heardInFlight = Self.heard(heardInFlight, version: version); return }
         reload(id)
+    }
+
+    /// What to remember of a note heard in flight: the newest version, or Int.max for a note without one (-1).
+    nonisolated static func heard(_ before: Int?, version: Int) -> Int { max(before ?? -1, version < 0 ? Int.max : version) }
+    /// Reload now? Only when something was heard in flight that the current view may not have, nothing is in flight or
+    /// stalled (a failed send waits for Retry), and no more moves are queued (their own answers bring the game).
+    nonisolated static func shouldCatchUp(heard: Int?, version: Int, inFlight: Bool, failed: Bool, queued: Int) -> Bool {
+        guard let heard, !inFlight, !failed, queued == 0 else { return false }
+        return heard > version
     }
 
     /// The online game on screen, if any.
@@ -559,6 +573,7 @@ final class OnlineService: NSObject {
     func closed() {
         if let id = current { live.unwatch(game: id) }
         current = nil
+        heardInFlight = nil
         lobby = nil
     }
 
@@ -568,6 +583,12 @@ final class OnlineService: NSObject {
     func sync(_ vm: OnlineVM?) {
         guard let vm, vm.gameId == current else { sending = false; return }
         sending = !vm.outbox.isEmpty
+        // R4: the queue is idle again (drained, or answered after Retry): load what was announced while it was busy.
+        if Self.shouldCatchUp(heard: heardInFlight, version: currentVersion, inFlight: inFlight != nil, failed: sendFailed, queued: vm.outbox.count) {
+            heardInFlight = nil
+            reload(vm.gameId)
+            return
+        }
         guard inFlight == nil, !sendFailed, let next = vm.outbox.first else { return }
         inFlight = next.seq
         Task {
