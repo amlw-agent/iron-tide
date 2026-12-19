@@ -11,6 +11,9 @@ struct PanelView: View {
     var showsReports = true
     /// Opens the war report sheet once the war is over.
     var onReport: (() -> Void)? = nil
+    /// Only the questions waiting for an answer (victory pending, attack plan, which transport, which landing to
+    /// shell): the folded Duo shows these alone over the map and keeps everything else in its strip.
+    var promptsOnly = false
     @State private var reportWar: FinishedWar?
 
     var body: some View {
@@ -19,6 +22,7 @@ struct PanelView: View {
                 if let pending = game.header.vpPending, !pending.isEmpty { pendingCard(pending) }
                 if let plan = game.panel.plan { planCard(plan) }
                 if let ask = game.panel.boardAsk { boardAskCard(ask) }
+                if promptsOnly { if game.hasCombatChoices { Card { combatChoices } } } else
                 if showsLocation, prefersLocationFirst, let loc = game.panel.location { locationCard(loc); phaseCard }
                 else { phaseCard; if showsLocation, let loc = game.panel.location { locationCard(loc) } }
             }
@@ -176,19 +180,7 @@ struct PanelView: View {
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
                 }.buttonStyle(.brass)
             }
-            ForEach(game.panel.bombard ?? []) { c in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(c.ship) can shell only one landing. Choose which, before any battle is fought:").font(.caption).foregroundStyle(Theme.dim)
-                    HStack { ForEach(c.options) { o in Button(o.name) { store.send(["kind": "bombardTarget", "shipId": c.shipId, "loc": o.loc]) }.buttonStyle(.brass(on: c.pick == o.loc)) } }
-                }
-            }
-            ForEach(game.panel.raidLog ?? []) { r in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Bombing raid on \(r.name)").font(.caption.bold())
-                    Text(r.text).font(.caption).foregroundStyle(r.lost ? Theme.bad : Theme.dim)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            ForEach(game.panel.raids ?? []) { r in Button("Bombing raid on the facility at \(r.name)") { store.send(["kind": "raid", "unitId": r.unitId]) }.buttonStyle(.brass) }
+            combatChoices
             Button { store.send(["kind": "endPhase"]) } label: { Text(battles.isEmpty ? "Continue" : "Resolve battles first").frame(maxWidth: .infinity) }
                 .buttonStyle(.brassProminent).disabled(!battles.isEmpty).advanceBusy(store.advancing)
         }
@@ -293,6 +285,23 @@ VStack(alignment: .leading, spacing: 6) {
             }
             }
         }
+    }
+
+    /// Shelling targets to pick, bombing raids to launch and their results: shared by the panel and the folded cover.
+    @ViewBuilder private var combatChoices: some View {
+            ForEach(game.panel.bombard ?? []) { c in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(c.ship) can shell only one landing. Choose which, before any battle is fought:").font(.caption).foregroundStyle(Theme.dim)
+                    HStack { ForEach(c.options) { o in Button(o.name) { store.send(["kind": "bombardTarget", "shipId": c.shipId, "loc": o.loc]) }.buttonStyle(.brass(on: c.pick == o.loc)) } }
+                }
+            }
+            ForEach(game.panel.raidLog ?? []) { r in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Bombing raid on \(r.name)").font(.caption.bold())
+                    Text(r.text).font(.caption).foregroundStyle(r.lost ? Theme.bad : Theme.dim)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(game.panel.raids ?? []) { r in Button("Bombing raid on the facility at \(r.name)") { store.send(["kind": "raid", "unitId": r.unitId]) }.buttonStyle(.brass) }
     }
 
     private var moves: some View {

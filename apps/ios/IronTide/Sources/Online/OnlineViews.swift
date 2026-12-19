@@ -360,7 +360,7 @@ struct OnlineBanner: View {
         return "\(who) · 0:\(String(format: "%02d", s)) left"
     }
 
-    private var text: String {
+    var text: String {
         if online.status == "finished" { return "Online game finished." }
         if compact {
             if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent")" + (deadline.map { " · until \($0)" } ?? "") }
