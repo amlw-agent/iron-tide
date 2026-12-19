@@ -1,9 +1,10 @@
 // The suspended-account screen: its flow, its copy and the confirmation dialog's keyboard and ARIA behaviour.
 // Rendered to static markup (no browser needed); the focus rules are tested through dialogKey, which the dialog uses.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ConfirmDialog, Explain, SuspendedScreen } from "./Suspended";
-import { COPY, confirmed, dialogKey, failure, next } from "./suspendedFlow";
+import { COPY, attemptDelete, checkStatus, confirmed, dialogKey, failure, next } from "./suspendedFlow";
+import { api, ApiError } from "./api";
 
 const provers = {};
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -29,13 +30,15 @@ describe("the flow", () => {
     expect(confirmed("DELET")).toBe(false);
   });
   it("has clear copy and a safe retry for each failure", () => {
-    expect(failure(0)).toMatchObject({ retry: true, message: expect.stringContaining("Can't reach") });
+    expect(failure(-1)).toMatchObject({ retry: true, message: expect.stringContaining("nothing was sent") }); // offline before sending
     expect(failure(404)).toMatchObject({ retry: false, message: expect.stringContaining("no account") });
     expect(failure(409, "in_progress")).toMatchObject({ retry: true });
     expect(failure(409, "not_suspended")).toMatchObject({ retry: false, message: expect.stringContaining("Account > Delete account") });
     expect(failure(429)).toMatchObject({ retry: true, message: expect.stringContaining("Too many attempts") });
     expect(failure(401, "replayed")).toMatchObject({ retry: true });
-    expect(failure(500)).toMatchObject({ retry: true, message: expect.stringContaining("nothing was deleted") });
+    // a lost answer or a 5xx may come after the commit: never "nothing was deleted"
+    expect(failure(500)).toMatchObject({ retry: false, message: COPY.unknownTitle });
+    expect(failure(0).message).not.toMatch(/nothing was deleted/);
     expect(failure(503).message).toBe(failure(500).message);
   });
 });
@@ -91,4 +94,83 @@ describe("focus inside the dialog", () => {
   it("Tab in the middle moves normally", () => expect(dialogKey("Tab", false, 0, 3)).toEqual({}));
   it("focus outside the dialog is pulled back in", () => expect(dialogKey("Tab", false, -1, 3)).toEqual({ focus: 0 }));
   it("other keys do nothing", () => expect(dialogKey("Enter", false, 0, 3)).toEqual({}));
+});
+
+/**
+ * A controllable transport standing in for the server: it applies and "commits" a deletion, then can drop the answer
+ * (a network error) or replace it with a 5xx. It also refuses a reused ID token, like the server.
+ */
+function server(lose: "network" | "502" | null) {
+  const st = { exists: true, deletedWhileBanned: false, used: new Set<string>(), calls: [] as string[] };
+  const post = async (path: string, body: Record<string, string>) => {
+    st.calls.push(path);
+    if (body.idToken) { if (st.used.has(body.idToken)) throw new ApiError(401, "used", { code: "replayed" }); st.used.add(body.idToken); }
+    if (path === "/auth/delete-suspended/status") return { status: st.exists ? "exists" : st.deletedWhileBanned ? "deleted" : "none" };
+    if (!st.exists) throw new ApiError(404, "gone", { code: st.deletedWhileBanned ? "already_deleted" : "not_found" });
+    st.exists = false; st.deletedWhileBanned = true; // committed
+    if (lose === "network") throw new ApiError(0, "Can't reach the Iron Tide server.");
+    if (lose === "502") throw new ApiError(502, "Bad gateway");
+    return { ok: true, deleted: true };
+  };
+  return { st, post };
+}
+const proof = (n: number) => ({ provider: "apple", idToken: `synthetic-${n}`, nonce: `n${n}` });
+
+describe("an answer lost after the deletion committed", () => {
+  for (const lose of ["network", "502"] as const) {
+    it(`(${lose}) says the outcome is unknown, and Check status with a fresh proof finds it deleted`, async () => {
+      const { st, post } = server(lose);
+      const first = await attemptDelete(post, proof(1));
+      expect(first).toEqual({ kind: "unknown" }); // not "nothing was deleted"
+      expect(st.exists).toBe(false);
+      expect(next("working", "unknown")).toBe("unknown");
+      expect(next("unknown", "check")).toBe("status");
+      expect(next("unknown", "retry")).toBe("unknown"); // no blind retry
+      // reusing the old proof is refused, and that leaves the outcome unknown (never "not deleted")
+      expect(await checkStatus(post, proof(1))).toEqual({ kind: "unknown" });
+      expect(await checkStatus(post, proof(2))).toEqual({ kind: "deleted" });
+      // a deletion retried with a fresh proof also ends on "deleted" (already_deleted), not on an error
+      expect(await attemptDelete(post, proof(3))).toEqual({ kind: "deleted" });
+    });
+  }
+  it("Check status says not deleted when the account is still there, with a retry", async () => {
+    const { st, post } = server(null);
+    expect(await checkStatus(post, proof(1))).toEqual({ kind: "failed", failure: { message: COPY.notDeleted, retry: true } });
+    expect(st.calls).toEqual(["/auth/delete-suspended/status"]); // checking never deletes
+  });
+  it("only failures before sending, or refusals before the transaction, say nothing was deleted", async () => {
+    expect(await attemptDelete(async () => { throw new Error("never called"); }, proof(1), false))
+      .toEqual({ kind: "failed", failure: expect.objectContaining({ message: expect.stringContaining("nothing was sent") }) });
+    for (const [status, code] of [[401, "replayed"], [409, "in_progress"], [429, undefined]] as const) {
+      const o = await attemptDelete(async () => { throw new ApiError(status, "x", { code }); }, proof(1));
+      expect(o.kind).toBe("failed");
+    }
+    expect(await attemptDelete(async () => { throw new ApiError(503, "x"); }, proof(1))).toEqual({ kind: "unknown" });
+  });
+  it("the unknown screen offers Check status and never claims nothing was deleted", () => {
+    const html = text(renderToStaticMarkup(<SuspendedScreen method={{ kind: "apple" }} provers={provers} onBack={() => {}} initial="unknown" />));
+    expect(html).toContain(COPY.unknownTitle);
+    expect(html).toContain("Check status");
+    expect(html).not.toMatch(/nothing was deleted/);
+    const dialog = text(renderToStaticMarkup(<ConfirmDialog method={{ kind: "apple" }} provers={provers} purpose="status" busy={false} onCancel={() => {}} onProof={() => {}} />));
+    expect(dialog).toContain(COPY.statusTitle);
+    expect(dialog).not.toContain("Type DELETE"); // checking needs the proof, not the confirmation word
+  });
+});
+
+describe("through the real api client", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const viaApi = (path: string, body: Record<string, string>) => api("POST", path, body);
+  it("a dropped connection after sending becomes 'unknown'", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    expect(await attemptDelete(viaApi, proof(1))).toEqual({ kind: "unknown" });
+  });
+  it("a 5xx becomes 'unknown'; a 404 already_deleted becomes 'deleted'", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Server error" }), { status: 500 })));
+    expect(await attemptDelete(viaApi, proof(1))).toEqual({ kind: "unknown" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "gone", code: "already_deleted" }), { status: 404 })));
+    expect(await attemptDelete(viaApi, proof(2))).toEqual({ kind: "deleted" });
+  });
 });

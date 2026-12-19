@@ -41,6 +41,12 @@ export const COPY = {
   doneBody: "Your account and its data were deleted as described. The suspension still applies.",
   done: "Done",
   retry: "Try again",
+  checkStatus: "Check status",
+  unknownTitle: "We couldn't confirm whether your account was deleted",
+  unknownBody: "The request may have gone through before the connection dropped. Check status to find out; you'll confirm it's you again first.",
+  statusTitle: "Check whether your account was deleted",
+  statusBody: { apple: "Confirm it's you with Apple to check.", google: "Confirm it's you with Google to check.", email: "We'll email a code to confirm it's you, then check." },
+  notDeleted: "Your account was not deleted. You can try again.",
 } as const;
 
 export type Method = { kind: "apple" } | { kind: "google" } | { kind: "email"; email: string };
@@ -49,30 +55,73 @@ export type Method = { kind: "apple" } | { kind: "google" } | { kind: "email"; e
 export const CONFIRM_WORD = "DELETE";
 export const confirmed = (typed: string) => typed.trim() === CONFIRM_WORD;
 
-export type Step = "notice" | "explain" | "confirm" | "working" | "deleted" | "failed";
-export type Event = "delete" | "continue" | "cancel" | "submit" | "succeeded" | "failed" | "retry" | "back";
+export type Step = "notice" | "explain" | "confirm" | "working" | "deleted" | "failed" | "unknown" | "status";
+export type Event = "delete" | "continue" | "cancel" | "submit" | "succeeded" | "failed" | "unknown" | "check" | "retry" | "back";
 /** Where each step goes. Anything not listed keeps the step. */
 export function next(step: Step, ev: Event): Step {
   switch (step) {
     case "notice": return ev === "delete" ? "explain" : step;
     case "explain": return ev === "continue" ? "confirm" : ev === "cancel" ? "notice" : step;
     case "confirm": return ev === "submit" ? "working" : ev === "cancel" ? "explain" : step;
-    case "working": return ev === "succeeded" ? "deleted" : ev === "failed" ? "failed" : step;
+    case "working": return ev === "succeeded" ? "deleted" : ev === "failed" ? "failed" : ev === "unknown" ? "unknown" : step;
     case "failed": return ev === "retry" ? "confirm" : ev === "cancel" ? "notice" : step;
+    // the outcome is unknown: the only way on is to check (or leave); never retry blindly
+    case "unknown": return ev === "check" ? "status" : ev === "cancel" ? "notice" : step;
+    case "status": return ev === "submit" ? "working" : ev === "cancel" ? "unknown" : step;
     case "deleted": return step;
   }
 }
 
 export interface Failure { message: string; retry: boolean }
-/** What to tell the player for each way a deletion can fail, and whether trying again is safe (it always re-proves). */
+/**
+ * What to tell the player when a request is refused, and whether trying again is safe (it always re-proves). Only for
+ * answers the server gives BEFORE its deletion transaction (400, 401, 404, 409, 429) and for a request that was never
+ * sent: those may say nothing was deleted. A lost answer or a 5xx can come after the deletion committed, so they are
+ * outcomes, not failures (see attemptDelete).
+ */
 export function failure(status: number, code?: string): Failure {
-  if (status === 0) return { message: "Can't reach the Iron Tide server, so nothing was deleted. Check your connection and try again.", retry: true };
-  if (status === 404) return { message: "There's no account for that sign-in, so nothing was deleted. It may have been deleted already.", retry: false };
-  if (status === 409 && code === "in_progress") return { message: "A deletion for this account is already under way. Wait a moment, then try again.", retry: true };
+  if (status === -1) return { message: "You're offline, so nothing was sent and nothing was deleted. Check your connection and try again.", retry: true };
+  if (status === 404) return { message: "There's no account for that sign-in, so there's nothing to delete.", retry: false };
+  if (status === 409 && code === "in_progress") return { message: "A deletion for this account is already under way. Wait a moment, then check again.", retry: true };
   if (status === 409) return { message: "This account isn't suspended. Sign in and use Account > Delete account instead.", retry: false };
-  if (status === 429) return { message: "Too many attempts. Wait a minute, then try again.", retry: true };
+  if (status === 429) return { message: "Too many attempts, so nothing was sent. Wait a minute, then try again.", retry: true };
   if (status === 401 || status === 400) return { message: "We couldn't confirm it was you, so nothing was deleted. Try again.", retry: true };
-  return { message: "Something went wrong on our side, and nothing was deleted. Try again in a moment.", retry: true };
+  return { message: COPY.unknownTitle, retry: false };
+}
+
+export type Outcome = { kind: "deleted" } | { kind: "failed"; failure: Failure } | { kind: "unknown" };
+type Post = (path: string, body: Record<string, string>) => Promise<unknown>;
+const statusOf = (e: unknown) => (e && typeof e === "object" && "status" in e ? Number((e as any).status) : 0);
+const codeOf = (e: unknown) => (e && typeof e === "object" && "data" in e ? (e as any).data?.code : undefined);
+
+/**
+ * Send the deletion and say what is known about the result. A dropped connection after sending (status 0) or a 5xx can
+ * happen after the server committed, so both are "unknown", never "nothing was deleted". "Already deleted" counts as
+ * deleted. Offline before sending (`online` false) never sends at all.
+ */
+export async function attemptDelete(post: Post, body: Record<string, string>, online = true): Promise<Outcome> {
+  if (!online) return { kind: "failed", failure: failure(-1) };
+  try { await post("/auth/delete-suspended", body); return { kind: "deleted" }; }
+  catch (e) {
+    const status = statusOf(e), code = codeOf(e);
+    if (status === 0 || status >= 500) return { kind: "unknown" };
+    if (status === 404 && code === "already_deleted") return { kind: "deleted" };
+    return { kind: "failed", failure: failure(status, code) };
+  }
+}
+
+/** Check status (read-only, with a fresh proof): deleted, still there (not deleted), or still unknown. */
+export async function checkStatus(post: Post, body: Record<string, string>, online = true): Promise<Outcome> {
+  if (!online) return { kind: "unknown" };
+  try {
+    const r = (await post("/auth/delete-suspended/status", body)) as { status?: string };
+    if (r?.status === "deleted") return { kind: "deleted" };
+    if (r?.status === "exists") return { kind: "failed", failure: { message: COPY.notDeleted, retry: true } };
+    return { kind: "failed", failure: failure(404) };
+  } catch {
+    // whatever went wrong with the check (connection, rate limit, the proof), the deletion's outcome is still unknown
+    return { kind: "unknown" };
+  }
 }
 
 /** Keyboard handling inside the confirmation dialog: Escape cancels, Tab and Shift+Tab stay inside it. */
