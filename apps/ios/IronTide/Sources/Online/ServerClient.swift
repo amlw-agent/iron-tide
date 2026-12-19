@@ -26,6 +26,10 @@ enum ServerConfig {
 struct ServerError: LocalizedError, Sendable {
     let status: Int
     let message: String
+    /// The server refused sign-in because the account is suspended (`suspended: true`).
+    var suspended = false
+    /// The server's error code, when it sends one (`not_found`, `not_suspended`, `in_progress`, `replayed`).
+    var code: String? = nil
     var errorDescription: String? { message }
 }
 
@@ -110,8 +114,9 @@ final class ServerClient {
             if await refresh() { return try await send(method, path, body: body, retry: false) }
         }
         guard (200..<300).contains(status) else {
-            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw ServerError(status: status, message: msg ?? "The server couldn't do that (\(status)).")
+            let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            throw ServerError(status: status, message: (obj?["error"] as? String) ?? "The server couldn't do that (\(status)).",
+                              suspended: (obj?["suspended"] as? Bool) == true, code: obj?["code"] as? String)
         }
         return data
     }
