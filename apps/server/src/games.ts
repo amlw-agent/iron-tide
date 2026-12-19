@@ -6,6 +6,7 @@ import { pool } from "./db";
 import { AuthError, userFromRequest, type User } from "./auth";
 import { recordOnlineWar } from "./accounts";
 import { blockedBy } from "./safety";
+import { pushUser } from "./push";
 import { analyticsAction, analyticsBotTurn, analyticsFinish, analyticsStart, analyticsUndo } from "./analytics";
 import { mailer } from "./mailer";
 
@@ -69,8 +70,10 @@ function view(g: GameRow, seats: SeatRow[], me: User, blocked: Set<string> = new
 async function notifyTurn(g: GameRow, seats: SeatRow[]) {
   if (!g.state || g.state.winner) return;
   const seat = seats.find((s) => s.power === g.state!.active);
-  if (!seat || seat.kind !== "human" || !seat.email || seat.notify === false) return;
+  if (!seat || seat.kind !== "human" || !seat.user_id) return;
   const f = RULES.factions[g.state.active];
+  await pushUser(seat.user_id, { kind: "turn", game: g.id, title: "Your turn", body: `${f.name}, round ${g.state.round} in "${g.name}"` }).catch(() => {});
+  if (!seat.email || seat.notify === false) return;
   await mailer.send({
     to: seat.email,
     subject: `Your turn as ${f.name} in "${g.name}"`,
@@ -78,8 +81,12 @@ async function notifyTurn(g: GameRow, seats: SeatRow[]) {
   }).catch((e) => console.error("mail failed", e));
 }
 async function notifyFinished(g: GameRow, seats: SeatRow[]) {
+  const told = new Set<string>();
   for (const s of seats) {
-    if (s.kind !== "human" || !s.email || s.notify === false) continue;
+    if (s.kind !== "human" || !s.user_id || told.has(s.user_id)) continue;
+    told.add(s.user_id);
+    await pushUser(s.user_id, { kind: "finished", game: g.id, title: "The war is over", body: `"${g.name}": ${g.state!.winner} win` }).catch(() => {});
+    if (!s.email || s.notify === false) continue;
     await mailer.send({ to: s.email, subject: `"${g.name}" is over: ${g.state!.winner} win`, text: `${g.state!.winReason ?? ""}\n\nSee the final map: ${APP_URL()}/?game=${g.id}` }).catch(() => {});
   }
 }
@@ -209,7 +216,7 @@ export function registerRoutes(app: FastifyInstance) {
   app.get("/games", async (req) => {
     const u = await need(req);
     const { rows } = await pool.query(
-      `select g.id, g.name, g.status, g.version, g.turn_deadline, g.winner, g.config, g.state->>'active' as active, g.state->>'round' as round,
+      `select g.id, g.name, g.status, g.version, g.turn_deadline, g.updated_at, g.winner, g.config, g.state->>'active' as active, g.state->>'round' as round,
               array_agg(s.power) filter (where s.user_id = $1) as mine
          from games g join seats s on s.game_id = g.id
         where g.id in (select game_id from seats where user_id = $1) group by g.id order by g.updated_at desc`, [u.id]);

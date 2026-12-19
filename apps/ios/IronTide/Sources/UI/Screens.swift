@@ -188,8 +188,8 @@ struct SettingsView: View {
                 }
                 Section {
                     if game.online != nil {
-                        Button("Leave match") { done(); store.online.closed(); store.send(["kind": "quit"]) }
-                        Text("The match stays in Game Center. Open it again from My online games.").font(.caption).foregroundStyle(Theme.dim)
+                        Button("Close game") { done(); store.online.closed(); store.send(["kind": "quit"]) }
+                        Text("The game carries on on the server. Open it again from the home screen, here or on any device you sign in on.").font(.caption).foregroundStyle(Theme.dim)
                     } else {
                         Button("New game…", role: .destructive) { confirming = true }
                     }

@@ -1,138 +1,123 @@
-// Drives the iOS bridge (the same code the app runs in JavaScriptCore) through an online Game Center match.
+// Drives the iOS bridge (the same code the app runs in JavaScriptCore) through an online game on our server: the app
+// hands it the server's view of the game, the bridge plays moves locally where no dice are needed, queues every move for
+// the app to send, and takes the server's state when the queue is empty.
 import { describe, expect, it } from "vitest";
-import { buildGroups, decodeMatch, encodeMatch, newMatch } from "@game/engine";
+import { apply, botDefenderDive, newGame, POWERS, type GameState, type PowerId } from "@game/engine";
+import { beforeEach } from "vitest";
+import { stateDigest } from "@game/scenarios";
 import { dispatch } from "../../ios/bridge/bridge";
 
 const send = (e: object) => JSON.parse(dispatch(JSON.stringify(e)));
-const names = ["Host", "Guest"];
-const envFor = () => newMatch({ seed: 7, toggles: {}, turnHours: 24, groups: buildGroups(2, 0) }, Date.now()); // host: Allies, guest: Axis
+const seats = (mine: PowerId[]) => POWERS.map((p) => ({ power: p, kind: "human", userName: mine.includes(p) ? "Me" : "Rival", handle: mine.includes(p) ? "me_1" : "rival_2", userId: mine.includes(p) ? "u-me" : "u-rival", cpuFill: false }));
+const viewOf = (state: GameState, mine: PowerId[], version = 1, extra: object = {}) => ({
+  id: "g-1", name: "Test war", status: "active", version, winner: null, deadline: new Date(Date.now() + 86_400_000).toISOString(),
+  mine, canUndo: false, config: { turnHours: 24, groups: [["J", "G"], ["B", "A", "R"]] }, seats: seats(mine), state, ...extra,
+});
+const next = () => { let r = send({ kind: "endPhase" }); if (r.game.panel.advanceAsk) r = send({ kind: "advanceConfirm" }); return r; };
 
-describe("online match through the bridge", () => {
-  it("creates a match: no single-player save, chat note, reminders, unjoined seats are bots", () => {
-    const v = send({ kind: "onlineNew", matchId: "m1", seed: 1942, toggles: {}, players: 2, hostGroup: 1, turnHours: 24 });
+describe("online game on the server, through the bridge", () => {
+  const start = newGame(7, { research: false });
+  beforeEach(() => { send({ kind: "quit" }); });
+
+  it("opens the server's game: my powers are mine, the rest are played elsewhere, nothing is saved locally", () => {
+    const v = send({ kind: "serverView", view: viewOf(start, ["J", "G"]) });
     expect(v.save).toBeUndefined();
     const o = v.game.online;
+    expect(o.gameId).toBe("g-1");
     expect(o.holdsTurn).toBe(true);
-    expect([...o.mine].sort()).toEqual(["G", "J"]);
-    expect(o.reminders.length).toBe(3);
-    expect(v.game.chat.note).toMatch(/end-of-turn messaging system/);
-    expect(v.game.controllers.B).toBe("bot");
-  });
-
-  /** Presses "next phase", and answers the confirmation an idle phase asks for. */
-  const next = () => { let r = send({ kind: "endPhase" }); if (r.game.panel.advanceAsk) r = send({ kind: "advanceConfirm" }); return r; };
-
-  it("passes the turn to the other player, then only watches, then the other device continues", () => {
-    const env = envFor();
-    // Guest's device (participant 1) holds the turn; Japan, an Axis power, moves first.
-    let v = send({ kind: "onlineLoad", matchId: "m2", data: encodeMatch(env), me: 1, joined: [true, true], holdsTurn: true, names });
     expect(v.game.header.active).toBe("J");
-    expect(v.game.header.human).toBe(true);
-    let guard = 0;
-    while (!v.game.online.handoff && guard++ < 40) v = next();
-    const h = v.game.online.handoff;
-    expect(h).toBeTruthy();
-    expect(h.over).toBe(false);
-    expect(h.to).toBe(0); // the next power (Britain) belongs to the host
-    expect(h.message).toMatch(/United Kingdom, round 1/);
-    expect(v.save).toBeUndefined();
-
-    // Game Center took the data: this device now only watches.
-    v = send({ kind: "onlineSent" });
-    expect(v.game.online.holdsTurn).toBe(false);
-    expect(v.game.online.waitingFor).toEqual({ player: "Host", power: "United Kingdom" });
-    const before = v.game.header.phase;
-    v = send({ kind: "endPhase" });
-    expect(v.game.header.phase).toBe(before);
-    v = send({ kind: "chatSend", text: "hello", channel: "all" });
-    expect(v.toast).toMatch(/when it's your turn/);
-
-    // The host's device opens the data the bridge produced and carries on.
-    v = send({ kind: "onlineLoad", matchId: "m2", data: h.data, me: 0, joined: [true, true], holdsTurn: true, names });
-    expect(v.game.header.active).toBe("B");
-    expect(v.game.header.human).toBe(true);
-    expect(v.game.online.deadline).toBeGreaterThan(Date.now());
-    const phase = v.game.header.phase;
-    v = next();
-    expect(v.game.header.phase).not.toBe(phase);
-  });
-
-  it("uploads the state after each committed action mid-turn (no chat), and a watcher can read it", () => {
-    const env = envFor();
-    let v = send({ kind: "onlineLoad", matchId: "live", data: encodeMatch(env), me: 1, joined: [true, true], holdsTurn: true, names });
-    expect(v.game.online.live).toBeFalsy();
-    v = send({ kind: "chatSend", text: "secret plan", channel: "team" });
-    expect(v.game.online.live).toBeFalsy(); // talk is not an action
-    const phase = v.game.header.phase;
-    v = send({ kind: "endPhase" });
-    const live = v.game.online.live;
-    expect(live).toBeTruthy();
-    expect(v.game.online.liveSeq).toBe(1);
-    expect(live).not.toMatch(/secret plan/);
-    expect(send({ kind: "pick", id: "none" }).game.online.live).toBeFalsy(); // only sent once per action
-    // the waiting player's device opens it read-only and sees the new phase
-    const w = send({ kind: "onlineLoad", matchId: "live", data: live, me: 0, joined: [true, true], holdsTurn: false, names });
-    expect(w.game.online.holdsTurn).toBe(false);
-    expect(w.game.header.phase).not.toBe(phase);
-    expect(w.game.header.active).toBe("J");
-  });
-
-  it("automatch: passes the turn to the open seat straight away", () => {
-    const v = send({ kind: "onlineNew", matchId: "auto", seed: 5, toggles: {}, players: 2, hostGroup: 0, turnHours: 24, auto: true, joined: [true, false], names });
+    expect(v.game.controllers).toMatchObject({ J: "human", G: "human", B: "remote", A: "remote", R: "remote" });
     expect(v.game.header.bot).toBe(false);
-    expect(v.game.online.handoff).toMatchObject({ over: false, to: 1 }); // Japan moves first and belongs to the open seat
-    const sent = send({ kind: "onlineSent" });
-    expect(sent.game.online.waitingFor.power).toBe("Japan");
+    expect(o.deadline).toBeGreaterThan(Date.now());
+    expect(v.game.chat.note).toBeNull();
+    expect(v.game.chat.canSend).toBe(true);
+    expect(v.game.chat.players).toEqual([{ power: "B", alias: "Rival" }]);
   });
 
-  it("lobby: invited seats wait, nobody plays, the host starts it, and it starts by itself when all have joined", () => {
-    let v = send({ kind: "onlineNew", matchId: "lob", seed: 9, toggles: {}, players: 3, hostGroup: 0, turnHours: 24, lobbyHours: 24, joined: [true, false, false], states: ["joined", "invited", "invited"], names: ["Host", "Ann", "Bo"] });
-    const lobby = v.game.online.lobby;
-    expect(lobby.canStart).toBe(true);
-    expect(lobby.full).toBe(false);
-    expect(lobby.seats.map((x: any) => x.state)).toEqual(["joined", "invited", "invited"]);
-    expect(v.game.online.live).toBeTruthy(); // saved to Game Center so the invited players can see the lobby
-    expect(v.game.header.bot).toBe(false); // no CPU moves before the start
-    expect(v.game.online.handoff).toBeFalsy();
-    expect(Object.values(v.game.controllers).every((c) => c !== "bot")).toBe(true);
-    const saved = v.game.online.live;
-    // an invited player's phone shows the lobby and cannot start it
-    const g = send({ kind: "onlineLoad", matchId: "lob", data: saved, me: 1, joined: [true, true, false], holdsTurn: false, names: ["Host", "Ann", "Bo"], states: ["joined", "joined", "invited"] });
-    expect(g.game.online.lobby.canStart).toBe(false);
-    expect(g.game.online.lobby.seats[1].you).toBe(true);
-    expect(send({ kind: "lobbyStart" }).game.online.lobby).toBeTruthy();
-    // host presses Start now with a seat empty: that seat is played by a bot
-    send({ kind: "onlineLoad", matchId: "lob", data: saved, me: 0, joined: [true, true, false], holdsTurn: true, names: ["Host", "Ann", "Bo"], states: ["joined", "joined", "invited"] });
-    v = send({ kind: "lobbyStart" });
-    expect(v.game.online.lobby).toBeNull();
-    expect(v.game.online.live).toBeTruthy();
-    const roster = Object.fromEntries(v.game.online.roster.map((r: any) => [r.power, r.player]));
-    expect(roster.B).toBe("Host");
-    expect(roster.J).toBe("CPU"); // Bo has not joined
-    // a refresh that still shows the lobby does not undo the start
-    v = send({ kind: "onlineLoad", matchId: "lob", data: saved, me: 0, joined: [true, true, false], holdsTurn: true, names: ["Host", "Ann", "Bo"] });
-    expect(v.game.online.lobby).toBeNull();
-    // everyone joins: the lobby ends by itself
-    send({ kind: "onlineNew", matchId: "lob2", seed: 9, toggles: {}, players: 2, hostGroup: 0, turnHours: 24, lobbyHours: 24, joined: [true, false], names: ["Host", "Ann"] });
-    v = send({ kind: "onlineLoad", matchId: "lob2", data: encodeMatch({ ...newMatch({ seed: 9, toggles: {}, turnHours: 24, groups: buildGroups(2, 0) }, Date.now(), { joinHours: 24 }) }), me: 0, joined: [true, true], holdsTurn: true, names: ["Host", "Ann"] });
-    expect(v.game.online.lobby).toBeNull();
-    expect(v.game.online.handoff).toMatchObject({ over: false, to: 1 }); // Japan moves first: the turn passes to the guest, who sees the started game
-    expect(decodeMatch(v.game.online.handoff.data).lobby).toBeUndefined();
+  it("plays a move at once and queues it; the server's answer is taken when nothing is left to send", () => {
+    send({ kind: "serverView", view: viewOf(start, ["J", "G"]) });
+    expect(start.phase).toBe("purchase");
+    let v = send({ kind: "buy", unit: "infantry" });
+    expect(v.game.online.outbox).toHaveLength(1);
+    expect(JSON.parse(v.game.online.outbox[0].action)).toEqual({ type: "buy", unit: "infantry", n: 1 });
+    expect(v.game.online.sending).toBe(true);
+    v = next();
+    expect(v.game.header.phase).toBe("combat_move");
+    expect(v.game.online.outbox.map((x: any) => x.seq)).toEqual([1, 2]);
+    const requestIds = v.game.online.outbox.map((x: any) => x.requestId);
+    expect(new Set(requestIds).size).toBe(2);
+
+    // the server answers the first move only: the later one stays on screen
+    const s1 = apply(start, { type: "buy", unit: "infantry", n: 1 });
+    v = send({ kind: "serverView", view: viewOf(s1, ["J", "G"], 2), ack: 1 });
+    expect(v.game.online.outbox).toHaveLength(1);
+    expect(v.game.header.phase).toBe("combat_move");
+    // then the second: now the server's state is shown
+    const s2 = apply(s1, { type: "endPhase" });
+    v = send({ kind: "serverView", view: viewOf(s2, ["J", "G"], 3, { canUndo: true }), ack: 2 });
+    expect(v.game.online.outbox).toHaveLength(0);
+    expect(v.game.online.version).toBe(3);
+    expect(v.game.header.canUndo).toBe(true);
+
+    // undo is the server's: it is queued, not done here
+    v = send({ kind: "undo" });
+    expect(v.game.online.outbox[0]).toMatchObject({ kind: "undo", action: null });
+    expect(v.game.header.canUndo).toBe(false);
   });
 
-  it("chat messages and the roster say which player controls which power", () => {
-    const env = envFor();
-    const v = send({ kind: "onlineLoad", matchId: "who", data: encodeMatch(env), me: 1, joined: [true, true], holdsTurn: true, names });
-    const r = Object.fromEntries(v.game.online.roster.map((x: any) => [x.power, x]));
-    expect(r.B.player).toBe("Host");
-    expect(r.J.player).toBe("Guest");
-    expect(r.J.you).toBe(true);
-    const c = send({ kind: "chatSend", text: "hello", channel: "all" });
-    expect(c.game.chat.messages.at(-1).player).toBe("Guest");
+  it("leaves dice to the server and waits for it", () => {
+    const g = newGame(7, { research: true });
+    expect(g.phase).toBe("research");
+    send({ kind: "serverView", view: viewOf(g, ["J", "G"]) });
+    let v = send({ kind: "research", attempts: 1 });
+    expect(v.game.online.outbox).toHaveLength(1);
+    expect(v.game.header.phase).toBe("research"); // not rolled here
+    v = send({ kind: "endPhase" });
+    expect(v.game.online.outbox).toHaveLength(1);
+    expect(v.toast).toMatch(/Waiting for the server/);
   });
 
-  it("refuses data from something else", () => {
-    const v = send({ kind: "onlineLoad", matchId: "x", data: "{}", me: 0, joined: [true], holdsTurn: true, names });
-    expect(v.toast).toMatch(/could not be read/);
+  it("only watches while another player holds the turn, but can still talk", () => {
+    let v = send({ kind: "serverView", view: viewOf(start, ["B", "A", "R"]) });
+    expect(v.game.online.holdsTurn).toBe(false);
+    expect(v.game.online.waitingFor).toEqual({ player: "Rival", power: "Japan" });
+    v = send({ kind: "endPhase" });
+    expect(v.game.online.outbox).toHaveLength(0);
+    v = send({ kind: "chatSend", text: "good luck", channel: "all" });
+    expect(v.game.online.outbox).toHaveLength(1);
+    expect(JSON.parse(v.game.online.outbox[0].action)).toMatchObject({ type: "chat", from: "B", text: "good luck" });
+  });
+
+  it("drops the queue when the server refuses a move", () => {
+    send({ kind: "serverView", view: viewOf(start, ["J", "G"]) });
+    next();
+    const v = send({ kind: "serverFailed", message: "The game has moved on; refreshing" });
+    expect(v.game.online.outbox).toHaveLength(0);
+    expect(v.toast).toMatch(/moved on/);
+  });
+
+  it("cancelling a planned order online points to Undo", () => {
+    send({ kind: "serverView", view: viewOf(start, ["J", "G"]) });
+    expect(send({ kind: "cancelOrder", index: 0 }).toast).toMatch(/Undo/);
+  });
+});
+
+describe("solo wars for gameplay sharing", () => {
+  it("records the seed, settings and every move, and hands over a replayable record when the war ends", () => {
+    const controllers = Object.fromEntries(POWERS.map((p) => [p, "bot"]));
+    let v = send({ kind: "newGame", seed: 99, controllers, toggles: { research: false, turn_limit: 1 } });
+    const saved = JSON.parse(v.save);
+    expect(saved.rec).toMatchObject({ seed: 99, ok: true, log: [] });
+    let guard = 0;
+    while (!v.game.header.winner && guard++ < 5000) v = send({ kind: "botStep" });
+    expect(v.game.header.winner).toBeTruthy();
+    const t = JSON.parse(v.telemetry);
+    expect(t).toBeTruthy();
+    expect(t.actions.length).toBeGreaterThan(10);
+    expect(t.actions.some((a: any) => a.type === "chat")).toBe(false);
+    // the record replays to the reported position (the server does the same check)
+    let g = newGame(99, { research: false, turn_limit: 1 });
+    for (const a of t.actions) g = botDefenderDive(apply(g, a), a, () => true);
+    expect(stateDigest({ ...g, chat: undefined } as GameState)).toBe(t.finalDigest);
   });
 });

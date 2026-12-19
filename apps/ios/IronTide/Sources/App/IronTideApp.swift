@@ -1,12 +1,37 @@
 import SwiftUI
+import UserNotifications
+
+/// Push notifications: hands the device token to the online service, and opens the game a notification is about.
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    weak var store: GameStore?
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Task { @MainActor in self.store?.online.registerDevice(deviceToken) }
+    }
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
+    // a "your turn" banner while the app is open: refresh the lists, show nothing (the home screen already says so)
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        await MainActor.run { self.store?.online.refresh() }
+        return [.list]
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let game = response.notification.request.content.userInfo["game"] as? String
+        await MainActor.run { if let game { self.store?.online.open(game) } else { self.store?.online.refresh() } }
+    }
+}
 
 @main
 struct IronTideApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var store = GameStore()
 
     var body: some Scene {
         WindowGroup {
             RootView(store: store)
+                .onAppear { delegate.store = store }
                 .preferredColorScheme(.dark)
                 .tint(Theme.brass)
         }
@@ -22,8 +47,8 @@ struct RootView: View {
             Theme.ink.ignoresSafeArea()
             if store.recovering {
                 RecoveryView(store: store)
-            } else if let game = store.game, !store.atHome, let online = game.online, let lobby = online.lobby {
-                LobbyView(store: store, online: online, lobby: lobby)
+            } else if !store.atHome, let lobby = store.online.lobby {
+                ServerLobbyView(store: store, game: lobby)
             } else if let game = store.game, !store.atHome {
                 GameView(store: store, game: game)
                 if let battle = game.battle, store.replay == nil {
@@ -43,8 +68,8 @@ struct RootView: View {
         }
         .animation(.snappy, value: store.toast)
         .animation(.easeOut(duration: 0.25), value: store.online.launchChecked)
-        .sheet(isPresented: Binding(get: { store.online.matchmaker != nil }, set: { if !$0 && store.online.matchmaker != nil { store.online.matchmakerClosed(cancelled: false) } })) {
-            MatchmakerSheet(service: store.online)
+        .sheet(isPresented: Binding(get: { store.online.askSignIn }, set: { store.online.askSignIn = $0 })) {
+            SignInView(service: store.online)
         }
         // a launch counts as good once the game has been on screen for a few seconds, or the player leaves it
         .task(id: store.game != nil && !store.atHome) {
@@ -52,11 +77,11 @@ struct RootView: View {
             try? await Task.sleep(for: .seconds(5))
             if !Task.isCancelled { store.launchSettled() }
         }
-        // sign in to Game Center at launch so games waiting for the player are on the home screen right away
+        // load the account at launch so games waiting for the player are on the home screen right away
         .task { store.online.startOnLaunch() }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active && !store.recovering { store.launchSettled() }
-            if phase == .active { if store.online.signedIn { store.online.refresh() } else { store.online.start() } } // picks up a Game Center sign-in made in Settings
+            if phase == .active, store.online.signedIn { store.online.refresh() }
         }
     }
 
@@ -80,7 +105,7 @@ struct RootView: View {
     }
 }
 
-/// A moment at launch for Game Center to sign in and list the games, so the home screen opens with the right games first.
+/// A moment at launch to load the account and list the games, so the home screen opens with the right games first.
 private struct LaunchWait: View {
     var body: some View {
         VStack(spacing: 14) {

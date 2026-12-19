@@ -121,3 +121,19 @@ only link from the analytics id to the person.
   with the engine (including the CPU's defensive dives) and rejects anything that does not end at the reported digest.
   Signed-out uploads carry only a random install id.
 - `POST /games/:id/action` takes an optional `requestId`; a retry with the same id is applied once.
+
+## Push notifications (`src/push.ts`)
+
+The iOS app registers its APNs token with `POST /me/devices {token, env}` after sign-in (`env` is `sandbox` for Xcode builds,
+`production` for TestFlight and the App Store). Tokens belong to a session, so signing out forgets the device. The server
+pushes "your turn", "the war is over", game invitations and friend requests, with a title and one line only (never chat).
+Off until these Railway variables are set: `APNS_KEY_ID`, `APNS_TEAM_ID` (K2D5T4JT6T), `APNS_KEY` (the .p8 key text;
+`\n` escapes are accepted). A token Apple reports as dead (410 or 400) is deleted.
+
+## iOS client
+
+`apps/ios/IronTide/Sources/Online`: `ServerClient.swift` (HTTPS, Keychain tokens with refresh, the WebSocket),
+`OnlineService.swift` (account, lists, lobbies, sending moves), `AccountViews.swift` (Sign in with Apple, email code, account),
+`OnlineViews.swift` (new game, lobby, list, banner). The bridge (`apps/ios/bridge/bridge.ts`, `serverView`) plays moves without
+dice at once and queues them; the app sends them in order with a `requestId`, so a retry after a dropped connection is safe.
+Debug builds use staging and Release builds production (`IRONTIDE_SERVER` in `project.yml`; `-server <url>` overrides it).

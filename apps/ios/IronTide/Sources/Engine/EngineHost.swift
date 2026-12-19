@@ -43,6 +43,11 @@ final class EngineHost: @unchecked Sendable {
         queue.sync { dispatchFn.call(withArguments: ["{\"kind\":\"scenario\",\"scenario\":" + scenarioJSON + "}"])?.toString() ?? "{}" }
     }
 
+    /// A fresh game's state as JSON (tests: stands in for the server's view of a game).
+    func debugNewGameState(seed: Int) -> String? {
+        queue.sync { dispatchFn.call(withArguments: ["{\"kind\":\"newGameState\",\"seed\":\(seed)}"])?.toString() }
+    }
+
     /// Events are applied in the order they are sent; `completion` runs on the main queue.
     func send(_ event: [String: any Sendable], failed: (@MainActor @Sendable () -> Void)? = nil, completion: @escaping @MainActor @Sendable (ViewModel) -> Void) {
         queue.async { [self] in

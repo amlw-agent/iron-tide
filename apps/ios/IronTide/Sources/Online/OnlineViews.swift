@@ -1,49 +1,60 @@
-// Screens for online play: the lobby (ruleset + friends), the list of matches, the banner shown over a match, and
-// Apple's matchmaker. See OnlineService.swift and docs/GAME-CENTER.md.
-// KNOWN-ISSUE(GA): soft deadlines, chat that only moves when a turn ends (the notice is on the chat screen, see ChatView) and
-// game data that is not private are beta limits and must be revisited before general availability (docs/RELEASE.md).
-import GameKit
+// Screens for online play on the Iron Tide server: a new game (sides, time limit, rules, friends to invite), the lobby,
+// the list of games with invitations and friends, and the banner shown over a game. See OnlineService.swift.
+// Web counterparts: apps/web/src/Online.tsx and Friends.tsx.
 import SwiftUI
 
+/// Turn time limits offered (hours). The server passes a turn when its time runs out.
+private let turnChoices: [Double] = [0.25, 1, 12, 24, 48, 72, 168]
+private func hoursText(_ h: Double) -> String {
+    h < 1 ? "\(Int(h * 60)) minutes" : h == 168 ? "7 days" : h == 1 ? "1 hour" : "\(Int(h)) hours"
+}
 
 struct OnlineLobbyView: View {
     let store: GameStore
     let done: () -> Void
+    @State private var name = ""
     @State private var players = 2
     @State private var side = 0
     @State private var hours = 24.0
-    @State private var limitInfo = false
-    @State private var toggles = ["research": true, "power_abilities": true, "loot": true, "neutral_penalty": true,
-                                  "panama_canal": true, "suez_canal": true, "impassable_borders": true, "arctic_winter": true]
+    @State private var invite: Set<String> = []
+    @State private var code = ""
+    @State private var toggles = HomeView.defaultToggles
 
     private var sides: [[String]] { store.rules.onlineSplits["\(players)"] ?? [] }
-    private var pending: PendingMatch {
-        PendingMatch(seed: .random(in: 1..<1_000_000_000), toggles: toggles, players: players, hostGroup: side, turnHours: hours)
-    }
     private func label(_ g: [String]) -> String { g.map(store.powerName).joined(separator: " and ") }
+    private var service: OnlineService { store.online }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Players") {
+                Section {
+                    TextField("Game name", text: $name)
                     Stepper("\(players) players", value: $players, in: 2...5)
                     Picker("You play", selection: $side) {
                         ForEach(sides.indices, id: \.self) { Text(label(sides[$0])).tag($0) }
                     }
-                    Text("Friends you invite get the other sides. The game waits in a lobby while they join, and you decide when it starts (it starts by itself once everyone has joined). If you start early, empty sides are played by the CPU.")
-                        .font(.caption).foregroundStyle(Theme.dim)
-                }
-                Section("Turn time limit") {
-                    HStack {
-                        Picker("Time per turn", selection: $hours) {
-                            ForEach([12.0, 24, 48, 72, 168], id: \.self) { Text($0 == 168 ? "7 days" : "\(Int($0)) hours").tag($0) }
-                        }
-                        Button { limitInfo.toggle() } label: { Image(systemName: "info.circle") }
-                            .buttonStyle(.plain).foregroundStyle(Theme.brass).accessibilityLabel("About time limits")
+                    Picker("Time per turn", selection: $hours) {
+                        ForEach(turnChoices, id: \.self) { Text(hoursText($0)).tag($0) }
                     }
-                    if limitInfo {
-                        Text("Time limits are soft. You get reminders 12, 6 and 1 hour before the limit, but nobody is skipped if they run late.")
-                            .font(.footnote).foregroundStyle(Theme.dim)
+                } header: { Text("Game") } footer: {
+                    Text("When a player's time runs out, their turn passes automatically. Everyone gets a notification when it's their turn.")
+                }
+                if !service.friends.isEmpty {
+                    Section {
+                        ForEach(service.friends) { f in
+                            Button {
+                                if invite.contains(f.id) { invite.remove(f.id) } else if invite.count < players - 1 { invite.insert(f.id) }
+                            } label: {
+                                HStack {
+                                    Text("\(avatar(f.avatar)) \(f.name)").foregroundStyle(Theme.text)
+                                    Text("@\(f.handle)").font(.caption).foregroundStyle(Theme.dim)
+                                    Spacer()
+                                    if invite.contains(f.id) { Image(systemName: "checkmark").foregroundStyle(Theme.brass) }
+                                }
+                            }
+                        }
+                    } header: { Text("Invite friends (up to \(players - 1))") } footer: {
+                        Text("The game waits in a lobby until every side has a player, or until you press Start now (the CPU plays empty sides, and a player who joins later takes over).")
                     }
                 }
                 Section("Rules") {
@@ -52,22 +63,23 @@ struct OnlineLobbyView: View {
                     }
                 }
                 Section {
-                    Button("Choose friends and start") {
-                        store.online.start()
-                        store.online.create(pending)
+                    Button("Create game") {
+                        service.create(.init(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "\(service.account?.name ?? "My") war" : name,
+                                             players: players, hostGroup: side, turnHours: hours, toggles: toggles, invite: Array(invite)))
                         done()
                     }.buttonStyle(.brassProminent)
-                    Button("Find a game with these settings") {
-                        store.online.start()
-                        store.online.find(pending)
-                        done()
-                    }.buttonStyle(.brass)
-                    Button("Add a friend", systemImage: "person.badge.plus") { store.online.addFriend() }
+                    Button("Find a game with \(players) players") { service.find(players: players); done() }.buttonStyle(.brass)
                 } footer: {
-                    Text("Find a game pairs you with another Iron Tide player through Game Center. Your game opens now and starts once someone joins: your first turn is passed to the open seat.")
+                    Text("Find a game puts you in an open game of that size, or opens one that other players can find.")
+                }
+                Section("Join with a code") {
+                    HStack {
+                        TextField("Invite code", text: $code).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button("Join") { service.join(code: code); done() }.disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
                 }
             }
-            .onChange(of: players) { side = 0 }
+            .onChange(of: players) { side = 0; invite = [] }
             .navigationTitle("New online game")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Cancel", action: done) }
@@ -76,80 +88,87 @@ struct OnlineLobbyView: View {
     }
 }
 
-/// The pre-game lobby of a friend-invite match: who has joined, the join window, and the host's Start now / Cancel.
-/// Invited players see the same list and wait. Nothing is played, and no CPU moves, until the game starts.
-struct LobbyView: View {
+/// The pre-game lobby: each side and who holds it, invitations, the invite code, and the host's Start now.
+struct ServerLobbyView: View {
     let store: GameStore
-    let online: OnlineVM
-    let lobby: OnlineVM.Lobby
+    let game: ServerGame
     @State private var confirmStart = false
-    @State private var confirmCancel = false
+    @State private var confirmLeave = false
+    private var service: OnlineService { store.online }
 
-    private var open: Int { lobby.seats.filter { $0.state != "joined" }.count }
-    private func powers(_ s: OnlineVM.Lobby.Seat) -> String { s.powers.joined(separator: ", ") }
-    private func status(_ s: OnlineVM.Lobby.Seat) -> (String, Color) {
-        switch s.state {
-        case "joined": return (s.you ? "You (host)" : "Joined", Theme.brass)
-        case "invited": return ("Invited, hasn't joined yet", Theme.dim)
-        case "declined": return ("Declined", .red)
-        default: return ("Open seat", Theme.dim)
-        }
-    }
-    private var windowText: String {
-        let end = Date(timeIntervalSince1970: lobby.deadline / 1000)
-        let when = end.formatted(.dateTime.weekday(.abbreviated).hour().minute())
-        return end > .now ? "Join window open until \(when)." : "The join window ended \(when). Nothing starts by itself: the host decides."
-    }
+    private var groups: [[String]] { game.config.groups ?? game.seats.map { [$0.power] } }
+    private func holder(_ g: [String]) -> ServerGame.Seat? { game.seats.first { g.contains($0.power) && $0.kind == "human" } }
+    private var isHost: Bool { game.hostId != nil && game.hostId == service.account?.id }
+    private var open: Int { groups.filter { holder($0) == nil }.count }
+    private var seated: Set<String> { Set(game.seats.compactMap(\.userId)) }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(lobby.seats) { s in
-                        let st = status(s)
-                        HStack {
+                    ForEach(groups.indices, id: \.self) { i in
+                        let h = holder(groups[i])
+                        HStack(spacing: 10) {
+                            HStack(spacing: 3) { ForEach(groups[i], id: \.self) { Circle().fill(store.color($0)).frame(width: 9, height: 9) } }
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(s.name ?? "Waiting for a player").font(.headline)
-                                Text(powers(s)).font(.caption).foregroundStyle(Theme.dim)
+                                Text(groups[i].map(store.powerName).joined(separator: " and ")).font(.subheadline.weight(.semibold))
+                                Text(store.power(groups[i][0])?.team ?? "").font(.caption).foregroundStyle(Theme.dim)
                             }
                             Spacer()
-                            Text(st.0).font(.caption.weight(.semibold)).foregroundStyle(st.1)
+                            if let h {
+                                Text((h.userName ?? "Player") + (h.userId == service.account?.id ? " (you)" : "")).font(.caption.weight(.semibold)).foregroundStyle(Theme.brass)
+                            } else {
+                                Text("Open").font(.caption).foregroundStyle(Theme.dim)
+                            }
                         }
                     }
-                } header: { Text("Players") } footer: {
-                    Text(windowText + (lobby.canStart
-                        ? " The game starts by itself when every seat has joined. Start now fills empty seats with the CPU."
-                        : " The host starts the game. You'll be in it as soon as it begins."))
+                } header: { Text("\(game.name) · \(hoursText(game.config.turnHours)) per turn") } footer: {
+                    Text(isHost ? "The game starts by itself when every side has a player. Start now gives empty sides to the CPU; a player who joins later takes over."
+                                : "The game starts when every side has a player, or when the host starts it.")
                 }
-                if lobby.canStart {
-                    Section {
-                        Button(lobby.full ? "Start the game" : "Start now, CPU fills \(open == 1 ? "the empty seat" : "\(open) empty seats")") {
-                            if lobby.full { store.online.startLobby() } else { confirmStart = true }
-                        }.buttonStyle(.brassProminent)
-                        Button("Cancel the game", role: .destructive) { confirmCancel = true }
+                if let code = game.inviteCode {
+                    Section("Invite") {
+                        HStack {
+                            Text("Code: \(code)").font(.body.monospaced())
+                            Spacer()
+                            ShareLink(item: "Join my game of Iron Tide with the code \(code)") { Label("Share", systemImage: "square.and.arrow.up") }
+                        }
+                        let free = service.friends.filter { !seated.contains($0.id) }
+                        if open > 0 {
+                            ForEach(free) { f in
+                                HStack {
+                                    Text("\(avatar(f.avatar)) \(f.name)")
+                                    if f.online == true { Text("online").font(.caption2).foregroundStyle(.green) }
+                                    Spacer()
+                                    Button("Invite") { service.invite(f, to: game.id) }.buttonStyle(.brass)
+                                }
+                            }
+                        }
                     }
-                } else {
-                    Section { Button("Leave game", role: .destructive) { confirmCancel = true } }
+                }
+                Section {
+                    if isHost {
+                        Button(open == 0 ? "Start the game" : "Start now, CPU plays \(open == 1 ? "the empty side" : "\(open) empty sides")") {
+                            if open == 0 { service.startNow(game.id) } else { confirmStart = true }
+                        }.buttonStyle(.brassProminent)
+                    }
+                    Button(isHost ? "Cancel the game" : "Leave game", role: .destructive) { confirmLeave = true }
                 }
             }
-            .refreshable { store.online.refreshLobby() }
-            .task {
-                // a join does not always arrive as an event, so look again every few seconds while the lobby is open
-                while !Task.isCancelled { try? await Task.sleep(for: .seconds(8)); store.online.refreshLobby() }
-            }
+            .refreshable { service.reload(game.id) }
             .navigationTitle("Game lobby")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Main menu", systemImage: "house") { store.goHome() } }
+            .toolbar { Button("Main menu", systemImage: "house") { service.closed(); store.goHome() } }
         }
         .overlay {
             if confirmStart {
-                ConfirmDialog(title: "Start without everyone?", message: "Empty seats are played by the CPU. A player who joins later takes over their seat.", confirm: "Start now",
-                              onConfirm: { confirmStart = false; store.online.startLobby() }, onCancel: { confirmStart = false })
-            } else if confirmCancel {
-                ConfirmDialog(title: lobby.canStart ? "Cancel this game?" : "Leave this game?",
-                              message: lobby.canStart ? "The game ends before it starts and comes off your list. Invited players are told." : "You drop out of the lobby and it comes off your list.",
-                              confirm: lobby.canStart ? "Cancel game" : "Leave game",
-                              onConfirm: { confirmCancel = false; store.goHome(); if lobby.canStart { store.online.cancelLobby(online.matchId) } else { store.online.leave(online.matchId) } }, onCancel: { confirmCancel = false })
+                ConfirmDialog(title: "Start without everyone?", message: "Empty sides are played by the CPU. A player who joins later takes over their side.", confirm: "Start now",
+                              onConfirm: { confirmStart = false; service.startNow(game.id) }, onCancel: { confirmStart = false })
+            } else if confirmLeave {
+                ConfirmDialog(title: isHost ? "Cancel this game?" : "Leave this game?",
+                              message: isHost ? "The game ends before it starts and comes off everyone's list." : "Your seat opens up for someone else.",
+                              confirm: isHost ? "Cancel game" : "Leave game",
+                              onConfirm: { confirmLeave = false; service.leave(game.id) }, onCancel: { confirmLeave = false })
             }
         }
         .preferredColorScheme(.dark)
@@ -178,61 +197,115 @@ struct RosterCard: View {
     }
 }
 
+/// Avatar ids (shared with the server and the web) as the glyph shown beside a name.
+func avatar(_ id: String) -> String {
+    ["anchor": "⚓", "eagle": "🦅", "star": "★", "bear": "🐻", "lion": "🦁", "sun": "☀", "wings": "🕊", "tank": "🛡", "ship": "🚢", "plane": "✈"][id] ?? "★"
+}
+
+/// All online games, invitations and friends.
 struct OnlineListView: View {
     let store: GameStore
     let done: () -> Void
     @State private var leaving: OnlineService.Row?
+    @State private var handle = ""
+    @State private var note: String?
+    @State private var account = false
 
     var body: some View {
         let service = store.online
         NavigationStack {
             List {
-                Section("Friends") {
-                    Button("Show my friends", systemImage: "person.2") { service.showFriends() }
-                    Button("Add a friend", systemImage: "person.badge.plus") { service.addFriend() }
-                    Text("Game Center keeps your friends list. To remove a friend, use Apple's friends list or Settings > Game Center; apps cannot remove friends.")
-                        .font(.caption).foregroundStyle(Theme.dim)
-                }
                 if !service.signedIn {
                     Section {
-                        Text(service.signInNote ?? "Signing in to Game Center…").font(.footnote).foregroundStyle(Theme.dim)
-                        Button("Try again") { service.start() }
+                        Text(service.signInNote ?? "Sign in to play online with friends on iPhone, iPad and the web.").font(.footnote).foregroundStyle(Theme.dim)
+                        Button("Sign in") { service.askSignIn = true }.buttonStyle(.brassProminent)
                     }
-                } else if service.rows.isEmpty {
-                    Section { Text(service.loading ? "Loading…" : "No online games yet. Start one from the setup screen.").font(.footnote).foregroundStyle(Theme.dim) }
-                }
-                let mine = service.rows.filter(\.yourTurn)
-                let waiting = service.rows.filter { !$0.yourTurn && !$0.finished }
-                let finished = service.rows.filter(\.finished)
-                if !mine.isEmpty {
-                    Section {
-                        ForEach(mine) { gameRow($0, service: service) }
-                    } header: {
-                        Label("Your move (\(mine.count))", systemImage: "bell.badge.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.brass)
+                } else {
+                    if !service.invites.isEmpty {
+                        Section("Invitations") {
+                            ForEach(service.invites) { i in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(i.name).font(.headline)
+                                    Text("@\(i.from.handle ?? "someone") invited you to play \(i.groupLabel)").font(.caption).foregroundStyle(Theme.dim)
+                                    HStack {
+                                        Button("Accept") { service.accept(i); done() }.buttonStyle(.brassProminent)
+                                        Button("Decline") { service.decline(i) }.buttonStyle(.brass)
+                                    }
+                                }
+                            }
+                        }
                     }
+                    let mine = service.rows.filter(\.yourTurn)
+                    let waiting = service.rows.filter { !$0.yourTurn && !$0.finished }
+                    let finished = service.rows.filter(\.finished)
+                    if service.rows.isEmpty {
+                        Section { Text(service.loading ? "Loading…" : "No online games yet. Start one from the home screen.").font(.footnote).foregroundStyle(Theme.dim) }
+                    }
+                    if !mine.isEmpty {
+                        Section {
+                            ForEach(mine) { gameRow($0, service: service) }
+                        } header: {
+                            Label("Your move (\(mine.count))", systemImage: "bell.badge.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.brass)
+                        }
+                    }
+                    if !waiting.isEmpty { Section("Waiting for others") { ForEach(waiting) { gameRow($0, service: service) } } }
+                    if !finished.isEmpty { Section("Finished") { ForEach(finished) { gameRow($0, service: service) } } }
+                    friendsSection(service)
                 }
-                if !waiting.isEmpty { Section("Waiting for others") { ForEach(waiting) { gameRow($0, service: service) } } }
-                if !finished.isEmpty { Section("Finished") { ForEach(finished) { gameRow($0, service: service) } } }
             }
             .refreshable { service.refresh() }
-            .onAppear { service.start() }
-            .navigationTitle("My online games")
+            .onAppear { service.refresh() }
+            .navigationTitle("Online")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done", action: done) }
+            .toolbar {
+                if service.signedIn { ToolbarItem(placement: .topBarLeading) { Button("Account", systemImage: "person.crop.circle") { account = true } } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) }
+            }
+            .sheet(isPresented: $account) { AccountView(service: service) }
         }
         .overlay {
             if let row = leaving {
-                ConfirmDialog(title: "Leave this game?", message: "You drop out of the match and it comes off your list. Other players are told you have left.", confirm: "Leave game",
+                ConfirmDialog(title: "Leave this game?", message: "Your powers go to the CPU (in a lobby, your seat opens up) and the game comes off your list.", confirm: "Leave game",
                               onConfirm: { leaving = nil; service.leave(row.id) }, onCancel: { leaving = nil })
             }
         }
         .preferredColorScheme(.dark)
     }
-}
 
-extension OnlineListView {
+    @ViewBuilder private func friendsSection(_ service: OnlineService) -> some View {
+        Section {
+            ForEach(service.incoming) { f in
+                HStack {
+                    Text("\(avatar(f.avatar)) \(f.name)"); Text("@\(f.handle)").font(.caption).foregroundStyle(Theme.dim)
+                    Spacer()
+                    Button("Accept") { service.acceptFriend(f) }.buttonStyle(.brassProminent)
+                    Button("Decline") { service.removeFriend(f) }.buttonStyle(.brass)
+                }
+            }
+            ForEach(service.friends) { f in
+                HStack {
+                    Text("\(avatar(f.avatar)) \(f.name)"); Text("@\(f.handle)").font(.caption).foregroundStyle(Theme.dim)
+                    if f.online == true { Text("online").font(.caption2).foregroundStyle(.green) }
+                }
+                .swipeActions { Button("Remove", role: .destructive) { service.removeFriend(f) } }
+            }
+            ForEach(service.outgoing) { f in
+                HStack { Text("\(avatar(f.avatar)) \(f.name)"); Spacer(); Text("request sent").font(.caption).foregroundStyle(Theme.dim) }
+                    .swipeActions { Button("Cancel", role: .destructive) { service.removeFriend(f) } }
+            }
+            HStack {
+                TextField("Friend's handle, e.g. @ann_1234", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Add") { let h = handle; handle = ""; Task { note = await service.addFriend(handle: h) } }
+                    .disabled(handle.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if let note { Text(note).font(.caption).foregroundStyle(Theme.dim) }
+        } header: { Text("Friends") } footer: {
+            Text("Your handle is @\(service.account?.handle ?? "…"). Friends see when you're online and can invite you to games.")
+        }
+    }
+
     /// A game it is your move in gets a brass badge, a brass edge and a tinted background so it can't be missed.
-    @ViewBuilder fileprivate func gameRow(_ row: OnlineService.Row, service: OnlineService) -> some View {
+    @ViewBuilder private func gameRow(_ row: OnlineService.Row, service: OnlineService) -> some View {
         Button { service.open(row.id); done() } label: {
             HStack(spacing: 10) {
                 if row.yourTurn { Capsule().fill(Theme.brass).frame(width: 4) }
@@ -249,16 +322,16 @@ extension OnlineListView {
             .padding(.vertical, row.yourTurn ? 6 : 0)
         }
         .listRowBackground(row.yourTurn ? Theme.brass.opacity(0.18) : nil)
-        .swipeActions(allowsFullSwipe: false) { Button("Leave", role: .destructive) { leaving = row } }
+        .swipeActions(allowsFullSwipe: false) { if !row.finished { Button("Leave", role: .destructive) { leaving = row } } }
         .accessibilityLabel(row.yourTurn ? "Your move. \(row.title)" : "\(row.title). \(row.status)")
     }
 }
 
-/// A line over the game: whose turn it is online, the soft deadline, and a Retry if Game Center did not take the turn.
+/// A line over the game: whose turn it is online, when it passes, and a Retry if a move could not be sent.
 struct OnlineBanner: View {
     let store: GameStore
     let online: OnlineVM
-    /// One line for the folded phone's cover screen: who, and the soft limit.
+    /// One line for the folded phone's cover screen: who, and the limit.
     var compact = false
 
     private var deadline: String? {
@@ -266,14 +339,15 @@ struct OnlineBanner: View {
     }
 
     private var text: String {
+        if online.status == "finished" { return "Online game finished." }
         if compact {
-            if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent")" + (deadline.map { " · limit \($0)" } ?? "") }
-            if online.holdsTurn { return "Your turn" + (deadline.map { " · play by \($0)" } ?? "") }
-            return "Online game finished"
+            if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent")" + (deadline.map { " · until \($0)" } ?? "") }
+            if online.holdsTurn { return "Your turn" + (deadline.map { " · by \($0)" } ?? "") }
+            return online.name
         }
-        if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent") (\(w.power))" + (deadline.map { ". Soft limit \($0)." } ?? ".") }
-        if online.holdsTurn { return "Your turn" + (deadline.map { ". Please play by \($0)." } ?? ".") }
-        return "Online game finished."
+        if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent") (\(w.power))" + (deadline.map { ". Their turn passes at \($0)." } ?? ".") }
+        if online.holdsTurn { return "Your turn" + (deadline.map { ". It passes automatically at \($0)." } ?? ".") }
+        return online.name
     }
 
     var body: some View {
@@ -283,7 +357,7 @@ struct OnlineBanner: View {
             Spacer(minLength: 4)
             if store.online.sendFailed {
                 Button("Retry") { store.online.retry() }.font(.caption.weight(.bold)).buttonStyle(.brass)
-            } else if store.online.sending {
+            } else if online.sending {
                 ProgressView().controlSize(.small)
             }
         }
@@ -291,34 +365,5 @@ struct OnlineBanner: View {
         .padding(.horizontal, 10).padding(.vertical, 5)
         .background(Theme.ink3, in: .rect(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line.opacity(0.6)))
-    }
-}
-
-/// Apple's own screen for picking friends (and Game Center's automatch) for a new turn-based match.
-struct MatchmakerSheet: UIViewControllerRepresentable {
-    let service: OnlineService
-
-    func makeUIViewController(context: Context) -> GKTurnBasedMatchmakerViewController {
-        let vc = GKTurnBasedMatchmakerViewController(matchRequest: service.matchmaker ?? GKMatchRequest())
-        vc.showExistingMatches = false
-        vc.turnBasedMatchmakerDelegate = context.coordinator
-        return vc
-    }
-
-    func updateUIViewController(_ vc: GKTurnBasedMatchmakerViewController, context: Context) {}
-    func makeCoordinator() -> Coordinator { Coordinator(service) }
-
-    final class Coordinator: NSObject, GKTurnBasedMatchmakerViewControllerDelegate {
-        let service: OnlineService
-        init(_ service: OnlineService) { self.service = service }
-        func turnBasedMatchmakerViewControllerWasCancelled(_ viewController: GKTurnBasedMatchmakerViewController) {
-            Task { @MainActor in self.service.matchmakerClosed(cancelled: true) }
-        }
-        func turnBasedMatchmakerViewController(_ viewController: GKTurnBasedMatchmakerViewController, didFailWithError error: Error) {
-            Task { @MainActor in
-                self.service.matchmakerClosed(cancelled: true)
-                self.service.store?.show(error.localizedDescription)
-            }
-        }
     }
 }

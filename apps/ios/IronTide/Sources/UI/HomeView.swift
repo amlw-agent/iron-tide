@@ -1,6 +1,6 @@
 // The home screen: action up front. Games waiting for your move come first with one-tap "Play your turn";
 // everything else (other online games, resuming a solo war, starting new games, friends) follows.
-// Web counterpart: web is single-player, so its home keeps the new-game screen (see docs/PARITY.md).
+// Web counterpart: the online home in apps/web/src/Online.tsx (games, invitations, friends).
 import SwiftUI
 
 struct HomeView: View {
@@ -72,11 +72,24 @@ struct HomeView: View {
                     Text("Nothing is waiting for you.").font(.system(.headline, design: .serif))
                     Text(emptyNote(service)).font(.caption).foregroundStyle(Theme.dim)
                     if !service.signedIn {
-                        Button { service.start() } label: { Text("Try again") }.buttonStyle(.brass)
+                        Button { service.askSignIn = true } label: { Text("Sign in to play online") }.buttonStyle(.brass)
                     }
                 }
             } else {
                 ForEach(mine) { yourMove($0, service: service) }
+            }
+            if !service.invites.isEmpty {
+                label("INVITATIONS", color: Theme.brass)
+                ForEach(service.invites) { i in
+                    Card {
+                        Text(i.name).font(.system(.headline, design: .serif))
+                        Text("@\(i.from.handle ?? "someone") invited you to play \(i.groupLabel)").font(.caption).foregroundStyle(Theme.dim)
+                        HStack {
+                            Button { service.accept(i) } label: { Text("Accept").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
+                            Button { service.decline(i) } label: { Text("Decline").frame(maxWidth: .infinity) }.buttonStyle(.brass)
+                        }
+                    }
+                }
             }
             if store.soloSaved { soloCard }
             if !waiting.isEmpty {
@@ -103,12 +116,11 @@ struct HomeView: View {
     }
 
     private func emptyNote(_ service: OnlineService) -> String {
-        if !service.hasUsed { return "Games you play online with friends show up here the moment it is your turn." }
-        if !service.signedIn { return service.signInNote ?? "Signing in to Game Center…" }
+        if !service.signedIn { return service.signInNote ?? "Sign in to play online with friends on iPhone, iPad and the web. Games show up here the moment it is your turn." }
         return "You are all caught up. Start a game on the right or open one of your online games."
     }
 
-    private func opponents(_ row: OnlineService.Row) -> String { row.title == "Waiting for friends to join" ? row.title : "vs \(row.title)" }
+    private func opponents(_ row: OnlineService.Row) -> String { row.title }
 
     /// A game it is your move in: a brass-edged panel with one big button.
     private func yourMove(_ row: OnlineService.Row, service: OnlineService) -> some View {
@@ -153,19 +165,18 @@ struct HomeView: View {
             label("START A GAME", color: Theme.dim)
             Card {
                 Button { findGame(service) } label: { Text("Find a game").frame(maxWidth: .infinity) }.buttonStyle(.brass)
-                Button { sheet = .new } label: { Text("New online game").frame(maxWidth: .infinity) }.buttonStyle(.brass)
+                Button { service.whenSignedIn { sheet = .new } } label: { Text("New online game").frame(maxWidth: .infinity) }.buttonStyle(.brass)
                 Button { sheet = .solo } label: { Text("New solo or hotseat game").frame(maxWidth: .infinity) }.buttonStyle(.brass)
                 Button { sheet = .list } label: { Text("All online games and friends").frame(maxWidth: .infinity) }.buttonStyle(.brass)
-                Text("Online play uses Game Center and is in beta. Everyone plays when they can.").font(.caption2).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                Text(service.account.map { "Signed in as @\($0.handle). Online games work across iPhone, iPad and the web." } ?? "Online games work across iPhone, iPad and the web. Sign in with Apple to play.")
+                    .font(.caption2).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             // after the games and the start buttons, so your move and one-tap Play stay first
             ProfileCard(store: store)
         }
     }
 
-    private func findGame(_ service: OnlineService) {
-        service.find(PendingMatch(seed: .random(in: 1..<1_000_000_000), toggles: Self.defaultToggles, players: 2, hostGroup: 0, turnHours: 24))
-    }
+    private func findGame(_ service: OnlineService) { service.find(players: 2) }
 
     private func label(_ text: String, color: Color) -> some View {
         Text(text).font(.system(size: 11, weight: .semibold, design: .serif)).kerning(2).foregroundStyle(color)

@@ -1,11 +1,7 @@
-// Online (Game Center) match rules shared by every client: who plays which power, who the turn passes to, the
-// soft deadline and its reminders, and the match data format stored in a GKTurnBasedMatch.
-// Only the engine lives here, never UI. Game Center itself is driven from apps/ios (Swift).
-//
-// KNOWN-ISSUE(GA): there is no server in the beta. Every participant's device receives the WHOLE match, so hidden
-// research, the dice seed and chat can be read by anyone who inspects the data, and the next dice are predictable.
-// Deadlines are soft: nothing forces a late player to move, and nobody else can end their turn. Revisit all of it
-// before general availability (see docs/GAME-CENTER.md and docs/RELEASE.md, "Before general availability").
+// Online match rules shared by every client and the server: how the powers split into one group per player
+// (`buildGroups`, `matchSplits`, used by the server's lobbies and both apps' new-game screens).
+// The rest (the match envelope, hand-off and soft deadlines) is from the Game Center beta, which online play on our server
+// (apps/server) replaced; it is kept only for its tests and can be removed.
 import { POWERS, RULES } from "./data";
 import { newGame } from "./engine";
 import type { GameState, PowerId, Toggles } from "./types";

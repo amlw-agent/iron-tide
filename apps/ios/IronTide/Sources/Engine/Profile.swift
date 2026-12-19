@@ -1,4 +1,5 @@
-// The player's profile: finished wars kept on this device only (Documents/ironTide.profile.json). Nothing is uploaded.
+// The player's profile: finished wars kept on this device (Documents/ironTide.profile.json). When the player first signs in,
+// the records (never the report documents) are copied to their account once, so the profile follows them to other devices.
 // The bridge (packages/warbook, shared with the web) builds each war's record and its report document; this file only
 // stores them and counts wins. Web counterpart: apps/web/src/profileStore.ts.
 import Foundation
@@ -55,4 +56,8 @@ final class ProfileStore {
     func record(power: String) -> Record3 { wars.filter { $0.power == power }.reduce(into: Record3()) { $0.add($1.result) } }
     var recent: [FinishedWar] { Array(wars.prefix(Self.keepReports)) }
     func war(id: String) -> FinishedWar? { wars.first { $0.id == id } }
+    /// The records for the account (POST /me/profile/wars), without the report documents.
+    func uploadable() -> [[String: Any]] {
+        wars.map { ["id": $0.id, "finishedAt": $0.finishedAt, "power": $0.power, "team": $0.team, "result": $0.result, "rounds": $0.rounds, "winner": $0.winner, "reason": $0.reason] }
+    }
 }

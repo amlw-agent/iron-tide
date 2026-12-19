@@ -8,6 +8,7 @@ import { registerRealtime } from "./realtime";
 import { registerSafetyRoutes } from "./safety";
 import { registerLobbyRoutes } from "./lobby";
 import { registerAnalyticsRoutes } from "./analytics";
+import { registerPushRoutes } from "./push";
 import fastifyStatic from "@fastify/static";
 import fs from "node:fs";
 import path from "node:path";
@@ -51,6 +52,7 @@ export async function buildApp() {
   registerSafetyRoutes(app);
   registerLobbyRoutes(app);
   registerAnalyticsRoutes(app);
+  registerPushRoutes(app);
   await registerRealtime(app);
   // The web app itself (apps/web/dist), when this server is built with it (the Docker image is).
   if (webDir) await app.register(fastifyStatic, { root: webDir, wildcard: false, index: ["index.html"], maxAge: "1h" });
