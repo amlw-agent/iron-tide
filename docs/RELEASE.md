@@ -119,7 +119,7 @@ The Apple refresh token is an Apple-issued account identifier/credential, kept o
 it sits under User ID for App Functionality. Report delivery state describes the report (Other User Content), and holds
 no new data about the person. `PrivacyInfo.xcprivacy` therefore needs no change.
 
-Judgement calls for John (the code doesn't settle them): the platform and app version stored with solo gameplay uploads are counted under Gameplay Content rather than Other Diagnostic Data, and the sign-in's device kind ("iPhone", "iPad", "Browser") is counted as part of sign-in rather than Other Data. Declaring either separately is the more cautious choice.
+Judgement calls for John (the code doesn't settle them): the platform and app version stored with solo gameplay uploads are counted under Gameplay Content rather than Other Diagnostic Data, and the sign-in's device kind ("iPhone", "iPad", "Browser") is counted as part of sign-in rather than Other Data. Declaring either separately is the more cautious choice. Also open: Railway's edge keeps every request's IP address, user agent and path in the project's HTTP logs (outside our code); how, or whether, that belongs in the label is not decided here.
 
 ## Age rating answers (from the features)
 
