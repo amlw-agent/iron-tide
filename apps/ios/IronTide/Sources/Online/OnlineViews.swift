@@ -338,7 +338,7 @@ struct OnlineBanner: View {
         online.deadline.map { Date(timeIntervalSince1970: $0 / 1000).formatted(.dateTime.weekday(.abbreviated).hour().minute()) }
     }
 
-    private var text: String {
+    var text: String {
         if online.status == "finished" { return "Online game finished." }
         if compact {
             if let w = online.waitingFor { return "Waiting for \(w.player ?? "an opponent")" + (deadline.map { " · until \($0)" } ?? "") }
