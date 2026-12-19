@@ -85,7 +85,12 @@ ${Object.entries(t.chrome).map(([k, v]) => `    const val ${k} = "${v}"`).join("
     const val fontUI = "${t.fonts.ui}"
     const val fontSerif = "${t.fonts.serif}"
     const val fontCaps = "${t.fonts.caps}"
-    const val radius = ${t.radius.default}f
+    /** Text sizes (sp) and the minimum tap target (dp), shared with the web and iOS. */
+    const val textBody = ${t.type.body}f
+    const val textSmall = ${t.type.small}f
+    const val textMicro = ${t.type.micro}f
+    const val minTarget = ${t.type.target}f
+    const val radius =${t.radius.default}f
     const val radiusSmall = ${t.radius.small}f
     /** Currency mark (${t.currency.name}), polygons in a ${t.currency.viewBox}-unit box, filled even-odd. */
     const val currencyBox = ${t.currency.viewBox}f
