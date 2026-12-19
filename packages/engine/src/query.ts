@@ -630,7 +630,38 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
       if (isSea(to)) return `No friendly carrier with deck space is in ${nm(to)} or can sail there, so the ${kind} can't land there.`;
     }
   }
+  if (d.dom === "sea" && isSea(to) && !u.loadedOn) {
+    const kind = u.type.replace(/_/g, " ");
+    if (ICE_ZONES.has(to) && arcticFrozen(s)) return `${nm(to)} is frozen until spring: ships can sail out of the Arctic but not into it.`;
+    if (s.phase !== "combat_move" && hostileAt(s, to, team).length) return `Enemy ships hold ${nm(to)}; warships can enter it only in the attack-move phase.`;
+    // a closed canal that would have put it in range
+    const canal = RULES.canals.find((c) => !canalOpenFor(s, c, team) && (seaDistances(s, u.loc, team, c.id).get(to) ?? Infinity) <= u.moves);
+    if (canal) return `The way to ${nm(to)} goes through the ${canal.name}, which is ${s.toggles[canal.toggle] === false ? "off in this game" : `open only to the side holding ${nm(canal.requires_owner_of)}`}.`;
+    const from = seaDistances(s, u.loc, team), dist = from.get(to);
+    if (dist !== undefined && dist > u.moves) return `${nm(to)} is ${dist} moves away for this ${kind}, which has ${u.moves} left this phase.`;
+    if (dist !== undefined) {
+      // in range, so enemy ships on the way stop it: name the zones that sit on a route within range
+      const block = [...from.keys()].filter((z) => z !== u.loc && z !== to && hostileAt(s, z, team).length && from.get(z)! + (seaDistances(s, z, team).get(to) ?? Infinity) <= u.moves);
+      if (block.length) return `The way to ${nm(to)} is blocked by enemy ships in ${block.map(nm).join(" and ")}: ships can't sail through a zone that holds enemy ships.`;
+    }
+  }
   return `${nm(to)} is out of reach for that unit this phase (distance, closed borders, or blocked terrain).`;
+}
+
+/** Fewest sea moves from `from` to every sea zone for a ship of `team`, ignoring movement left and enemy ships (the
+ * same edges as the sea search in `reachable`: ice and canals apply; `openCanal` counts that canal as open). Only used
+ * to word refusals. */
+function seaDistances(s: GameState, from: string, team: Team, openCanal?: string): Map<string, number> {
+  const seen = new Map<string, number>([[from, 0]]);
+  const queue = [from];
+  while (queue.length) {
+    const loc = queue.shift()!, c = seen.get(loc)!;
+    const ns = seaEdges(s, loc, team);
+    const extra = openCanal ? RULES.canals.find((k) => k.id === openCanal) : undefined;
+    if (extra) { const [a, b] = extra.link; if (loc === a) ns.push(b); else if (loc === b) ns.push(a); }
+    for (const n of ns) if (!seen.has(n)) { seen.set(n, c + 1); queue.push(n); }
+  }
+  return seen;
 }
 
 /** Fewest moves for aircraft `u` to fly to `to`, ignoring its movement left and where it could land (the same steps as
