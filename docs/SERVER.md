@@ -43,7 +43,6 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 | `APPLE_SERVICE_ID` | Apple Services ID for web sign-in; unset hides the Apple button |
 | `GOOGLE_WEB_CLIENT_ID` | Google OAuth web client id; unset hides the Google button |
 | `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID` | optional extra Google audiences |
-| `MODERATOR_EMAIL` | optional; where chat reports are emailed (default the engine's `REPORT_EMAIL`) |
 | `APPLE_SIGNIN_KEY_ID`, `APPLE_SIGNIN_KEY`, `APPLE_TEAM_ID` | optional; turn on Sign in with Apple token revocation (see below) |
 
 Secrets are set in Railway only, never committed.
@@ -172,13 +171,13 @@ sessions (so their push devices go too). Finished games keep their record. After
 
 - signing in as that account, or with any blocked identity (including a new account made with the same Apple ID,
   Google account or verified address), is refused with 403 "This account has been suspended for breaking the Iron Tide
-  community rules.";
+  community rules. To ask about it or have the account deleted, email support@irontide1942.com.";
 - any session that somehow survived is rejected where sessions are checked (`sessionFromToken`, `refreshSession`).
 
 A ban with `--days` runs out by itself. `unban` lifts it; their old seats stay with the CPU.
 
 **Deleting a banned player's account.** A banned player can't sign in, so they can't use `DELETE /me`. They ask by email
-(the support address), and the operator runs `delete-account <handle> --confirm-email <the address the request came from>`.
+(support@irontide1942.com, named in the suspension message), and the operator runs `delete-account <handle> --confirm-email <the address the request came from>`.
 The command checks that address against the account's email and its sign-in identities' emails without printing them,
 and refuses if it doesn't match. If the account only has an Apple relay address or none, verify the request another way
 (for example, reply to the relay address and wait for the answer) and use `--no-email-check`. It is the same deletion as

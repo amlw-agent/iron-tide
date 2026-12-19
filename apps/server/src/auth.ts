@@ -13,7 +13,7 @@ export class AuthError extends Error { constructor(public status: number, m: str
 
 /** SQL: true while ban `b` is in force. */
 export const BAN_ACTIVE = "b.lifted_at is null and (b.expires_at is null or b.expires_at > now())";
-export const BANNED_MESSAGE = "This account has been suspended for breaking the Iron Tide community rules.";
+export const BANNED_MESSAGE = "This account has been suspended for breaking the Iron Tide community rules. To ask about it or have the account deleted, email support@irontide1942.com.";
 export const bannedError = () => new AuthError(403, BANNED_MESSAGE);
 /** True if the account has a ban in force. */
 export async function isBanned(userId: string, db: pg.Pool | pg.PoolClient = pool): Promise<boolean> {
