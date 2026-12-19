@@ -142,9 +142,11 @@ export function registerLobbyRoutes(app: FastifyInstance) {
   app.post("/lobbies/join", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } }, schema: { body: { type: "object", properties: { code: { type: "string", maxLength: 32 }, gameId: { type: "string", maxLength: 36 }, group: { type: "integer", minimum: 0, maximum: 4 } } } } },
     async (req: FastifyRequest<{ Body: { code?: string; gameId?: string; group?: number } }>) => {
       const me = await need(req);
+      // By code: any game whose code you were given. By id (Open games): only a public game, so a private one can't be
+      // joined by guessing or reusing its id.
       const { rows: [g] } = req.body.code ? await pool.query("select id from games where invite_code = $1", [req.body.code.trim()])
-        : req.body.gameId && UUID.test(req.body.gameId) ? await pool.query("select id from games where id = $1", [req.body.gameId]) : { rows: [] as any[] };
-      if (!g) throw new HttpError(404, "That invite code doesn't match a game");
+        : req.body.gameId && UUID.test(req.body.gameId) ? await pool.query("select id from games where id = $1 and coalesce((config->>'public')::boolean, false)", [req.body.gameId]) : { rows: [] as any[] };
+      if (!g) throw new HttpError(404, req.body.code ? "That invite code doesn't match a game" : "That game isn't open to join");
       return seatPlayer(g.id, me, req.body.group);
     });
 
@@ -239,7 +241,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
     const n = Number(req.query.players);
     const players = Number.isInteger(n) && n >= 2 && n <= 5 ? n : null;
     const { rows } = await pool.query(
-      `select g.id, g.name, g.host_id, g.config, g.created_at, u.handle as host_handle, u.name as host_name from games g
+      `select g.id, g.name, g.host_id, g.config, g.created_at, u.handle as host_handle from games g
          left join users u on u.id = g.host_id
         where g.status = 'lobby' and (g.config->>'public')::boolean and g.config ? 'groups'
           and ($1::int is null or (g.config->>'players')::int = $1)
@@ -260,7 +262,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
         }));
         return {
           id: r.id, name: r.name, players: r.config.players, turnHours: r.config.turnHours, toggles: r.config.toggles ?? {},
-          host: { handle: r.host_handle, name: r.host_name }, createdAt: r.created_at, groups,
+          host: { handle: r.host_handle }, createdAt: r.created_at, groups,
         };
       }),
     };

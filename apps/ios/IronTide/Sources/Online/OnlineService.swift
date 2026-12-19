@@ -32,7 +32,7 @@ struct Invite: Decodable, Sendable, Identifiable, Equatable {
 }
 /// A public lobby with a free side, as Open games lists it (`GET /lobbies/open`).
 struct OpenLobby: Decodable, Sendable, Identifiable, Equatable {
-    struct Host: Decodable, Sendable, Equatable { let handle: String?; let name: String? }
+    struct Host: Decodable, Sendable, Equatable { let handle: String? }
     struct Side: Decodable, Sendable, Equatable { let index: Int; let label: String; let powers: [String]; let open: Bool; let player: String? }
     let id, name: String
     let players: Int

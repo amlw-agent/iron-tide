@@ -111,7 +111,7 @@ function CreateGame({ friends, onClose, onCreated }: { friends: Friend[]; onClos
 
 interface OpenLobby {
   id: string; name: string; players: number; turnHours: number; toggles: Record<string, boolean | number>;
-  host: { handle: string | null; name: string | null };
+  host: { handle: string | null };
   groups: { index: number; label: string; powers: PowerId[]; open: boolean; player: string | null }[];
 }
 const turnTime = (h: number) => (h >= 1 ? `${h}h` : `${Math.round(h * 60)}m`);

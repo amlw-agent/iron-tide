@@ -32,7 +32,7 @@ final class OnlineTests: XCTestCase {
 
     func testOpenLobbiesDecodeFromTheServer() throws {
         let json = """
-        {"id":"g2","name":"Open four","players":4,"turnHours":12,"toggles":{"research":true},"host":{"handle":"cy_1","name":"Cy"},
+        {"id":"g2","name":"Open four","players":4,"turnHours":12,"toggles":{"research":true},"host":{"handle":"cy_1"},
          "createdAt":"2026-12-19T12:00:00.000Z","groups":[{"index":0,"label":"Germany","powers":["G"],"open":false,"player":"cy_1"},
          {"index":1,"label":"United States and Russia","powers":["A","R"],"open":true,"player":null}]}
         """
