@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apply, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 import { api } from "./api";
+import { connected, watchGame } from "./live";
 import type { GameApi, RemoteInfo, Session, Controller } from "./store";
 
 export interface GameView {
@@ -26,15 +27,18 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   const reload = useCallback(async () => { try { adopt(await api<GameView>("GET", `/games/${id}`)); } catch (e: any) { say(e.message); } }, [id, adopt, say]);
 
   useEffect(() => { void reload(); }, [reload]);
+  // Live: the server pushes a note when the game changes. While the socket is down, poll every 15 s instead.
   useEffect(() => {
-    const t = setInterval(async () => {
+    const check = async (version?: number) => {
       if (busy.current) return;
       try {
-        const v = await api<{ version: number }>("GET", `/games/${id}/version`);
-        if (v.version !== known.current && !busy.current) await reload();
-      } catch { /* offline: try again next tick */ }
-    }, 3000);
-    return () => clearInterval(t);
+        const v = version ?? (await api<{ version: number }>("GET", `/games/${id}/version`)).version;
+        if (v !== known.current && !busy.current) await reload();
+      } catch { /* offline: try again later */ }
+    };
+    const stop = watchGame(id, (v) => void check(v));
+    const t = setInterval(() => { if (!connected()) void check(); }, 15000);
+    return () => { stop(); clearInterval(t); };
   }, [id, reload]);
 
   const act = useCallback((a: Action, quiet = false): boolean => {

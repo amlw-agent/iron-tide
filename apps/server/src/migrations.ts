@@ -130,4 +130,40 @@ export const MIGRATIONS: Migration[] = [
         primary key (user_id, war_id)
       );`,
   },
+  {
+    id: 4,
+    name: "realtime events, chat reports and blocks",
+    sql: `
+      -- Every change to a game or its seats raises an event (delivered at commit) that the servers fan out over /ws.
+      create function it_game_event() returns trigger language plpgsql as $$
+      begin
+        perform pg_notify('it_events', json_build_object('k', 'game', 'id', coalesce(NEW.id, OLD.id), 'v', coalesce(NEW.version, OLD.version))::text);
+        return null;
+      end $$;
+      create trigger games_event after insert or update on games for each row execute function it_game_event();
+      create function it_seat_event() returns trigger language plpgsql as $$
+      begin
+        perform pg_notify('it_events', json_build_object('k', 'game', 'id', coalesce(NEW.game_id, OLD.game_id))::text);
+        return null;
+      end $$;
+      create trigger seats_event after insert or update or delete on seats for each row execute function it_seat_event();
+
+      create table chat_reports (
+        id bigserial primary key,
+        reporter_id uuid references users(id) on delete set null,
+        reported_id uuid references users(id) on delete set null,
+        game_id uuid references games(id) on delete set null,
+        message_id int,
+        text text not null default '',
+        reason text not null default '',
+        status text not null default 'open',     -- open | actioned | dismissed
+        created_at timestamptz not null default now()
+      );
+      create table blocks (
+        user_id uuid not null references users(id) on delete cascade,
+        blocked_id uuid not null references users(id) on delete cascade,
+        created_at timestamptz not null default now(),
+        primary key (user_id, blocked_id)
+      );`,
+  },
 ];

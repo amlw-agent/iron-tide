@@ -68,3 +68,22 @@ Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual depl
   (`POST /me/profile/wars`, no report documents); online games are added when they finish.
 - Before iOS ships this, `docs/PRIVACY.md` and the App Store privacy label must be rewritten: the server stores the
   account email, handle and the record of wars.
+
+## Live updates (`src/realtime.ts`)
+
+- Database triggers raise an `it_events` notification (delivered at commit) on every change to a game or its seats;
+  `notifyUser()` raises account events (invites, friends). Every server instance LISTENs and forwards to its sockets,
+  so any number of instances works.
+- `/ws`: the client sends `{type:"auth", token}` first, then `{type:"subscribe", game}` for games it holds a seat in.
+  Messages say only *what* changed (`{type:"game", id, version}`, `{type:"user", what}`); clients fetch the view over
+  REST, so the per-viewer filtering stays in one place. Web: `apps/web/src/live.ts` (polls every 15 s while the socket
+  is down).
+- Chat stays in the game state on the server: anyone holding a seat can write at any time, alliance messages are only
+  sent to that alliance, and the engine's language filter runs on the server. It reaches the other players live.
+- Game views never include the dice state, other powers' unrevealed breakthroughs or another power's research result.
+
+## Chat safety (`src/safety.ts`)
+
+`POST /games/:id/report {messageId, reason}` stores a report (`chat_reports`) and emails `MODERATOR_EMAIL`
+(default the engine's `REPORT_EMAIL`). `POST /blocks` (by user id, handle, or the game and power a player holds),
+`GET /blocks`, `DELETE /blocks/:id`: a blocked player's messages are left out of every game view sent to you.

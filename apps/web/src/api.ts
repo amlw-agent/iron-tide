@@ -1,5 +1,6 @@
 // Client for the Iron Tide server. The dev server proxies /api; a hosted build sets VITE_API_URL to the server's URL.
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "/api";
+export const apiBase = () => BASE;
 const ACCESS = "ironTide.token";
 const REFRESH = "ironTide.refresh";
 
