@@ -4,6 +4,7 @@ import { RULES, arcticFrozen, isIceZone, type GameState, type PowerId } from "@g
 import { buildSeaCells, regionGeo, seaAnchors, seaName, world, W, H } from "./geo";
 import { UnitLayer } from "./UnitLayer";
 import { BarrierLayer, CanalLayer, CapitalLayer, ControlLayer } from "./MapMarkers";
+import { MAX_ZOOM, clampCam, fitCam, flingStep, minZoom, wrapX as wrapCamX, type View } from "./mapCamera";
 import reliefUrl from "./data/relief.jpg";
 import "@fontsource/cinzel/500.css";
 import "@fontsource/cinzel/700.css";
@@ -104,15 +105,13 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
       only re-layout once the gesture settles, so panning and zooming never re-render the SVG tree. */
   const autoFit = useRef(true); // true until the player pans or zooms; the initial world fit then follows pane resizes
   const ppuRef = useRef(0.8);
-  /** The world is one cylinder: panning east or west never stops. Keep the camera inside one world width (the tiles drawn
-      cover it) by shifting by whole world widths, which looks identical. */
+  /** The viewport for the camera math (mapCamera.ts): its size and pixels per map unit at zoom 1. */
+  const view = (): View => { const el = wrap.current; return { w: el?.clientWidth || 1, h: el?.clientHeight || 1, ppu: ppuRef.current }; };
+  const WORLD = { W, H };
   /** Smallest zoom: the world must span the whole viewport so no territory shows twice at once (endless scrolling still works). */
-  const minK = () => { const el = wrap.current; return el ? Math.max(1, el.clientWidth / (ppuRef.current * W)) : 1; };
-  const wrapX = (x: number, k: number) => {
-    const el = wrap.current; if (!el) return x;
-    const tw = ppuRef.current * W * k, m = (el.clientWidth * k - tw) / 2;
-    return -(m + ((((-x - m) % tw) + tw) % tw));
-  };
+  const minK = () => (wrap.current ? minZoom(view(), WORLD) : 1);
+  /** The world is one cylinder: panning east or west never stops (mapCamera.wrapX). */
+  const wrapX = (x: number, k: number) => (wrap.current ? wrapCamX(x, k, view(), WORLD) : x);
   const setT = (v: T | ((p: T) => T), auto = false) => {
     if (!auto) autoFit.current = false;
     const raw = typeof v === "function" ? v(tRef.current) : v;
@@ -136,27 +135,26 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
 
   const [ppu, setPpu] = useState(0.8);
   const [boxW, setBoxW] = useState(1000);
+  /** The starting view; also the Recentre button (and the 0 / Home keys), which hands the camera back to the auto fit. */
+  const fit = () => { if (!wrap.current) return; autoFit.current = true; setT(fitCam(view(), WORLD), true); };
   useLayoutEffect(() => {
     const el = wrap.current; if (!el) return;
-    const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); if (r.width) { ppuRef.current = Math.min(r.width / W, r.height / H); setPpu(ppuRef.current); setBoxW(r.width); if (autoFit.current) fit(); } });
-    const fit = () => {
-      const r = el.getBoundingClientRect();
-      const k = Math.max(1, r.height / ((r.width * H) / W)), k0 = minK();
-      setT(r.width / r.height < 1.1 && k > 1.05 ? { k, x: (r.width / 2) * (1 - k), y: (r.height / 2) * (1 - k) } : { k: k0, x: 0, y: Math.max(0, (r.height - r.height * k0) / 2) }, true);
-    };
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect(); if (!r.width) return;
+      ppuRef.current = Math.min(r.width / W, r.height / H); setPpu(ppuRef.current); setBoxW(r.width);
+      if (autoFit.current) fit(); else { cancelAnimationFrame(fling.current); setT((p) => clampCam(p, view(), WORLD)); } // a resized pane re-applies the bounds
+    });
     ro.observe(el);
     fit();
     return () => ro.disconnect();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const clamp = (n: { k: number; x: number; y: number }, rect: DOMRect) => {
-    const k = Math.min(6, Math.max(minK(), n.k));
-    return { k, x: wrapX(n.x, k), y: Math.min(0, Math.max(rect.height - rect.height * k, n.y)) };
-  };
+  /** Bounds by the world's rendered extent (mapCamera.clampCam): never dragged, pinched or flung off the screen. */
+  const clamp = (n: { k: number; x: number; y: number }, _rect?: DOMRect) => clampCam(n, view(), WORLD);
   const zoomAt = (cx: number, cy: number, f: number) => {
     const rect = wrap.current!.getBoundingClientRect();
     setT((p) => {
-      const k = Math.min(6, Math.max(minK(), p.k * f));
+      const k = Math.min(MAX_ZOOM, Math.max(minK(), p.k * f));
       const r = k / p.k;
       return clamp({ k, x: cx - (cx - p.x) * r, y: cy - (cy - p.y) * r }, rect);
     });
@@ -182,7 +180,7 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
       d.moved = true;
       const k = d.k * (dist / d.dist);
       const mx = (pts[0]!.x + pts[1]!.x) / 2 - rect.left, my = (pts[0]!.y + pts[1]!.y) / 2 - rect.top;
-      setT((p) => { const r = Math.min(6, Math.max(minK(), k)) / p.k; return clamp({ k, x: mx - (mx - p.x) * r, y: my - (my - p.y) * r }, rect); });
+      setT((p) => { const r = Math.min(MAX_ZOOM, Math.max(minK(), k)) / p.k; return clamp({ k, x: mx - (mx - p.x) * r, y: my - (my - p.y) * r }, rect); });
       return;
     }
     const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
@@ -199,16 +197,27 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
     const d = drag.current;
     if (ptrs.current.size === 0 && d?.moved && performance.now() - d.lt < 80 && Math.hypot(d.vx, d.vy) > 0.25) {
       let vx = d.vx, vy = d.vy, last = performance.now();
-      const rect = wrap.current!.getBoundingClientRect();
+      // the same bounds as a drag; a fling that reaches the top or bottom of the world stops there (mapCamera.flingStep)
       const step = () => {
         const now = performance.now(), dt = Math.min(48, now - last); last = now;
-        setT((p) => clamp({ k: p.k, x: p.x + vx * dt, y: p.y + vy * dt }, rect));
-        const f = Math.pow(0.94, dt / 16); vx *= f; vy *= f;
+        const s = flingStep(tRef.current, vx, vy, dt, view(), WORLD); vx = s.vx; vy = s.vy;
+        setT(s.cam);
         if (Math.hypot(vx, vy) > 0.03) fling.current = requestAnimationFrame(step);
       };
       fling.current = requestAnimationFrame(step);
     }
     if (ptrs.current.size === 0) setTimeout(() => { drag.current = null; }, 0);
+  };
+  /** Keyboard on the focused map: arrows pan, + and − zoom, 0 or Home recentres. Territories are chosen from the panel's
+      "Units to move" list (the map's shapes are drawn several times over for the wrap-around, so they are not tab stops). */
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
+    const r = wrap.current!.getBoundingClientRect(), step = Math.round(Math.min(r.width, r.height) * 0.2);
+    const pan: Record<string, [number, number]> = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+    if (pan[e.key]) { e.preventDefault(); cancelAnimationFrame(fling.current); const [dx, dy] = pan[e.key]!; setT((p) => clamp({ k: p.k, x: p.x + dx, y: p.y + dy })); }
+    else if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomAt(r.width / 2, r.height / 2, 1.4); }
+    else if (e.key === "-" || e.key === "_") { e.preventDefault(); zoomAt(r.width / 2, r.height / 2, 1 / 1.4); }
+    else if (e.key === "0" || e.key === "Home") { e.preventDefault(); cancelAnimationFrame(fling.current); fit(); }
   };
   const cb = useRef({ onPick, onHover });
   cb.current = { onPick, onHover };
@@ -281,9 +290,10 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
   }, [zb, ppu]);
 
   return (
-    <div className="map" ref={wrap}
+    <div className="map" ref={wrap} tabIndex={0} role="region" aria-label="World map" aria-describedby="maphelp" onKeyDown={keys}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
 >
+      <p id="maphelp" className="sr-only">Arrow keys pan, plus and minus zoom, 0 recentres. To choose territories and destinations without the map, use Units to move in the orders panel.</p>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="mapsvg" ref={svgRef} style={camStyle(tRef.current, wrap.current?.classList.contains("moving") ?? false)}>
         <rect x={-2 * W} y={-H} width={(nT + 4) * W} height={3 * H} fill="#98b7bf" pointerEvents="none" />
         <clipPath id="landclip"><path d={landAll} /></clipPath>
@@ -360,9 +370,10 @@ function MapViewBase({ game, selected, sources, targets, battles, onPick, arrows
         <text x={20} y={H - 16} className="credit" fontSize={8} pointerEvents="none">Coastlines and borders: Natural Earth (public domain)</text>
       </svg>
       <div className="maplegend"><span className="vpmini">★</span> Victory point territory <span className="hexmini">3</span> Industrial production<span className="tokmini">4</span> Units in territory<span className="mtnmini">▲▲</span> Impassable to armies</div>
-      <div className="zoomctl">
-        <button aria-label="zoom in" onClick={() => { const r = wrap.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.4); }}>+</button>
-        <button aria-label="zoom out" onClick={() => { const r = wrap.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.4); }}>−</button>
+      <div className="zoomctl" onPointerDown={(e) => e.stopPropagation()}>
+        <button aria-label="Zoom in" title="Zoom in (+)" onClick={() => { const r = wrap.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.4); }}>+</button>
+        <button aria-label="Zoom out" title="Zoom out (−)" onClick={() => { const r = wrap.current!.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.4); }}>−</button>
+        <button className="recentre" aria-label="Recentre map" title="Recentre the map (0)" onClick={() => { cancelAnimationFrame(fling.current); fit(); }}><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><circle cx="10" cy="10" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M10 1.5v4M10 14.5v4M1.5 10h4M14.5 10h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg></button>
       </div>
     </div>
   );
