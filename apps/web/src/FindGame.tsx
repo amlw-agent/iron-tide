@@ -3,6 +3,13 @@
 // are on iOS (OnlineLobbyView.findDisclosure and its Public footer) and in docs/PRIVACY.md, "Finding players".
 import { useState } from "react";
 
+/**
+ * The handle the disclosure names: the one other players will see. That is the stored handle, unless the name filter
+ * stars it out for everyone else (the server's handleShown, in the 0.3.0 candidate); then the starred form, since
+ * that is what Open games will show. The account screen still shows the owner their stored handle.
+ */
+export const shownHandle = (me: { handle: string; handleShown?: string }) => me.handleShown ?? me.handle;
+
 /** Said next to Find a game, before it is pressed. */
 export const findDisclosure = (handle: string) =>
   `Your game and your handle (@${handle}) will appear in Open games, where any signed-in player can see and join it. ` +

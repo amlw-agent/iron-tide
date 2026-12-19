@@ -60,6 +60,8 @@ struct Account: Decodable, Sendable, Equatable {
     let email: String?
     let name: String
     let handle: String
+    /// The handle as other players see it (the name filter stars out a flagged one); nil from older servers.
+    let handleShown: String?
     let avatar: String
     let notify: Bool
     let share_analytics: Bool?

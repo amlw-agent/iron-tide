@@ -364,3 +364,50 @@ describe("Join window: expired public lobbies stop being offered, and are never 
     await leaveLobbies(guest);
   });
 });
+
+// The name filter (#188, fix/filter-user-names) exists only in the 0.3.0 candidate. This runs by itself once names.ts is
+// merged in, with the integration patch described in #189: /me says how other players see your handle (handleShown),
+// and Open games stars out other players' names and handles like every other list.
+const namesFilter = fs.existsSync(new URL("./names.ts", import.meta.url));
+describe.skipIf(!namesFilter)("[0.3.0 candidate] Open games and Find a game with the name filter", () => {
+  // Offensive examples are ROT13, as in names.test.ts.
+  const r = (s: string) => s.replace(/[a-z]/gi, (c) => String.fromCharCode(c.charCodeAt(0) + (c.toLowerCase() < "n" ? 13 : -13)));
+  let masked: (s: string) => string;
+  let clean: S, flagged: S, viewer: S, blocker: S;
+  beforeAll(async () => {
+    ({ masked } = await import(/* @vite-ignore */ "./names" as string));
+    clean = await signIn(app, "nf-clean@lb.dev", "Clean");
+    flagged = await signIn(app, "nf-flagged@lb.dev", "Flagged");
+    viewer = await signIn(app, "nf-viewer@lb.dev", "Viewer");
+    blocker = await signIn(app, "nf-blocker@lb.dev", "Blocker");
+    // A stored handle and name from before the filter (written straight to the database, as #188's tests do).
+    await pool.query("update users set handle = $2, name = $3 where id = $1", [flagged.user.id, `${r("fyhg")}_99`, `Big ${r("snttbg")}`]);
+  });
+  const open = async (who: S) => (await call("GET", "/lobbies/open", who.accessToken)).body.lobbies as any[];
+
+  it("Find a game's disclosure: your own handle as others see it (as stored when clean, starred out when flagged)", async () => {
+    const mine = (await call("GET", "/me", clean.accessToken)).body.user;
+    expect(mine.handleShown).toBe(mine.handle); // unmasked: it's what everyone sees
+    const theirs = (await call("GET", "/me", flagged.accessToken)).body.user;
+    expect(theirs.handle).toBe(`${r("fyhg")}_99`); // the owner still sees the stored handle in their account
+    expect(theirs.handleShown).toBe(masked(theirs.handle)); // but the disclosure says what Open games will show
+    expect(theirs.handleShown).not.toBe(theirs.handle);
+    expect(theirs.nameNeedsChange).toBe(true);
+  });
+
+  it("stars out other hosts' names, handles and game names in Open games, and never shows a blocked host", async () => {
+    const g = (await call("POST", "/lobbies", flagged.accessToken, { name: "Window", players: 3, public: true })).body;
+    await pool.query("update games set name = $2, created_at = $3 where id = $1", [g.id, `${r("fyhg")} war`, new Date(lobbyClock.now().getTime() - 3_600_000)]);
+    const seen = (await open(viewer)).find((l) => l.id === g.id);
+    expect(seen.host.handle).toBe(masked(`${r("fyhg")}_99`));
+    expect(seen.name).toBe(masked(`${r("fyhg")} war`));
+    expect(seen.groups[0].player).toBe(masked(`${r("fyhg")}_99`));
+    expect(JSON.stringify(seen)).not.toContain(r("fyhg"));
+    await call("POST", "/blocks", blocker.accessToken, { userId: flagged.user.id });
+    expect((await open(blocker)).some((l) => l.id === g.id)).toBe(false);
+    expect((await call("POST", "/matchmaking", blocker.accessToken, { players: 3 })).body.id).not.toBe(g.id);
+    await call("DELETE", `/blocks/${flagged.user.id}`, blocker.accessToken);
+    await call("POST", `/games/${g.id}/leave`, flagged.accessToken);
+    for (const x of (await call("GET", "/games", blocker.accessToken)).body.games) if (x.status === "lobby") await call("POST", `/games/${x.id}/leave`, blocker.accessToken);
+  });
+});

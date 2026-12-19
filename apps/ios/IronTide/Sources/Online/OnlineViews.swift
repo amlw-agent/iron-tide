@@ -85,9 +85,9 @@ struct OnlineLobbyView: View {
                         done()
                     }.buttonStyle(.brassProminent)
                     Button("Find a game with \(players) players") { service.find(players: players); done() }.buttonStyle(.brass)
-                        .accessibilityHint(Self.findDisclosure(handle: service.account?.handle))
+                        .accessibilityHint(Self.findDisclosure(handle: service.account.map { $0.handleShown ?? $0.handle }))
                 } footer: {
-                    Text(Self.findDisclosure(handle: service.account?.handle))
+                    Text(Self.findDisclosure(handle: service.account.map { $0.handleShown ?? $0.handle }))
                 }
                 openGamesSection
                 Section("Join with a code") {

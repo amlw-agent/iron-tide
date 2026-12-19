@@ -5,7 +5,7 @@ import { AccountPanel, AVATARS, SignIn, type Me } from "./Account";
 import { FriendsPanel, useFriends, type Friend } from "./Friends";
 import { watchUser } from "./live";
 import { startPoll, type Poller } from "./openPoll";
-import { FindGame, VisibilityNote } from "./FindGame";
+import { FindGame, VisibilityNote, shownHandle } from "./FindGame";
 import { OpenGamesStatus } from "./OpenGamesStatus";
 import { useRemoteGame, type GameView } from "./remote";
 import { Game, App as LocalApp } from "./App";
@@ -57,7 +57,7 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
       <button className="linkish" onClick={() => setAccount(true)}>Account</button></div>
     {account && <AccountPanel me={me} setMe={setMe} onClose={() => setAccount(false)} />}
     {creating && <CreateGame friends={friendData.friends} onClose={() => setCreating(false)} onCreated={open} />}
-    <FindGame handle={me.handle} onFind={async (players) => { setErr(""); try { const r = await api<{ id: string }>("POST", "/matchmaking", { players }); open(r.id); } catch (e: any) { setErr(e.message); } }} />
+    <FindGame handle={shownHandle(me)} onFind={async (players) => { setErr(""); try { const r = await api<{ id: string }>("POST", "/matchmaking", { players }); open(r.id); } catch (e: any) { setErr(e.message); } }} />
     <OpenLobbies open={open} />
     <h3 className="sect">Your games</h3>
     {!games.length && <p className="note">No games yet. Create one or join with an invite code.</p>}
