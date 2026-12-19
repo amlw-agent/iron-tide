@@ -41,6 +41,9 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 
 Secrets are set in Railway only, never committed.
 
+Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual deploy of the working tree:
+`railway up --service server --environment staging --ci` (`.railwayignore` keeps iOS and art out of the upload).
+
 ## Privacy rules for server code
 
 - Logs carry method, path (no query string) and status only: no IPs, user agents or auth headers.
