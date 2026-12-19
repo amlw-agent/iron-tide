@@ -305,11 +305,12 @@ export function registerLobbyRoutes(app: FastifyInstance) {
         const mine = seats.filter((s) => s.game_id === r.id);
         const groups = groupsOf(r as GameRow, mine).map((x) => ({
           index: x.index, label: x.label, powers: x.powers, open: x.kind === "open",
-          player: x.userId ? mine.find((s) => s.user_id === x.userId)?.handle ?? null : null,
+          // Strangers see these lobbies: names and handles go through the name filter (see names.ts).
+          player: x.userId ? masked(mine.find((s) => s.user_id === x.userId)?.handle ?? null) : null,
         }));
         return {
-          id: r.id, name: r.name, players: r.config.players, turnHours: r.config.turnHours, toggles: r.config.toggles ?? {},
-          host: { handle: r.host_handle }, createdAt: r.created_at, groups,
+          id: r.id, name: masked(r.name), players: r.config.players, turnHours: r.config.turnHours, toggles: r.config.toggles ?? {},
+          host: { handle: masked(r.host_handle) }, createdAt: r.created_at, groups,
         };
       }),
     };

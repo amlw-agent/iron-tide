@@ -144,6 +144,16 @@ describe("names already stored", () => {
     const inv = (await call("GET", "/invites", other.accessToken)).body.invites.find((i: any) => i.gameId === lobbyId);
     expect(inv).toMatchObject({ name: `${stars(BAD)} Front`, from: { name: `Captain ${stars(BAD)}`, handle: `${stars(BAD2)}_1234` } });
   });
+  it("stars them out in the Open games list", async () => {
+    const pub = (await call("POST", "/lobbies", owner.accessToken, { name: "Public one", players: 3, public: true })).body.id;
+    await pool.query("update games set name = $2 where id = $1", [pub, badGame]);
+    const stranger = await signIn(app, "stranger2@names.dev", "Sam");
+    const row = (await call("GET", "/lobbies/open", stranger.accessToken)).body.lobbies.find((l: any) => l.id === pub);
+    expect(row).toMatchObject({ name: `${stars(BAD)} Front`, host: { handle: `${stars(BAD2)}_1234` } });
+    expect(row.groups.find((g: any) => g.player)).toMatchObject({ player: `${stars(BAD2)}_1234` });
+    expect(JSON.stringify(row)).not.toContain(BAD);
+    await pool.query("delete from games where id = $1", [pub]);
+  });
   it("shows the owner their own name as stored, with a prompt to change it", async () => {
     const v = (await call("GET", `/games/${gameId}`, owner.accessToken)).body;
     expect(v.name).toBe(badGame);
