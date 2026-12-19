@@ -37,8 +37,27 @@ and which outside services handle it.
   Blocking someone hides their chat from you on every device, ends any friendship, and stops them finding you by handle,
   sending you friend requests or joining games you host (and you theirs).
 - **Reports.** If you report a chat message, we store the message, who sent it, the game, your reason and the time, and
-  email the report (your handle, the sender's handle and power, the game's name, the message and your reason) to
-  moderation@irontide1942.com. You can also block the player.
+  email the report (your handle, the sender's handle, the game's name, the message and your reason) to
+  moderation@irontide1942.com. You can also block the player. With each report we also keep whether that email was sent:
+  when it was sent, how many times sending was tried, and the last failure as a status only (such as "provider status
+  503"), never the message or an address. If sending fails, the server tries again a few times over about two hours and
+  then stops and flags it for us to look at. If email delivery isn't set up, the report is marked as not emailed.
+- **Suspensions.** If a player breaks the community rules we may suspend their account. A suspension stores the account id,
+  the handle at the time, our reason, when it was made, when it ends (if it has an end date) or was lifted, and the report
+  it followed, if any. So that a suspended player can't sign straight back in with a new account, it also stores a one-way
+  hash (SHA-256) of each way that account signs in: the Apple or Google account id and the verified email address. The
+  hashes can be matched against a new sign-in but can't be read back as the id or address; someone who already knows an
+  address could check whether it is suspended. While suspended, signing in is refused, every device is signed out, and
+  lobbies they host are cancelled and in games being played the CPU takes over their side. Suspensions are made and
+  lifted by us directly on the server; there is no in-app moderator role.
+- **Sign in with Apple token.** Apple asks apps that offer Sign in with Apple to cancel ("revoke") that sign-in when you
+  delete your account. When you sign in with Apple, the app also passes the server a one-time code from Apple. **This is
+  not switched on yet:** until we set up a Sign in with Apple key on the server, the code is ignored and nothing is
+  stored. Once it is on, the server exchanges the code with Apple for a token, stores that token encrypted, linked to your
+  account and to whether you signed in on iPhone/iPad or the web, and uses it only to revoke the sign-in when you delete
+  your account. It is never shown to you, sent to your devices, or written to our logs. Accounts that signed in with
+  Apple before it was switched on have no stored token, so nothing is revoked for them when they are deleted unless they
+  sign in with Apple again after it is switched on.
 - **Inviting someone by email.** The host of a game can ask the server to email an invitation to any address. The
   email contains the host's name, the game's name and a link to join. The address is used only to send that invitation:
   it goes to our email provider (Resend) and the server does not store it (except when email delivery isn't set up; see "How long we keep things").
@@ -46,9 +65,14 @@ and which outside services handle it.
   (results only, not the report documents) are copied to your account once.
 - **IP addresses and request logs.** The server uses your IP address in memory to limit how many requests one address can
   make. Our server code does not write it to the database or to its own logs, which record only the request method, path
-  and result. Separately, our hosting provider, Railway, records every request that reaches the server in our project's
-  request logs: your IP address, your browser's or app's user agent, the address requested (path), the result, timing
-  and size. Railway keeps these logs under its own retention policy for our plan (see Railway below).
+  and result (paths that would contain a push token or another player's account id are logged without it). Separately,
+  our hosting provider, Railway, records every request that reaches the server in our project's request logs: your IP
+  address, your browser's or app's user agent, the address requested (path), the result, timing and size. Railway keeps
+  these logs under its own retention policy for our plan (see Railway below). We treat those logs as if they also include
+  the part of the address after "?", which carries only things like a game id, an invitation code or a handle you
+  searched for, never an email address or a token. Earlier iPhone and iPad builds of the app put the device's push token
+  in the address when you sign out, so for those builds it appears in Railway's request logs; newer builds send it in the
+  request body instead.
 
 ## Gameplay data (on by default)
 
@@ -77,11 +101,21 @@ no expiry date, and it is not removed when you delete your account.
   account.
 - Emailed sign-in codes: a code works for 10 minutes and 5 tries. We keep a hashed copy of the latest code for your address
   until you use it, until you delete an account with that address, or until a new code replaces it.
-- Chat reports: kept, including after either player deletes their account (see below).
+- Chat reports: kept, with their email delivery record, including after either player deletes their account (see
+  below).
+- Suspensions: kept after they end or are lifted, as a record of past moderation. If the suspended account is deleted,
+  the suspension stays without the account id or handle, keeping the reason, the dates, the report number and the hashed
+  sign-in ids, so the suspension still applies to those ids. These have no deletion step.
+- Sign in with Apple token (once switched on): until you delete your account, when it is revoked and deleted. If Apple
+  can't be reached at that moment, your account is still deleted and the encrypted token is kept, without any link to
+  you, only so the server can retry the revocation. It is deleted once Apple confirms, or after about two hours of
+  failed retries. Signing in with Apple again replaces the stored token.
 - Emails: when email delivery is set up, the server sends each email through Resend and keeps no copy. When email
   delivery isn't set up, emails are recorded in a server table (recipient, subject and text) instead of being sent. Those
   records are deleted when the account with that address is deleted; records for addresses with no account (such as an
   emailed invitation) have no deletion step. Resend keeps sent email and its logs for 30 days under its published policy.
+- Request logs at our host: Railway keeps the request logs described under "IP addresses and request logs" under its own
+  retention policy for our plan.
 - Database backups: our host keeps daily backups for 6 days, weekly backups for 27 days and monthly backups for 89 days, so
   deleted data can remain in a backup for up to 89 days until that backup expires.
 
@@ -90,6 +124,9 @@ no expiry date, and it is not removed when you delete your account.
 **Account > Delete account** deletes your account at once: your email, name, handle, avatar and settings, your sign-ins and
 push tokens, friends and friend requests, game invitations, blocks (yours and other players' blocks of you), and your
 record of wars, and any recorded emails to your address. Lobbies you host are cancelled, and your seat in other lobbies opens up again.
+
+If you signed in with Apple and the Sign in with Apple token is switched on (see above), the server asks Apple to revoke
+that sign-in before deleting the account, and the token is deleted. A failure at Apple never stops the deletion.
 
 Some things stay:
 
@@ -102,7 +139,11 @@ Some things stay:
   account.
 - Emails already sent (turn emails, invitations, and report emails to the moderator) stay in the recipients' mailboxes.
 - Gameplay data stays under its random id, with no account left to connect it to.
+- If your account was suspended, the suspension and the hashed sign-in ids stay (see "How long we keep things").
 - Backups keep the deleted data until they expire, for up to 89 days.
+
+A suspended player can't sign in to use Delete account. They can ask for deletion by emailing support@irontide1942.com
+from an address on the account; we check the request and then delete the account the same way.
 
 Deleting the app removes the games, settings and profile it stored on your device.
 
@@ -119,7 +160,9 @@ these services, which handle it for us:
   (https://resend.com/security).
 - **Cloudflare:** runs the domain's DNS (it does not carry the game's web or app traffic) and forwards email sent to support@irontide1942.com and moderation@irontide1942.com,
   including chat reports, to our inbox.
-- **Apple:** Sign in with Apple, and push notifications (Apple's push service receives each notification's text).
+- **Apple:** Sign in with Apple, and push notifications (Apple's push service receives each notification's text). Once
+  token revocation is switched on, the server also sends Apple the one-time sign-in code (to get the token) and, when you
+  delete your account, the token (to revoke it).
 - **Google:** Sign in with Google, on the web only.
 
 The iOS app includes no third-party SDKs. On the web, the sign-in screen loads Google's sign-in script from Google when Google
@@ -153,3 +196,9 @@ This policy is published at https://irontide1942.com/privacy.
   emails are recorded on the server.
 - 2026-12-19 (later): Says that our hosting provider's request logs record each request's IP address, user agent and
   path, that Cloudflare does not carry the game's traffic, and gives Resend's published 30-day email and log retention.
+- 2026-12-19 (moderation): Describes the email delivery record kept with each chat report, suspensions and what they keep
+  (including hashed sign-in ids that outlast a deleted account), deletion on request for suspended players, and the Sign
+  in with Apple token used to revoke sign-in on account deletion (not switched on yet; accounts that signed in before it
+  is switched on have none). Says that push tokens and other players' account ids are left out of our own logs, and that
+  earlier iOS builds put the push token in the sign-out address that Railway logs. The report email no longer includes
+  the sender's power.

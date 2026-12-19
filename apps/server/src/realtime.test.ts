@@ -5,6 +5,7 @@ process.env.AUTH_RATE_LIMIT_PER_MIN = "1000";
 const { buildApp } = await import("./index");
 const { migrate, pool } = await import("./db");
 const { notifyUser } = await import("./realtime");
+const { settled } = await import("./background");
 const { caller, signIn } = await import("./test-helpers");
 
 let app: Awaited<ReturnType<typeof buildApp>>;
@@ -128,6 +129,7 @@ describe("reports and blocks", () => {
     expect(r.status).toBe(200);
     const row = (await pool.query("select * from chat_reports where id = $1", [r.body.id])).rows[0];
     expect(row).toMatchObject({ reporter_id: ann.user.id, reported_id: ben.user.id, text: "Hello Japan" });
+    await settled(); // the email goes out after the answer
     expect((await pool.query("select 1 from outbox where subject like 'Iron Tide chat report%'")).rowCount).toBe(1);
     expect((await call("POST", `/games/${gameId}/report`, cy.accessToken, { messageId: msg.id })).status).toBe(404);
   });
