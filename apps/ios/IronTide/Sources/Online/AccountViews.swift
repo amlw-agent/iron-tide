@@ -53,6 +53,9 @@ struct SignInView: View {
                     }
                 }
                 if let error { Section { Text(error).foregroundStyle(.red).font(.footnote) } }
+                if let community = service.store?.rules.community {
+                    Section { SignInAgreement(community: community) }
+                }
             }
             .navigationTitle("Sign in")
             .navigationBarTitleDisplayMode(.inline)

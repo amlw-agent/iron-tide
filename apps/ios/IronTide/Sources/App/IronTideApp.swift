@@ -70,6 +70,9 @@ struct RootView: View {
                     .id(replay.replay.key)
                     .transition(.opacity)
             }
+            if store.online.communityNoticeDue, !store.online.askSignIn, store.replay == nil {
+                CommunityNoticeDialog(community: store.rules.community) { store.online.dismissCommunityNotice() }
+            }
             if let toast = store.toast { toastView(toast) }
         }
         .animation(.snappy, value: store.toast)

@@ -60,4 +60,16 @@ final class OnlineTests: XCTestCase {
             XCTAssertEqual(Set(sides.flatMap { $0 }).count, rules.powers.count)
         }
     }
+
+    /// The community rules come from the engine (packages/engine/src/community.ts), so iOS shows the web's links and line.
+    @MainActor func testRulesCarryTheCommunityRules() {
+        let c = EngineHost().rules().community
+        XCTAssertEqual(c.url, "https://irontide1942.com/community")
+        XCTAssertEqual(c.privacyUrl, "https://irontide1942.com/privacy")
+        XCTAssertEqual(c.agreement, "By signing in you agree to the Community rules and Privacy policy.")
+        XCTAssertEqual(c.reportEmail, "moderation@irontide1942.com")
+        XCTAssertEqual(c.supportEmail, "support@irontide1942.com")
+        XCTAssertNotNil(c.version.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression))
+        XCTAssertEqual(OnlineService.communityKey("u1"), "ironTide.communitySeen.u1") // same key as the web's communityKey
+    }
 }

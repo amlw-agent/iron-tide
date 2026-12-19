@@ -17,6 +17,9 @@ struct Rules: Decodable, Sendable {
     let seaNames: [String: String]
     /// Online games: for each number of players, the powers in each side a host can pick.
     let onlineSplits: [String: [[String]]]
+    /// The community rules (docs/COMMUNITY.md, engine community.ts): links, the sign-in line and the notice version.
+    struct Community: Decodable, Sendable { let version, url, privacyUrl, agreement, supportEmail, reportEmail: String }
+    let community: Community
 }
 
 struct ViewModel: Decodable, Sendable {

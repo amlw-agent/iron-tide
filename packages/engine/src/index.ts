@@ -7,6 +7,7 @@ export * from "./stats";
 export { warTotals, warRecaps, recapView, type RecapView, type RecapCard, type RecapRegion, type BattleRecord, type WarRecaps, type ContestedRegion, type WarTotals, type WarTally, type VsTally, type WarLedger } from "./war";
 export * from "./chat";
 export * from "./moderation";
+export * from "./community";
 export * from "./diary";
 export * from "./losses";
 export * from "./zonepower";

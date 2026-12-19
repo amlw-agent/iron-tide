@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { POWERS, RULES, groupLabels, type PowerId } from "@game/engine";
 import { api, ApiError, getToken, setTokens } from "./api";
 import { AccountPanel, AVATARS, SignIn, type Me } from "./Account";
+import { CommunityNotice, communityNoticeDue, markCommunitySeen } from "./Community";
 import { FriendsPanel, useFriends, type Friend } from "./Friends";
 import { watchUser } from "./live";
 import { useRemoteGame, type GameView } from "./remote";
@@ -20,11 +21,18 @@ export function Root() {
     if (!getToken()) { setMe(null); return; }
     api<{ user: Me }>("GET", "/me").then((r) => setMe(r.user)).catch(() => { setTokens(null); setMe(null); });
   }, []);
+  // Players who signed in before the community rules (or before their current version) see the notice once per account.
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => { setNotice(me && communityNoticeDue(me.id) ? me.id : null); }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dismiss = () => { if (notice) markCommunitySeen(notice); setNotice(null); };
+  return <>{notice && <CommunityNotice onClose={dismiss} />}{screens()}</>;
+  function screens() {
   if (screen.kind === "local") return <LocalApp askResume onOnline={() => setScreen({ kind: "home" })} />;
   if (me === undefined) return <div className="setup"><p className="sub">Loading…</p></div>;
   if (!me) return <SignIn invited={!!params.get("join")} onDone={setMe} onLocal={() => setScreen({ kind: "local" })} />;
   if (screen.kind === "game") return <OnlineGame id={screen.id} onExit={() => { history.replaceState(null, "", "/"); setScreen({ kind: "home" }); }} />;
   return <Home me={me} setMe={setMe} open={(id) => setScreen({ kind: "game", id })} local={() => setScreen({ kind: "local" })} />;
+  }
 }
 
 function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => void; open: (id: string) => void; local: () => void }) {

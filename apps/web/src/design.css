@@ -513,3 +513,9 @@ button.movehint.closed em { font-style: normal; color: var(--brass); font-size: 
 @media (max-width: 800px) { .panel.open { z-index: 14; } }
 .panel .barriernote { color: #f0a193; } /* the dark red was for parchment; on the ink panel it was unreadable */
 .timeleft { font-variant-numeric: tabular-nums; } .timeleft.urgent { color: var(--warn); font-weight: 700; } /* the turn's final minute */
+
+/* community rules: sign-in agreement line, About and notice links (brass on ink passes 4.5:1; Community.tsx) */
+.agree { max-width: 360px; margin: 14px 0 0; color: var(--dim); font-size: var(--fs-small); line-height: 1.5; }
+.agree a, .commnotice a, [aria-label="About and AI use"] a { color: var(--brass); text-decoration: underline; text-underline-offset: 2px; }
+.agree a:focus-visible, .commnotice a:focus-visible, [aria-label="About and AI use"] a:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; border-radius: 2px; }
+.commnotice:focus { outline: none; }

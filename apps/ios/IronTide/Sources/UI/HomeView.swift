@@ -61,7 +61,7 @@ struct HomeView: View {
             case .solo: SetupView(store: store) { sheet = nil }
             case .new: OnlineLobbyView(store: store) { sheet = nil }
             case .list: OnlineListView(store: store) { sheet = nil }
-            case .about: AboutView { sheet = nil }
+            case .about: AboutView(community: store.rules.community) { sheet = nil }
             case .account: AccountView(service: store.online)
             }
         }

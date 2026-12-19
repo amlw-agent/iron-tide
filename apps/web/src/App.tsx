@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   RULES, zonePowerLines, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, moversFor, groupTargets, isAttackMove, landsAfterSeaBattle, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, boardingChoices, plannedOrders, describeOrder, stackKey, cargoText, moveLegs, unitById,
-  OPTION_INFO, POWER_ABILITIES, type OptionKey, botChatter, visibleChat, teamOfPower,
+  OPTION_INFO, POWER_ABILITIES, type OptionKey, botChatter, visibleChat, teamOfPower, REPORT_EMAIL, SUPPORT_EMAIL,
 } from "@game/engine";
 import { useGame, defaultConfig, staleSave, type NewGameConfig, type GameApi, type RemoteInfo, type Session } from "./store";
 import { MapView, powerColor, unitAbbr } from "./MapView";
@@ -28,6 +28,7 @@ import { VpTally } from "./VpTally";
 import { ProfileCard, ReportViewer } from "./Profile";
 import { loadProfile } from "./profileStore";
 import { AccountEntry } from "./Account";
+import { CommunityLink, PrivacyLink } from "./Community";
 
 const PHASES: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
 const PHASE_LABEL: Record<Phase, string> = {
@@ -744,8 +745,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
 }
 
 /** About / AI use disclosure. Keep the wording in step with AboutView.swift (iOS). */
-const ABOUT_EMAIL = "support@irontide1942.com";
-const PRIVACY_URL = "https://irontide1942.com/privacy";
+const ABOUT_EMAIL = SUPPORT_EMAIL;
 function AboutPanel({ onClose }: { onClose: () => void }) {
   return <div role="dialog" aria-modal="true" aria-label="About and AI use" onClick={onClose}
     style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 16 }}>
@@ -754,7 +754,8 @@ function AboutPanel({ onClose }: { onClose: () => void }) {
       <p>I built Iron Tide with Claude, an AI assistant made by Anthropic. I am a hobbyist war strategy gamer, and I have played video and board strategy games for more than 20 years, including Axis &amp; Allies, Stellaris, the Total War series, Age of Empires II and IV, and countless tabletop games.</p>
       <p>I used AI because I am one person making this in my spare time. I have put real thought and care into the mechanics and the balance, and I believe long-time players of tabletop grand strategy games will find it compelling.</p>
       <p>Feedback is welcome. Email me at <a href={`mailto:${ABOUT_EMAIL}`}>{ABOUT_EMAIL}</a>.</p>
-      <p>How Iron Tide handles your data: <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy policy</a>.</p>
+      <p>How Iron Tide handles your data: <PrivacyLink />.</p>
+      <p>Playing online with other people: <CommunityLink />. To report a player, email <a href={`mailto:${REPORT_EMAIL}`}>{REPORT_EMAIL}</a>.</p>
       <p className="note" style={{ fontSize: 12, opacity: 0.7 }}>The games named above are my influences. Iron Tide is an original game and is not affiliated with them.</p>
       <button className="primary" onClick={onClose} autoFocus>Close</button>
     </div>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, getToken, setTokens, type SignedIn } from "./api";
 import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
+import { markCommunitySeen, SignInAgreement } from "./Community";
 
 export interface Me { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics?: boolean; push_team_chat?: boolean; push_global_chat?: boolean }
 interface AuthConfig { email: boolean; apple: { serviceId: string } | null; google: { clientId: string } | null }
@@ -40,7 +41,8 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
   const [err, setErr] = useState("");
   const googleBox = useRef<HTMLDivElement>(null);
 
-  const finish = async (r: SignInResult) => { setTokens(r); await uploadLocalProfile(); onDone(r.user); };
+  // A new account saw the agreement line on this screen, so it does not get the existing-player notice.
+  const finish = async (r: SignInResult) => { setTokens(r); if (r.created) markCommunitySeen(r.user.id); await uploadLocalProfile(); onDone(r.user); };
   const run = async (f: () => Promise<void>) => { setErr(""); setBusy(true); try { await f(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
 
   useEffect(() => { api<AuthConfig>("GET", "/auth/config").then(setCfg).catch(() => setCfg({ email: true, apple: null, google: null })); }, []);
@@ -91,6 +93,7 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
       <button className="primary big" type="submit" disabled={busy || (step === "email" ? !email.includes("@") : code.length !== 6)}>{step === "email" ? "Email me a code" : "Sign in"}</button>
       {step === "code" && <button type="button" className="linkish" onClick={() => { setStep("email"); setCode(""); }}>Use a different email</button>}
     </form>
+    <SignInAgreement />
     <div className="row"><button onClick={onLocal}>Play locally (hotseat or vs bots)</button></div>
   </div>;
 }
