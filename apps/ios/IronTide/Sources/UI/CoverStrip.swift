@@ -57,6 +57,8 @@ struct CoverStrip: View {
                 if let shop = game.panel.shop {
                     Text("Bought \(shop.reserve) of \(shop.capacity) · room for \(shop.room) more").font(.caption).foregroundStyle(Theme.dim).lineLimit(1)
                 }
+            case "research":
+                Text("Choose how many research tries to buy, or skip").font(.caption).foregroundStyle(Theme.dim).lineLimit(1)
             default: EmptyView()
             }
         }

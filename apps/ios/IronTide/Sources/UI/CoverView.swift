@@ -60,7 +60,8 @@ struct CoverView: View {
                     }
                     .onPreferenceChange(PromptHeightKey.self) { promptHeight = $0 }
                     .scrollBounceBehavior(.basedOnSize)
-                    .frame(width: promptWidth, height: min(promptHeight, geo.size.height - safe.top - safe.bottom - 76))
+                    // Ends 16 pt above the strip (which sits 8 pt off the bottom), so a long plan scrolls instead of covering it.
+                    .frame(width: promptWidth, height: min(promptHeight, geo.size.height - safe.top - 60 - CoverStrip.height - 24))
                     .background(Theme.ink2.opacity(0.94), in: .rect(cornerRadius: 14))
                     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line.opacity(0.6)))
                     .padding(.trailing, 8 + safe.trailing).padding(.top, safe.top + 60)
@@ -160,7 +161,10 @@ struct CoverView: View {
     private var hint: String? {
         guard h.human else { return nil }
         if building { return "Tap a territory to build the facility there" }
-        if h.phase == "deploy", game.panel.deploy?.selected != nil, !game.panel.help.isEmpty { return game.panel.help }
+        if h.phase == "deploy", let d = game.panel.deploy, d.selected != nil {
+            // The bridge puts the first step (pick a facility) in deploy.hint and the ship's second step (pick a sea zone) in help.
+            return game.panel.help.isEmpty ? d.hint : game.panel.help
+        }
         return nil
     }
 
