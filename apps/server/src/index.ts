@@ -7,6 +7,7 @@ import { registerAccountRoutes } from "./accounts";
 import { registerRealtime } from "./realtime";
 import { registerSafetyRoutes, retryReportNotifications } from "./safety";
 import { retryAppleRevocations } from "./apple";
+import { moderationRetentionTick } from "./chat-moderation";
 import { safeError } from "./background";
 import { logPath } from "./logpath";
 import { scheduledBanPurge } from "./moderation";
@@ -114,6 +115,8 @@ async function main() {
         // Off unless BAN_RETENTION_PURGE=1 (not set anywhere): deletes bans that ended long ago.
         await scheduledBanPurge().catch((e) => app.log.error(`ban purge failed: ${safeError(e)}`));
         await pool.query("delete from used_id_tokens where expires_at < now()").catch(() => {});
+        // Drops the originals of hidden chat messages after the retention period; off unless MODERATION_PURGE=on.
+        await moderationRetentionTick().catch((e) => app.log.error(`moderation purge failed: ${safeError(e)}`));
       });
     }
     catch (e) { app.log.error(e); }

@@ -90,6 +90,7 @@ export function registerSafetyRoutes(app: FastifyInstance) {
       if (!g || !seats.some((s) => s.user_id === me.id)) throw new AuthError(404, "No such game");
       const msg = ((g.state as GameState | null)?.chat ?? []).find((m) => m.id === req.body.messageId);
       if (!msg) throw new AuthError(404, "That message is gone");
+      if ((msg as { removed?: boolean }).removed) throw new AuthError(409, "A moderator has already removed that message");
       const sender = seats.find((s) => s.power === msg.from)?.user_id ?? null;
       // Stored first: the reporter's answer depends only on the report being safe, not on the email going out.
       const { rows: [r] } = await pool.query(

@@ -344,4 +344,36 @@ export const MIGRATIONS: Migration[] = [
       );
       create index used_id_tokens_expires_idx on used_id_tokens(expires_at);`,
   },
+  {
+    id: 12,
+    name: "hiding single chat messages",
+    sql: `
+      -- What operators did to content ("node server.mjs moderation hide-message"), for audit. Ids and a reason category
+      -- only: never message text or a player's personal data. No foreign key on the game, so the record outlives it.
+      create table if not exists moderation_actions (
+        id bigserial primary key,
+        action text not null,                     -- hide_message | unhide_message
+        operator text not null,                   -- who ran it: --operator, or the OS user
+        game_id uuid,
+        message_id int,
+        reason text not null,                     -- a category (chat-moderation.ts HIDE_REASONS / UNHIDE_REASONS)
+        report_id bigint references chat_reports(id) on delete set null,
+        created_at timestamptz not null default now()
+      );
+      create index if not exists moderation_actions_target_idx on moderation_actions(game_id, message_id);
+      -- Messages hidden from every game view. The game state keeps only the placeholder; the original text is kept here,
+      -- for an appeal, until the retention period passes (the purge job, off by default, then sets it to null).
+      create table hidden_messages (
+        game_id uuid not null references games(id) on delete cascade,
+        message_id int not null,
+        original_text text,                       -- null once purged
+        sender_power text not null,
+        channel text not null,
+        hidden_at timestamptz not null default now(),
+        action_id bigint not null references moderation_actions(id),
+        purged_at timestamptz,
+        primary key (game_id, message_id)
+      );
+      create index hidden_messages_purge_idx on hidden_messages(hidden_at) where original_text is not null;`,
+  },
 ];

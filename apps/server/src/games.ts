@@ -153,9 +153,12 @@ export async function notifyChat(g: GameRow, seats: SeatRow[], senderId: string,
   const titleFor = (userId: string) => { const name = shown(g.name, g.host_id, userId); return head.length + name.length <= 60 ? `${head} · ${name}` : head; };
   const text = filterText(m.text).masked;
   const body = text.length > CHAT_PUSH_CHARS ? `${text.slice(0, CHAT_PUSH_CHARS - 1).trimEnd()}…` : text;
+  // A moderator may hide the message while these pushes are still going out: checked before each one is claimed and sent.
+  const hidden = async () => !!(await pool.query("select 1 from hidden_messages where game_id = $1 and message_id = $2", [g.id, m.id])).rowCount;
   for (const [userId, p] of players) {
     if (!canRead(m, p.mine) || !(m.channel === "all" ? p.global : p.team)) continue;
     if ((await blockedBy(userId)).has(senderId)) continue;
+    if (await hidden()) return;
     // Claims the slot only if the last chat push for this game and channel is older than the gap (one statement, so
     // two messages at once can't both claim it).
     const { rowCount } = await pool.query(
@@ -381,8 +384,8 @@ export function registerRoutes(app: FastifyInstance) {
       const a = req.body.action;
       if (!a || typeof a !== "object") throw httpError(400, "Missing action");
       // A retried request (same requestId) is applied once; the retry just gets the current view. Checked before the
-      // version: the game has moved on since the first try (by that very move), so a retry of an applied move must get
-      // the view, not a 409. A refused request rolls back with the transaction, so its id stays unused.
+      // version: the game has moved on since the first try (by that very move, or a moderator hiding a message), so a
+      // retry of an applied move must get the view, not a 409. A refused request rolls back, so its id stays unused.
       if (typeof req.body.requestId === "string" && req.body.requestId) {
         const { rowCount } = await db.query("insert into action_requests (game_id, request_id) values ($1, $2) on conflict do nothing", [g.id, req.body.requestId.slice(0, 64)]);
         if (!rowCount) return await viewFor(g, seats, u);
@@ -419,7 +422,8 @@ export function registerRoutes(app: FastifyInstance) {
       const seat = seats.find((s) => s.power === g.state?.active);
       if (g.status !== "active" || seat?.user_id !== u.id) throw httpError(403, "It isn't your turn");
       if (!g.history.length) throw httpError(409, "Nothing to undo");
-      const prev = { ...g.history[g.history.length - 1]!, chat: g.state?.chat }; // keep chat across undo
+      // Chat is kept across undo, always from the current state: a message a moderator hid (chat-moderation.ts) can't come back.
+      const prev = { ...g.history[g.history.length - 1]!, chat: g.state?.chat };
       await analyticsUndo(db, g.id);
       const { rows } = await db.query("update games set state=$2, history=$3, version=version+1, updated_at=now() where id=$1 returning *", [g.id, JSON.stringify(prev), JSON.stringify(g.history.slice(0, -1))]);
       return await viewFor(rows[0], seats, u);

@@ -7,6 +7,8 @@ import { BAN_ACTIVE, banHash, normalizeHandle } from "./auth";
 import { deleteAccount, handOverSeats } from "./accounts";
 import { appleSigninConfig, openToken, revokeAppleTokens, sealToken } from "./apple";
 import { notifyUser } from "./realtime";
+import { HttpError } from "./games";
+import { HIDE_REASONS, ModerationError, UNHIDE_REASONS, hideMessage, operatorName, purgeEnabled, retentionDays, unhideMessage } from "./chat-moderation";
 
 type Out = (line: string) => void;
 
@@ -25,7 +27,21 @@ const USAGE = `Usage: node server.mjs moderation <command>
   purge-ended-bans [--days N] [--apply]        dry run by default: bans that ended (lifted or expired) more than N
                                                days ago (default BAN_RETENTION_DAYS or 90); --apply deletes them
   reencrypt-apple-tokens [--apply]             dry run by default: stored Sign in with Apple tokens still encrypted
-                                               under APPLE_SIGNIN_KEY_PREVIOUS; --apply re-encrypts them`;
+                                               under APPLE_SIGNIN_KEY_PREVIOUS; --apply re-encrypts them
+  hide-message <gameId> <messageId> --reason <category> [--report <id>] [--operator <name>]
+                                               remove one chat message from every player's view (it shows as
+                                               "[message removed by a moderator]"); the original is kept for appeal
+                                               only in hidden_messages, until the retention period ends
+                                               categories: ${HIDE_REASONS.join(", ")}
+  unhide-message <gameId> <messageId> [--reason <category>] [--report <id>] [--operator <name>]
+                                               put a hidden message back (until its original is purged)
+                                               categories: ${UNHIDE_REASONS.join(", ")} (default other)
+  list-hidden [--all]                          hidden messages whose original is still kept (--all: purged ones too),
+                                               ids, dates and categories only (read-only)
+  show-hidden <gameId> <messageId>             one hidden message with its original text and its moderation actions,
+                                               for an appeal or before a rollback (read-only)
+  --operator: who is running the command, kept in moderation_actions (defaults to the OS user, except root/node)`;
+
 
 export const BAN_CATEGORIES = ["harassment", "hate", "spam", "cheating", "other"] as const;
 export type BanCategory = (typeof BAN_CATEGORIES)[number];
@@ -91,6 +107,11 @@ async function showReport(id: string | undefined, out: Out): Promise<number> {
               (select count(*) from bans b where b.user_id = $1 and ${BAN_ACTIVE})::int as active`, [r.reported_id]);
     out(`Sender's history: ${h.reports} report(s), ${h.bans} ban(s)${h.active ? ", banned now" : ""}`);
     if (!h.active) out(`To ban:    node server.mjs moderation ban ${r.sender ?? r.reported_id} --category <harassment|hate|spam|cheating|other> --report ${r.id}`);
+  }
+  if (r.game_id && r.message_id !== null) {
+    const { rows: [h] } = await pool.query("select purged_at from hidden_messages where game_id = $1 and message_id = $2", [r.game_id, r.message_id]);
+    out(h ? `Message:   hidden from players${h.purged_at ? ", original purged" : ""}`
+      : `To hide:   node server.mjs moderation hide-message ${r.game_id} ${r.message_id} --reason <${HIDE_REASONS.join("|")}> --report ${r.id} --operator <you>`);
   }
   if (r.status === "open") out(`To close:  node server.mjs moderation resolve-report ${r.id} [--dismiss]`);
   return 0;
@@ -289,6 +310,64 @@ async function reencryptCmd(opt: Record<string, string | true>, out: Out): Promi
   return 0;
 }
 
+/** hide-message / unhide-message. Prints ids only: never the message, the sender or the operator. */
+async function messageCmd(hide: boolean, pos: string[], opt: Record<string, string | true>, out: Out): Promise<number> {
+  const [gameId, msg] = pos;
+  if (!gameId || !msg || !/^\d+$/.test(msg)) { out(`Give the game id and message number, e.g. ${hide ? "hide" : "unhide"}-message <gameId> 12 (show-report prints both).`); return 2; }
+  const reasons: readonly string[] = hide ? HIDE_REASONS : UNHIDE_REASONS;
+  const reason = typeof opt.reason === "string" ? opt.reason.trim().toLowerCase() : hide ? "" : "other";
+  if (!reasons.includes(reason)) { out(`--reason must be one of: ${reasons.join(", ")}.`); return 2; }
+  const reportId = typeof opt.report === "string" && /^\d+$/.test(opt.report) ? Number(opt.report) : undefined;
+  if (opt.report !== undefined && reportId === undefined) { out("--report must be a report number."); return 2; }
+  const operator = operatorName(opt.operator);
+  if (!operator) { out("Say who is running this: --operator <your name> (it is kept in the moderation audit)."); return 2; }
+  try {
+    const r = await (hide ? hideMessage : unhideMessage)(gameId, Number(msg), { reason, operator, reportId });
+    out(hide
+      ? `Hid message ${msg} in game ${gameId.toLowerCase()} (moderation action #${r.actionId}, ${reason}). Players see "[message removed by a moderator]" when their game next refreshes (open games are told now; a device with moves stuck offline keeps the old text until it reconnects and its moves are answered); game version ${r.version}.`
+      : `Restored message ${msg} in game ${gameId.toLowerCase()} (moderation action #${r.actionId}, ${reason}); game version ${r.version}.`);
+    if (hide && reportId !== undefined) out(`Report #${reportId} marked actioned.`);
+    return 0;
+  } catch (e) {
+    if (e instanceof ModerationError) { out(e.message); return e.code; }
+    if (e instanceof HttpError && e.status === 404) { out("No such game."); return 1; }
+    throw e;
+  }
+}
+
+/** What the purge will do to a hidden message's original, in words. */
+function keptUntil(hiddenAt: Date, purgedAt: Date | null): string {
+  if (purgedAt) return `original purged ${day(purgedAt)}`;
+  const due = new Date(hiddenAt.getTime() + retentionDays() * 86_400_000);
+  return purgeEnabled() ? `original kept until about ${day(due)} (purge on)` : `original kept (purge off; would be due ${day(due)})`;
+}
+
+/** Read-only: every hidden message, newest first. Ids, dates and categories only, never the text. */
+async function listHidden(all: boolean, out: Out) {
+  const { rows } = await pool.query(
+    `select h.game_id, h.message_id, h.sender_power, h.channel, h.hidden_at, h.purged_at, a.id as action_id, a.reason, a.report_id
+       from hidden_messages h join moderation_actions a on a.id = h.action_id
+      ${all ? "" : "where h.original_text is not null"} order by h.hidden_at desc limit 500`);
+  if (!rows.length) { out(all ? "No hidden messages." : "No hidden messages with a kept original."); return; }
+  for (const r of rows)
+    out(`${r.game_id} ${r.message_id}  ${day(r.hidden_at)}  ${r.sender_power} ${r.channel}  action #${r.action_id} ${r.reason}${r.report_id ? `  report #${r.report_id}` : ""}  ${keptUntil(r.hidden_at, r.purged_at)}`);
+}
+
+/** Read-only: one hidden message with its original (for an appeal) and every moderation action on it. */
+async function showHidden(pos: string[], out: Out): Promise<number> {
+  const [gameId, msg] = pos;
+  if (!gameId || !/^[0-9a-f-]{36}$/i.test(gameId) || !msg || !/^\d+$/.test(msg)) { out("Give the game id and message number, e.g. show-hidden <gameId> 12 (list-hidden prints both)."); return 2; }
+  const g = gameId.toLowerCase();
+  const { rows: [h] } = await pool.query("select * from hidden_messages where game_id = $1 and message_id = $2", [g, msg]);
+  if (!h) { out(`Message ${msg} in game ${g} is not hidden.`); return 1; }
+  out(`Message ${msg} in game ${g}: from ${h.sender_power}, ${h.channel} channel, hidden ${day(h.hidden_at)}, ${keptUntil(h.hidden_at, h.purged_at)}`);
+  out(`Original:  ${h.original_text === null ? "(purged: it can't be restored)" : JSON.stringify(h.original_text)}`);
+  const { rows: acts } = await pool.query("select id, action, reason, report_id, created_at from moderation_actions where game_id = $1 and message_id = $2 order by id", [g, msg]);
+  for (const a of acts) out(`  action #${a.id}  ${day(a.created_at)}  ${a.action}  ${a.reason}${a.report_id ? `  report #${a.report_id}` : ""}`);
+  if (h.original_text !== null) out(`To restore: node server.mjs moderation unhide-message ${g} ${msg} --reason <${UNHIDE_REASONS.join("|")}> --operator <you>`);
+  return 0;
+}
+
 /** Runs one moderation command. Returns the process exit code. */
 export async function runModeration(args: string[], out: Out = console.log): Promise<number> {
   const [cmd, ...rest] = args;
@@ -303,6 +382,10 @@ export async function runModeration(args: string[], out: Out = console.log): Pro
     case "delete-account": return deleteCmd(pos[0], opt, out);
     case "purge-ended-bans": return purgeCmd(opt, out);
     case "reencrypt-apple-tokens": return reencryptCmd(opt, out);
+    case "hide-message": return messageCmd(true, pos, opt, out);
+    case "unhide-message": return messageCmd(false, pos, opt, out);
+    case "list-hidden": await listHidden(!!opt.all, out); return 0;
+    case "show-hidden": return showHidden(pos, out);
     default: out(USAGE); return cmd && cmd !== "help" ? 2 : 0;
   }
 }
