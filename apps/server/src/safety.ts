@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { REPORT_EMAIL, type GameState } from "@game/engine";
 import { pool } from "./db";
 import { masked, shownHandleSql, shownNameSql } from "./names";
+import { notifyUser, refreshUserGames } from "./realtime";
 import { mailer } from "./mailer";
 import { AuthError, sessionFromRequest } from "./auth";
 import { backoffMin, later, safeError } from "./background";
@@ -99,6 +100,13 @@ export async function eitherBlocked(a: string, b: string): Promise<boolean> {
   return !!rowCount;
 }
 
+/** Every device of the player who blocked or unblocked: their blocked list (user event "blocks") and the games they
+ * have open (fetched again, so the chat they see follows at once, on the web and on iOS). */
+async function blocksChanged(userId: string) {
+  await notifyUser(userId, "blocks");
+  await refreshUserGames(userId);
+}
+
 export function registerSafetyRoutes(app: FastifyInstance) {
   app.post("/games/:id/report", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } }, schema: { body: { type: "object", required: ["messageId"], properties: { messageId: { type: "integer" }, reason: { type: "string", maxLength: 500 } } } } },
     async (req: FastifyRequest<{ Params: { id: string }; Body: { messageId: number; reason?: string } }>) => {
@@ -106,6 +114,9 @@ export function registerSafetyRoutes(app: FastifyInstance) {
       const { rows: [g] } = await pool.query("select id, name, state from games where id = $1", [req.params.id]);
       const { rows: seats } = await pool.query("select power, user_id from seats where game_id = $1", [req.params.id]);
       if (!g || !seats.some((s) => s.user_id === me.id)) throw new AuthError(404, "No such game");
+      // One report per message from each player: a second tap (or another device) gets 409, and the moderator one email.
+      if ((await pool.query("select 1 from chat_reports where reporter_id = $1 and game_id = $2 and message_id = $3", [me.id, g.id, req.body.messageId])).rowCount)
+        throw new AuthError(409, "You've already reported this message");
       const msg = ((g.state as GameState | null)?.chat ?? []).find((m) => m.id === req.body.messageId);
       if (!msg) throw new AuthError(404, "That message is gone");
       if ((msg as { removed?: boolean }).removed) throw new AuthError(409, "A moderator has already removed that message");
@@ -185,13 +196,17 @@ export function registerSafetyRoutes(app: FastifyInstance) {
       if (id === me.id) throw new AuthError(400, "You can't block yourself");
       await pool.query("insert into blocks (user_id, blocked_id) values ($1,$2) on conflict do nothing", [me.id, id]);
       // Blocking also ends any friendship (table exists from migration 5 on).
-      await pool.query("delete from friendships where (a = $1 and b = $2) or (a = $2 and b = $1)", [me.id, id]).catch(() => {});
+      const ended = await pool.query("delete from friendships where (a = $1 and b = $2) or (a = $2 and b = $1)", [me.id, id]).catch(() => null);
+      await blocksChanged(me.id);
+      // Their friends list loses this player, as it would after Remove; nothing tells them it was a block.
+      if (ended?.rowCount) await notifyUser(id, "friends");
       return { ok: true };
     });
   app.delete("/blocks/:id", async (req: FastifyRequest<{ Params: { id: string } }>) => {
     const me = await need(req);
     if (!/^[0-9a-f-]{36}$/.test(req.params.id)) throw new AuthError(404, "Not blocked");
     await pool.query("delete from blocks where user_id = $1 and blocked_id = $2", [me.id, req.params.id]);
+    await blocksChanged(me.id);
     return { ok: true };
   });
 }

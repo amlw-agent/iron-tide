@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apply, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 import { api, NetworkError } from "./api";
-import { connected, watchGame, watchStatus } from "./live";
+import { connected, watchGame, watchStatus, watchUser } from "./live";
+import { seatAuthor, type ChatSafety } from "./safety";
 import type { GameApi, RemoteInfo, Session, Controller } from "./store";
 
 export interface GameView {
@@ -66,6 +67,8 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
     const t = setInterval(() => { if (!connected()) void check(); }, 15000);
     return () => { stop(); clearInterval(t); };
   }, [id, reload]);
+  // A block or unblock made on any of this player's devices changes which messages the server sends: fetch again.
+  useEffect(() => watchUser((what) => { if (what === "blocks" && !busy.current) void reload(); }), [reload]);
 
   /** Takes advances again: at once (timeout), or once the minimum gap since the advance has passed (answer, failure). */
   const release = useCallback((id: string, now = false) => {
@@ -138,6 +141,8 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   const controllers = Object.fromEntries(POWERS.map((p) => [p, (view?.seats.find((s) => s.power === p)?.kind === "bot" ? "bot" : "human") as Controller])) as Record<PowerId, Controller>;
   const session: Session | null = game ? { game, history: view?.canUndo ? [game] : [], controllers } : null;
   const gameApi: GameApi = { session, act, undo, quit: onExit, toast, say, setController: () => {}, isBot: false };
-  const remote: RemoteInfo = { mine: view?.mine ?? [], names, deadline: view?.deadline ?? null, inviteCode: view?.inviteCode, onExit, pending, advancing, live, offline: offline ? { retry } : null };
+  // Report and block: only another human player's seat (never yours, the CPU's or an empty one)
+  const safety: ChatSafety | undefined = view ? { gameId: id, authorOf: (p) => seatAuthor(view.seats, view.mine, p), reload } : undefined;
+  const remote: RemoteInfo = { mine: view?.mine ?? [], names, deadline: view?.deadline ?? null, inviteCode: view?.inviteCode, onExit, pending, advancing, live, offline: offline ? { retry } : null, safety };
   return { api: gameApi, remote, view, reload };
 }
