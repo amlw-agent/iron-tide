@@ -27,7 +27,8 @@ Plan: **TestFlight external beta first** (lighter Beta App Review, up to 10,000 
 - [ ] Apps > + > New App: iOS, name "Iron Tide" (must be unique; have 2 backups), primary language English (U.S.), bundle id `com.johntyler.irontide` (register it first at developer.apple.com > Identifiers if it is not in the list), SKU `irontide-ios`
 - [ ] App Information: category Games > Board; age rating questionnaire (cartoon/fantasy war violence: answer honestly, expect 9+ to 12+)
 - [ ] App Privacy: **Data Not Collected** (app has no network and no SDKs)
-- [ ] Privacy policy URL: https://github.com/johntylernyc/iron-tide/blob/main/docs/PRIVACY.md (a hosted page can replace it later)
+- [ ] Privacy policy URL: https://irontide1942.com/privacy (served by the game server from `docs/PRIVACY.md`)
+- [ ] Support URL: https://irontide1942.com
 
 ## 4. TestFlight test information (needed for external testing)
 - [ ] Beta app description, feedback email, privacy policy URL, review contact (name, phone, email), review notes (no login needed; landscape only; how to start a game)
@@ -66,8 +67,8 @@ Online play runs on the Iron Tide server (docs/SERVER.md): Debug builds use stag
 - [ ] Update the App Store Connect privacy answers to match `docs/PRIVACY.md` and `PrivacyInfo.xcprivacy`: Contact Info > Email Address, Name; Identifiers > User ID; User Content > Other User Content (chat); Usage Data > Gameplay Content (analytics and app functionality). All linked to the user, none used for tracking.
 
 ## Chat safety (App Store guideline 1.2)
-Word filter (`packages/engine/src/data/wordfilter.json`, shared by web, iOS and the server). Report: long-press a message > Report message; it goes to the server, is stored and emailed to the moderator (MODERATOR_EMAIL, default jt@johntyler.nyc). Block: Chat > Safety > Block, or long-press a message; blocks are kept on the server, so the blocked player's chat is hidden on every device and they can't friend, invite or be matched with the blocker.
-- [ ] (J) App Store Connect > App Information / TestFlight: feedback email jt@johntyler.nyc, contact name John Tyler. Beta App Review contact info also asks for a phone number (seen only by Apple reviewers, never shown to testers).
+Word filter (`packages/engine/src/data/wordfilter.json`, shared by web, iOS and the server). Report: long-press a message > Report message; it goes to the server, is stored and emailed to the moderator (MODERATOR_EMAIL, moderation@irontide1942.com). Block: Chat > Safety > Block, or long-press a message; blocks are kept on the server, so the blocked player's chat is hidden on every device and they can't friend, invite or be matched with the blocker.
+- [ ] (J) App Store Connect > App Information / TestFlight: feedback email support@irontide1942.com, contact name John Tyler. Beta App Review contact info also asks for a phone number (seen only by Apple reviewers, never shown to testers).
 - [ ] In the review notes, say where Report and Block are, that reports are reviewed within 24 hours, and that the moderator can delete offending accounts. Provide a demo account (an email-code account, once email is set up) or ask reviewers to use Sign in with Apple.
 
 ## Before general availability (multiplayer)

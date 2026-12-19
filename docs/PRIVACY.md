@@ -20,7 +20,7 @@ keeps and why.
   unrevealed research) is never sent to your device until the rules reveal it.
 - **Friends and blocks.** Who you are friends with, friend requests, game invitations, and the players you have blocked.
 - **Reports.** If you report a chat message, we keep the message, who sent it, the game and your reason, and email it to our
-  moderator (jt@johntyler.nyc), who reviews reports within 24 hours and can remove players who break the rules.
+  moderator (moderation@irontide1942.com), who reviews reports within 24 hours and can remove players who break the rules.
 - **Your record.** Finished online wars are added to your profile. When you first sign in, the wars already on your device
   (results only, not the report documents) are copied to your account once.
 
@@ -62,5 +62,6 @@ choose to send. See Apple's privacy policy: https://www.apple.com/legal/privacy/
 
 The app is not directed at children under 13, and we do not knowingly create accounts for them.
 
-Questions or requests: open an issue at https://github.com/johntylernyc/iron-tide/issues or email jt@johntyler.nyc.
+Questions or requests: email support@irontide1942.com or open an issue at https://github.com/johntylernyc/iron-tide/issues.
+This policy is published at https://irontide1942.com/privacy.
 We will update this page before any change in what we collect ships.

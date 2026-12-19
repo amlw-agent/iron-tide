@@ -28,7 +28,7 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 | Pre-deploy command | `node server.mjs migrate` |
 | Healthcheck | `/health`, 60 s |
 | Restart | on failure, 5 retries |
-| Watch paths | `apps/server/**`, `packages/engine/**`, `pnpm-lock.yaml`, `package.json` |
+| Watch paths | `apps/server/**`, `packages/engine/**`, `packages/design/**`, `docs/PRIVACY.md`, `pnpm-lock.yaml`, `package.json` |
 
 | Variable | Value |
 | --- | --- |
@@ -36,7 +36,8 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 | `NODE_ENV` | `production` |
 | `APP_URL` | public web URL used in emails |
 | `CORS_ORIGINS` | comma-separated browser origins allowed to call the API |
-| `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM` | `http` + Resend key; without them mail goes to the `outbox` table only |
+| `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM` | `http` + Resend key, from `turns@mail.irontide1942.com`; without them mail goes to the `outbox` table only |
+| `MODERATOR_EMAIL` | `moderation@irontide1942.com` (also the default, the engine's `REPORT_EMAIL`) |
 | `RATE_LIMIT_PER_MIN`, `AUTH_RATE_LIMIT_PER_MIN` | optional, default 300 and 10 |
 | `APPLE_BUNDLE_ID` | iOS bundle id, an accepted Apple audience (default `com.johntyler.irontide`) |
 | `APPLE_SERVICE_ID` | Apple Services ID for web sign-in; unset hides the Apple button |
@@ -45,7 +46,31 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 
 Secrets are set in Railway only, never committed.
 
-Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual deploy of the working tree:
+## Domain: irontide1942.com
+
+| | URL | Railway service |
+| --- | --- | --- |
+| Production (web + API under `/api`) | https://irontide1942.com | `production` / `server` (custom domain) |
+| Staging | https://staging.irontide1942.com | `staging` / `server` (custom domain) |
+| Privacy policy | https://irontide1942.com/privacy | rendered from `docs/PRIVACY.md` |
+
+Check either with `/health`. The old Railway addresses (https://server-production-86b77396.up.railway.app and
+https://server-staging-1a4c516f.up.railway.app) still work, so iOS builds made before the move keep working; keep them
+in `CORS_ORIGINS` next to the new origins, e.g. production
+`https://irontide1942.com,https://server-production-86b77396.up.railway.app`. `APP_URL` is the new address.
+
+DNS is on Cloudflare:
+- `irontide1942.com` (apex) and `staging` are CNAMEs to the targets Railway gives for each custom domain, **DNS only
+  (grey cloud)**, so Railway issues and renews the certificates (Cloudflare flattens the apex CNAME).
+- `mail.irontide1942.com`: the records Resend asks for (SPF, DKIM, MX for bounces), so mail goes out from
+  `turns@mail.irontide1942.com`.
+- Cloudflare Email Routing forwards `support@` (feedback, App Store support) and `moderation@` (chat reports) to John.
+
+The privacy page (`GET /privacy`) is rendered by the server at boot from `docs/PRIVACY.md`, which the Dockerfile copies
+into the image. Edit only that file; the page follows on the next deploy (`docs/PRIVACY.md` and `packages/design/**` are in the watch
+paths above; add them in Railway if they are not there yet).
+
+Manual deploy of the working tree:
 `railway up --service server --environment staging --ci` (`.railwayignore` keeps iOS and art out of the upload).
 
 ## Privacy rules for server code
