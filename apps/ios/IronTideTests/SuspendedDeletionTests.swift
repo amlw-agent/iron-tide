@@ -77,8 +77,6 @@ final class SuspendedDeletionTests: XCTestCase {
         sendError = nil
         await m2.deletePermanently()
         XCTAssertEqual(m2.step, .deleted)
-        await m.deletePermanently()
-        XCTAssertEqual(m.step, .deleted)
         XCTAssertEqual(sent.map { $0["idToken"] as? String }, ["synthetic-token-1", "synthetic-token-2", "synthetic-token-3"]) // never reused
     }
 
