@@ -619,7 +619,33 @@ export function whyCantMove(s: GameState, u: Unit, to: string, group?: Unit[]): 
       return `${nm(to)} is enemy territory. Entering it is an attack: do it in the attack-move phase.`;
     }
   }
+  if (d.dom === "air") {
+    const kind = u.type.replace(/_/g, " ");
+    const dist = airDistance(s, u, to);
+    if (dist !== null && dist > u.moves) return `${nm(to)} is ${dist} moves away for this ${kind}, which has ${u.moves} left this phase.`;
+    if (dist !== null && s.phase === "noncombat") { // within range, but no landing there
+      if (isClosed(to)) return `${nm(to)} is sealed terrain: aircraft can fly over it but not land there.`;
+      if (hostileAt(s, to, team).length) return `Enemy units hold ${nm(to)}, so the ${kind} can't land there.`;
+      if (!isSea(to) && regionTeam(s, to) !== team) return `${nm(to)} is ${regionTeam(s, to) === "N" ? "neutral" : "enemy"} territory, so the ${kind} can't land there in the support move.`;
+      if (isSea(to)) return `No friendly carrier with deck space is in ${nm(to)} or can sail there, so the ${kind} can't land there.`;
+    }
+  }
   return `${nm(to)} is out of reach for that unit this phase (distance, closed borders, or blocked terrain).`;
+}
+
+/** Fewest moves for aircraft `u` to fly to `to`, ignoring its movement left and where it could land (the same steps as
+ * the air search in `reachable`, overflying sealed terrain). Only used to word refusals; null when there is no route. */
+function airDistance(s: GameState, u: Unit, to: string): number | null {
+  const team = unitTeam(u) as Team;
+  const seen = new Map<string, number>([[u.loc, 0]]);
+  const queue: string[] = [u.loc];
+  while (queue.length) {
+    const loc = queue.shift()!, c = seen.get(loc)!;
+    if (loc === to) return c;
+    const ns = isSea(loc) ? [...seaEdges(s, loc, team, true), ...coastRegions(loc)] : [...landNeighborsAll(loc), ...regionCoast(loc)];
+    for (const n of ns) if (!seen.has(n)) { seen.set(n, c + 1); queue.push(n); }
+  }
+  return null;
 }
 
 /** Held facilities with capacity left that border sea zone `sea` (where a purchased ship could be placed). */

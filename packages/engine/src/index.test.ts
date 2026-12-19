@@ -1111,6 +1111,37 @@ describe("border refusals and real borders", () => {
     expect(moveTargets(cm.s, cm.u).has("iranian_plateau")).toBe(true);
     expect(whyCantMove(cm.s, cm.u, "iranian_plateau")).toBeNull();
   });
+  const ukFighter = () => {
+    const s = { ...newGame(1942, {}), active: "B" as PowerId, phase: "noncombat" } as ReturnType<typeof newGame>;
+    const f = s.units.find((x) => x.loc === "brit_isles" && x.owner === "B" && x.type === "fighter")!;
+    f.moves = 4;
+    return { s, f };
+  };
+  it("says how far an aircraft is short, instead of the generic 'out of reach' (UK fighter to Egypt)", () => {
+    const { s, f } = ukFighter();
+    const r = reachable(s, f), mt = moveTargets(s, f);
+    expect(r.has("nile_delta")).toBe(false);
+    expect(mt.has("nile_delta")).toBe(false);
+    expect(r.get("muscovy")?.cost).toBe(3);
+    const why = whyCantMove(s, f, "nile_delta")!;
+    expect(why).toBe("Egypt is 5 moves away for this fighter, which has 4 left this phase.");
+    expect(Number(why.match(/is (\d+) moves/)![1])).toBeGreaterThan(4);
+    // wording only: the legal moves are the same after asking
+    expect([...reachable(s, f).keys()].sort()).toEqual([...r.keys()].sort());
+  });
+  it("says why an aircraft in range can't land (enemy-held Egypt in the support move)", () => {
+    const { s, f } = ukFighter();
+    const dist = Number(whyCantMove(s, f, "nile_delta")!.match(/is (\d+) moves/)![1]);
+    f.moves = dist;
+    expect(reachable(s, f).has("nile_delta")).toBe(true); // friendly Egypt in range: a legal landing
+    expect(whyCantMove(s, f, "nile_delta")).toBeNull();
+    s.owners = { ...s.owners, nile_delta: "G" };
+    s.units = s.units.filter((u) => u.loc !== "nile_delta");
+    expect(reachable(s, f).has("nile_delta")).toBe(false);
+    expect(moveTargets(s, f).has("nile_delta")).toBe(false);
+    expect(whyCantMove(s, f, "nile_delta")).toBe("Egypt is enemy territory, so the fighter can't land there in the support move.");
+    expect(whyCantMove(s, f, "sahara")).toBe("Sahara is sealed terrain: aircraft can fly over it but not land there.");
+  });
   it("explains that entering enemy ground in the support move is an attack", () => {
     const { s, u } = at("noncombat", "J", "manchu_steppe");
     expect(s.owners.kamchatka).toBe("R");
