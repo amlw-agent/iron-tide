@@ -1,5 +1,7 @@
 // Push notifications to the iOS app through Apple's APNs (token-based auth, HTTP/2). Off unless APNS_KEY_ID, APNS_TEAM_ID
-// and APNS_KEY (the .p8 key's text) are set. Only a short title and line are sent: never chat text or anything private.
+// and APNS_KEY (the .p8 key's text) are set. Each push is a short title and one line. Turn, invite, friend and end-of-war
+// pushes carry nothing private. Chat pushes carry the sender's power and the message text (after the engine's language
+// filter), only to players who may read that channel and turned that channel's notifications on (see notifyChat in games.ts).
 import http2 from "node:http2";
 import { importPKCS8, SignJWT } from "jose";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -49,7 +51,16 @@ export let sendOne = async (env: keyof typeof hosts, token: string, payload: obj
 };
 export function setPushSender(fn: typeof sendOne) { sendOne = fn; }
 
-export interface Push { title: string; body: string; game?: string; kind: "turn" | "invite" | "friends" | "finished" }
+export interface Push { title: string; body: string; game?: string; kind: "turn" | "invite" | "friends" | "finished" | "chat" }
+
+const inFlight = new Set<Promise<unknown>>();
+/** Sends without holding up the response (APNs can be slow). Failures are logged, never thrown. */
+export function pushLater(work: Promise<unknown>) {
+  const p: Promise<unknown> = work.catch((e) => console.error("push failed", e)).finally(() => inFlight.delete(p));
+  inFlight.add(p);
+}
+/** Test hook: resolves once every push started with pushLater has finished. */
+export async function pushesSettled() { while (inFlight.size) await Promise.all([...inFlight]); }
 
 /** Sends to every device the player is signed in on. A token Apple says is dead is forgotten. */
 export async function pushUser(userId: string, p: Push) {
