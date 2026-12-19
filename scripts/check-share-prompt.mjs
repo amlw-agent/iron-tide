@@ -43,7 +43,8 @@ try {
   const dlg = page.getByRole("dialog", { name: "Share finished local games?" });
   await dlg.waitFor({ timeout: 5000 });
   check(await dlg.getAttribute("aria-modal") === "true", "dialog is aria-modal");
-  check((await dlg.evaluate((el) => document.getElementById(el.getAttribute("aria-describedby")).textContent)).includes("No chat, name or email"), "dialog is described by its text");
+  check((await dlg.evaluate((el) => document.getElementById(el.getAttribute("aria-describedby")).textContent)).includes("This war: sent only if you choose Share."), "dialog is described by the war and its two scope lines");
+  check((await dlg.textContent()).includes("Future local games: follow your choice"), "the scope line for later games is shown");
   check((await dlg.textContent()).includes("The war that just ended: Germany, Axis won in round 1"), "the question names the war it is about");
   check(await dlg.evaluate((el) => document.activeElement === el), "focus moved into the dialog (onto the dialog itself, neither button)");
   const share = dlg.getByRole("button", { name: "Share", exact: true }), dont = dlg.getByRole("button", { name: "Don't share" });
@@ -57,10 +58,27 @@ try {
   await page.keyboard.press("Tab"); const t2 = await active();
   await page.keyboard.press("Tab"); const t3 = await active();
   await page.keyboard.press("Tab"); const t4 = await active();
-  check(t1 === "Share" && t2 === "Don't share" && t3 === "Privacy policy" && t4 === "Share", `Tab cycles inside: ${[t1, t2, t3, t4].join(" → ")}`);
+  await page.keyboard.press("Tab"); const t5 = await active();
+  check(t1 === "Share" && t2 === "Don't share" && t3 === "Details" && t4 === "Privacy policy" && t5 === "Share", `Tab cycles inside: ${[t1, t2, t3, t4, t5].join(" → ")}`);
   await page.keyboard.press("Shift+Tab"); const s1 = await active();
   await page.keyboard.press("Shift+Tab"); const s2 = await active();
-  check(s1 === "Privacy policy" && s2 === "Don't share", `Shift+Tab cycles inside: ${s1} → ${s2}`);
+  check(s1 === "Privacy policy" && s2 === "Details", `Shift+Tab cycles inside: ${s1} → ${s2}`);
+  await page.keyboard.press("Enter"); // open Details from the keyboard
+  check(await dlg.evaluate((el) => el.querySelector("details").open && el.querySelector("details p").textContent.includes("No chat, name or email")), "Details opens and holds the full text");
+  // legible at phone width: body-size text and at least 4.5:1 contrast for every text part
+  await page.setViewportSize({ width: 400, height: 800 });
+  const legible = await dlg.evaluate((el) => {
+    const lum = (c) => { const [r, g, b] = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const bg = lum(getComputedStyle(el).backgroundColor);
+    return [".soloprompt-war", ".soloprompt-scope", ".soloprompt-details p", ".soloprompt-details summary", ".soloprompt-link"].map((q) => {
+      const n = el.querySelector(q), s = getComputedStyle(n), f = lum(s.color);
+      return { q, size: parseFloat(s.fontSize), ratio: Math.round(((Math.max(f, bg) + 0.05) / (Math.min(f, bg) + 0.05)) * 10) / 10 };
+    });
+  });
+  check(legible.every((x) => x.size >= 15 && x.ratio >= 4.5), `body-size text with 4.5:1 or more at 400 px: ${legible.map((x) => `${x.q} ${x.size}px ${x.ratio}:1`).join(", ")}`);
+  check(await dlg.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth), "no sideways overflow at 400 px");
+  const [ls4, ld4] = [await look(share), await look(dont)];
+  check(ls4 === ld4, "both answers still look the same at 400 px");
   check(await page.evaluate(() => document.querySelector('[role="dialog"][aria-modal="true"]').contains(document.activeElement)), "focus stays in the dialog");
 
   await page.keyboard.press("Escape");

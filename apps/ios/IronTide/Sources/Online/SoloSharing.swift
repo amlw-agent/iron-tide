@@ -240,6 +240,8 @@ enum SoloShareText {
         }
     }
     static let warTitle = "Share this war?"
+    static let scopeGeneral = [("This war", "sent only if you choose Share."), ("Future local games", "follow your choice; change it any time in Settings.")]
+    static let scopeWar = [("This war", "sent only if you choose Share this war."), ("Future local games", "not changed by this answer.")]
     static let warBody = "It wasn't shared because you hadn't answered when it ended. Share sends only this war: its settings, moves and result, the platform and app version, and a random ID. No chat, name or email. Your setting for other games doesn't change."
     static let what = "Solo and hotseat games: settings, moves and result with a random ID; never chat, your name or email. A war you didn't answer for is only sent if you choose Share on that war's own question. Turning it off can't stop an upload already on its way or delete games already sent."
     static let privacy = URL(string: "https://irontide1942.com/privacy")!
@@ -252,6 +254,7 @@ struct SoloShareDialog: View {
     let sharing: SoloSharing
     let warId: String
     @State private var general: Bool
+    @State private var details = false
     @AccessibilityFocusState private var titleFocused: Bool
 
     init(sharing: SoloSharing, warId: String) {
@@ -274,18 +277,27 @@ struct SoloShareDialog: View {
                     Text(general ? SoloShareText.title : SoloShareText.warTitle).font(.system(.title2, design: .serif).weight(.bold)).foregroundStyle(Theme.text)
                         .accessibilityAddTraits(.isHeader).accessibilityFocused($titleFocused)
                     (Text(general ? "The war that just ended: " : "This war: ").bold() + Text(label))
-                        .font(.callout).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                        .font(.body).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
                         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.ink3, in: .rect(cornerRadius: 9))
                         .overlay(alignment: .leading) { Rectangle().fill(Theme.brass).frame(width: 3) }
                         .clipShape(.rect(cornerRadius: 9))
-                    Text(general ? SoloShareText.body + " Your answer also applies to this war." : SoloShareText.warBody)
-                        .font(.callout).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    // the scope at a glance: this war, and games that end later
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(general ? SoloShareText.scopeGeneral : SoloShareText.scopeWar, id: \.0) { k, v in
+                            (Text("\(k): ").bold() + Text(v)).font(.body).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 10) { buttons(label) }
                         VStack(spacing: 10) { buttons(label) }
                     }
-                    Link("Privacy policy", destination: SoloShareText.privacy).font(.footnote).foregroundStyle(Theme.dim)
+                    DisclosureGroup("Details", isExpanded: $details) {
+                        Text(general ? SoloShareText.body + " Your answer also applies to this war." : SoloShareText.warBody)
+                            .font(.body).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                    }
+                    .font(.body).foregroundStyle(Theme.text).tint(Theme.text)
+                    Link("Privacy policy", destination: SoloShareText.privacy).font(.body).foregroundStyle(Theme.dim)
                     // a hardware keyboard's Escape closes it without an answer
                     Button("Not now", action: sharing.notNow).keyboardShortcut(.cancelAction).frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
                 }

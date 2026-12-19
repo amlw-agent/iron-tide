@@ -8,6 +8,11 @@ export const SHARE_TITLE = "Share finished local games?";
 export const SHARE_TEXT = "Help balance Iron Tide and improve the CPU by sharing finished local games (solo and hotseat). We send each game's settings, moves and result, the platform and app version, and a random ID: one made for this device, or your account's gameplay ID if you're signed in. No chat, name or email. Nothing is sent unless you choose Share. You can change this any time in Settings; turning it off stops future uploads, but can't stop one already on its way or delete games already sent.";
 export const WAR_TITLE = "Share this war?";
 export const WAR_TEXT = "It wasn't shared because you hadn't answered when it ended. Share sends only this war: its settings, moves and result, the platform and app version, and a random ID. No chat, name or email. Your setting for other games doesn't change.";
+/** The two scope lines above the details: what happens to this war, and to games that end later. */
+export const SCOPE = {
+  general: [["This war", "sent only if you choose Share."], ["Future local games", "follow your choice; change it any time in Settings."]],
+  war: [["This war", "sent only if you choose Share this war."], ["Future local games", "not changed by this answer."]],
+} as const;
 const PRIVACY_URL = "https://irontide1942.com/privacy";
 
 /** This device's choice, kept in step with every other screen that changes it. */
@@ -56,7 +61,7 @@ export function SoloSharePrompt({ warId, onClose }: { warId: string; onClose: ()
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); return; }
     if (e.key !== "Tab") return;
-    const f = Array.from(box.current?.querySelectorAll<HTMLElement>("button, a[href]") ?? []);
+    const f = Array.from(box.current?.querySelectorAll<HTMLElement>("button, summary, a[href]") ?? []);
     if (!f.length) return;
     const first = f[0]!, last = f[f.length - 1]!, at = document.activeElement;
     if (e.shiftKey && (at === first || at === box.current)) { e.preventDefault(); last.focus(); }
@@ -68,12 +73,18 @@ export function SoloSharePrompt({ warId, onClose }: { warId: string; onClose: ()
       <div className="rhead"><span className="rbadge">Gameplay sharing</span><h3 id={title}>{general ? SHARE_TITLE : WAR_TITLE}</h3></div>
       <div id={body}>
         <p className="soloprompt-war"><b>{general ? "The war that just ended:" : "This war:"}</b> {label}</p>
-        <p className="rnote">{general ? `${SHARE_TEXT} Your answer also applies to this war.` : WAR_TEXT}</p>
+        <dl className="soloprompt-scope">
+          {(general ? SCOPE.general : SCOPE.war).map(([k, v]) => <div key={k}><dt>{k}:</dt> <dd>{v}</dd></div>)}
+        </dl>
       </div>
       <div className="soloprompt-choices">
         <button type="button" onClick={() => choose("share")}>{general ? "Share" : "Share this war"}</button>
         <button type="button" onClick={() => choose("dont")}>{general ? "Don't share" : "Don't share this war"}</button>
       </div>
+      <details className="soloprompt-details">
+        <summary>Details</summary>
+        <p>{general ? `${SHARE_TEXT} Your answer also applies to this war.` : WAR_TEXT}</p>
+      </details>
       <a className="soloprompt-link" href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy policy</a>
     </div>
   </div>;
