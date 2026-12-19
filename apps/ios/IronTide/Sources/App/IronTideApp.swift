@@ -68,6 +68,7 @@ struct RootView: View {
                     BattleBoard(store: store, battle: battle)
                         .accessibilityAddTraits(.isModal)
                         .accessibilityAction(.escape) { store.send(["kind": "closeBattle"]) }
+                        .onAppear { AccessibilityNotification.ScreenChanged().post() } // VoiceOver re-reads: the game behind has gone
                 }
             } else if store.ready {
                 if store.online.launchChecked { HomeView(store: store).transition(.opacity) } else { LaunchWait() }

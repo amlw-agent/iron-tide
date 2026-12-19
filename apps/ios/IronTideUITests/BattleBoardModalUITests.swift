@@ -15,7 +15,8 @@ final class BattleBoardModalUITests: XCTestCase {
         // research and purchase: skip both, through the buttons (the confirmations included)
         let next = app.buttons["Next territory with units to move"]
         for _ in 0..<8 where !next.exists {
-            for label in ["Skip", "Done buying", "Skip purchase"] where app.buttons[label].exists {
+            // a confirmation first: the buttons behind an open dialog are still listed, and tapping them would hit its backdrop
+            for label in ["Skip purchase", "Skip", "Done buying"] where app.buttons[label].exists {
                 app.buttons[label].tap(); break
             }
             _ = next.waitForExistence(timeout: 3)
