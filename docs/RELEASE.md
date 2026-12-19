@@ -29,6 +29,7 @@ Plan: **TestFlight external beta first** (lighter Beta App Review, up to 10,000 
 - [ ] App Privacy: the label below (data is collected; none of it is used for tracking)
 - [ ] Privacy policy URL: https://irontide1942.com/privacy (served by the game server from `docs/PRIVACY.md`)
 - [ ] Support URL: https://irontide1942.com
+- [ ] Community rules live before any build that links them: production serves https://irontide1942.com/community (from `docs/COMMUNITY.md`; `curl -sI` returns 200) BEFORE an iOS build with the sign-in line, About link or notice is uploaded to TestFlight. The web is served by the same server, so one deploy covers it.
 
 ## 4. TestFlight test information (needed for external testing)
 - [ ] Beta app description, What to Test, feedback email, privacy policy URL, review contact (name, phone, email), review notes (drafts below)
