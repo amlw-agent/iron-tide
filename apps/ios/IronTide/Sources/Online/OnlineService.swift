@@ -395,6 +395,9 @@ final class OnlineService: NSObject {
         reload(id)
     }
 
+    /// The online game on screen, if any.
+    var openGame: String? { current }
+
     /// The player left the game screen. The game carries on on the server.
     func closed() {
         if let id = current { live.unwatch(game: id) }
