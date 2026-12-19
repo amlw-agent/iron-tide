@@ -1,7 +1,7 @@
 // The web client (remote.ts useRemoteGame, the real hook) while a moderator hides a message and A's connection is slow,
 // then dropped and restored. The transport is a mock fetch in front of a small in-memory game server that follows the
-// real server's rules for this (apps/server/src/games.ts): moves bump the version, a hide bumps the version, the web
-// client sends {action} only (no version, no requestId). No real network; the socket is off, so the 15 s poll is the
+// real server's rules for this (apps/server/src/games.ts): moves bump the version, a hide bumps the version, this file's
+// mock ignores request ids, so it covers only the cases without a resend (see inflight-probe.test.ts for those). No real network; the socket is off, so the 15 s poll is the
 // live path (driven with fake intervals).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, act } from "react";
@@ -21,11 +21,10 @@ const container: any = { nodeType: 1, nodeName: "DIV", tagName: "DIV", namespace
 const { useRemoteGame } = await import("./remote");
 
 const REMOVED = "[message removed by a moderator]";
-// A gap measured here: a live check skipped while a move is in flight is dropped (remote.ts check(): `if (busy.current)
-// return`), so when the move reached the server before the hide, the answer carries the old text and it stays until
-// the next game event or, with the socket down, the next 15 s poll. Proposed fix in the PR (not made here: #180
-// rewrites these lines).
-const WEB_EXPECT_MISSED = { afterAnswer: ["zebra original"], afterNextCheck: [REMOVED] };
+// #186 measured a gap here: a live check skipped while a move was in flight was dropped, so when the move reached the
+// server before the hide the old text stayed until the next game event or 15 s poll. Fixed in candidate 2 (#193 plus
+// remote.ts remembering version-less notes and polls heard in flight): the hide is loaded as soon as the outbox drains.
+const WEB_EXPECT_MISSED = { afterAnswer: [REMOVED], afterNextCheck: [REMOVED] };
 
 // ---------- the in-memory server and the mock transport ----------
 interface Server { version: number; state: GameState; applied: number; log: string[] }
@@ -148,36 +147,7 @@ describe("web: a hide while A's move is on a slow or broken connection", () => {
     expect(server.log).toEqual(["1 server: applied buy -> v6", "2 server: hide -> v7"]);
   });
 
-  it("answer lost, then offline: A sees an error and the old text until the connection is back", async () => {
-    const g = slow();
-    await buy();
-    await g.sent;
-    hide(1);
-    await g.deliver(); // the server applies the move on top of the hide
-    net = "down"; // the reload after the failure fails too
-    g.drop(); // A never hears back
-    await flush();
-    const stalled = seen();
-    expect(stalled.chat).toEqual(["zebra original"]);
-    expect(stalled.toast).toBe("Failed to fetch"); // what A is told
-    expect(stalled.reserve).toBe(1); // their move is still shown (optimistically)
-    await poll(); // still offline: nothing changes
-    expect(seen().chat).toEqual(["zebra original"]);
-    net = "ok";
-    await poll(); // back online: the next poll sees a newer version and reloads
-    expect(seen()).toMatchObject({ chat: [REMOVED], reserve: 1 });
-    expect(server.applied).toBe(1); // the web client never resends a move, so at most once
-  });
-
-  it("offline before the move reached the server: the move is not applied, and is gone after the refresh", async () => {
-    net = "down";
-    await buy();
-    await flush();
-    expect(seen()).toMatchObject({ chat: ["zebra original"], reserve: 1, toast: "Failed to fetch" });
-    hide(1);
-    net = "ok";
-    await poll();
-    expect(seen()).toMatchObject({ chat: [REMOVED], reserve: 0 }); // the player has to make the move again
-    expect(server.applied).toBe(0);
-  });
+  // The stalled and offline cases (#186 measured them before the candidate's outbox, when the web never resent a move)
+  // are now in inflight-probe.test.ts, against a server that applies each request id once: the move is kept, Retry
+  // sends it again with the same id, it is applied once, and the hidden text clears with Retry's answer.
 });

@@ -73,8 +73,10 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   // Live: the server pushes a note when the game changes. While the socket is down, poll every 15 s instead.
   useEffect(() => {
     // While orders are in flight a note is remembered, not acted on: the outbox reloads once it is idle (see pump).
+    // A note without a version (a block or unblock reloads every open game, realtime.ts refreshUserGames) or a poll can't
+    // be compared yet: it is remembered as "load once idle" (Infinity), so nothing heard in flight is lost.
     const check = async (version?: number) => {
-      if (busy.current) { if (version !== undefined) heard.current = Math.max(heard.current, version); return; }
+      if (busy.current) { heard.current = version === undefined ? Infinity : Math.max(heard.current, version); return; }
       try {
         const v = version ?? (await api<{ version: number }>("GET", `/games/${id}/version`)).version;
         if (v !== known.current) { if (busy.current) heard.current = Math.max(heard.current, v); else await reload(); }
@@ -85,7 +87,8 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
     return () => { stop(); clearInterval(t); };
   }, [id, reload]);
   // A block or unblock made on any of this player's devices changes which messages the server sends: fetch again.
-  useEffect(() => watchUser((what) => { if (what === "blocks" && !busy.current) void reload(); }), [reload]);
+  // While orders are in flight (or stalled offline) it is remembered and loaded once the outbox is idle, or after Retry.
+  useEffect(() => watchUser((what) => { if (what === "blocks") { if (busy.current) heard.current = Infinity; else void reload(); } }), [reload]);
 
   /** Takes advances again: at once (timeout), or once the minimum gap since the advance has passed (answer, failure). */
   const release = useCallback((id: string, now = false) => {
