@@ -85,7 +85,9 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
 
   const undo = useCallback(() => send({ undo: true }), [send]);
 
-  const names = Object.fromEntries(POWERS.map((p) => [p, view?.seats.find((s) => s.power === p)?.userName ?? null])) as Record<PowerId, string | null>;
+  // name plus handle, so two players with the same display name can be told apart ("Ann (@ann_1234)"); iOS: bridge seatName
+  const seatName = (s?: GameView["seats"][number]) => !s?.userName ? null : s.handle ? `${s.userName} (@${s.handle})` : s.userName;
+  const names = Object.fromEntries(POWERS.map((p) => [p, seatName(view?.seats.find((s) => s.power === p))])) as Record<PowerId, string | null>;
   const controllers = Object.fromEntries(POWERS.map((p) => [p, (view?.seats.find((s) => s.power === p)?.kind === "bot" ? "bot" : "human") as Controller])) as Record<PowerId, Controller>;
   const session: Session | null = game ? { game, history: view?.canUndo ? [game] : [], controllers } : null;
   const gameApi: GameApi = { session, act, undo, quit: onExit, toast, say, setController: () => {}, isBot: false };

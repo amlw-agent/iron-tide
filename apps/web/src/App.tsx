@@ -331,7 +331,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
                 <section className="phase pending" role="status"><h2>Victory pending end of round</h2><p>{(game.vpPending ?? []).join(" and ")} hold{(game.vpPending ?? []).length === 1 ? "s" : ""} {game.toggles.victory_vp} victory points. The round finishes first; they win only if they still hold the threshold when it ends.</p></section>
               )}
               <section className="phase">
-                {((!remote && isBot) || (remote && !human)) && <h2><span className="botbadge">{!remote ? "Bot thinking…" : `Waiting for ${remote.names[game.active] ?? "bot"}`}</span></h2>}
+                {((!remote && isBot) || (remote && !human)) && <h2><span className="botbadge">{!remote ? "Bot thinking…" : `Waiting for ${remote.names[game.active] ?? "the CPU"} · ${RULES.factions[game.active].name}`}</span></h2>}
                 {hint && <p>{hint}</p>}
                 {human && (game.phase === "combat_move" || game.phase === "noncombat") && <MoveHint game={game} selected={selected} picked={picked.length} planning={!!plan} />}
                 {human && <PhaseControls game={game} act={act} endPhase={endPhase} deployUnit={deployUnit} build={build} setBuild={setBuild} setDeployUnit={(u) => { setDeployUnit(u); setDeployHub(null); }}
