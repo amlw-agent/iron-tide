@@ -18,6 +18,8 @@ export interface PollOptions<T> {
   onData: (data: T) => void;
   /** The throttle notice or an error message; "" clears it. */
   onNotice: (message: string) => void;
+  /** When a throttle ends (epoch ms), on each 429; 0 once a request succeeds again. */
+  onThrottle?: (untilMs: number) => void;
   visible?: () => boolean;
   now?: () => number;
   every?: number;
@@ -45,6 +47,7 @@ export function startPoll<T>(o: PollOptions<T>): Poller {
     try {
       const data = await o.fetch();
       if (stopped) return;
+      if (throttledUntil) o.onThrottle?.(0);
       throttledUntil = 0;
       o.onNotice("");
       o.onData(data);
@@ -54,6 +57,7 @@ export function startPoll<T>(o: PollOptions<T>): Poller {
       if (e instanceof ApiError && e.status === 429) {
         const wait = Math.max(e.retryAfterMs ?? DEFAULT_BACKOFF_MS, every);
         throttledUntil = now() + wait;
+        o.onThrottle?.(throttledUntil);
         o.onNotice(THROTTLED);
         schedule(wait);
       } else {

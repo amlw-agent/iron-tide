@@ -33,6 +33,23 @@ final class OnlineTests: XCTestCase {
         XCTAssertTrue(OnlineLobbyView.visibilityNote(true).contains("Open games"))
     }
 
+    @MainActor func testThrottledOpenGamesTellVoiceOverOnceAndShowACountdown() {
+        let service = OnlineService()
+        var said: [String] = []
+        service.announce = { said.append($0) }
+        let now = Date(timeIntervalSince1970: 5_000)
+        service.openLobbiesThrottled(retryAfter: 20, now: now)
+        service.openLobbiesThrottled(retryAfter: 20, now: now.addingTimeInterval(1)) // still throttled: no second announcement
+        XCTAssertEqual(said, ["Too many requests. Updating is paused and will retry by itself."])
+        XCTAssertEqual(service.openLobbiesNotice, ServerError.tooMany)
+        XCTAssertEqual(service.openThrottledUntil, now.addingTimeInterval(21))
+        XCTAssertEqual(OpenGamesThrottle.retryingIn(20), "Updating paused — retrying in 20 s")
+        var t = OpenGamesThrottle()
+        _ = t.throttled(retryAfter: 20, at: now)
+        XCTAssertEqual(t.secondsLeft(at: now.addingTimeInterval(0.4)), 20)
+        XCTAssertEqual(t.secondsLeft(at: now.addingTimeInterval(25)), 0)
+    }
+
     func testServerTimesParse() {
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48.037Z"))
         XCTAssertNotNil(OnlineService.date("2026-12-19T03:02:48Z"))

@@ -112,7 +112,22 @@ extension OnlineLobbyView {
     /// Open games: public lobbies other players opened, each side with a Join button while it's free.
     @ViewBuilder var openGamesSection: some View {
         Section {
-            if let notice = service.openLobbiesNotice {
+            if let until = service.openThrottledUntil {
+                // Text, not colour: the countdown, the stale list, and a Retry VoiceOver can reach. Nothing moves focus.
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let left = max(1, Int(until.timeIntervalSince(ctx.date).rounded(.up)))
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(OpenGamesThrottle.retryingIn(left)).font(.footnote.weight(.semibold))
+                            Spacer()
+                            Button("Retry") { service.loadOpenLobbies() }
+                                .accessibilityHint("Open games will update by itself in \(left) seconds.")
+                        }
+                        Text("Not up to date. " + (service.openLobbiesUpdated.map { "Showing the list from \($0.formatted(date: .omitted, time: .shortened))." } ?? "The list couldn't be loaded yet."))
+                            .font(.footnote).foregroundStyle(Theme.dim)
+                    }
+                }
+            } else if let notice = service.openLobbiesNotice {
                 Text(notice).font(.footnote).foregroundStyle(Theme.brass)
             }
             if let lobbies = service.openLobbies {

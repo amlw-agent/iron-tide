@@ -144,8 +144,10 @@ Manual deploy of the working tree:
   each other. A 429 carries Retry-After and "Too many requests. Try again in a moment.". The apps stay well under it:
   web polls every 20 s per visible tab (none while hidden; Refresh at most every 2 s), iOS loads only when the screen
   opens or on pull/Refresh. One account on three tabs and two iPhones is about 15 a minute, 45 with Refresh clicked
-  nonstop. After a 429 both apps keep the last list, show that message, send nothing until Retry-After has passed, then
-  load once by themselves (web `openPoll.ts`, iOS `OpenGamesThrottle`). Cost: about 20 ms per call on a test database with 20,000 public lobbies (18,000 expired),
+  nonstop. After a 429 both apps keep the last list marked "Not up to date", announce the pause once (web: a polite
+  live region; iOS: a VoiceOver announcement), show "Updating paused — retrying in N s" and a Retry button, send
+  nothing until Retry-After has passed, then load once by themselves (web `openPoll.ts` and `OpenGamesStatus.tsx`,
+  checked in a browser by `scripts/a11y-open-games.mjs`; iOS `OpenGamesThrottle`). Cost: about 20 ms per call on a test database with 20,000 public lobbies (18,000 expired),
   through the `games_public_lobby_idx` partial index plus primary-key lookups on seats and blocks.
 - Find a game: `POST /matchmaking {players}` joins the oldest public lobby of that size with a free seat (never your
   own, never across a block), or opens a new public lobby with a random side for you.

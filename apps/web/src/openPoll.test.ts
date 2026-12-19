@@ -136,4 +136,14 @@ describe("Open games polling", () => {
     expect(calls).toBe(2);
     expect(seen.notices).toEqual([THROTTLED, ""]);
   });
+  it("reports when the throttle ends, and 0 once a request works again", async () => {
+    let calls = 0;
+    const seen: number[] = [];
+    pollers.push(startPoll({ fetch: async () => { calls++; if (calls === 1) throw new ApiError(429, THROTTLED, 30_000); return {}; },
+      onData: () => {}, onNotice: () => {}, onThrottle: (u) => seen.push(u), visible: () => true }));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen).toEqual([30_000]); // started at 0, Retry-After 30 s
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(seen).toEqual([30_000, 0]);
+  });
 });

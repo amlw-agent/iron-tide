@@ -48,8 +48,13 @@ struct BlockedPlayer: Decodable, Sendable, Identifiable, Equatable { let id, han
 /// passed, a minute when it sent none; then the list loads once by itself. Web: apps/web/src/openPoll.ts.
 struct OpenGamesThrottle: Equatable {
     static let defaultWait: TimeInterval = 60
+    /// Posted once to VoiceOver when updating pauses (web: PAUSED_ANNOUNCEMENT in OpenGamesStatus.tsx).
+    static let pausedAnnouncement = "Too many requests. Updating is paused and will retry by itself."
+    static func retryingIn(_ seconds: Int) -> String { "Updating paused — retrying in \(seconds) s" }
     private(set) var until: Date?
     func blocks(at now: Date) -> Bool { until.map { now < $0 } ?? false }
+    /// Whole seconds left, rounded up (0 when not throttled).
+    func secondsLeft(at now: Date) -> Int { until.map { max(0, Int($0.timeIntervalSince(now).rounded(.up))) } ?? 0 }
     /// Records a 429 and returns how long to wait before trying again.
     mutating func throttled(retryAfter: TimeInterval?, at now: Date) -> TimeInterval {
         let wait = max(retryAfter ?? Self.defaultWait, 1)
@@ -98,6 +103,11 @@ final class OnlineService: NSObject {
     private(set) var openLobbies: [OpenLobby]?
     /// Shown over Open games while the server is asking us to slow down (the last list stays up).
     private(set) var openLobbiesNotice: String?
+    /// When the throttle on Open games ends (nil when not throttled), and when the list last loaded.
+    private(set) var openThrottledUntil: Date?
+    private(set) var openLobbiesUpdated: Date?
+    /// Tells VoiceOver (a test replaces it).
+    @ObservationIgnored var announce: @MainActor (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
     @ObservationIgnored private var openThrottle = OpenGamesThrottle()
     @ObservationIgnored private var openRetry: Task<Void, Never>?
     @ObservationIgnored private var openLoading = false
@@ -324,17 +334,28 @@ final class OnlineService: NSObject {
             do {
                 let r: OpenLobbiesResponse = try await api.call("GET", "/lobbies/open")
                 openLobbies = r.lobbies
+                openLobbiesUpdated = .now
                 openThrottle.cleared()
+                openThrottledUntil = nil
                 openLobbiesNotice = nil
             } catch let e as ServerError where e.status == 429 {
-                let wait = openThrottle.throttled(retryAfter: e.retryAfter, at: .now)
-                openLobbiesNotice = ServerError.tooMany
-                openRetry?.cancel()
-                openRetry = Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .seconds(wait))
-                    if !Task.isCancelled { self?.loadOpenLobbies() }
-                }
+                openLobbiesThrottled(retryAfter: e.retryAfter)
             } catch { openLobbies = openLobbies ?? [] }
+        }
+    }
+
+    /// The server asked us to slow down: keep the list, say so once to VoiceOver (no focus change), and load again by
+    /// itself once Retry-After has passed.
+    func openLobbiesThrottled(retryAfter: TimeInterval?, now: Date = .now) {
+        let already = openThrottledUntil != nil
+        let wait = openThrottle.throttled(retryAfter: retryAfter, at: now)
+        openThrottledUntil = openThrottle.until
+        openLobbiesNotice = ServerError.tooMany
+        if !already { announce(OpenGamesThrottle.pausedAnnouncement) }
+        openRetry?.cancel()
+        openRetry = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            if !Task.isCancelled { self?.loadOpenLobbies() }
         }
     }
 
