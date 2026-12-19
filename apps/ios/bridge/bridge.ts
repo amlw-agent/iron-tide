@@ -15,6 +15,7 @@ import { runScenario, stateDigest } from "../../../packages/scenarios/src/run";
 import { powerColors } from "../../../packages/design/src/tokens";
 import { freshBattleScene, markPlayed, type Replay } from "../../web/src/combat3d/replay";
 import { buildScene2D, type Scene2D } from "../../web/src/battle2d/scene2d";
+import { cancelSelection, tapRefusal, turnKey } from "../../web/src/selection";
 
 /** "remote" is a power another player (or the server's CPU) runs: this device only watches it. */
 type Controller = "human" | "bot" | "remote";
@@ -74,6 +75,8 @@ let toast: string | null = null;
 let replays: { replay: Replay; outcome: string }[] = [];
 let played = new Map<string, number>();
 let phaseKey = "";
+/** The power (and round) whose turn the selection belongs to; when the turn passes, the selection is cleared. */
+let turnSeen = "";
 let supportStart: { key: string; at: Map<string, string> } = { key: "", at: new Map() };
 let dirty = false;
 
@@ -214,10 +217,9 @@ function tap(id: string | null) {
     if (ok) { clearPick(); ui.selected = id; }
     return;
   }
-  if (picked.length && (game.phase === "combat_move" || game.phase === "noncombat")) {
-    const why = picked.map((u) => whyCantMove(game, u, id, picked)).find(Boolean);
-    if (why) { say(why); return; }
-  }
+  // a tap on the picked units' own territory reselects it, never a move to itself (shared with the web: selection.ts)
+  const why = tapRefusal(game, picked, id);
+  if (why) { say(why); return; }
   ui.selected = id; clearPick();
 }
 
@@ -473,8 +475,8 @@ function handle(e: any) {
     case "planMission": ui.raidMode = !!e.raid; break;
     case "planConfirm": if (ui.plan && act({ type: "move", unitIds: ui.picked, to: ui.plan, lossOrder: ui.planOrder ?? undefined, raid: ui.raidMode && canRaid(game, pickedUnits(), ui.plan) || undefined })) { const to = ui.plan; clearPick(); ui.selected = to; } break;
     case "boardPick": if (ui.boardAsk && act({ type: "move", unitIds: ui.picked, to: ui.boardAsk, onto: e.transportId })) { const to = ui.boardAsk; clearPick(); ui.selected = to; } break;
-    case "boardCancel": ui.boardAsk = null; break;
-    case "planCancel": ui.plan = null; ui.planOrder = null; break;
+    case "boardCancel": ui.boardAsk = null; ui.selected = cancelSelection(pickedUnits(), ui.selected); break;
+    case "planCancel": ui.plan = null; ui.planOrder = null; ui.selected = cancelSelection(pickedUnits(), ui.selected); break;
     case "openBattle": ui.battle = e.loc; break;
     case "closeBattle": ui.battle = null; break;
     case "fight": act({ type: "fight", loc: e.loc, mode: e.mode }); break;
@@ -693,6 +695,10 @@ function view() {
   const t = toast; toast = null;
   if (!session) return { toast: t, game: null, replay: null };
   const game = session.game, p = game.active, me = human();
+  const tk = turnKey(game);
+  if (tk !== turnSeen) { // the turn passed: the previous power's territory and picks would read as the new power's
+    turnSeen = tk; ui.selected = null; clearPick(); ui.deployUnit = null; ui.deployHub = null; ui.build = false;
+  }
   const key = `${p}:${game.round}:${game.phase}`;
   if (key !== phaseKey) {
     phaseKey = key; ui.plan = null; ui.planOrder = null;

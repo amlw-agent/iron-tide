@@ -54,6 +54,9 @@ struct HomeView: View {
                               onConfirm: { leaving = nil; store.online.leave(row.id) }, onCancel: { leaving = nil })
             }
         }
+        #if DEBUG
+        .onAppear { if let s = store.demoSheet.flatMap(HomeSheet.init(rawValue:)) { store.demoSheet = nil; sheet = s } }
+        #endif
         .sheet(item: $sheet) { s in
             switch s {
             case .solo: SetupView(store: store) { sheet = nil }

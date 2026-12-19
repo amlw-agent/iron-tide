@@ -5,7 +5,7 @@ import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  RULES, zonePowerLines, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, moversFor, groupTargets, isAttackMove, landsAfterSeaBattle, attackMoveBlock, whyCantMove, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
+  RULES, zonePowerLines, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, moversFor, groupTargets, isAttackMove, landsAfterSeaBattle, attackMoveBlock, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, boardingChoices, plannedOrders, describeOrder, stackKey, cargoText, moveLegs, unitById,
   OPTION_INFO, POWER_ABILITIES, type OptionKey, botChatter, visibleChat, teamOfPower,
 } from "@game/engine";
@@ -28,6 +28,7 @@ import { VpTally } from "./VpTally";
 import { ProfileCard, ReportViewer } from "./Profile";
 import { loadProfile } from "./profileStore";
 import { AccountEntry } from "./Account";
+import { cancelSelection, tapRefusal, turnKey } from "./selection";
 
 const PHASES: Phase[] = ["research", "purchase", "combat_move", "combat", "noncombat", "deploy"];
 const PHASE_LABEL: Record<Phase, string> = {
@@ -152,6 +153,12 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
     setPlan(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phaseKey]);
+  // The turn passed to another power: clear the selection and the territory panel (same as iOS; selection.ts).
+  const turn = turnKey(game);
+  useEffect(() => {
+    setSelected(null); setPicked([]); setMode("move"); setPlan(null); setBoardAsk(null);
+    setDeployUnit(null); setDeployHub(null); setBuild(false);
+  }, [turn]);
   const costs = useMemo(() => {
     const m = new Map<string, number>();
     if (!game || !human || !pickedUnits.length || mode === "uk") return m;
@@ -230,10 +237,9 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
       if (ok) { clearPick(); setSelected(id); }
       return;
     }
-    if (picked.length && (game.phase === "combat_move" || game.phase === "noncombat") && !targets.has(id)) {
-      const why = pickedUnits.map((u) => whyCantMove(game, u, id, pickedUnits)).find(Boolean);
-      if (why) { say(why); return; }
-    }
+    // a tap on the picked units' own territory reselects it, never a move to itself (shared with iOS: selection.ts)
+    const why = targets.has(id) ? null : tapRefusal(game, pickedUnits, id);
+    if (why) { say(why); return; }
     setSelected(id); clearPick();
   };
   // Panel-closed journey: with the side panel (or the phone's bottom sheet) closed, the move tray under the map takes over.
@@ -348,11 +354,11 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
                   {ts.map((t) => <button key={t.id} onClick={() => { if (act({ type: "move", unitIds: picked, to: boardAsk, onto: t.id })) { const to = boardAsk; clearPick(); setSelected(to); } }}>
                     Transport with {t.moves} movement left{cargoText(game, t) ? ` (carrying ${cargoText(game, t)})` : ""}
                   </button>)}
-                  <button onClick={() => setBoardAsk(null)}>Cancel</button>
+                  <button onClick={() => { setBoardAsk(null); setSelected(cancelSelection(pickedUnits, selected)); }}>Cancel</button>
                 </section>;
               })()}
               {plan && picked.length > 0 && (
-                <PlanCard game={game} picked={picked} to={plan} act={act} done={() => { clearPick(); setSelected(plan); }} cancel={() => setPlan(null)} />
+                <PlanCard game={game} picked={picked} to={plan} act={act} done={() => { clearPick(); setSelected(plan); }} cancel={() => { setPlan(null); setSelected(cancelSelection(pickedUnits, selected)); }} />
               )}
               {selected && (
                 <ErrorBoundary label="the territory panel" resetKey={selected + ":" + game.phase}><LocationCard game={game} loc={selected} human={human} picked={picked} setPicked={setPicked} mode={mode} setMode={setMode} act={act} /></ErrorBoundary>
@@ -767,6 +773,9 @@ function Setup({ cfg, setCfg, onStart, resume, onOnline }: { cfg: NewGameConfig;
   const newGame = useRef<HTMLDivElement>(null);
   const [about, setAbout] = useState(false);
   const [signedOut, setSignedOut] = useState(0); // re-render the profile card's wording after signing out
+  // Start shows "Setting up the war…" at once; the game is created after the browser has painted it.
+  const [starting, setStarting] = useState(false);
+  const start = () => { if (starting) return; setStarting(true); requestAnimationFrame(() => setTimeout(onStart, 0)); };
   const tg = (k: OptionKey) => {
     const o = OPTION_INFO.find((x) => x.key === k)!;
     return (
@@ -807,9 +816,14 @@ function Setup({ cfg, setCfg, onStart, resume, onOnline }: { cfg: NewGameConfig;
       {OPTION_INFO.map((o) => tg(o.key))}
     </div>
     <div className="row wrap">
-      <button className="primary big" onClick={onStart}>{resume ? "Start new game" : "Start game"}</button>
-      <button onClick={() => setCfg({ ...cfg, controllers: Object.fromEntries(POWERS.map((p) => [p, "human"])) as any })}>Hotseat (all human)</button>
-      <button onClick={() => setCfg({ ...cfg, controllers: { ...cfg.controllers, ...Object.fromEntries(POWERS.filter((p) => p !== "G").map((p) => [p, "bot"])) } as any })}>Solo as Germany</button>
+      <button disabled={starting} onClick={() => setCfg({ ...cfg, controllers: Object.fromEntries(POWERS.map((p) => [p, "human"])) as any })}>Hotseat (all human)</button>
+      <button disabled={starting} onClick={() => setCfg({ ...cfg, controllers: { ...cfg.controllers, ...Object.fromEntries(POWERS.filter((p) => p !== "G").map((p) => [p, "bot"])) } as any })}>Solo as Germany</button>
+    </div>
+    {/* pinned to the bottom of the window while the options scroll, so Start is always in reach (iOS: SetupView's footer) */}
+    <div className="startbar" aria-live="polite">
+      <button className="primary big" onClick={start} disabled={starting} aria-busy={starting || undefined}>
+        {starting ? <><span className="spin" aria-hidden /> Setting up the war…</> : resume ? "Start new game" : "Start game"}
+      </button>
     </div>
     <ProfileCard key={signedOut} />
   </div>;

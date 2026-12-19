@@ -53,13 +53,18 @@ struct RootView: View {
             Theme.ink.ignoresSafeArea()
             if store.recovering {
                 RecoveryView(store: store)
+            } else if store.starting && !store.newWarArrived {
+                StartingWar() // Start was tapped: the engine is setting up the new war (never the old war or the home screen)
             } else if !store.atHome, let lobby = store.online.lobby {
                 ServerLobbyView(store: store, game: lobby)
             } else if let game = store.game, !store.atHome {
                 GameView(store: store, game: game)
+                    // the first map takes a moment to build: keep "Setting up the war…" over it until it is up
+                    .task { try? await Task.sleep(for: .milliseconds(120)); store.gameShown() }
                 if let battle = game.battle, store.replay == nil {
                     BattleBoard(store: store, battle: battle)
                 }
+                if store.starting { StartingWar() }
             } else if store.ready {
                 if store.online.launchChecked { HomeView(store: store).transition(.opacity) } else { LaunchWait() }
             } else {
@@ -121,6 +126,25 @@ private struct LaunchWait: View {
             Text("Checking for games waiting for you…").font(.caption).foregroundStyle(Theme.dim)
         }
         .foregroundStyle(Theme.text)
+    }
+}
+
+/// From Start until the new war is on screen (web: the setup's Start button reads the same words while it waits).
+struct StartingWar: View {
+    var body: some View {
+        ZStack {
+            Theme.ink.ignoresSafeArea()
+            VStack(spacing: 14) {
+                Text("IRON TIDE").font(.system(size: 32, weight: .bold, design: .serif)).kerning(5)
+                Rectangle().fill(Theme.brass).frame(width: 56, height: 2)
+                ProgressView().tint(Theme.brass)
+                Text("Setting up the war…").font(.subheadline).foregroundStyle(Theme.dim)
+            }
+            .foregroundStyle(Theme.text)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Setting up the war")
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }
 

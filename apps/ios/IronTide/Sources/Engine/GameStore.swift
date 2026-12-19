@@ -20,6 +20,10 @@ final class GameStore {
     }
     /// A solo war is saved on this device and can be resumed from the home screen.
     private(set) var soloSaved = false
+    /// From Start until the new war is on screen: the setup's Start button is disabled and "Setting up the war…" shows,
+    /// instead of the home screen (or the previous war) sitting there for the seconds the first map takes to build.
+    private(set) var starting = false
+    private var startWait = 0
     /// Bumped to ask the map to fly to a location.
     private(set) var focus: (loc: String, n: Int)?
 
@@ -66,6 +70,7 @@ final class GameStore {
         UserDefaults.standard.set(true, forKey: Self.unfinishedKey)
         send(["kind": "load", "data": data]) { [weak self] in
             self?.inFlight -= 1
+            if let s = self, s.startWait > 0 { s.startWait -= 1 }
             self?.recovering = true
             self?.ready = true
         }
@@ -112,6 +117,7 @@ final class GameStore {
 
     private func apply(_ view: ViewModel) {
         inFlight -= 1
+        if startWait > 0 { startWait -= 1 }
         ready = true
         game = view.game
         if let f = view.finished { profile.add(f) }
@@ -152,9 +158,23 @@ final class GameStore {
     // MARK: - New games
 
     func newGame(controllers: [String: String], toggles: [String: Bool], seed: Int = .random(in: 1..<1_000_000_000)) {
+        starting = true
+        startWait = inFlight + 1 // views arrive in the order events were sent: this many more, and the new war is in
         atHome = false
-        send(["kind": "newGame", "seed": seed, "controllers": controllers, "toggles": toggles])
+        send(["kind": "newGame", "seed": seed, "controllers": controllers, "toggles": toggles]) { [weak self] in
+            self?.inFlight -= 1
+            self?.startWait = 0
+            self?.starting = false
+            self?.show("Couldn't start the war. Try again.")
+            self?.atHome = true
+        }
     }
+
+    /// The new war's first view has arrived (the game screen can be built under the "Setting up the war…" screen).
+    var newWarArrived: Bool { startWait == 0 }
+
+    /// The game screen is up with the new war: the "Setting up the war…" screen goes.
+    func gameShown() { if starting, newWarArrived { starting = false } }
 
     /// `-demo solo|hotseat|battle` starts straight into a game; used for simulator testing.
     private static func applyLaunchArguments(_ store: GameStore) {
@@ -165,8 +185,25 @@ final class GameStore {
         let controllers = Dictionary(uniqueKeysWithValues: ids.map { ($0, demo == "hotseat" || $0 == "J" ? "human" : "bot") })
         store.recovering = false
         store.newGame(controllers: controllers, toggles: [:], seed: 1942)
+        // `-demoEvents '[{"kind":"tap","loc":"manchu_steppe"},…]'`: bridge events played after the demo starts (flat values
+        // only), so a simulator screenshot can show a given moment of a turn.
+        if let json = UserDefaults.standard.string(forKey: "demoEvents"),
+           let list = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] {
+            for e in list {
+                var event: [String: any Sendable] = [:]
+                for (k, v) in e {
+                    if let n = v as? NSNumber { event[k] = CFGetTypeID(n) == CFBooleanGetTypeID() ? n.boolValue : n.intValue } else if let s = v as? String { event[k] = s }
+                }
+                store.send(event)
+            }
+        }
         #endif
     }
+
+    #if DEBUG
+    /// `-demo home -demoSheet solo`: the home screen opens with that sheet up (simulator screenshots).
+    var demoSheet: String? = UserDefaults.standard.string(forKey: "demoSheet")
+    #endif
 }
 
 extension Color {
