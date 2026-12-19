@@ -17,7 +17,7 @@ import { Combat3DHost, watch3dKey, watching3d } from "./combat3d/Combat3DHost";
 import { getAnimatedDice, ENABLE_3D_BATTLES, getBattleView, setAnimatedDice, setBattleView, type BattleView } from "./battle2d/view";
 import { BattleCalc, useSim } from "./BattleCalc";
 import { seaName } from "./geo";
-import { SoloSharePrompt, SoloShareReminder, SoloShareSwitch, useAwaitingAnswer } from "./SoloSharing";
+import { SoloSharePrompt, SoloShareReminder, SoloShareSwitch, useAwaitingAnswer, useSoloChoice } from "./SoloSharing";
 import { PIECE_W, PIECE_H } from "./pieces";
 import { Diary } from "./Diary";
 import { Rulebook } from "./Rulebook";
@@ -106,8 +106,11 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
     setSheet("report");
   }, [game.winner]); // eslint-disable-line react-hooks/exhaustive-deps
   // Gameplay sharing asks once, after the finished war's report is closed (nothing is sent before the answer)
+  // (by itself only while the device choice isn't made; after that only from this war's own reminder)
   const askShare = useAwaitingAnswer(!remote && game.winner ? session.id : undefined);
-  const [askLater, setAskLater] = useState(false);
+  const shareChoice = useSoloChoice();
+  const [askOpen, setAskOpen] = useState<boolean | null>(null); // null: not opened or closed yet
+  const showAsk = askShare && sheet !== "report" && (askOpen ?? shareChoice === null);
 
   // Research outcome: show it to the player who rolled it
   useEffect(() => {
@@ -329,7 +332,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
         {showTray && <MoveTray game={game} session={session} cancelAt={cancelOrd} loc={selected} endPhase={endPhase} endLabel={game.phase === "combat_move" ? "Go to combat" : "Finish moves"} picked={picked} setPicked={setPicked} onClose={() => { clearPick(); setSelected(null); }} onOrders={openPanel} onUndo={undo} canUndo={session.history.length > 0} />}
         <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
-          {game.winner ? <Winner game={game} warId={session.id} onNew={quit} onReport={() => setSheet("report")} onAskShare={askShare ? () => setAskLater(false) : undefined} /> : (
+          {game.winner ? <Winner game={game} warId={session.id} onNew={quit} onReport={() => setSheet("report")} onAskShare={askShare && session.id ? { warId: session.id, open: () => setAskOpen(true) } : undefined} /> : (
             <>
               {(game.vpPending ?? []).length > 0 && (
                 <section className="phase pending" role="status"><h2>Victory pending end of round</h2><p>{(game.vpPending ?? []).join(" and ")} hold{(game.vpPending ?? []).length === 1 ? "s" : ""} {game.toggles.victory_vp} victory points. The round finishes first; they win only if they still hold the threshold when it ends.</p></section>
@@ -408,7 +411,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
           onClose={() => setBattleLoc(null)} onNext={() => { const p = pendingBattles(game).filter((l) => l !== battleLoc); setBattleLoc(p[0] ?? null); }} />
       )}
       {advanceAsk && <ConfirmAdvance ask={advanceAsk} onConfirm={doEndPhase} onCancel={() => setAdvanceAsk(null)} />}
-      {askShare && !askLater && sheet !== "report" && <SoloSharePrompt onClose={() => setAskLater(true)} />}
+      {showAsk && session.id && <SoloSharePrompt key={String(askOpen)} warId={session.id} onClose={() => setAskOpen(false)} />}
       <Combat3DHost game={game} controllers={session.controllers} />
       {researchShow && <ResearchModal r={researchShow} onClose={() => setResearchShow(null)} />}
       {toast && <div className="toast">{toast}</div>}
@@ -429,14 +432,14 @@ function TechList({ game }: { game: GameState }) {
     {POWERS.map((p) => <div key={p}><i style={{ background: powerColor(p) }} /> {RULES.factions[p].name}: {game.tech[p].length ? game.tech[p].join(", ").replace(/_/g, " ") : "—"}</div>)}</div>;
 }
 
-function Winner({ game, warId, onNew, onReport, onAskShare }: { game: GameState; warId?: string; onNew: () => void; onReport?: () => void; onAskShare?: () => void }) {
+function Winner({ game, warId, onNew, onReport, onAskShare }: { game: GameState; warId?: string; onNew: () => void; onReport?: () => void; onAskShare?: { warId: string; open: () => void } }) {
   const [view, setView] = useState(false);
   const w = warId ? loadProfile().wars.find((x) => x.id === warId) : undefined; // this war's own report only (hotseat wars have none)
   return <section className="phase win"><h2>{game.winner === "draw" ? "A draw" : `${game.winner} win!`}</h2><p>{game.winReason}</p>
     {w?.html && <button onClick={() => setView(true)}>Final war report</button>}
     {onReport && <button onClick={onReport}>War report</button>}
     <button className="primary" onClick={onNew}>New game</button>
-    {onAskShare && <SoloShareReminder onOpen={onAskShare} />}
+    {onAskShare && <SoloShareReminder warId={onAskShare.warId} onOpen={onAskShare.open} />}
     {view && w?.html && <ReportViewer html={w.html} title={`${RULES.factions[w.power].name} war report`} onClose={() => setView(false)} />}
   </section>;
 }

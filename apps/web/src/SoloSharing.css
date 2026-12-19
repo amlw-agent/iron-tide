@@ -11,3 +11,4 @@
 .soloswitch-note { margin: 0 0 0 24px; font-size: 12px; line-height: 1.4; color: var(--dim); }
 .soloswitch-note a { color: var(--dim); }
 .soloreminder { margin-top: 8px; }
+.soloprompt-war { margin: 0; padding: 8px 10px; border-left: 3px solid var(--brass); background: var(--ink-3); border-radius: var(--r-sm); color: var(--text); }

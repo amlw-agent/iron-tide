@@ -44,6 +44,7 @@ try {
   await dlg.waitFor({ timeout: 5000 });
   check(await dlg.getAttribute("aria-modal") === "true", "dialog is aria-modal");
   check((await dlg.evaluate((el) => document.getElementById(el.getAttribute("aria-describedby")).textContent)).includes("No chat, name or email"), "dialog is described by its text");
+  check((await dlg.textContent()).includes("The war that just ended: Germany, Axis won in round 1"), "the question names the war it is about");
   check(await dlg.evaluate((el) => document.activeElement === el), "focus moved into the dialog (onto the dialog itself, neither button)");
   const share = dlg.getByRole("button", { name: "Share", exact: true }), dont = dlg.getByRole("button", { name: "Don't share" });
   check(await share.count() === 1 && await dont.count() === 1, "both buttons present and labelled");
@@ -66,7 +67,8 @@ try {
   check(await dlg.count() === 0, "Escape closes the prompt");
   const st = await page.evaluate(() => [localStorage.getItem("ironTide.soloSharing"), JSON.parse(localStorage.getItem("ironTide.soloShareWars") ?? "{}").wtest5]);
   check(st[0] === null && st[1] === "ask", `Escape is neither answer: choice=${st[0]}, war=${st[1]}`);
-  const again = page.getByRole("button", { name: "Choose" });
+  const again = page.getByRole("button", { name: "Choose for this war" });
+  check((await page.locator(".soloreminder").textContent()).includes("Germany, Axis won in round 1"), "the reminder names the war");
   check(await again.count() === 1, "the finished war's panel offers the question again");
   await again.click();
   await dlg.waitFor({ timeout: 3000 });

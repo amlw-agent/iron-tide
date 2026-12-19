@@ -465,7 +465,7 @@ final class OnlineService: NSObject {
 
     /// A finished solo war's record from the bridge (seed, settings, moves, never chat). Nothing is sent until the player
     /// has chosen Share on this device and, when signed in, the account shares too; SoloSharing decides and retries.
-    func uploadSolo(_ record: String) { sharing.finished(record) }
+    func uploadSolo(_ record: String, label: String) { sharing.finished(record, label: label) }
 
     // MARK: - Push notifications ("your turn", invitations)
 

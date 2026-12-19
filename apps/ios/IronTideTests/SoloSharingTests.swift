@@ -36,7 +36,9 @@ import XCTest
     private func record(_ id: String) -> String {
         #"{"id":"\#(id)","seed":5,"toggles":{},"controllers":{"G":"human"},"actions":[],"finalDigest":"abc","finished":true}"#
     }
-    private func finish(_ s: SoloSharing, _ id: String) async { s.finished(record(id)); await s.settle() }
+    private func finish(_ s: SoloSharing, _ id: String) async { s.finished(record(id), label: "Germany, Axis won in round 9, \(id)"); await s.settle() }
+    /// The first question (device choice not made): answers for the war it names and sets the device choice.
+    private func answerFirst(_ s: SoloSharing, _ id: String, _ c: SoloSharing.Choice) async { s.answerQuestion(id, c, general: true); await s.settle() }
     private func choose(_ s: SoloSharing, _ c: SoloSharing.Choice) async { s.set(c); await s.settle() }
 
     func testFreshInstallUploadsNothingBeforeAChoice() async {
@@ -53,7 +55,7 @@ import XCTest
     func testShareSendsTheWaitingWarWithPlatformVersionAndInstallId() async throws {
         let s = make()
         await finish(s, "w1")
-        await choose(s, .share)
+        await answerFirst(s, "w1", .share)
         XCTAssertFalse(s.awaitingAnswer)
         XCTAssertEqual(sent.count, 1)
         let body = try XCTUnwrap(sent.first)
@@ -243,30 +245,38 @@ import XCTest
         XCTAssertEqual(again.state(of: "w1"), .done)
     }
 
-    // MARK: - The war that asked the question
+    // MARK: - The war that asked the question (consent is per war)
 
-    func testShareFromThePromptSendsTheWarSignedOut() async {
+    func testTheQuestionNamesTheWar() async {
         let s = make()
         await finish(s, "w1")
-        await choose(s, .share)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertNotNil(sent.first?["installId"])
+        XCTAssertEqual(s.label(of: "w1"), "Germany, Axis won in round 9, w1")
+        XCTAssertEqual(s.waitingWar, "w1")
     }
 
-    func testShareFromThePromptSignedInWithTheAccountOnSendsItUnderTheAccount() async {
+    func testShareFromTheQuestionSendsTheWarSignedOut() async {
+        let s = make()
+        await finish(s, "w1")
+        await answerFirst(s, "w1", .share)
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertNotNil(sent.first?["installId"])
+        XCTAssertEqual(s.choice, .share)
+    }
+
+    func testShareFromTheQuestionSignedInWithTheAccountOnSendsItUnderTheAccount() async {
         let s = make()
         gate = .on
         await finish(s, "w1")
-        await choose(s, .share)
+        await answerFirst(s, "w1", .share)
         XCTAssertEqual(sent.count, 1)
         XCTAssertNil(sent.first?["installId"])
     }
 
-    func testShareFromThePromptSignedInWithTheAccountOffSendsNothing() async {
+    func testShareFromTheQuestionSignedInWithTheAccountOffSendsNothing() async {
         let s = make()
         gate = .off
         await finish(s, "w1")
-        await choose(s, .share)
+        await answerFirst(s, "w1", .share)
         XCTAssertTrue(sent.isEmpty)
         XCTAssertEqual(s.state(of: "w1"), .never)
     }
@@ -280,35 +290,116 @@ import XCTest
         XCTAssertEqual(s.state(of: "w1"), .ask)
     }
 
-    func testDontShareFromThePromptNeverSendsTheWar() async {
+    func testDontShareOnTheQuestionNeverSendsTheWar() async {
         let s = make()
         await finish(s, "w1")
-        await choose(s, .dont)
+        await answerFirst(s, "w1", .dont)
         await choose(s, .share)
+        s.answer("w1", .share); await s.settle()
         XCTAssertTrue(sent.isEmpty)
         XCTAssertEqual(s.state(of: "w1"), .never)
     }
 
-    /// Escape, then later Share in Settings: the war is still waiting, so this explicit Share sends it.
-    func testPutOffThenShareInSettingsSendsTheWaitingWar() async {
+    /// Escape, then sharing turned on generically: the put-off war is NOT sent; a war that ends after it IS sent.
+    func testPutOffThenGenericShareSendsOnlyLaterWars() async {
         let s = make()
         await finish(s, "w1")
         s.notNow()
         let later = make() // another launch
-        await choose(later, .share)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(later.state(of: "w1"), .done)
+        await choose(later, .share) // Settings, setup or Account
+        XCTAssertTrue(sent.isEmpty)
+        XCTAssertEqual(later.state(of: "w1"), .ask)
+        clock += 1
+        await finish(later, "w2")
+        XCTAssertEqual(sent.map { $0["id"] as? String }, ["w2"])
     }
 
-    func testPutOffThenShareDoesNotSendAWarThatIsNoLongerWaiting() async {
+    /// Escape, then Share on that war's own question ("Choose for this war" → "Share this war"): sent once.
+    func testPutOffThenShareThisWarSendsItOnce() async {
         let s = make()
         await finish(s, "w1")
         s.notNow()
-        clock += 1
-        await finish(s, "w2") // a newer war asks: w1 no longer waits
         await choose(s, .share)
+        s.remind("w1")
+        XCTAssertEqual(s.askingFor, "w1")
+        s.answerQuestion("w1", .share, general: false); await s.settle()
+        s.answer("w1", .share); s.flush(); await s.settle()
+        XCTAssertEqual(sent.map { $0["id"] as? String }, ["w1"])
+        XCTAssertNil(s.askingFor)
+    }
+
+    func testDontShareForWarAThenShareForWarBSendsOnlyB() async {
+        let s = make()
+        await finish(s, "A")
+        await answerFirst(s, "A", .dont)
+        defaults.removeObject(forKey: "soloSharing") // the choice is unmade again (a fresh question)
+        let t = make()
+        clock += 1
+        await finish(t, "B")
+        await answerFirst(t, "B", .share)
+        XCTAssertEqual(sent.map { $0["id"] as? String }, ["B"])
+    }
+
+    func testAnsweringAnotherWarNeverSendsAPutOffWar() async {
+        let s = make()
+        await finish(s, "w1")
+        s.notNow()
+        await choose(s, .share)
+        clock += 1
+        await finish(s, "w2") // ends while on: eligible by itself
+        s.answer("w2", .share); await s.settle()
         XCTAssertEqual(sent.map { $0["id"] as? String }, ["w2"])
+        XCTAssertEqual(s.state(of: "w1"), .ask)
+    }
+
+    func testAWarThatEndedWhileOnRetriesAndIsSentOnce() async {
+        let s = make()
+        await choose(s, .share)
+        failing = true
+        await finish(s, "w1")
+        failing = false
+        clock += 31
+        s.flush(); s.flush(); await s.settle()
+        clock += 3600
+        s.flush(); await s.settle()
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(s.state(of: "w1"), .done)
+    }
+
+    func testOptOutClearsEveryRecordAnsweredOrNot() async {
+        let s = make()
+        await finish(s, "w1") // unanswered
+        await choose(s, .share)
+        failing = true
+        clock += 1
+        await finish(s, "w2") // eligible, failed
+        await choose(s, .dont)
+        XCTAssertTrue(s.queued.isEmpty)
         XCTAssertEqual(s.state(of: "w1"), .never)
+        XCTAssertEqual(s.state(of: "w2"), .never)
+        XCTAssertNil(s.label(of: "w1"))
+        failing = false
+        await choose(s, .share)
+        s.answer("w1", .share); clock += 3600; s.flush(); await s.settle()
+        XCTAssertTrue(sent.isEmpty)
+    }
+
+    func testSignInOutAndRestartDontChangeAWarsOwnAnswer() async {
+        let s = make()
+        await finish(s, "w1")
+        s.notNow()
+        await choose(s, .share)
+        gate = .on
+        s.flush(); await s.settle() // what didSignIn does
+        XCTAssertEqual(s.state(of: "w1"), .ask)
+        gate = .signedOut
+        let again = make() // relaunch
+        again.flush(); await again.settle()
+        XCTAssertEqual(again.state(of: "w1"), .ask)
+        XCTAssertTrue(sent.isEmpty)
+        XCTAssertFalse(again.awaitingAnswer) // the choice is made: it no longer asks by itself
+        again.answer("w1", .share); await again.settle()
+        XCTAssertEqual(sent.map { $0["id"] as? String }, ["w1"])
     }
 
     func testTheAccountSwitchOnNeverTurnsANotChosenDeviceOn() async {
@@ -373,11 +464,13 @@ import XCTest
     /// Type size, inside the simulator build's 1 MB stack.
     func testPromptAndSwitchDrawAtEveryTextSize() {
         let s = make()
+        s.finished(record("w1"), label: "Germany, Axis won in round 9, 19 Dec 2026")
+        XCTAssertNotNil(s.label(of: "w1"))
         for size in [CGSize(width: 852, height: 393), CGSize(width: 523, height: 361), CGSize(width: 1210, height: 834)] {
             for type in [DynamicTypeSize.large, .accessibility5] {
                 let view = ZStack {
                     Form { SoloShareToggle(sharing: s) }
-                    SoloShareDialog(sharing: s)
+                    SoloShareDialog(sharing: s, warId: "w1")
                 }.environment(\.dynamicTypeSize, type).preferredColorScheme(.dark)
                 let window = UIWindow(frame: CGRect(origin: .zero, size: size))
                 window.rootViewController = UIHostingController(rootView: view)
@@ -399,8 +492,8 @@ import XCTest
         XCTAssertEqual(s.state(of: "w1"), .never)
         XCTAssertEqual(s.waitingWar, "w2")
         XCTAssertTrue(s.awaitingAnswer)
-        s.notNow(); s.remind()
-        XCTAssertTrue(s.awaitingAnswer)
+        s.notNow(); s.remind("w2")
+        XCTAssertEqual(s.askingFor, "w2")
         XCTAssertTrue(make().awaitingAnswer) // asks again after a relaunch, when the finished war is on screen
         XCTAssertTrue(sent.isEmpty)
     }

@@ -6,15 +6,17 @@
 //
 // Nothing is uploaded until the player chooses. The choice is per browser (`soloChoice`): not chosen, share or don't share.
 // A war is uploaded only when this browser says Share AND, when signed in, the account's "Share gameplay data" is on.
-// Only wars that ended while Share was on, or the war that was waiting for the first answer when the player then chose
-// Share, are ever sent. Escape or Don't share never sends it.
+// Consent is per war. A war is eligible only if it ended while this browser already said Share, or if the player chose
+// Share for that same war (the question about it, which names it). An unanswered war (the question put off with Escape)
+// is never sent because sharing was turned on generically or because another war's question was answered; Don't share
+// for a war drops it.
 //
 // Wars that may be sent wait in a small queue kept apart from the save (so starting a new game doesn't lose them), are
 // retried with backoff a bounded number of times, and are sent at most once. Turning sharing off deletes the install id
 // and empties the queue for good. An upload already on its way when sharing is turned off may still finish, and turning
 // sharing off doesn't delete games already uploaded. iOS twin: SoloSharing.swift.
 import { stateDigest } from "@game/scenarios";
-import type { Action, GameState } from "@game/engine";
+import { RULES, type Action, type GameState } from "@game/engine";
 import { api, ApiError, getToken } from "./api";
 
 export type SoloChoice = "share" | "dont" | null;
@@ -45,11 +47,22 @@ function keys(): string[] { try { return Array.from({ length: localStorage.lengt
 function wars(): Record<string, WarShare> { try { return JSON.parse(get(WARS) ?? "{}") ?? {}; } catch { return {}; } }
 const saveWars = (w: Record<string, WarShare>) => put(WARS, JSON.stringify(w));
 
-interface QueueEntry { record: SoloRecord; tries: number; next: number; at: number }
+interface QueueEntry { record: SoloRecord; tries: number; next: number; at: number; label: string }
 function queue(): Record<string, QueueEntry> { try { return JSON.parse(get(QUEUE) ?? "{}") ?? {}; } catch { return {}; } }
 const saveQueue = (q: Record<string, QueueEntry>) => (Object.keys(q).length ? put(QUEUE, JSON.stringify(q)) : (del(QUEUE), true));
 /** The wars waiting in the queue (tests and the account screen). */
 export const queuedWars = () => Object.keys(queue());
+
+/** How the question names a war: the human power(s), the result, the round and the day it ended. */
+export function describeWar(r: SoloRecord, at: number): string {
+  const humans = Object.entries(r.controllers).filter(([, c]) => c === "human").map(([p]) => RULES.factions[p as keyof typeof RULES.factions]?.name ?? p);
+  const g = r.game;
+  const result = g.winner === "draw" ? "a draw" : g.winner ? `${g.winner} won` : "unfinished";
+  const day = new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return `${humans.length ? humans.join(", ") : "CPU only"}, ${result} in round ${g.round}, ${day}`;
+}
+/** The name of a queued war, for the question and its reminder; undefined once it is no longer waiting. */
+export const warLabel = (id: string) => queue()[id]?.label;
 
 let migrated = false;
 /** One-time move from the old keys: an explicit old "0" stays off; "1" or nothing counts as not chosen yet. */
@@ -80,9 +93,10 @@ export function soloChoice(): SoloChoice {
 }
 
 /**
- * The player chose (the prompt, or the switch on the setup screen, in settings or in the account panel). Share releases
- * the war waiting for the first answer, if it is still queued. Don't share deletes the install id, empties the queue and
- * marks every waiting war "never", so none is sent later, even if sharing is turned on again.
+ * The device-wide choice (the switch on the setup screen, in settings or in the account panel, and the first question).
+ * Share applies only to wars that end from now on: a war still waiting for its own answer stays unanswered. Don't share
+ * deletes the install id, empties the queue and marks every waiting war "never", so none is sent later, even if sharing
+ * is turned on again.
  */
 export function setSoloChoice(c: "share" | "dont") {
   migrate();
@@ -92,10 +106,22 @@ export function setSoloChoice(c: "share" | "dont") {
     del(INSTALL);
     del(QUEUE);
     for (const id of Object.keys(w)) if (w[id] !== "done") w[id] = "never";
-  } else {
-    const q = queue();
-    for (const id of Object.keys(w)) if (w[id] === "ask") w[id] = q[id] ? "pending" : "never";
   }
+  saveWars(w);
+  changed();
+}
+
+/**
+ * The answer for one war, from the question that names it. Share makes that war (and only it) eligible, if it is still
+ * waiting; Don't share drops it. Leaves the device-wide choice alone.
+ */
+export function answerWar(id: string, c: "share" | "dont") {
+  migrate();
+  const w = wars();
+  if (w[id] !== "ask") return;
+  const q = queue();
+  if (c === "share" && q[id]) w[id] = "pending";
+  else { w[id] = "never"; delete q[id]; saveQueue(q); }
   saveWars(w);
   changed();
 }
@@ -123,7 +149,7 @@ export function noteFinished(r: SoloRecord, now = Date.now()): WarShare {
   const q = queue();
   if (s === "ask") for (const id of Object.keys(w)) if (w[id] === "ask") { w[id] = "never"; delete q[id]; }
   if (s !== "never") {
-    q[r.id] = { record: r, tries: 0, next: now, at: now };
+    q[r.id] = { record: r, tries: 0, next: now, at: now, label: describeWar(r, now) };
     const ids = Object.keys(q).sort((a, b) => q[a]!.at - q[b]!.at);
     while (ids.length > QUEUE_MAX) { const old = ids.shift()!; delete q[old]; w[old] = "never"; }
   }

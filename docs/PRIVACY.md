@@ -57,14 +57,18 @@ itself (its settings, the CPU's moves, other sharing players' moves and the resu
 
 **Local games (solo and hotseat)**, played on your device against the CPU or with others at the same screen, are uploaded
 only if you say so. Nothing is uploaded until you choose. The first time a war ends that could be shared, the app asks
-whether to share finished local games (solo and hotseat), with two equal choices, Share and Don't share. That war is
-uploaded only if you choose Share. If you close the question without answering, nothing is sent, the war keeps waiting,
-and the question comes back the next time a finished war is on screen; choosing Share later (in the question or with the
-switch) sends that waiting war too, and Don't share drops it. You can change your answer at any time with **Share finished
-local games** in the game's settings, on the new-game screen, or under Account. The choice is kept on the device (or in
-the browser) where you make it and applies only there.
+whether to share finished local games (solo and hotseat), with two equal choices, Share and Don't share, and names that
+war (the power you played, the result, the round and the day). Your answer applies to that war and to wars that end later.
+You can change your answer at any time with **Share finished local games** in the game's settings, on the new-game screen,
+or under Account. The choice is kept on the device (or in the browser) where you make it and applies only there.
 
-A shared local war is uploaded once, after it ends, with the platform (iOS or web) and the app version. Until it has gone,
+Consent is per war. A war is uploaded only if it ended while sharing was already on, or if you chose Share on that war's
+own question. If you close the question without answering, nothing is sent and that war is not sent later just because
+you turn sharing on with the switch or answer another war's question: it is sent only if you choose **Share this war** on
+its own question (from **Choose for this war** on its finished-war panel, which names it). Only the latest unanswered war
+waits: if another war ends first, the earlier one is never sent. Don't share for a war drops it for good.
+
+A local war you share is uploaded once, after it ends, with the platform (iOS or web) and the app version. Until it has gone,
 its record waits on your device in a small queue of at most five wars, kept apart from your saved game; if an upload fails,
 the app tries again later, waiting longer each time, up to eight tries, and only while sharing stays on. Signed out, the
 upload carries a random install id that the app makes and keeps on your device; it is not connected to an account.

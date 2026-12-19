@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newGame } from "@game/engine";
 import { setTokens } from "./api";
-import { backoffMs, flushSolo, MAX_TRIES, noteFinished, onSoloSharing, queuedWars, QUEUE_MAX, resetForTests, setSharing, setSoloChoice, soloChoice, warShare, type SoloRecord } from "./telemetry";
+import { answerWar, backoffMs, describeWar, flushSolo, MAX_TRIES, noteFinished, onSoloSharing, queuedWars, QUEUE_MAX, resetForTests, setSharing, setSoloChoice, soloChoice, warShare, type SoloRecord } from "./telemetry";
 
 class MemoryStorage {
   m = new Map<string, string>();
@@ -30,6 +30,8 @@ const signIn = () => setTokens({ accessToken: "a", refreshToken: "r" });
 const finish = (id: string) => noteFinished(record(id), clock);
 const flush = () => flushSolo(clock);
 const INSTALL = "ironTide.installId";
+/** What the first question does for the war it names: answers for that war and sets the device choice. */
+const promptAnswer = (id: string, c: "share" | "dont") => { answerWar(id, c); setSoloChoice(c); };
 
 beforeEach(() => {
   store = new MemoryStorage();
@@ -57,7 +59,7 @@ describe("local gameplay sharing asks first", () => {
 
   it("Share sends the waiting war, with the platform, app version and an install id when signed out", async () => {
     finish("w1");
-    setSoloChoice("share");
+    promptAnswer("w1", "share");
     expect(warShare("w1")).toBe("pending");
     expect((await flush()).w1).toBe("sent");
     const [p] = posts();
@@ -266,55 +268,124 @@ describe("local gameplay sharing asks first", () => {
     expect(warShare("w1")).toBeUndefined();
     expect(warShare("w2")).toBe("ask");
     expect(queuedWars()).toEqual(["w2"]);
-    setSoloChoice("share");
+    setSoloChoice("share"); // generic: the unanswered war stays unanswered
+    expect(warShare("w2")).toBe("ask");
+    answerWar("w2", "share");
     expect(warShare("w2")).toBe("pending");
-    expect(n).toBe(3);
+    expect(n).toBe(4);
   });
 });
 
 describe("the war that asked the question", () => {
-  it("Share from the prompt sends it when signed out", async () => {
-    finish("w1"); setSoloChoice("share");
+  it("names the war: power, result, round and day", () => {
+    const r = record("w1");
+    expect(describeWar(r, Date.UTC(2026, 11, 19, 12))).toMatch(/^Japan, Axis won in round \d+, .*2026$/);
+  });
+  it("Share from the question sends it when signed out", async () => {
+    finish("w1"); promptAnswer("w1", "share");
     expect((await flush()).w1).toBe("sent");
   });
-  it("Share from the prompt sends it signed in with the account on, without an install id", async () => {
-    signIn(); finish("w1"); setSoloChoice("share");
+  it("Share from the question sends it signed in with the account on, without an install id", async () => {
+    signIn(); finish("w1"); promptAnswer("w1", "share");
     expect((await flush()).w1).toBe("sent");
     expect(posts()[0]!.body.installId).toBeUndefined();
   });
-  it("Share from the prompt signed in with the account off sends nothing", async () => {
+  it("Share from the question signed in with the account off sends nothing", async () => {
     signIn(); accountShares = false;
-    finish("w1"); setSoloChoice("share");
+    finish("w1"); promptAnswer("w1", "share");
     await flush();
     expect(posts()).toHaveLength(0);
     expect(warShare("w1")).toBe("never");
   });
   it("putting the question off (Escape) sends nothing", async () => {
     finish("w1");
-    // Escape only closes the prompt: nothing is chosen
+    // Escape only closes the question: nothing is chosen
     await flush();
     expect(calls).toHaveLength(0);
     expect(warShare("w1")).toBe("ask");
   });
-  it("Don't share never sends it, even if Share is chosen later", async () => {
-    finish("w1"); setSoloChoice("dont"); setSoloChoice("share");
-    await flush();
-    expect(calls).toHaveLength(0);
-  });
-  it("Escape, then Share later: a war no longer queued (a newer war asked since) is not sent", async () => {
+  it("Escape, then sharing turned on generically: the put-off war is NOT sent, a war that ends after IS sent", async () => {
     finish("w1");
-    clock += 1; finish("w2"); // w1 is no longer waiting
-    setSoloChoice("share");
-    const r = await flush();
-    expect(r.w1).toBeUndefined();
-    expect(r.w2).toBe("sent");
+    setSoloChoice("share"); // the switch in Settings, setup or Account
+    await flush();
+    expect(posts()).toHaveLength(0);
+    expect(warShare("w1")).toBe("ask");
+    clock += 1; finish("w2");
+    expect((await flush()).w2).toBe("sent");
     expect(posts().map((p) => p.body.id)).toEqual(["w2"]);
   });
-  it("Escape, then Share later in Settings: the still-waiting war is sent by that explicit Share", async () => {
+  it("Escape, then Share on that war's own question: sent once", async () => {
     finish("w1");
-    await flush();
-    resetForTests(); // a later visit
     setSoloChoice("share");
+    answerWar("w1", "share"); // "Choose for this war" → "Share this war"
     expect((await flush()).w1).toBe("sent");
+    await flush(); answerWar("w1", "share"); await flush();
+    expect(posts()).toHaveLength(1);
+  });
+  it("Don't share for war A, then Share for war B: only B is sent", async () => {
+    finish("A"); promptAnswer("A", "dont");
+    clock += 1; finish("B"); // ends while off: never by itself
+    setSoloChoice("share");
+    clock += 1; finish("C"); // ends while on
+    answerWar("B", "share"); // B ended while off, so it has no question: this does nothing
+    await flush();
+    expect(posts().map((p) => p.body.id)).toEqual(["C"]);
+  });
+  it("Don't share on war A's question, Share on war B's: only B is sent", async () => {
+    finish("A"); promptAnswer("A", "dont");
+    setSoloChoice("share"); setSoloChoice("dont"); // back to not wanting it
+    resetForTests(); store.removeItem("ironTide.soloSharing"); // a device where the choice is unmade again
+    clock += 1; finish("B"); promptAnswer("B", "share");
+    await flush();
+    expect(posts().map((p) => p.body.id)).toEqual(["B"]);
+  });
+  it("answering another war's question never sends a put-off war", async () => {
+    finish("w1"); // put off
+    setSoloChoice("share");
+    clock += 1; finish("w2"); // ends while on: pending
+    answerWar("w2", "share");
+    await flush();
+    expect(posts().map((p) => p.body.id)).toEqual(["w2"]);
+    expect(warShare("w1")).toBe("ask");
+  });
+  it("a war that ended while Share was on: a failed upload retries and is sent once", async () => {
+    setSoloChoice("share");
+    finish("w1");
+    failUploads = true; await flush(); failUploads = false;
+    clock += backoffMs(1);
+    await Promise.all([flush(), flush()]);
+    clock += 3600_000; await flush();
+    expect(posts().filter((p) => p.body.id === "w1")).toHaveLength(2); // the failure and one success
+    expect(warShare("w1")).toBe("done");
+  });
+  it("opt-out clears every record, answered or not", async () => {
+    finish("w1"); // unanswered
+    setSoloChoice("share");
+    clock += 1; finish("w2"); // eligible
+    failUploads = true; await flush(); failUploads = false;
+    setSoloChoice("dont");
+    expect(queuedWars()).toEqual([]);
+    expect(warShare("w1")).toBe("never");
+    expect(warShare("w2")).toBe("never");
+    setSoloChoice("share"); answerWar("w1", "share");
+    clock += 3600_000; await flush();
+    expect(posts().filter((p) => p.body.id === "w1")).toHaveLength(0);
+  });
+  it("signing in or out and a restart don't change a war's own answer", async () => {
+    finish("w1"); // put off
+    setSoloChoice("share");
+    signIn(); resetForTests(); await flush();
+    expect(warShare("w1")).toBe("ask");
+    setTokens(null); resetForTests(); await flush();
+    expect(warShare("w1")).toBe("ask");
+    expect(posts()).toHaveLength(0);
+    answerWar("w1", "share"); resetForTests();
+    expect(warShare("w1")).toBe("pending");
+    expect((await flush()).w1).toBe("sent");
+  });
+  it("Don't share never sends it, even if Share is chosen later", async () => {
+    finish("w1"); promptAnswer("w1", "dont"); setSoloChoice("share"); answerWar("w1", "share");
+    await flush();
+    expect(calls).toHaveLength(0);
   });
 });
