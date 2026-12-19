@@ -53,6 +53,8 @@ Staging: https://server-staging-1a4c516f.up.railway.app (`/health`). Manual depl
 ## Privacy rules for server code
 
 - Logs carry method, path (no query string) and status only: no IPs, user agents or auth headers.
+- Without a mail provider, mail is recorded in the `outbox` table and the log says only `[mail:outbox] recorded #<id>
+  (<category>)`: never the address, subject (it can hold a sign-in code) or body.
 - The client IP is used in memory for rate limiting and never stored.
 - Session tokens are stored as sha256 hashes.
 - Sign in with Apple refresh tokens are stored encrypted and are never returned or logged. Delivery and revocation
@@ -114,6 +116,7 @@ run where someone already has access to the Railway project, so it adds no new w
 | `ban <handle\|userId> --reason "..." [--days N] [--report <id>]` | suspend a player (below); `--report` also marks that report actioned |
 | `unban <handle\|userId>` | lift the ban; they can sign in to the same account again |
 | `list-bans [--all]` | bans in force (or all, with lifted and expired ones) |
+| `delete-account <handle\|userId> (--confirm-email <address> \| --no-email-check)` | delete an account on the player's emailed request (below); any ban stays |
 
 Output carries handles, report text, reasons and dates only: never email addresses, IPs or Apple/Google subjects.
 
@@ -136,7 +139,8 @@ message, the reason and the `show-report` command). Delivery is tracked per repo
 Check `list-reports` now and then even with email working, and always after a `could not be emailed` log line.
 
 **How to ban.** `ban <handle> --reason "..." --report <id>`. In one transaction it records the ban, blocks every sign-in
-identity the account has (its Apple and Google subjects, its emailed-code addresses and its verified email), hands their
+identity the account has (its Apple and Google subjects, its emailed-code addresses and its verified email; each kept
+only as `sha256("iron-tide-ban:<provider>:<subject>")`, see below), hands their
 seats over exactly as account deletion does (lobbies they host are cancelled, other lobby seats open, the CPU takes their
 powers in running games and their turn passes at the next timer tick, another player becomes host), and deletes their
 sessions (so their push devices go too). Finished games keep their record. After that:
@@ -146,8 +150,28 @@ sessions (so their push devices go too). Finished games keep their record. After
   community rules.";
 - any session that somehow survived is rejected where sessions are checked (`sessionFromToken`, `refreshSession`).
 
-A ban with `--days` runs out by itself. `unban` lifts it; their old seats stay with the CPU. If a banned account is
-deleted (directly in the database, since they can't sign in), the ban and its blocked identities stay, unlinked.
+A ban with `--days` runs out by itself. `unban` lifts it; their old seats stay with the CPU.
+
+**Deleting a banned player's account.** A banned player can't sign in, so they can't use `DELETE /me`. They ask by email
+(the support address), and the operator runs `delete-account <handle> --confirm-email <the address the request came from>`.
+The command checks that address against the account's email and its sign-in identities' emails without printing them,
+and refuses if it doesn't match. If the account only has an Apple relay address or none, verify the request another way
+(for example, reply to the relay address and wait for the answer) and use `--no-email-check`. It is the same deletion as
+`DELETE /me` (Apple tokens revoked first when configured; see account deletion above). The ban stays in force: its
+`user_id` and `handle` are cleared, and what is left is the reason, the dates, the linked report number and the hashed
+identities, so the same Apple ID, Google account or verified address is still refused. Chat reports keep their text, as
+for any deleted account, without the link to the person.
+
+Why hashes: a ban has to outlive the account it was made for, or deleting the account would undo it. Keeping only a
+sha256 of each identity means `ban_identities` holds no readable Apple or Google id or address. The hash is unkeyed (no
+extra secret to manage), so someone with database access who already knows an address can check whether it is banned;
+Apple and Google subjects are opaque ids that can't be guessed. Write ban reasons without personal data.
+
+Options considered for this, and why the operator command was chosen: letting a banned identity sign in to a restricted
+"delete my account" session would mean a second kind of session that every route must refuse, so one missed check gives
+a banned player access again; it would also confirm to anyone holding the identity that the account exists and is banned.
+An emailed request alone needs someone to act on it anyway. The command keeps the ban check in sign-in absolute, adds no
+route, and runs only where Railway access already exists.
 
 ## Friends, lobbies and Find a game (`src/lobby.ts`)
 
@@ -221,13 +245,34 @@ Off until these Railway variables are set; without them nothing is exchanged, st
 | `APPLE_SIGNIN_KEY_ID` | the Key ID of a **Sign in with Apple** key (a separate key from the APNs one) |
 | `APPLE_SIGNIN_KEY` | that key's .p8 text (`\n` escapes are accepted) |
 | `APPLE_TEAM_ID` | the team id (K2D5T4JT6T); falls back to `APNS_TEAM_ID` |
+| `APPLE_SIGNIN_KEY_ID_PREVIOUS`, `APPLE_SIGNIN_KEY_PREVIOUS` | optional, only during a key rotation (below) |
 | `APPLE_BUNDLE_ID`, `APPLE_SERVICE_ID` | already set for sign-in; they are the two `client_id`s |
 
 To turn it on, John creates the key in Apple Developer: Certificates, Identifiers & Profiles, Keys, +, name it, tick
 **Sign in with Apple**, Configure, choose the primary App ID `com.johntyler.irontide` (the Services ID is grouped under
-it), Save, Register, download the .p8 once, and note the Key ID. Then set the variables above. Only sign-ins after that
-store a token: accounts that signed in before are deleted without a revocation until they sign in again. Replacing the
-key makes tokens stored under the old one unreadable (they are dropped at deletion and logged).
+it), Save, Register, download the .p8 once, and note the Key ID. Then set the variables above.
+
+**Accounts from before it was configured.** A token is stored only when a sign-in's code is exchanged, which happens only
+while the variables are set (Apple's codes are single-use and expire after five minutes, so codes sent earlier can't be
+exchanged later). An account that last signed in with Apple before configuration has no stored token: deleting it makes
+no Apple call and nothing is revoked. It becomes revocable the next time that player signs in with Apple. The same goes
+for a sign-in whose exchange failed (logged as `apple: sign-in code exchange failed (...)`).
+
+**Rotating the key.** Each stored token is tagged with the Key ID it was encrypted under (`key_id`). The encryption key
+is derived (HKDF-SHA256) from the .p8 text, so if `APPLE_SIGNIN_KEY` is simply replaced, tokens stored under the old key
+can't be decrypted: at deletion they are dropped without revoking, with the log line `apple: a stored token could not
+be decrypted ...`, and the account is still deleted. To rotate without losing them:
+
+1. Create the new Sign in with Apple key in Apple Developer (keep the old one active for now).
+2. Set `APPLE_SIGNIN_KEY_ID_PREVIOUS` and `APPLE_SIGNIN_KEY_PREVIOUS` to the old Key ID and .p8 text, and
+   `APPLE_SIGNIN_KEY_ID` / `APPLE_SIGNIN_KEY` to the new pair. The old pair is then only used to decrypt; every Apple call
+   (code exchange, revocation) is signed with the new key, so revoking the old key at Apple doesn't stop this.
+3. Each player's token is re-encrypted under the new key the next time they sign in with Apple. Keep the previous pair set
+   for as long as old tokens matter (tokens of players who never sign in again stay under the old key). Removing it
+   drops the old tokens as above.
+
+Only one previous key is supported. Rotating again moves the middle key into `..._PREVIOUS`, and tokens still under the
+oldest key (players who haven't signed in since the first rotation) become unreadable, as above.
 
 ## iOS client
 
