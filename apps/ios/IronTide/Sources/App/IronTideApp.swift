@@ -58,7 +58,10 @@ struct RootView: View {
             } else if let game = store.game, !store.atHome {
                 GameView(store: store, game: game)
                 if let battle = game.battle, store.replay == nil {
+                    // modal for VoiceOver like every dialog; escape closes it like its ✕ (the battle stays pending)
                     BattleBoard(store: store, battle: battle)
+                        .accessibilityAddTraits(.isModal)
+                        .accessibilityAction(.escape) { store.send(["kind": "closeBattle"]) }
                 }
             } else if store.ready {
                 if store.online.launchChecked { HomeView(store: store).transition(.opacity) } else { LaunchWait() }

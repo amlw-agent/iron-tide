@@ -15,6 +15,7 @@ import { runScenario, stateDigest } from "../../../packages/scenarios/src/run";
 import { powerColors } from "../../../packages/design/src/tokens";
 import { freshBattleScene, markPlayed, type Replay } from "../../web/src/combat3d/replay";
 import { buildScene2D, type Scene2D } from "../../web/src/battle2d/scene2d";
+import { attackOdds, destinationLabel, destinations, movableStops, orderAnnouncement, territoryLabel, unitSummary } from "../../web/src/routeData";
 
 /** "remote" is a power another player (or the server's CPU) runs: this device only watches it. */
 type Controller = "human" | "bot" | "remote";
@@ -374,6 +375,7 @@ function handle(e: any) {
   const game = session.game;
   switch (e.kind) {
     case "tap": tap(e.loc ?? null); break;
+    case "routeSelect": if (e.loc) { ui.selected = e.loc; clearPick(); } break; // the VoiceOver route's Next / Previous: show a place, never a move
     case "bump": {
       const rows = locationRows(game, ui.selected!);
       const row = rows.find((r) => r.key === e.key);
@@ -692,6 +694,22 @@ function battleView(game: GameState) {
   };
 }
 
+/** The VoiceOver move route (MoveRoute.swift), with the web's wording (apps/web/src/routeData.ts). Odds are cached per pick. */
+let routeOdds = { key: "", odds: new Map<string, number | null>() };
+function routeView(game: GameState, picked: Unit[], targets: Set<string>) {
+  if (!human() || (game.phase !== "combat_move" && game.phase !== "noncombat")) return null;
+  const dest = picked.length ? destinations(game, picked, targets, ui.mode === "uk") : [];
+  const key = `${session!.history.length}:${game.phase}:${ui.picked.join()}`;
+  if (routeOdds.key !== key) routeOdds = { key, odds: new Map(dest.filter((d) => d.attack && !d.raid).slice(0, 8).map((d) => [d.id, attackOdds(game, picked, d.id, 60)])) };
+  return {
+    stops: movableStops(game).map((id) => ({ id, label: territoryLabel(game, id) })),
+    dest: dest.map((d) => ({ id: d.id, name: d.name, attack: d.attack, label: destinationLabel(d, routeOdds.odds.get(d.id)) })),
+    picked: picked.length ? `${unitSummary(picked)} picked` : null,
+    lastOrder: session!.acts.length ? orderAnnouncement(session!.history, session!.acts, game) : null,
+    orders: session!.acts.length,
+  };
+}
+
 function view() {
   const t = toast; toast = null;
   if (!session) return { toast: t, game: null, replay: null };
@@ -752,6 +770,7 @@ function view() {
         vpPending: game.vpPending ?? [], winner: game.winner, winReason: game.winReason ?? null, warId: game.winner ? warIdOf(session) : null, watch3d: ui.watch3d, battleView: ui.battleView,
       },
       controllers: session.controllers,
+      route: routeView(game, picked, targets),
       map: {
         owners: game.owners, selected: ui.selected, sources: [...new Set(picked.map((u) => u.loc))], targets: [...highlight],
         battles: game.phase === "combat" ? pendingBattles(game) : [],

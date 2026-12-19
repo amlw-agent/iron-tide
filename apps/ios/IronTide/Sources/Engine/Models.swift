@@ -41,6 +41,21 @@ struct GameVM: Decodable, Sendable {
     let report: WarReportVM
     /// Set while an online game (on the Iron Tide server) is open.
     let online: OnlineVM?
+    /// The VoiceOver move route, in the move phases of a human power (bridge.ts `routeView`).
+    let route: RouteVM?
+}
+
+/// Places with units to move and the picked units' destinations, with spoken labels (MoveRoute.swift).
+struct RouteVM: Decodable, Sendable, Equatable {
+    struct Stop: Decodable, Sendable, Equatable, Identifiable { let id, label: String }
+    struct Dest: Decodable, Sendable, Equatable, Identifiable { let id, name, label: String; let attack: Bool }
+    let stops: [Stop]
+    let dest: [Dest]
+    /// "3 infantry picked", or nil with nothing picked.
+    let picked: String?
+    /// The newest order as spoken ("Moved 1 infantry to Manchuria"), and how many orders there are (it changes per order).
+    let lastOrder: String?
+    let orders: Int
 }
 
 /// An online game as the bridge sees it (see bridge.ts `onlineView`).

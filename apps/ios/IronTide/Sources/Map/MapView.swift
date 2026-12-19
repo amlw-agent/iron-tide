@@ -40,7 +40,10 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
     var orderOwner: String?
     var covered: UIEdgeInsets = .zero {
         // folding partly moves the chrome without changing the window's size
-        didSet { if covered != oldValue, !userMoved, laidOut != .zero { frameWholeFront() } }
+        didSet {
+            guard covered != oldValue, laidOut != .zero else { return }
+            if !userMoved { frameWholeFront() } else if let renderer { renderer.camera = clamp(renderer.camera).wrapped(world: world.x); renderer.rebuildOverlay(); setNeedsDisplay() } // re-apply the bounds to the new room
+        }
     }
     private let rules: Rules
     private var drawing: String?
@@ -86,6 +89,9 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
 
         isAccessibilityElement = true
         accessibilityLabel = "World map"
+        accessibilityHint = "To choose territories and destinations, use Units to move in the panel."
+        // the web map's Recentre button (and 0 key): back to the starting view
+        accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Recentre map") { [weak self] _ in self?.recentre(); return true }]
         registerForTraitChanges([UITraitDisplayScale.self]) { (v: AtlasView, _) in v.setNeedsLayout() }
     }
 
@@ -157,6 +163,9 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         home = loc
         if !userMoved, laidOut != .zero { frameWholeFront() }
     }
+
+    /// Back to the starting view, which then follows resizes again (the VoiceOver "Recentre map" action).
+    @objc func recentre() { userMoved = false; frameWholeFront() }
 
     private func frameWholeFront() {
         guard let renderer else { return }

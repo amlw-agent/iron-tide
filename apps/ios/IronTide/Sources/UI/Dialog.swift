@@ -10,6 +10,8 @@ struct GameDialog<Content: View>: View {
     let title: String
     let onClose: () -> Void
     @ViewBuilder var content: Content
+    /// VoiceOver starts on the title when the dialog opens (web: a11y/modal.ts moves focus into the dialog).
+    @AccessibilityFocusState private var titleFocused: Bool
 
     var body: some View {
         ZStack {
@@ -18,6 +20,7 @@ struct GameDialog<Content: View>: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let badge { Text(badge.uppercased()).font(.system(size: 11, weight: .semibold, design: .serif)).kerning(2).foregroundStyle(badgeColor) }
                     Text(title).font(.system(size: 22, weight: .bold, design: .serif)).foregroundStyle(Theme.text)
+                        .accessibilityAddTraits(.isHeader).accessibilityFocused($titleFocused)
                     content
                 }
                 .padding(20)
@@ -31,7 +34,15 @@ struct GameDialog<Content: View>: View {
             .padding(16)
         }
         .transition(.opacity)
+        // Modal for VoiceOver (nothing behind is reachable); the escape gesture (two-finger Z) and a hardware keyboard's
+        // Escape close it like a tap outside, the same as Escape on the web. Dialogs that must be answered pass their
+        // cancel choice as onClose (AdvanceDialog: Go back; ConfirmDialog: Cancel), so escaping never confirms anything.
         .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape, onClose)
+        .background { Button("Close", action: onClose).keyboardShortcut(.cancelAction).hidden().accessibilityHidden(true) }
+        .onAppear { titleFocused = true }
+        // focus goes back to the screen behind (VoiceOver re-reads it) when the dialog closes
+        .onDisappear { AccessibilityNotification.ScreenChanged().post() }
     }
 }
 
