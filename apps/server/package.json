@@ -17,6 +17,7 @@
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.8",
+    "@game/design": "workspace:*",
     "@game/engine": "workspace:*",
     "@game/scenarios": "workspace:*",
     "@game/warbook": "workspace:*",
