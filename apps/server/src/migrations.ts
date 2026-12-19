@@ -330,4 +330,16 @@ export const MIGRATIONS: Migration[] = [
       alter table bans rename column reason to note;
       alter table bans alter column note drop not null;`,
   },
+  {
+    id: 11,
+    name: "used ID tokens",
+    sql: `
+      -- Apple and Google ID tokens already used to delete a suspended account (sha256 of the token, never the token), kept
+      -- until the token itself expires, so the same token can't be used twice.
+      create table used_id_tokens (
+        token_hash text primary key,
+        expires_at timestamptz not null
+      );
+      create index used_id_tokens_expires_idx on used_id_tokens(expires_at);`,
+  },
 ];

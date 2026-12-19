@@ -4,13 +4,13 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { POWERS, RULES, type GameState, type PowerId, type Team } from "@game/engine";
 import { makeFinishedWar, pickViewer, summarize, type FinishedWar } from "@game/warbook";
-import { pool } from "./db";
+import { LOCK, pool } from "./db";
 import { mailer } from "./mailer";
 import { later } from "./background";
 import { queueAppleRevocations, revokeAppleTokens, storeAppleToken } from "./apple";
 import {
   AuthError, CODE_TTL_MIN, EMAIL_RE, USER_COLS, accountFor, consumeEmailCode, createSession, issueEmailCode, normalizeHandle,
-  bannedError, isBanned, providerConfig, refreshSession, sessionFromRequest, verifyIdToken, verifyPassword, type DeviceInfo, type Tokens, type User,
+  bannedError, claimIdToken, isBanned, providerConfig, refreshSession, sessionFromRequest, verifyIdToken, verifyPassword, type DeviceInfo, type Tokens, type User,
 } from "./auth";
 
 export const AVATARS = ["anchor", "eagle", "star", "bear", "lion", "sun", "wings", "tank", "ship", "plane"] as const;
@@ -92,16 +92,30 @@ export function registerAccountRoutes(app: FastifyInstance) {
       } else {
         // The nonce is required here (it is optional for sign-in), so a token can't be reused outside the app's own request.
         if (!b.idToken || !b.nonce) throw new AuthError(400, "Sign in again to confirm");
-        subject = (await verifyIdToken(b.provider, b.idToken, b.nonce)).subject;
+        const id = await verifyIdToken(b.provider, b.idToken, b.nonce);
+        // Each token works once here: a copy of an earlier request can't be replayed while the token is still valid.
+        if (!(await claimIdToken(b.idToken, id.expiresAt))) throw new AuthError(401, "That confirmation was already used. Confirm again.", { code: "replayed" });
+        subject = id.subject;
       }
       // An emailed code also proves the account's own (verified) address, as it does at sign-in.
       const userId: string | undefined = (await pool.query(
         `select user_id from identities where provider = $1 and subject = $2
          union select id from users where $1 = 'email' and email = $2 limit 1`, [b.provider, subject])).rows[0]?.user_id;
-      if (!userId) throw new AuthError(404, "There is no account for that sign-in, so there is nothing to delete.");
-      if (!(await isBanned(userId))) throw new AuthError(409, "This account isn't suspended. Sign in and use Account > Delete account.");
-      await revokeAppleTokens(userId);
-      await deleteAccount(userId);
+      if (!userId) throw new AuthError(404, "There is no account for that sign-in, so there is nothing to delete.", { code: "not_found" });
+      // One deletion per account at a time: a second request while one runs is told so, and finds nothing once it's done.
+      const lock = await pool.connect();
+      try {
+        const { rows: [l] } = await lock.query("select pg_try_advisory_lock($1, hashtext($2)) as ok", [LOCK.deletion, userId]);
+        if (!l.ok) throw new AuthError(409, "A deletion for this account is already in progress.", { code: "in_progress" });
+        try {
+          if (!(await pool.query("select 1 from users where id = $1", [userId])).rowCount)
+            throw new AuthError(404, "There is no account for that sign-in, so there is nothing to delete.", { code: "not_found" });
+          if (!(await isBanned(userId))) throw new AuthError(409, "This account isn't suspended. Sign in and use Account > Delete account.", { code: "not_suspended" });
+          await revokeAppleTokens(userId); // never throws; what it can't revoke is queued by deleteAccount
+          // One transaction: on any failure nothing is deleted and the ban stays; the player can simply try again.
+          if (!(await deleteAccount(userId))) throw new AuthError(404, "There is no account for that sign-in, so there is nothing to delete.", { code: "not_found" });
+        } finally { await lock.query("select pg_advisory_unlock($1, hashtext($2))", [LOCK.deletion, userId]); }
+      } finally { lock.release(); }
       console.log(`moderation: a suspended account was deleted at the player's request (sign-in: ${b.provider})`);
       return { ok: true, deleted: true };
     });
@@ -250,12 +264,13 @@ export async function handOverSeats(db: pg.PoolClient, userId: string) {
       where host_id = $1 and g.status <> 'finished'`, [userId]);
 }
 
-export async function deleteAccount(userId: string) {
+/** Returns false if there was no such account. */
+export async function deleteAccount(userId: string): Promise<boolean> {
   const db = await pool.connect();
   try {
     await db.query("begin");
     const { rows: [u] } = await db.query("select email from users where id = $1 for update", [userId]);
-    if (!u) { await db.query("rollback"); return; }
+    if (!u) { await db.query("rollback"); return false; }
     await handOverSeats(db, userId);
     // Finished games keep the result but lose the link to the person.
     await db.query("update seats set user_id = null where user_id = $1", [userId]);
@@ -272,5 +287,6 @@ export async function deleteAccount(userId: string) {
     }
     await db.query("delete from users where id = $1", [userId]); // identities, sessions, profile_wars cascade
     await db.query("commit");
+    return true;
   } catch (e) { await db.query("rollback"); throw e; } finally { db.release(); }
 }

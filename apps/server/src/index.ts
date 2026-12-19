@@ -100,6 +100,7 @@ async function main() {
         await retryAppleRevocations().catch((e) => app.log.error(`apple revoke retry failed: ${safeError(e)}`));
         // Off unless BAN_RETENTION_PURGE=1 (not set anywhere): deletes bans that ended long ago.
         await scheduledBanPurge().catch((e) => app.log.error(`ban purge failed: ${safeError(e)}`));
+        await pool.query("delete from used_id_tokens where expires_at < now()").catch(() => {});
       });
     }
     catch (e) { app.log.error(e); }
