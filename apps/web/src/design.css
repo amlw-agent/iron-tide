@@ -198,6 +198,11 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .rdie small { display: block; margin-top: 4px; font-size: 11px; color: var(--dim); }
 .rnote { margin: 0; font-size: 12.5px; color: var(--dim); line-height: 1.5; }
 .rtech { border-left: 3px solid; padding: 8px 12px; background: var(--ink-3); border-radius: 6px; display: flex; flex-direction: column; gap: 2px; } .rtech b { font-size: 14px; } .rtech span { font-size: 12.5px; color: var(--dim); }
+/* community rules: sign-in agreement line, About and notice links (brass on ink passes 4.5:1; Community.tsx) */
+.agree { max-width: 360px; margin: 14px 0 0; color: var(--dim); font-size: var(--fs-small); line-height: 1.5; }
+.agree a, .commnotice a, [aria-label="About and AI use"] a { color: var(--brass); text-decoration: underline; text-underline-offset: 2px; }
+.agree a:focus-visible, .commnotice a:focus-visible, [aria-label="About and AI use"] a:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; border-radius: 2px; }
+.commnotice:focus { outline: none; }
 
 /* victory points */
 .vphalo { fill: rgba(240,196,80,.38); }
@@ -513,9 +518,3 @@ button.movehint.closed em { font-style: normal; color: var(--brass); font-size: 
 @media (max-width: 800px) { .panel.open { z-index: 14; } }
 .panel .barriernote { color: #f0a193; } /* the dark red was for parchment; on the ink panel it was unreadable */
 .timeleft { font-variant-numeric: tabular-nums; } .timeleft.urgent { color: var(--warn); font-weight: 700; } /* the turn's final minute */
-
-/* community rules: sign-in agreement line, About and notice links (brass on ink passes 4.5:1; Community.tsx) */
-.agree { max-width: 360px; margin: 14px 0 0; color: var(--dim); font-size: var(--fs-small); line-height: 1.5; }
-.agree a, .commnotice a, [aria-label="About and AI use"] a { color: var(--brass); text-decoration: underline; text-underline-offset: 2px; }
-.agree a:focus-visible, .commnotice a:focus-visible, [aria-label="About and AI use"] a:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; border-radius: 2px; }
-.commnotice:focus { outline: none; }

@@ -2,7 +2,7 @@
 // who signed in before the rules existed (or before the current version). iOS counterpart: CommunityViews.swift.
 // The rules themselves are docs/COMMUNITY.md, served at /community; the version and links come from the engine.
 import { useEffect, useRef } from "react";
-import { COMMUNITY_URL, COMMUNITY_VERSION, PRIVACY_URL, SIGN_IN_AGREEMENT } from "@game/engine";
+import { COMMUNITY_URL, COMMUNITY_VERSION, PRIVACY_URL, REPORT_EMAIL, SIGN_IN_AGREEMENT } from "@game/engine";
 
 /** Storage key for the rules version this account has been shown on this browser. */
 export const communityKey = (userId: string) => `ironTide.communitySeen.${userId}`;
@@ -24,6 +24,7 @@ export function markCommunitySeen(userId: string, store: Store | null = local(),
 
 const ext = { target: "_blank", rel: "noopener noreferrer" } as const;
 export const CommunityLink = ({ children = "Community rules" }: { children?: string }) => <a href={COMMUNITY_URL} {...ext}>{children}</a>;
+export const ReportEmailLink = () => <a href={`mailto:${REPORT_EMAIL}`}>{REPORT_EMAIL}</a>;
 export const PrivacyLink = ({ children = "Privacy policy" }: { children?: string }) => <a href={PRIVACY_URL} {...ext}>{children}</a>;
 
 /** "By signing in you agree to the Community rules and Privacy policy.", with both names as links. */
