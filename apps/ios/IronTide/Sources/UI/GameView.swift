@@ -36,6 +36,13 @@ struct GameView: View {
         return sharing.askingFor == id || (sharing.awaitingAnswer && sharing.waitingWar == id)
     }
 
+    /// The battle board, a battle scene or one of the game's dialogs is over the game. RootView hides the whole game then,
+    /// but the gate's XCUITest still listed the top bar's buttons, so the top bar and the Duo rail are also hidden here.
+    private var coveredForVoiceOver: Bool {
+        RootView.battleCoversGame(battle: game.battle != nil, replay: store.replay != nil)
+            || Self.dialogCoversGame(game, sharing: store.online.sharing)
+    }
+
     var body: some View {
         Group {
             // The foldable's small outer screen has a layout of its own.
@@ -132,10 +139,12 @@ struct GameView: View {
                     .ignoresSafeArea()
 
                 TopBar(store: store, game: game, compact: geo.size.width < 700, short: geo.size.height < 500, sheet: $sheet, panelHidden: wide ? $panelHidden : nil, railed: rail)
+                    .accessibilityHidden(coveredForVoiceOver)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
 
                 if rail {
                     RailView(store: store, game: game, sheet: $sheet, panelHidden: $panelHidden)
+                        .accessibilityHidden(coveredForVoiceOver)
                         .frame(width: safe.trailing)
                         .padding(.top, max(safe.top, 0) + 120)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
