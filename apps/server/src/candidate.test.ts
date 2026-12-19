@@ -120,7 +120,7 @@ describe("[0.3.0 candidate] #175 + #181 + #189: banned players and Open games", 
   it("a banned host's public lobby is neither listed nor matched, and the ban takes effect at once", async () => {
     const g = (await call("POST", "/lobbies", host.accessToken, { name: "Soon banned", players: 3, public: true })).body;
     expect(await listed(looker, g.id)).toBe(true);
-    await banUser(host.user.id, "test: candidate");
+    await banUser(host.user.id, "other", { note: "test: candidate" });
     expect(await listed(looker, g.id)).toBe(false);
     const m = await call("POST", "/matchmaking", looker.accessToken, { players: 3 });
     expect(m.body.id).not.toBe(g.id);
@@ -140,7 +140,7 @@ describe("[0.3.0 candidate] #175 + #181 + #189: banned players and Open games", 
     expect((await call("POST", "/lobbies/join", guest.accessToken, { gameId: g.id, group: 2 })).status).toBe(200);
     const before = (await open(looker)).find((l) => l.id === g.id);
     expect(before.groups.find((x: any) => x.index === 2)).toMatchObject({ open: false, player: guest.user.handle });
-    await banUser(guest.user.id, "test: candidate");
+    await banUser(guest.user.id, "other", { note: "test: candidate" });
     const after = (await open(looker)).find((l) => l.id === g.id);
     expect(after.groups.find((x: any) => x.index === 2)).toMatchObject({ open: true, player: null });
     expect(JSON.stringify(after)).not.toContain(guest.user.handle);

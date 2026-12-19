@@ -358,7 +358,7 @@ describe("Join window: expired public lobbies stop being offered, and are never 
     await dateIt(g.id, new Date(T.getTime() - 1 * H));
     expect(await listed(guest, g.id)).toBe(true);
     const { banUser } = await import(/* @vite-ignore */ "./moderation" as string);
-    await banUser(banned.user.id, "test");
+    await banUser(banned.user.id, "other", { note: "test" });
     expect(await listed(guest, g.id)).toBe(false);
     expect((await call("POST", "/matchmaking", guest.accessToken, { players: 4 })).body.id).not.toBe(g.id);
     await leaveLobbies(guest);
