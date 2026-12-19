@@ -10,6 +10,11 @@ Plan: "Iron Tide online: move from Game Center to our own server" (2026-12-19).
     pnpm --filter @game/server dev      # http://localhost:3001 (the web dev server proxies /api to it)
     pnpm --filter @game/server test     # uses game_test; TEST_DATABASE_URL=postgres://... points it at another database
 
+Every server test file reads `TEST_DATABASE_URL` and falls back to the shared local `game_test` (`src/test-db.test.ts`
+fails if a file hard-codes a database). The suite migrates the database and truncates its tables, so give each checkout or agent run its
+own database (`createdb -U game game_<name>` in the container, then `TEST_DATABASE_URL=postgres://game:game@localhost:5432/game_<name>`)
+and drop it afterwards. CI uses its own throwaway `game_test` service.
+
 ## Schema changes
 
 Migrations live in `apps/server/src/migrations.ts`. Append a new entry with the next id; never edit or reorder one

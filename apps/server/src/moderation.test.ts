@@ -2,7 +2,7 @@
 import { beforeAll, afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 process.env.NODE_ENV = "test";
-process.env.DATABASE_URL = "postgres://game:game@localhost:5432/game_test";
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://game:game@localhost:5432/game_test";
 process.env.AUTH_RATE_LIMIT_PER_MIN = "1000";
 process.env.APPLE_BUNDLE_ID = "com.johntyler.irontide";
 process.env.GOOGLE_WEB_CLIENT_ID = "web-client.apps.googleusercontent.com";
