@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, getToken, setTokens, type SignedIn } from "./api";
 import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
+import { SoloShareSwitch, useSoloChoice } from "./SoloSharing";
 
 export interface Me { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics?: boolean; push_team_chat?: boolean; push_global_chat?: boolean }
 interface AuthConfig { email: boolean; apple: { serviceId: string } | null; google: { clientId: string } | null }
@@ -95,6 +96,21 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
   </div>;
 }
 
+/**
+ * This device's solo sharing, kept apart from the account's switch above: a solo game is shared only when both are on.
+ * Signing in never changes it; turning the account's sharing off turns it off too (telemetry.ts setSharing).
+ */
+function SoloSharingHere({ accountOn }: { accountOn: boolean }) {
+  const c = useSoloChoice();
+  const clash = accountOn && c !== "share" ? (c === "dont" ? "Solo sharing is off on this device, so solo games played here aren't shared." : "Solo sharing isn't chosen on this device yet, so solo games played here aren't shared.")
+    : !accountOn && c === "share" ? "Gameplay sharing is off for your account, so solo games aren't shared while you're signed in." : null;
+  return <>
+    <h3 className="sect">Solo games on this device</h3>
+    <SoloShareSwitch />
+    {clash && <div className="note" role="status">{clash}</div>}
+  </>;
+}
+
 interface SessionRow { id: string; platform: string | null; label: string | null; last_used_at: string; current: boolean }
 
 export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | null) => void; onClose: () => void }) {
@@ -128,6 +144,7 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
     <div className="note">A notification on your iPhone or iPad (in the Iron Tide app) when someone writes in an online game: team chat is your alliance's channel, global chat is World at war. It shows the sender's power and the message.</div>
     <label className="chk"><input type="checkbox" checked={me.push_team_chat !== false} onChange={(e) => patch({ pushTeamChat: e.target.checked } as Partial<Me>)} /> Team chat</label>
     <label className="chk"><input type="checkbox" checked={me.push_global_chat === true} onChange={(e) => patch({ pushGlobalChat: e.target.checked } as Partial<Me>)} /> Global chat</label>
+    <SoloSharingHere accountOn={me.share_analytics !== false} />
     <h3 className="sect">Signed-in devices</h3>
     {sessions.map((s) => <div key={s.id} className="row">
       <span>{s.label ?? s.platform ?? "Device"}{s.current ? " (this one)" : ""} · last used {new Date(s.last_used_at).toLocaleDateString()}</span>
