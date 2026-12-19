@@ -82,15 +82,7 @@ abstract class GenerateAssetsTask @Inject constructor(
 
   @get:InputDirectory
   @get:PathSensitive(PathSensitivity.RELATIVE)
-  abstract val webBattle2dSrc: DirectoryProperty
-
-  @get:InputFile
-  @get:PathSensitive(PathSensitivity.RELATIVE)
-  abstract val webReplayFile: RegularFileProperty
-
-  @get:InputDirectory
-  @get:PathSensitive(PathSensitivity.RELATIVE)
-  abstract val webDataDir: DirectoryProperty
+  abstract val webSrcDir: DirectoryProperty
 
   @get:InputDirectory
   @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -134,9 +126,9 @@ fun GenerateAssetsTask.wireInputs() {
   designSrc.set(repoRoot.resolve("packages/design/src"))
   designTokensJson.set(repoRoot.resolve("packages/design/tokens.json"))
   designBiomesJson.set(repoRoot.resolve("packages/design/biomes.json"))
-  webBattle2dSrc.set(repoRoot.resolve("apps/web/src/battle2d"))
-  webReplayFile.set(repoRoot.resolve("apps/web/src/combat3d/replay.ts"))
-  webDataDir.set(repoRoot.resolve("apps/web/src/data"))
+  // The bridge imports web modules (battle2d, replay, selection, routeData, offlineText, the map data), so all of
+  // apps/web/src is an input: a hand-picked list goes stale whenever the bridge imports something new.
+  webSrcDir.set(repoRoot.resolve("apps/web/src"))
   webPiecesDir.set(repoRoot.resolve("apps/web/public/pieces"))
   webBattle2dArtDir.set(repoRoot.resolve("apps/web/public/battle2d"))
   buildScript.set(repoRoot.resolve("apps/android/scripts/build-assets.mjs"))

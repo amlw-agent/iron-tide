@@ -85,7 +85,9 @@ data class OnlineVM(
     val roster: List<RosterEntry> = emptyList(),
 ) {
     @Serializable data class Waiting(val player: String? = null, val power: String)
-    @Serializable data class Outgoing(val seq: Int, val kind: String, val requestId: String, val action: String? = null)
+    /** `action` and `expect` are JSON text. A phase advance carries `expect` (phase, round, active power), so the server
+     *  ignores a second press of the same advance (bridge.ts `Outgoing`). */
+    @Serializable data class Outgoing(val seq: Int, val kind: String, val requestId: String, val action: String? = null, val expect: String? = null)
     @Serializable data class RosterEntry(val power: String, val name: String, val player: String, val you: Boolean = false, val cpu: Boolean = false, val joined: Boolean = false)
 }
 

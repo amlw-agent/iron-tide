@@ -758,16 +758,17 @@ class OnlineService(
         suspend fun attempt(): ServerGameEnvelope? = when (item.kind) {
             "action" -> {
                 val actionJson = item.action?.let { EngineJson.parseToJsonElement(it) } ?: JsonNull
-                client.sendActionEnvelope(gameId, actionJson, requestId = item.requestId)
+                val expectJson = item.expect?.let { EngineJson.parseToJsonElement(it) }
+                client.sendActionEnvelope(gameId, actionJson, requestId = item.requestId, expect = expectJson)
             }
-            "undo" -> client.undoEnvelope(gameId)
+            "undo" -> client.undoEnvelope(gameId, requestId = item.requestId)
             else -> null
         }
         return try {
             attempt()
         } catch (e: ServerApiException) {
-            // Retry once on transient 429/5xx when the action carries an idempotent requestId.
-            if ((e.status == 429 || e.status >= 500) && item.kind == "action" && !item.requestId.isNullOrBlank()) {
+            // Retry once on transient 429/5xx: actions and undos both carry an idempotent requestId.
+            if ((e.status == 429 || e.status >= 500) && !item.requestId.isNullOrBlank()) {
                 delay(if (e.status == 429) 2_000L else 800L)
                 attempt()
             } else {

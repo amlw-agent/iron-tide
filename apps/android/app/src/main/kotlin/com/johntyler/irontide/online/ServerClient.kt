@@ -595,10 +595,11 @@ class ServerClient(
 
     suspend fun startLobbyNow(id: String): ServerGameDetail = startLobbyNowEnvelope(id).detail
 
-    suspend fun sendActionEnvelope(id: String, action: JsonElement, version: Int? = null, requestId: String? = null): ServerGameEnvelope {
+    suspend fun sendActionEnvelope(id: String, action: JsonElement, version: Int? = null, requestId: String? = null, expect: JsonElement? = null): ServerGameEnvelope {
         val fields = mutableListOf<Pair<String, Any?>>("action" to action)
         if (version != null) fields.add("version" to version)
         if (!requestId.isNullOrBlank()) fields.add("requestId" to requestId)
+        if (expect != null) fields.add("expect" to expect)
         val raw = request("POST", "/games/${enc(id)}/action", jsonObj(*fields.toTypedArray()))
         return ServerGameEnvelope(raw, EngineJson.decodeFromString(raw))
     }
@@ -606,8 +607,10 @@ class ServerClient(
     suspend fun sendAction(id: String, action: JsonElement, version: Int? = null, requestId: String? = null): ServerGameDetail =
         sendActionEnvelope(id, action, version, requestId).detail
 
-    suspend fun undoEnvelope(id: String): ServerGameEnvelope {
-        val raw = request("POST", "/games/${enc(id)}/undo", jsonObj())
+    /** With a [requestId], a retried undo is applied once (`POST /games/:id/undo {requestId}`). */
+    suspend fun undoEnvelope(id: String, requestId: String? = null): ServerGameEnvelope {
+        val body = if (requestId.isNullOrBlank()) jsonObj() else jsonObj("requestId" to requestId)
+        val raw = request("POST", "/games/${enc(id)}/undo", body)
         return ServerGameEnvelope(raw, EngineJson.decodeFromString(raw))
     }
 
