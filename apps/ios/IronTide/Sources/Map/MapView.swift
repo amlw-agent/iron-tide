@@ -37,10 +37,17 @@ struct MapView: UIViewRepresentable {
 
 final class AtlasView: MTKView, UIGestureRecognizerDelegate {
     /// True while the battle board or a battle scene covers the game: the map then leaves the accessibility tree
-    /// (VoiceOver, XCUITest), like the SwiftUI game screen RootView hides.
+    /// (VoiceOver, XCUITest), like the SwiftUI game screen RootView hides. Read live: SwiftUI's host lists this view
+    /// as a child whatever its flags say, and caches nothing here, so the label goes too (gate log for 309c21b).
     var underBattle: () -> Bool = { false }
     override var isAccessibilityElement: Bool { get { !underBattle() } set { } }
     override var accessibilityElementsHidden: Bool { get { underBattle() } set { } }
+    override var accessibilityLabel: String? { get { underBattle() ? nil : "World map" } set { } }
+    override var accessibilityHint: String? { get { underBattle() ? nil : "To choose territories and destinations, use Units to move in the panel." } set { } }
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { underBattle() ? nil : [UIAccessibilityCustomAction(name: "Recentre map") { [weak self] _ in self?.recentre(); return true }] }
+        set { }
+    }
     private(set) var renderer: MapRenderer?
     var onTap: ((String?) -> Void)?
     var onOrder: ((String, String) -> Void)?
@@ -95,11 +102,8 @@ final class AtlasView: MTKView, UIGestureRecognizerDelegate {
         readout.isHidden = true
         addSubview(readout)
 
-        isAccessibilityElement = true
-        accessibilityLabel = "World map"
-        accessibilityHint = "To choose territories and destinations, use Units to move in the panel."
-        // the web map's Recentre button (and 0 key): back to the starting view
-        accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Recentre map") { [weak self] _ in self?.recentre(); return true }]
+        // accessibility: "World map", a hint to the move route and the "Recentre map" action (the web map's Recentre
+        // button and 0 key) are the getters at the top of the class, so they leave while a battle covers the game
         registerForTraitChanges([UITraitDisplayScale.self]) { (v: AtlasView, _) in v.setNeedsLayout() }
     }
 
