@@ -239,6 +239,12 @@ analytics id's link to the account (`users.analytics_id`) and the seats' link in
   with the engine (including the CPU's defensive dives) and rejects anything that does not end at the reported digest.
   Signed-out uploads carry only a random install id.
 - `POST /games/:id/action` takes an optional `requestId`; a retry with the same id is applied once.
+- A phase advance (`endPhase`, and `research`, which leaves the research phase) may carry `expect: {phase, round, active}`,
+  where the game was when the player pressed it. If the game has already left that phase (a double click, a second tap
+  under a new request id) the advance is a no-op and the answer is the current view, not an error; only the fields sent
+  are compared, and only for a player who holds a seat. Without `expect` (older clients) it is applied as before. Buys and
+  every other action ignore `expect`, so pressing + three times still buys three. `staleAdvance` in `games.ts`; web
+  `remote.ts` and the iOS bridge send it.
 
 ## Push notifications (`src/push.ts`)
 

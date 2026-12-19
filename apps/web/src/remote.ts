@@ -12,6 +12,17 @@ export interface GameView {
   state: GameState | null;
 }
 const RANDOM = new Set(["fight", "retreat", "raid", "research"]);
+/** Orders that move the game to its next phase. iOS: bridge.ts ADVANCE. */
+const ADVANCE = new Set(["endPhase", "research"]);
+/** Where the game was when an advance was given; the server ignores the advance if the game has left that phase. */
+export type ExpectPhase = Pick<GameState, "phase" | "round" | "active">;
+/**
+ * After an advance, further advances are ignored until the server answers (or fails, or `timeout` ms pass, so nothing
+ * stays stuck) and for at least `gap` ms: a double click or Enter pressed twice moves on once, even when the second
+ * press lands on the next phase's button, which takes the first one's place. Purchases are never held back.
+ * Mutable for tests.
+ */
+export const advanceTiming = { gap: 600, timeout: 8000 };
 
 /** Online play: the server is authoritative; deterministic actions are applied optimistically, dice are rolled server-side. */
 export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; remote: RemoteInfo; view: GameView | null; reload: () => Promise<void> } {
@@ -23,7 +34,10 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   const [pending, setPending] = useState(0); // orders sent or queued and not yet answered, for "Waiting for server…"
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   /** Orders not yet accepted by the server, in order. Each keeps its request id, so sending one again is applied once. */
-  const outbox = useRef<{ action?: Action; undo?: true; requestId: string }[]>([]);
+  const outbox = useRef<{ action?: Action; undo?: true; requestId: string; expect?: ExpectPhase }[]>([]);
+  /** The advance waiting for its answer (see advanceTiming). */
+  const adv = useRef<{ id: string; at: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const [advancing, setAdvancing] = useState(false);
   const stalled = useRef(false);
   /** The newest game version the server announced while orders were in flight (those notes are not acted on then). */
   const heard = useRef(-1);
@@ -51,6 +65,17 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
     return () => { stop(); clearInterval(t); };
   }, [id, reload]);
 
+  /** Takes advances again: at once (timeout), or once the minimum gap since the advance has passed (answer, failure). */
+  const release = useCallback((id: string, now = false) => {
+    const a = adv.current;
+    if (!a || a.id !== id) return;
+    clearTimeout(a.timer);
+    const end = () => { if (adv.current?.id === id) { adv.current = null; setAdvancing(false); } };
+    const wait = now ? 0 : a.at + advanceTiming.gap - Date.now();
+    if (wait > 0) a.timer = setTimeout(end, wait); else end();
+  }, []);
+  useEffect(() => () => { if (adv.current) clearTimeout(adv.current.timer); }, []);
+
   // Sends the outbox one order at a time. With no connection it stops and keeps the orders (the board keeps the moves
   // already shown) until the player taps Retry: the same request ids go again, so nothing is applied twice.
   const pump = useCallback(() => {
@@ -58,11 +83,14 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
       while (outbox.current.length && !stalled.current) {
         const next = outbox.current[0]!;
         try {
-          adopt(await api<GameView>("POST", next.undo ? `/games/${id}/undo` : `/games/${id}/action`, next.undo ? undefined : { action: next.action, requestId: next.requestId }));
+          adopt(await api<GameView>("POST", next.undo ? `/games/${id}/undo` : `/games/${id}/action`, next.undo ? undefined : { action: next.action, requestId: next.requestId, ...(next.expect ? { expect: next.expect } : {}) }));
           outbox.current.shift();
+          release(next.requestId);
         } catch (e: any) {
           // an undo has no request id, so it is never sent twice: a lost one is dropped and the player undoes again
           // (it may still have been applied, so the game is reloaded once the player taps Retry, before they undo again)
+          // a failure never leaves the advance buttons waiting, even for an advance queued behind this order
+          if (adv.current) release(adv.current.id);
           if (e instanceof NetworkError) { if (next.undo) { outbox.current.shift(); heard.current = Infinity; } stalled.current = true; setOffline(true); break; }
           outbox.current.shift();
           say(e.message); await reload();
@@ -76,20 +104,27 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
       }
       busy.current = outbox.current.length; setPending(outbox.current.length);
     });
-  }, [id, adopt, say, reload]);
-  const send = useCallback((o: { action?: Action; undo?: true }) => {
-    outbox.current.push({ ...o, requestId: crypto.randomUUID() });
+  }, [id, adopt, say, reload, release]);
+  const send = useCallback((o: { action?: Action; undo?: true; expect?: ExpectPhase }) => {
+    const requestId = crypto.randomUUID();
+    outbox.current.push({ ...o, requestId });
     busy.current = outbox.current.length; setPending(outbox.current.length);
+    if (o.action && ADVANCE.has(o.action.type)) { // marked before pump runs, so its answer always finds it
+      adv.current = { id: requestId, at: Date.now(), timer: setTimeout(() => release(requestId, true), advanceTiming.timeout) };
+      setAdvancing(true);
+    }
     pump();
-  }, [pump]);
+  }, [pump, release]);
   const retry = useCallback(() => { stalled.current = false; setOffline(false); pump(); }, [pump]);
 
   const act = useCallback((a: Action, quiet = false): boolean => {
     if (!game) return false;
+    const advance = ADVANCE.has(a.type);
+    if (advance && adv.current) return false; // pressed again while the last advance is on its way: once is enough
     if (!RANDOM.has(a.type)) {
       try { setGame(apply(game, a)); } catch (e: any) { if (!quiet) say(e.message); return false; }
     }
-    send({ action: a });
+    send(advance ? { action: a, expect: { phase: game.phase, round: game.round, active: game.active } } : { action: a });
     return true;
   }, [game, say, send]);
 
@@ -101,6 +136,6 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   const controllers = Object.fromEntries(POWERS.map((p) => [p, (view?.seats.find((s) => s.power === p)?.kind === "bot" ? "bot" : "human") as Controller])) as Record<PowerId, Controller>;
   const session: Session | null = game ? { game, history: view?.canUndo ? [game] : [], controllers } : null;
   const gameApi: GameApi = { session, act, undo, quit: onExit, toast, say, setController: () => {}, isBot: false };
-  const remote: RemoteInfo = { mine: view?.mine ?? [], names, deadline: view?.deadline ?? null, inviteCode: view?.inviteCode, onExit, pending, live, offline: offline ? { retry } : null };
+  const remote: RemoteInfo = { mine: view?.mine ?? [], names, deadline: view?.deadline ?? null, inviteCode: view?.inviteCode, onExit, pending, advancing, live, offline: offline ? { retry } : null };
   return { api: gameApi, remote, view, reload };
 }

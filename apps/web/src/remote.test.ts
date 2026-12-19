@@ -1,5 +1,6 @@
 // The online client (useRemoteGame) against a fake server: a game change the server announces while orders are in
-// flight is loaded once the outbox is idle, and a lost undo is followed by a reload when the player taps Retry.
+// flight is loaded once the outbox is idle, a lost undo is followed by a reload when the player taps Retry, and a
+// phase advance pressed twice moves the game on once while repeat purchases all go through.
 // React is a minimal hooks runtime here so the hook runs in Node; live.ts is a stub whose game note the test fires.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apply, newGame, POWERS, type Action, type GameState } from "@game/engine";
@@ -31,7 +32,7 @@ vi.mock("./live", () => {
 });
 
 // ---- fake server --------------------------------------------------------------------------------------------------
-type Server = { version: number; state: GameState; history: GameState[]; seen: Set<string>; gets: number; hold: Promise<void> | null; dropNext: boolean };
+type Server = { version: number; state: GameState; history: GameState[]; seen: Set<string>; gets: number; hold: Promise<void> | null; dropNext: boolean; offline: boolean; posts: any[] };
 let srv: Server;
 const viewOf = () => ({ id: "g1", name: "Test", status: "active", version: srv.version, winner: null, deadline: null, mine: ["J", "G"], canUndo: srv.history.length > 0,
   config: { turnHours: 24, toggles: {} }, seats: POWERS.map((p) => ({ power: p, kind: "human", userName: "P" })), state: srv.state });
@@ -42,8 +43,12 @@ vi.stubGlobal("fetch", async (url: string, init?: { method?: string; body?: stri
   const path = url.replace(/^.*\/games\/g1/, "");
   let out: object;
   if (init?.method === "POST" && path === "/action") {
-    const { action, requestId } = JSON.parse(init.body!);
-    if (!srv.seen.has(requestId)) { srv.seen.add(requestId); commit(apply(srv.state, action), [...srv.history, srv.state]); }
+    const body = JSON.parse(init.body!), { action, requestId, expect: e } = body;
+    srv.posts.push(body);
+    if (srv.offline) throw new TypeError("Failed to fetch");
+    // as the server (apps/server/src/games.ts staleAdvance): an advance for a phase the game has left changes nothing
+    const stale = ["endPhase", "research"].includes(action.type) && e && (e.phase !== srv.state.phase || e.round !== srv.state.round || e.active !== srv.state.active);
+    if (!srv.seen.has(requestId) && !stale) { srv.seen.add(requestId); commit(apply(srv.state, action), [...srv.history, srv.state]); }
     out = viewOf();
   } else if (init?.method === "POST" && path === "/undo") {
     commit({ ...srv.history.at(-1)!, chat: srv.state.chat }, srv.history.slice(0, -1));
@@ -61,7 +66,15 @@ const { useRemoteGame } = await import("./remote");
 const tick = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 const buy = { type: "buy", unit: "infantry", n: 1 } as Action;
 
-beforeEach(() => { srv = { version: 1, state: newGame(7, { research: false }), history: [], seen: new Set(), gets: 0, hold: null, dropNext: false }; });
+const { advanceTiming } = await import("./remote");
+const timing = { ...advanceTiming };
+beforeEach(() => {
+  srv = { version: 1, state: newGame(7, { research: false }), history: [], seen: new Set(), gets: 0, hold: null, dropNext: false, offline: false, posts: [] };
+  Object.assign(advanceTiming, timing);
+});
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const endPhase = { type: "endPhase" } as Action;
+const advances = () => srv.posts.filter((b) => b.action.type === "endPhase");
 
 describe("online client: catching up after orders in flight", () => {
   it("a game change announced while an order is in flight is loaded once the outbox is idle", async () => {
@@ -106,5 +119,120 @@ describe("online client: catching up after orders in flight", () => {
     expect(h.out.remote.offline).toBeNull();
     expect(h.out.api.session.game.reserve.J).toHaveLength(1);
     expect(h.out.view.version).toBe(srv.version);
+  });
+});
+
+describe("online client: a phase advance pressed twice moves on once", () => {
+  it("two presses before the screen updates (same handler): one advance is sent, attack moves are not skipped", async () => {
+    const h = React.__mount(() => useRemoteGame("g1", () => {}));
+    await tick();
+    const api = h.out.api;
+    expect(api.act(endPhase)).toBe(true);
+    expect(api.act(endPhase)).toBe(false);       // "Done buying" clicked twice within a frame
+    await tick();
+    expect(advances()).toHaveLength(1);
+    expect(advances()[0].expect).toEqual({ phase: "purchase", round: 1, active: "J" });
+    expect(srv.state.phase).toBe("combat_move");
+    expect(h.out.api.session.game.phase).toBe("combat_move");
+  });
+
+  it("a second press 50 ms later lands on the next phase's button and is ignored too", async () => {
+    const h = React.__mount(() => useRemoteGame("g1", () => {}));
+    await tick();
+    h.out.api.act(endPhase); await tick(); await sleep(50);
+    expect(h.out.api.session.game.phase).toBe("combat_move"); // the screen now shows "Go to combat" in the same place
+    expect(h.out.remote.advancing).toBe(true);
+    expect(h.out.api.act(endPhase)).toBe(false);
+    await tick();
+    expect(advances()).toHaveLength(1);
+    expect(srv.state.phase).toBe("combat_move");
+  });
+
+  it("Enter pressed twice on a focused advance button (two activations 30 ms apart) advances once", async () => {
+    const h = React.__mount(() => useRemoteGame("g1", () => {}));
+    await tick();
+    const press = () => h.out.api.act(endPhase); // a button's Enter is a click: the same handler
+    press(); await sleep(30); press(); await tick();
+    expect(advances()).toHaveLength(1);
+    expect(srv.state.phase).toBe("combat_move");
+  });
+
+  it("advances are taken again after the answer and the minimum gap, so the next phase can be ended", async () => {
+    advanceTiming.gap = 40;
+    const h = React.__mount(() => useRemoteGame("g1", () => {}));
+    await tick();
+    h.out.api.act(endPhase); await tick(); await sleep(60); await tick();
+    expect(h.out.remote.advancing).toBe(false);
+    expect(h.out.api.act(endPhase)).toBe(true); // a deliberate "Go to combat"
+    await tick();
+    expect(advances().map((b) => b.expect.phase)).toEqual(["purchase", "combat_move"]);
+    expect(srv.state.phase).toBe("combat");
+  });
+
+  it("purchases are never held back: + pressed three times buys three, even right after an advance", async () => {
+    const h = React.__mount(() => useRemoteGame("g1", () => {}));
+    await tick();
+    const api = h.out.api;
+    expect([api.act(buy), api.act(buy), api.act(buy)]).toEqual([true, true, true]); // three clicks within a frame
+    await tick();
+    expect(srv.state.reserve.J).toHaveLength(3);
+    expect(new Set(srv.posts.map((b) => b.requestId)).size).toBe(3);
+    expect(srv.posts.every((b) => b.expect === undefined)).toBe(true);
+  });
+
+  it("a slow server: the advance stops waiting after the timeout, so the buttons never stay stuck", async () => {
+    advanceTiming.timeout = 80; advanceTiming.gap = 0;
+    const h = React.__mount(() => useRemoteGame("g1", () => {}));
+    await tick();
+    let answer!: () => void;
+    srv.hold = new Promise((r) => { answer = r; });
+    h.out.api.act(endPhase); await tick();
+    expect(h.out.remote.advancing).toBe(true);
+    await sleep(120); await tick();
+    expect(h.out.remote.advancing).toBe(false);   // re-enabled while the answer is still on the wire
+    expect(h.out.remote.pending).toBe(1);         // and the header still says "Waiting for server…"
+    srv.hold = null; answer(); await tick();
+    expect(h.out.remote.pending).toBe(0);
+    expect(srv.state.phase).toBe("combat_move");
+  });
+
+  it("an advance that can't reach the server re-enables the buttons and keeps the order for Retry", async () => {
+    advanceTiming.gap = 0;
+    const h = React.__mount(() => useRemoteGame("g1", () => {}));
+    await tick();
+    srv.offline = true;
+    h.out.api.act(endPhase); await tick();
+    expect(h.out.remote.offline).not.toBeNull();
+    expect(h.out.remote.advancing).toBe(false);
+    srv.offline = false;
+    h.out.remote.offline.retry(); await tick();
+    expect(srv.state.phase).toBe("combat_move");
+    expect(new Set(advances().map((b) => b.requestId)).size).toBe(1); // Retry sent the same request id
+  });
+
+  it("an advance queued behind an order that can't reach the server is released at once too", async () => {
+    advanceTiming.gap = 0;
+    const h = React.__mount(() => useRemoteGame("g1", () => {}));
+    await tick();
+    srv.offline = true;
+    h.out.api.act(buy); h.out.api.act(endPhase); await tick();
+    expect(h.out.remote.offline).not.toBeNull();
+    expect(h.out.remote.pending).toBe(2);
+    expect(h.out.remote.advancing).toBe(false);
+    srv.offline = false;
+    h.out.remote.offline.retry(); await tick();
+    expect(srv.state.reserve.J).toHaveLength(1);
+    expect(srv.state.phase).toBe("combat_move");
+  });
+
+  it("an advance retried after a lost answer is applied once (same request id)", async () => {
+    const h = React.__mount(() => useRemoteGame("g1", () => {}));
+    await tick();
+    srv.dropNext = true;
+    h.out.api.act(endPhase); await tick();
+    expect(srv.state.phase).toBe("combat_move");
+    h.out.remote.offline.retry(); await tick();
+    expect(srv.state.phase).toBe("combat_move");
+    expect(h.out.api.session.game.phase).toBe("combat_move");
   });
 });

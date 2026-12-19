@@ -47,7 +47,8 @@ struct GameVM: Decodable, Sendable {
 struct OnlineVM: Decodable, Sendable, Equatable {
     struct Waiting: Decodable, Sendable, Equatable { let player: String?; let power: String }
     /// A move waiting to be sent to the server, in order. `action` is the engine action as JSON; undo has none.
-    struct Outgoing: Decodable, Sendable, Equatable { let seq: Int; let kind, requestId: String; let action: String? }
+    /// A phase advance carries `expect` (JSON): where the game was, so the server ignores it if the game has moved on.
+    struct Outgoing: Decodable, Sendable, Equatable { let seq: Int; let kind, requestId: String; let action: String?; let expect: String? }
     let gameId, name, status: String
     let version: Int
     let holdsTurn: Bool
@@ -59,6 +60,10 @@ struct OnlineVM: Decodable, Sendable, Equatable {
     let mine: [String]
     let sending: Bool
     let outbox: [Outgoing]
+    /// A phase advance is on its way to the server: the advance buttons say so and ignore taps (bridge.ts advanceWait).
+    let advancing: Bool?
+    /// Milliseconds until advances are taken again; the store asks the bridge again then, so they never stay stuck.
+    let advanceWait: Double?
     /// Who controls each power (a player's name, or CPU).
     struct Roster: Decodable, Sendable, Equatable, Identifiable { let power, name, player: String; let you, cpu, joined: Bool; var id: String { power } }
     let roster: [Roster]?

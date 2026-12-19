@@ -74,14 +74,21 @@ export function MoveList({ session, game, cancelAt, undo }: { session: Session; 
   );
 }
 
+/**
+ * An advance button while the last advance is on its way to the server (remote `advancing`): it stays focusable and
+ * clickable (presses are ignored by the online client), says it is busy, and the header's live region says
+ * "Waiting for server…". iOS: `advanceBusy` in PanelView.swift.
+ */
+export const busyAttrs = (busy?: boolean) => (busy ? { "aria-busy": true, "aria-disabled": true } as const : {});
+
 /** "Finish moves" that asks before aircraft are lost to fuel. */
-export function FinishMoves({ game, endPhase, label }: { game: GameState; endPhase: () => void; label: string }) {
+export function FinishMoves({ game, endPhase, label, busy }: { game: GameState; endPhase: () => void; label: string; busy?: boolean }) {
   const [ask, setAsk] = useState(false);
   const n = game.phase === "noncombat" ? unlandedAir(game).length : 0;
-  if (!n) return <button className="primary" onClick={endPhase}>{label}</button>;
+  if (!n) return <button className="primary" {...busyAttrs(busy)} onClick={endPhase}>{label}</button>;
   return ask
-    ? <div className="row"><div className="muted">Sail a carrier with free deck space to the aircraft to catch them, or they are lost.</div><button className="danger" onClick={() => { setAsk(false); endPhase(); }}>Yes, lose {n} aircraft</button><button onClick={() => setAsk(false)}>Go back</button></div>
-    : <button className="primary warnbtn" onClick={() => setAsk(true)}>{label} · {n} aircraft not landed</button>;
+    ? <div className="row"><div className="muted">Sail a carrier with free deck space to the aircraft to catch them, or they are lost.</div><button className="danger" {...busyAttrs(busy)} onClick={() => { setAsk(false); endPhase(); }}>Yes, lose {n} aircraft</button><button onClick={() => setAsk(false)}>Go back</button></div>
+    : <button className="primary warnbtn" {...busyAttrs(busy)} onClick={() => setAsk(true)}>{label} · {n} aircraft not landed</button>;
 }
 
 const HINT_KEY = "ironTide.moveHint";

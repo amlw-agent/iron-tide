@@ -116,7 +116,7 @@ struct PanelView: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110))], spacing: 8) {
             ForEach(game.panel.research ?? []) { r in
                 Button { store.send(["kind": "research", "attempts": r.n]) } label: { Text(r.title).frame(maxWidth: .infinity) }
-                    .buttonStyle(.brass).disabled(!r.enabled)
+                    .buttonStyle(.brass).disabled(!r.enabled).advanceBusy(store.advancing)
             }
         }
     }
@@ -124,6 +124,7 @@ struct PanelView: View {
     private func purchase(_ shop: PanelVM.Shop) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { store.send(["kind": "endPhase"]) } label: { Text("Done buying").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
+                .advanceBusy(store.advancing)
             Text("Bought \(shop.reserve) of \(shop.capacity) · \(shop.room) more can be deployed").font(.caption).foregroundStyle(Theme.dim)
             ForEach(shop.rows) { row in
                 // wide: one line; in a narrow card (the folded Duo's) the stepper drops under the name
@@ -189,7 +190,7 @@ struct PanelView: View {
             }
             ForEach(game.panel.raids ?? []) { r in Button("Bombing raid on the facility at \(r.name)") { store.send(["kind": "raid", "unitId": r.unitId]) }.buttonStyle(.brass) }
             Button { store.send(["kind": "endPhase"]) } label: { Text(battles.isEmpty ? "Continue" : "Resolve battles first").frame(maxWidth: .infinity) }
-                .buttonStyle(.brassProminent).disabled(!battles.isEmpty)
+                .buttonStyle(.brassProminent).disabled(!battles.isEmpty).advanceBusy(store.advancing)
         }
     }
 
@@ -232,7 +233,7 @@ struct PanelView: View {
                 .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.brass.opacity(0.6)))
                 ForEach(d.options) { o in deployRow(o, ship: sel.ship) }
             }
-            EndTurnButton(title: "End turn", warning: nil) { store.send(["kind": "endPhase"]) }
+            EndTurnButton(title: "End turn", warning: nil) { store.send(["kind": "endPhase"]) }.advanceBusy(store.advancing)
         }
     }
 
@@ -299,6 +300,7 @@ VStack(alignment: .leading, spacing: 6) {
             let unlanded = game.panel.unlanded ?? []
             EndTurnButton(title: game.header.phase == "combat_move" ? "Go to combat" : "Finish moves",
                           warning: unlanded.isEmpty ? nil : "Yes, lose \(unlanded.count) aircraft") { store.send(["kind": "endPhase"]) }
+                .advanceBusy(store.advancing)
             if !unlanded.isEmpty {
                 Text("Aircraft still to land").font(.caption.weight(.semibold)).foregroundStyle(Theme.bad)
                 Text("Sail a carrier with free deck space to the aircraft to catch them, or they are lost.").font(.caption2).foregroundStyle(Theme.dim)
@@ -513,6 +515,16 @@ struct EndTurnButton: View {
         } else {
             Button { if warning == nil { action() } else { asking = true } } label: { Text(title).frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
         }
+    }
+}
+
+extension View {
+    /// An advance button (Done buying, Go to combat, End turn, research) while the last advance is on its way to the
+    /// server: it stays focusable and tappable (the bridge ignores the extra taps), is dimmed, and VoiceOver reads
+    /// "Waiting for server" with it. GameView also announces it once. Web: busyAttrs in apps/web/src/TurnPanel.tsx.
+    func advanceBusy(_ busy: Bool) -> some View {
+        opacity(busy ? 0.6 : 1)
+            .accessibilityValue(busy ? Text("Waiting for server") : Text(verbatim: ""))
     }
 }
 

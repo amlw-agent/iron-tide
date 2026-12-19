@@ -25,16 +25,31 @@ interface ServerView {
   id: string; name: string; status: "lobby" | "active" | "finished"; version: number; winner: string | null; deadline: string | null;
   mine: PowerId[]; canUndo: boolean; config: { turnHours: number; groups?: PowerId[][] }; seats: ServerSeat[]; state: GameState | null;
 }
-/** A move waiting for the app to send it to the server, in order. `action` is the engine action; undo has none. */
-interface Outgoing { seq: number; kind: "action" | "undo"; action?: Action; requestId: string }
+/** A move waiting for the app to send it to the server, in order. `action` is the engine action; undo has none.
+ * A phase advance carries `expect`, where the game was when it was given: the server ignores it if the game has left that phase. */
+interface Outgoing { seq: number; kind: "action" | "undo"; action?: Action; requestId: string; expect?: { phase: string; round: number; active: PowerId } }
 /**
  * An online game on our server (apps/server). The server is authoritative and rolls every die: this device applies the
  * moves that need no dice at once so play feels instant, queues every move for the app to send, and takes the server's
  * state whenever nothing is left to send. Online games never write the local save.
  */
-interface Online { gameId: string; view: ServerView; outbox: Outgoing[]; seq: number; tag: string }
+interface Online { gameId: string; view: ServerView; outbox: Outgoing[]; seq: number; tag: string; /** the last phase advance queued, and when */ adv?: { seq: number; at: number } | null }
 /** Moves only the server can resolve (dice). Nothing else is played until its answer arrives. */
 const SERVER_ONLY = new Set(["fight", "retreat", "raid", "research"]);
+/** Orders that move the game to its next phase. Web: remote.ts ADVANCE. */
+const ADVANCE = new Set(["endPhase", "research"]);
+/**
+ * After an advance, further advances are ignored while it waits for the server (for at most ADVANCE_TIMEOUT_MS, so
+ * nothing stays stuck) and for at least ADVANCE_GAP_MS: a double tap moves on once, even when the second tap lands on
+ * the next phase's button. Purchases are never held back. Same timings as the web (remote.ts advanceTiming).
+ */
+const ADVANCE_GAP_MS = 600, ADVANCE_TIMEOUT_MS = 8000;
+/** Milliseconds until advances are taken again, or 0 when they are now. */
+function advanceWait(o: Online): number {
+  if (!o.adv) return 0;
+  const since = Date.now() - o.adv.at, queued = o.outbox.some((x) => x.seq === o.adv!.seq);
+  return Math.max(0, ADVANCE_GAP_MS - since, queued ? ADVANCE_TIMEOUT_MS - since : 0);
+}
 /** Gameplay sharing (apps/server/src/analytics.ts): how a solo war began and every move since, never chat. */
 type LogEntry = Action | { type: "$controllers"; controllers: Record<string, Controller> };
 interface Record_ { seed: number; toggles: Record<string, boolean | number>; start: Record<PowerId, Controller>; log: LogEntry[]; ok: boolean }
@@ -121,12 +136,16 @@ const waitingOnDice = (o: Online) => o.outbox.some((x) => x.kind === "undo" || (
 function actOnline(cur: Session, o: Online, a: Action, quiet: boolean): boolean {
   if (a.type !== "chat" && !holdsTurn(o)) { if (!quiet) say("It isn't your turn."); return false; }
   if (a.type !== "chat" && waitingOnDice(o)) { if (!quiet) say("Waiting for the server…"); return false; }
+  const advance = ADVANCE.has(a.type);
+  if (advance && advanceWait(o) > 0) return false; // tapped again while the last advance is on its way: once is enough
+  const expect = advance ? { phase: cur.game.phase, round: cur.game.round, active: cur.game.active } : undefined;
   if (!SERVER_ONLY.has(a.type)) {
     try { cur.game = apply(cur.game, a); }
     catch (e) { if (!quiet) say(e instanceof EngineError ? e.message : "Something went wrong"); return false; }
   }
   o.seq += 1;
-  o.outbox.push({ seq: o.seq, kind: "action", action: a, requestId: `${o.tag}-${o.seq}` });
+  o.outbox.push({ seq: o.seq, kind: "action", action: a, requestId: `${o.tag}-${o.seq}`, ...(expect ? { expect } : {}) });
+  if (advance) o.adv = { seq: o.seq, at: Date.now() };
   return true;
 }
 
@@ -328,7 +347,10 @@ function onlineView(o: Online) {
     deadline: g.winner || !v.deadline ? null : Date.parse(v.deadline),
     mine: v.mine,
     sending: o.outbox.length > 0,
-    outbox: o.outbox.map((x) => ({ seq: x.seq, kind: x.kind, requestId: x.requestId, action: x.action ? JSON.stringify(x.action) : null })),
+    outbox: o.outbox.map((x) => ({ seq: x.seq, kind: x.kind, requestId: x.requestId, action: x.action ? JSON.stringify(x.action) : null, expect: x.expect ? JSON.stringify(x.expect) : null })),
+    // a phase advance is on its way: advance buttons say "Waiting for server" and ignore taps; the app asks again
+    // (kind "refresh") after advanceWait ms so the buttons come back even if no answer arrives
+    advancing: advanceWait(o) > 0, advanceWait: advanceWait(o) || null,
     roster: POWERS.map((p) => { const st = seatOf(p); const human = st?.kind === "human"; return { power: p, name: RULES.factions[p].name, player: human ? seatName(st) ?? "Player" : "CPU", you: v.mine.includes(p), cpu: !human, joined: human }; }),
   };
 }
@@ -360,6 +382,11 @@ function handle(e: any) {
     // the server refused a move (or it never arrived): drop what is queued; the app loads the game again
     session.online.outbox = [];
     if (e.message) say(String(e.message));
+    return;
+  }
+  if (e.kind === "serverOffline" && session?.online) {
+    // a move could not reach the server: it stays queued for Retry, and the advance buttons work again at once
+    session.online.adv = null;
     return;
   }
   if (e.kind === "load") {
@@ -422,6 +449,8 @@ function handle(e: any) {
     }
     case "endPhase": {
       if (!human()) break;
+      // the last advance is on its way: not even the "move on?" question (dice still pending say so, as before)
+      if (session.online && advanceWait(session.online) > 0) { if (waitingOnDice(session.online)) say("Waiting for the server…"); break; }
       const g = session.game, left = g.phase === "deploy" ? g.reserve[g.active].length : 0;
       const room = g.heldHubs.some((h) => (g.deployed[h] ?? 0) < hubCapacity(g, h));
       const ask = left

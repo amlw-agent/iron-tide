@@ -38,6 +38,11 @@ final class GameStore {
     @ObservationIgnored private var botTask: Task<Void, Never>?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var inFlight = 0
+    @ObservationIgnored private var advanceGate = AdvanceTapGate()
+    @ObservationIgnored private var advanceTask: Task<Void, Never>?
+
+    /// Online, a phase advance is on its way to the server (advance buttons say "Waiting for server").
+    var advancing: Bool { game?.online?.advancing ?? false }
 
     private static let saveURL = URL.documentsDirectory.appending(path: "ironTide.save.json")
 
@@ -97,6 +102,7 @@ final class GameStore {
     }
 
     func send(_ event: [String: any Sendable], failed: (@MainActor @Sendable () -> Void)? = nil) {
+        guard advanceGate.allow(event["kind"] as? String, at: .now) else { return } // a double tap on Done buying, End turn...
         inFlight += 1
         engine.send(event, failed: failed) { [weak self] view in self?.apply(view) }
     }
@@ -132,6 +138,14 @@ final class GameStore {
         if let t = view.telemetry { online.uploadSolo(t, label: warLabel(view.game)) }
         if view.game == nil { atHome = true }
         online.sync(view.game?.online)
+        // the bridge holds advances while one is on its way, for at most a few seconds: ask again when that ends
+        advanceTask?.cancel()
+        if let ms = view.game?.online?.advanceWait, ms > 0 {
+            advanceTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(Int(ms) + 20))
+                if !Task.isCancelled { self?.send(["kind": "refresh"]) }
+            }
+        }
         if view.replay?.replay.key != replay?.replay.key { replay = view.replay }
         // an online game lives on the server and never sends a save, so the solo save is left alone
         if let save = view.save { try? save.write(to: Self.saveURL, atomically: true, encoding: .utf8); soloSaved = !save.isEmpty }
@@ -210,6 +224,23 @@ final class GameStore {
         #endif
     }
 
+}
+
+/// Drops a second tap on a button that moves the game to its next phase (Done buying, Go to combat, End turn, research,
+/// the "move on?" confirm) within `gap` seconds of the first, so a double tap never skips a phase. Every other event,
+/// including buying (+ three times buys three), always goes through. Online, the bridge also waits for the server's
+/// answer before taking another advance (bridge.ts advanceWait); web: remote.ts advanceTiming.
+struct AdvanceTapGate {
+    static let kinds: Set<String> = ["endPhase", "advanceConfirm", "research"]
+    var gap: TimeInterval = 0.6
+    private var last: [String: Date] = [:]
+
+    mutating func allow(_ kind: String?, at now: Date) -> Bool {
+        guard let kind, Self.kinds.contains(kind) else { return true }
+        if let t = last[kind], now.timeIntervalSince(t) >= 0, now.timeIntervalSince(t) < gap { return false }
+        last[kind] = now
+        return true
+    }
 }
 
 extension Color {
