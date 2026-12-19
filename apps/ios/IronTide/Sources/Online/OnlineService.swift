@@ -11,7 +11,7 @@ import UserNotifications
 /// A game as the server describes it (enough for the lobby screen; the bridge reads the whole thing).
 struct ServerGame: Decodable, Sendable, Equatable {
     struct Seat: Decodable, Sendable, Equatable { let power, kind: String; let userName, handle, userId: String?; let cpuFill: Bool? }
-    struct Config: Decodable, Sendable, Equatable { let turnHours: Double; let groups: [[String]]?; let players: Int? }
+    struct Config: Decodable, Sendable, Equatable { let turnHours: Double; let groups: [[String]]?; let players: Int?; let `public`: Bool? }
     let id, name, status: String
     let version: Int
     let inviteCode: String?
@@ -30,6 +30,16 @@ struct Invite: Decodable, Sendable, Identifiable, Equatable {
     let group: Int
     let from: From
 }
+/// A public lobby with a free side, as Open games lists it (`GET /lobbies/open`).
+struct OpenLobby: Decodable, Sendable, Identifiable, Equatable {
+    struct Host: Decodable, Sendable, Equatable { let handle: String?; let name: String? }
+    struct Side: Decodable, Sendable, Equatable { let index: Int; let label: String; let powers: [String]; let open: Bool; let player: String? }
+    let id, name: String
+    let players: Int
+    let turnHours: Double
+    let host: Host
+    let groups: [Side]
+}
 struct BlockedPlayer: Decodable, Sendable, Identifiable, Equatable { let id, handle, name: String }
 
 private struct MeResponse: Decodable { let user: Account }
@@ -40,6 +50,7 @@ private struct GamesResponse: Decodable {
     let games: [G]
 }
 private struct InvitesResponse: Decodable { let invites: [Invite] }
+private struct OpenLobbiesResponse: Decodable { let lobbies: [OpenLobby] }
 private struct BlocksResponse: Decodable { let blocks: [BlockedPlayer] }
 
 @MainActor @Observable
@@ -66,6 +77,8 @@ final class OnlineService: NSObject {
     private(set) var outgoing: [Friend] = []
     private(set) var invites: [Invite] = []
     private(set) var blocked: [BlockedPlayer] = []
+    /// Public lobbies other players opened, for Open games (nil until loaded).
+    private(set) var openLobbies: [OpenLobby]?
     /// The open game while it is still a lobby (the map opens when it starts).
     private(set) var lobby: ServerGame?
     /// The launch wait is over: the list loaded, nobody is signed in, or a few seconds passed.
@@ -252,7 +265,7 @@ final class OnlineService: NSObject {
 
     // MARK: - Making, finding and joining games
 
-    struct NewGame { var name: String; var players: Int; var hostGroup: Int; var turnHours: Double; var toggles: [String: Bool]; var invite: [String] }
+    struct NewGame { var name: String; var players: Int; var hostGroup: Int; var turnHours: Double; var toggles: [String: Bool]; var isPublic = false; var invite: [String] }
 
     func create(_ g: NewGame) {
         whenSignedIn { [weak self] in
@@ -260,7 +273,7 @@ final class OnlineService: NSObject {
             Task {
                 do {
                     let r: IdResponse = try await self.api.call("POST", "/lobbies", ["name": g.name, "players": g.players, "hostGroup": g.hostGroup,
-                                                                              "turnHours": g.turnHours, "toggles": g.toggles, "invite": g.invite])
+                                                                              "turnHours": g.turnHours, "toggles": g.toggles, "public": g.isPublic, "invite": g.invite])
                     self.open(r.id)
                 } catch { self.store?.show(error.localizedDescription) }
             }
@@ -274,6 +287,26 @@ final class OnlineService: NSObject {
             Task {
                 do { let r: IdResponse = try await self.api.call("POST", "/matchmaking", ["players": players]); self.open(r.id) }
                 catch { self.store?.show(error.localizedDescription) }
+            }
+        }
+    }
+
+    /// Loads Open games: public lobbies with a free side (quietly, when signed in).
+    func loadOpenLobbies() {
+        guard signedIn else { openLobbies = nil; return }
+        Task {
+            do { let r: OpenLobbiesResponse = try await api.call("GET", "/lobbies/open"); openLobbies = r.lobbies }
+            catch { openLobbies = openLobbies ?? [] }
+        }
+    }
+
+    /// Joins a public lobby from Open games, playing the side picked.
+    func join(lobby: String, side: Int) {
+        whenSignedIn { [weak self] in
+            guard let self else { return }
+            Task {
+                do { let r: IdResponse = try await self.api.call("POST", "/lobbies/join", ["gameId": lobby, "group": side]); self.open(r.id) }
+                catch { self.store?.show(error.localizedDescription); self.loadOpenLobbies() }
             }
         }
     }

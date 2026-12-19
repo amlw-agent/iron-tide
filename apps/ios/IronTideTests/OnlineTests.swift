@@ -30,6 +30,20 @@ final class OnlineTests: XCTestCase {
         XCTAssertEqual(g.config.turnHours, 24)
     }
 
+    func testOpenLobbiesDecodeFromTheServer() throws {
+        let json = """
+        {"id":"g2","name":"Open four","players":4,"turnHours":12,"toggles":{"research":true},"host":{"handle":"cy_1","name":"Cy"},
+         "createdAt":"2026-12-19T12:00:00.000Z","groups":[{"index":0,"label":"Germany","powers":["G"],"open":false,"player":"cy_1"},
+         {"index":1,"label":"United States and Russia","powers":["A","R"],"open":true,"player":null}]}
+        """
+        let l = try JSONDecoder().decode(OpenLobby.self, from: Data(json.utf8))
+        XCTAssertEqual(l.groups.map(\.open), [false, true])
+        XCTAssertEqual(l.groups[1].powers, ["A", "R"])
+        XCTAssertEqual(l.host.handle, "cy_1")
+        let g = try JSONDecoder().decode(ServerGame.Config.self, from: Data(#"{"turnHours":24,"public":true}"#.utf8))
+        XCTAssertEqual(g.public, true)
+    }
+
     /// The bridge's view of an online game, end to end in JavaScriptCore: queued moves come back with ids for the server.
     @MainActor func testBridgeQueuesMovesForTheServer() async throws {
         let engine = EngineHost()

@@ -230,6 +230,42 @@ export function registerLobbyRoutes(app: FastifyInstance) {
 
   // ---------- Find a game ----------
 
+  /**
+   * Public lobbies with a free seat that this player could join (not their own, not a blocked host), newest first,
+   * optionally only for one player count. Each lists its groups so the player can pick a side.
+   */
+  app.get("/lobbies/open", async (req: FastifyRequest<{ Querystring: { players?: string } }>) => {
+    const me = await need(req);
+    const n = Number(req.query.players);
+    const players = Number.isInteger(n) && n >= 2 && n <= 5 ? n : null;
+    const { rows } = await pool.query(
+      `select g.id, g.name, g.host_id, g.config, g.created_at, u.handle as host_handle, u.name as host_name from games g
+         left join users u on u.id = g.host_id
+        where g.status = 'lobby' and (g.config->>'public')::boolean and g.config ? 'groups'
+          and ($1::int is null or (g.config->>'players')::int = $1)
+          and exists (select 1 from seats s where s.game_id = g.id and s.kind = 'open')
+          and not exists (select 1 from seats s where s.game_id = g.id and s.user_id = $2)
+          and not exists (select 1 from blocks b where (b.user_id = g.host_id and b.blocked_id = $2) or (b.user_id = $2 and b.blocked_id = g.host_id))
+        order by g.created_at desc limit 50`, [players, me.id]);
+    if (!rows.length) return { lobbies: [] };
+    const { rows: seats } = await pool.query(
+      `select s.game_id, s.power, s.kind, s.user_id, s.cpu_fill, u.handle from seats s left join users u on u.id = s.user_id
+        where s.game_id = any($1)`, [rows.map((r) => r.id)]);
+    return {
+      lobbies: rows.map((r) => {
+        const mine = seats.filter((s) => s.game_id === r.id);
+        const groups = groupsOf(r as GameRow, mine).map((x) => ({
+          index: x.index, label: x.label, powers: x.powers, open: x.kind === "open",
+          player: x.userId ? mine.find((s) => s.user_id === x.userId)?.handle ?? null : null,
+        }));
+        return {
+          id: r.id, name: r.name, players: r.config.players, turnHours: r.config.turnHours, toggles: r.config.toggles ?? {},
+          host: { handle: r.host_handle, name: r.host_name }, createdAt: r.created_at, groups,
+        };
+      }),
+    };
+  });
+
   /** Join the oldest public lobby for this many players with a free seat, or open a new one. */
   app.post("/matchmaking", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } }, schema: { body: { type: "object", required: ["players"], properties: { players: { type: "integer", minimum: 2, maximum: 5 } } } } },
     async (req: FastifyRequest<{ Body: { players: number } }>) => {

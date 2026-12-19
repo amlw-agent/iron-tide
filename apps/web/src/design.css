@@ -390,3 +390,9 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .prow .dots { display: inline-flex; gap: 3px; }
 .online { color: #8fcf8a; }
 .avatar { display: inline-block; width: 1.4em; text-align: center; }
+/* Open games: a public lobby and its sides to join */
+.grow.open-lobby { grid-template-columns: 1fr; }
+.ol-sides { margin-top: 6px; display: flex; flex-direction: column; }
+.ol-side { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.ol-side .dots { display: inline-flex; gap: 3px; } .ol-side .dots i { width: 10px; height: 10px; border-radius: 50%; }
+.ol-side > span:nth-child(2) { flex: 1; } .ol-side small { color: var(--dim); } .ol-side button { padding: 4px 14px; }

@@ -121,6 +121,23 @@ describe("Find a game", () => {
     const second = await call("POST", "/matchmaking", dee.accessToken, { players: 2 });
     expect(second.body).toMatchObject({ id: first.body.id, created: false, started: true });
   });
+  it("lists open public lobbies to browse, and joins the side picked", async () => {
+    const pub = (await call("POST", "/lobbies", cy.accessToken, { name: "Open four", players: 4, hostGroup: 3, public: true, turnHours: 12 })).body;
+    const priv = (await call("POST", "/lobbies", cy.accessToken, { name: "Closed four", players: 4 })).body;
+    const list = async (who: S, q = "") => (await call("GET", `/lobbies/open${q}`, who.accessToken)).body.lobbies as any[];
+    const seen = (await list(dee)).find((l) => l.id === pub.id);
+    expect(seen).toMatchObject({ name: "Open four", players: 4, turnHours: 12, host: { handle: cy.user.handle } });
+    expect(seen.groups.map((g: any) => [g.label, g.open, g.player])).toEqual([
+      ["Germany", false, cy.user.handle], ["United Kingdom", true, null], ["United States and Russia", true, null], ["Japan", true, null]]);
+    expect((await list(dee)).some((l) => l.id === priv.id)).toBe(false); // private lobbies stay hidden
+    expect((await list(cy)).some((l) => l.id === pub.id)).toBe(false); // not your own
+    expect((await list(dee, "?players=4")).some((l) => l.id === pub.id)).toBe(true);
+    expect((await list(dee, "?players=3")).some((l) => l.id === pub.id)).toBe(false);
+    const j = await call("POST", "/lobbies/join", dee.accessToken, { gameId: pub.id, group: 2 });
+    expect(j.body).toMatchObject({ id: pub.id, group: 2, started: false });
+    expect((await list(dee)).some((l) => l.id === pub.id)).toBe(false); // you're in it now
+    expect((await list(ann)).find((l) => l.id === pub.id).groups[2]).toMatchObject({ open: false, player: dee.user.handle });
+  });
   it("never pairs players who blocked each other", async () => {
     await call("POST", "/blocks", ann.accessToken, { userId: ben.user.id });
     const a = await call("POST", "/matchmaking", ann.accessToken, { players: 5 });
