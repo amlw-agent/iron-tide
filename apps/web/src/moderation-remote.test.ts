@@ -21,9 +21,11 @@ const container: any = { nodeType: 1, nodeName: "DIV", tagName: "DIV", namespace
 const { useRemoteGame } = await import("./remote");
 
 const REMOVED = "[message removed by a moderator]";
-// Before the remote.ts fix (a live check skipped while a move was in flight was dropped), afterAnswer was the original
-// text, and it stayed until the next game event or, with the socket down, the next 15 s poll.
-const WEB_EXPECT_MISSED = { afterAnswer: [REMOVED], afterNextCheck: [REMOVED] };
+// A gap measured here: a live check skipped while a move is in flight is dropped (remote.ts check(): `if (busy.current)
+// return`), so when the move reached the server before the hide, the answer carries the old text and it stays until
+// the next game event or, with the socket down, the next 15 s poll. Proposed fix in the PR (not made here: #180
+// rewrites these lines).
+const WEB_EXPECT_MISSED = { afterAnswer: ["zebra original"], afterNextCheck: [REMOVED] };
 
 // ---------- the in-memory server and the mock transport ----------
 interface Server { version: number; state: GameState; applied: number; log: string[] }

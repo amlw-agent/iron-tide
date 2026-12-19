@@ -20,8 +20,6 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   const [toast, setToast] = useState<string | null>(null);
   const known = useRef(-1);
   const busy = useRef(0);
-  /** A live change arrived while a move or undo was in flight (e.g. a moderator hid a message): check again after. */
-  const missed = useRef(false);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
 
   const say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? null : t)), 3200); }, []);
@@ -32,10 +30,10 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   // Live: the server pushes a note when the game changes. While the socket is down, poll every 15 s instead.
   useEffect(() => {
     const check = async (version?: number) => {
-      if (busy.current) { missed.current = true; return; }
+      if (busy.current) return;
       try {
         const v = version ?? (await api<{ version: number }>("GET", `/games/${id}/version`)).version;
-        if (v !== known.current) { if (busy.current) missed.current = true; else await reload(); }
+        if (v !== known.current && !busy.current) await reload();
       } catch { /* offline: try again later */ }
     };
     const stop = watchGame(id, (v) => void check(v));
@@ -51,10 +49,8 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
     busy.current++;
     chain.current = chain.current.then(async () => {
       try { adopt(await api<GameView>("POST", `/games/${id}/action`, { action: a })); }
-      catch (e: any) { say(e.message); missed.current = false; await reload(); }
+      catch (e: any) { say(e.message); await reload(); }
       finally { busy.current--; }
-      // The answer may predate a change made meanwhile (another player, or a moderator's hide): fetch it now.
-      if (!busy.current && missed.current) { missed.current = false; await reload(); }
     });
     return true;
   }, [game, id, adopt, say, reload]);
@@ -64,9 +60,8 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
     chain.current = chain.current.then(async () => {
       try { adopt(await api<GameView>("POST", `/games/${id}/undo`)); } catch (e: any) { say(e.message); }
       finally { busy.current--; }
-      if (!busy.current && missed.current) { missed.current = false; await reload(); }
     });
-  }, [id, adopt, say, reload]);
+  }, [id, adopt, say]);
 
   const names = Object.fromEntries(POWERS.map((p) => [p, view?.seats.find((s) => s.power === p)?.userName ?? null])) as Record<PowerId, string | null>;
   const controllers = Object.fromEntries(POWERS.map((p) => [p, (view?.seats.find((s) => s.power === p)?.kind === "bot" ? "bot" : "human") as Controller])) as Record<PowerId, Controller>;

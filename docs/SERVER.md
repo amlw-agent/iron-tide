@@ -247,9 +247,9 @@ message can't be reported again.
   transport, `chat-moderation.test.ts` and `apps/web/src/moderation-remote.test.ts`):
   - A device with nothing in flight: on the live event (or, with the socket down, the next 15 s poll on the web).
   - A device whose move is in flight: when that move is answered, if the answer already includes the hide. If the
-    move reached the server before the hide, the web re-checks after the answer; the iOS app does not yet (it drops a
-    live event that arrives while a move is in flight), so there the text stays until the next game event or until the
-    game is reopened.
+    move reached the server before the hide, neither app re-checks yet (both drop a live event that arrives while a
+    move is in flight), so the text stays until the next game event (or, on the web with the socket down, the next
+    15 s poll), or until the game is reopened.
   - A device whose move is **stalled or offline**: the original text **stays on that device** until it reconnects and
     its queue is acknowledged (iOS: after the player taps Retry; web: the next poll or live event after it is back
     online). It is never sent again from the server, and other connected devices show the placeholder on their next
