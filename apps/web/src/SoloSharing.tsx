@@ -52,6 +52,8 @@ export function SoloSharePrompt({ warId, onClose }: { warId: string; onClose: ()
   const title = useId(), body = useId();
   const [before] = useState(() => document.activeElement as HTMLElement | null);
   const [general] = useState(() => soloChoice() === null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsId = useId();
   const label = warLabel(warId);
   useEffect(() => {
     box.current?.focus();
@@ -81,9 +83,12 @@ export function SoloSharePrompt({ warId, onClose }: { warId: string; onClose: ()
         <button type="button" onClick={() => choose("share")}>{general ? "Share" : "Share this war"}</button>
         <button type="button" onClick={() => choose("dont")}>{general ? "Don't share" : "Don't share this war"}</button>
       </div>
-      <details className="soloprompt-details">
-        <summary>Details</summary>
-        <p>{general ? `${SHARE_TEXT} Your answer also applies to this war.` : WAR_TEXT}</p>
+      <details className="soloprompt-details" open={detailsOpen} onToggle={(e) => setDetailsOpen((e.currentTarget as HTMLDetailsElement).open)}>
+        <summary aria-expanded={detailsOpen} aria-controls={detailsId}>
+          <svg className="chev" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          {detailsOpen ? "Hide details" : "Show details"}
+        </summary>
+        <p id={detailsId}>{general ? `${SHARE_TEXT} Your answer also applies to this war.` : WAR_TEXT}</p>
       </details>
       <a className="soloprompt-link" href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy policy</a>
     </div>

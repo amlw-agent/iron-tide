@@ -59,12 +59,21 @@ try {
   await page.keyboard.press("Tab"); const t3 = await active();
   await page.keyboard.press("Tab"); const t4 = await active();
   await page.keyboard.press("Tab"); const t5 = await active();
-  check(t1 === "Share" && t2 === "Don't share" && t3 === "Details" && t4 === "Privacy policy" && t5 === "Share", `Tab cycles inside: ${[t1, t2, t3, t4, t5].join(" → ")}`);
+  check(t1 === "Share" && t2 === "Don't share" && t3 === "Show details" && t4 === "Privacy policy" && t5 === "Share", `Tab cycles inside: ${[t1, t2, t3, t4, t5].join(" → ")}`);
   await page.keyboard.press("Shift+Tab"); const s1 = await active();
   await page.keyboard.press("Shift+Tab"); const s2 = await active();
-  check(s1 === "Privacy policy" && s2 === "Details", `Shift+Tab cycles inside: ${s1} → ${s2}`);
-  await page.keyboard.press("Enter"); // open Details from the keyboard
-  check(await dlg.evaluate((el) => el.querySelector("details").open && el.querySelector("details p").textContent.includes("No chat, name or email")), "Details opens and holds the full text");
+  check(s1 === "Privacy policy" && s2 === "Show details", `Shift+Tab cycles inside: ${s1} → ${s2}`);
+  const sum = dlg.locator("summary");
+  check(await sum.getAttribute("aria-expanded") === "false" && await sum.getAttribute("aria-controls") === await dlg.locator("details p").getAttribute("id"), "the details control says it is closed and what it controls");
+  await page.keyboard.press("Enter"); // open from the keyboard
+  check(await dlg.evaluate((el) => el.querySelector("details").open && el.querySelector("details p").textContent.includes("No chat, name or email")), "Enter opens the details, which hold the full text");
+  await page.waitForFunction((v) => document.querySelector(".soloprompt summary")?.getAttribute("aria-expanded") === v, "true", { timeout: 2000 }).catch(() => {}); // the toggle event comes a moment later
+  check(await sum.getAttribute("aria-expanded") === "true" && (await sum.textContent()).trim() === "Hide details", "aria-expanded and the label follow it (Hide details)");
+  check(await dlg.evaluate((el) => getComputedStyle(el.querySelector("summary .chev")).transform !== "none"), "the chevron turns when open");
+  await page.keyboard.press(" "); // Space closes it again
+  await page.waitForFunction((v) => document.querySelector(".soloprompt summary")?.getAttribute("aria-expanded") === v, "false", { timeout: 2000 }).catch(() => {}); // the toggle event comes a moment later
+  check(await sum.getAttribute("aria-expanded") === "false" && (await sum.textContent()).trim() === "Show details", "Space closes it (Show details)");
+  await page.keyboard.press("Enter");
   // legible at phone width: body-size text and at least 4.5:1 contrast for every text part
   await page.setViewportSize({ width: 400, height: 800 });
   const legible = await dlg.evaluate((el) => {
@@ -72,9 +81,12 @@ try {
     const bg = lum(getComputedStyle(el).backgroundColor);
     return [".soloprompt-war", ".soloprompt-scope", ".soloprompt-details p", ".soloprompt-details summary", ".soloprompt-link"].map((q) => {
       const n = el.querySelector(q), s = getComputedStyle(n), f = lum(s.color);
-      return { q, size: parseFloat(s.fontSize), ratio: Math.round(((Math.max(f, bg) + 0.05) / (Math.min(f, bg) + 0.05)) * 10) / 10 };
+      return { q, size: parseFloat(s.fontSize), ratio: Math.round(((Math.max(f, bg) + 0.05) / (Math.min(f, bg) + 0.05)) * 10) / 10, lh: parseFloat(s.lineHeight) / parseFloat(s.fontSize), h: n.getBoundingClientRect().height };
     });
   });
+  const dp = legible.find((x) => x.q === ".soloprompt-details p"), ds = legible.find((x) => x.q === ".soloprompt-details summary");
+  check(dp.ratio >= 7 && dp.lh >= 1.5, `details text at 7:1 or more with line height 1.5 or more (${dp.ratio}:1, ${dp.lh.toFixed(2)})`);
+  check(ds.h >= 44, `details control is a 44 px target (${Math.round(ds.h)} px)`);
   check(legible.every((x) => x.size >= 15 && x.ratio >= 4.5), `body-size text with 4.5:1 or more at 400 px: ${legible.map((x) => `${x.q} ${x.size}px ${x.ratio}:1`).join(", ")}`);
   check(await dlg.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth), "no sideways overflow at 400 px");
   const [ls4, ld4] = [await look(share), await look(dont)];

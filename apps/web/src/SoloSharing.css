@@ -19,10 +19,16 @@
 .soloprompt-scope div { margin: 0; }
 .soloprompt-scope dt { display: inline; font-weight: 700; }
 .soloprompt-scope dd { display: inline; margin: 0; }
-.soloprompt-details { color: var(--dim); font-size: var(--fs-body, 15px); }
-.soloprompt-details summary { cursor: pointer; color: var(--text); min-height: 32px; display: flex; align-items: center; }
+/* Details: an obvious disclosure (chevron that turns, Show / Hide label, 44 px target), and its text at 12.9:1 (--paper) */
+.soloprompt-details { font-size: var(--fs-body, 15px); }
+.soloprompt-details summary { list-style: none; cursor: pointer; color: var(--text); min-height: 44px; display: flex; align-items: center; gap: 8px;
+  padding: 0 10px; margin: 0 -10px; border: 1px solid transparent; border-radius: var(--r-sm); font-weight: 600; }
+.soloprompt-details summary::-webkit-details-marker { display: none; }
+.soloprompt-details summary .chev { flex: none; color: var(--brass); transition: transform .15s var(--ease, ease); }
+.soloprompt-details[open] summary .chev { transform: rotate(90deg); }
+.soloprompt-details summary:hover { background: var(--ink-3); border-color: var(--line); }
 .soloprompt-details summary:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
-.soloprompt-details p { margin: 6px 0 0; }
+.soloprompt-details p { margin: 6px 0 0; color: var(--paper); line-height: 1.55; }
 .soloprompt-link { font-size: var(--fs-body, 15px); }
 .soloprompt-choices button { font-size: var(--fs-body, 15px); }
 .soloswitch-note { font-size: var(--fs-small, 13.5px); }
