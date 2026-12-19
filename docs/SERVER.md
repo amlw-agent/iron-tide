@@ -76,7 +76,12 @@ Manual deploy of the working tree:
 ## Privacy rules for server code
 
 - Logs carry method, path (no query string) and status only: no IPs, user agents or auth headers.
-- The client IP is used in memory for rate limiting and never stored.
+- The client IP is used in memory for rate limiting and never stored. It is the right-most X-Forwarded-For entry,
+  the one Railway's edge appends (`trustRailwayEdge` in `index.ts`: only the connected peer is trusted). The edge keeps
+  whatever the client sent before its own entry, so trusting every hop would let a client choose its address and dodge
+  every per-address limit, sign-in included. Railway publishes no address range for the edge, so the trust is by
+  position. If Railway ever adds a second proxy that appends to X-Forwarded-For, every request would appear to come
+  from that proxy and share one bucket: check the limits after any Railway networking change.
 - Session tokens are stored as sha256 hashes.
 
 ## Accounts (`src/accounts.ts`, `src/auth.ts`)

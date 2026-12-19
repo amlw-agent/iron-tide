@@ -21,12 +21,25 @@ function corsOrigins(): true | string[] {
   return list.length ? list : true;
 }
 
+/**
+ * Which proxies to believe about the client's address (Fastify trustProxy). Only the one we are directly connected to:
+ * Railway's edge. The edge appends the address it saw to X-Forwarded-For and keeps whatever the client sent before it,
+ * so only the right-most entry is real; trusting every hop (`true`) made req.ip the left-most, client-written entry,
+ * and a client could dodge every per-address limit (sign-in included) by sending a new X-Forwarded-For each time.
+ * Trusting hop 0 only makes req.ip that right-most entry. Railway publishes no stable address range for its edge, so
+ * this trusts the connected peer by position, not by address (Fastify ignores a bare hop count: it fails closed).
+ * If Railway ever puts a second proxy that appends to X-Forwarded-For between the edge and us, req.ip would become
+ * that proxy's address and every player would share one bucket; see docs/SERVER.md.
+ */
+export const trustRailwayEdge = (_address: string, hop: number) => hop === 0;
+
 export async function buildApp() {
   const app = Fastify({
     // The web app calls the API under /api (same origin as the page); the routes themselves live at the root.
     rewriteUrl: (req) => { const u = req.url ?? "/"; return u === "/api" || u.startsWith("/api/") || u.startsWith("/api?") ? u.slice(4) || "/" : u; },
-    // Behind Railway's proxy: take the client address from X-Forwarded-For, used only in memory for rate limits.
-    trustProxy: true,
+    // Behind Railway's edge: the client address is the edge's entry in X-Forwarded-For (trustRailwayEdge), used only
+    // in memory for rate limits.
+    trustProxy: trustRailwayEdge,
     logger: process.env.NODE_ENV === "test" ? false : {
       // Never log IPs, user agents, auth headers or query strings: method, path and status only.
       serializers: {
