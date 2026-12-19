@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
+import { useModal } from "./a11y/modal";
 import { POWERS, RULES, type PowerId, type Team } from "@game/engine";
 import { summarize, type FinishedWar, type Record3 } from "@game/warbook";
 import { loadProfile } from "./profileStore";
@@ -20,10 +21,12 @@ async function shareReport(html: string, frame: HTMLIFrameElement | null, name: 
 /** A finished war's report document, with Save as PDF and Share. The document stays on this device unless the player shares it. */
 export function ReportViewer({ html, title, onClose }: { html: string; title: string; onClose: () => void }) {
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
+  const box = useRef<HTMLDivElement>(null), head = useId();
+  useModal(box, { onEscape: onClose });
   return (
-    <div className="reportview" role="dialog" aria-label="War report document">
+    <div ref={box} tabIndex={-1} className="reportview" role="dialog" aria-modal="true" aria-labelledby={head}>
       <div className="rvbar">
-        <b>{title}</b>
+        <b id={head}>{title}</b>
         <span>
           <button onClick={() => frame?.contentWindow?.print()}>Save as PDF</button>
           <button className="primary" onClick={() => void shareReport(html, frame, title.replace(/\s+/g, "-").toLowerCase())}>Share</button>

@@ -301,6 +301,7 @@ VStack(alignment: .leading, spacing: 6) {
             EndTurnButton(title: game.header.phase == "combat_move" ? "Go to combat" : "Finish moves",
                           warning: unlanded.isEmpty ? nil : "Yes, lose \(unlanded.count) aircraft") { store.send(["kind": "endPhase"]) }
                 .advanceBusy(store.advancing)
+            if showsLocation, let route = game.route { MoveRouteView(store: store, route: route, selected: game.map.selected) }
             if !unlanded.isEmpty {
                 Text("Aircraft still to land").font(.caption.weight(.semibold)).foregroundStyle(Theme.bad)
                 Text("Sail a carrier with free deck space to the aircraft to catch them, or they are lost.").font(.caption2).foregroundStyle(Theme.dim)

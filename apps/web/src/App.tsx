@@ -3,7 +3,10 @@ import { Coin } from "./Coin";
 import { ConfirmAdvance, type AdvanceAsk } from "./ConfirmAdvance";
 import { LossOrderEditor, defaultLossOrder } from "./LossOrder";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useModal } from "./a11y/modal";
+import { LiveRegion } from "./a11y/announce";
+import { MoveRoute, DestinationList, keyboardInside } from "./MoveRoute";
 import {
   RULES, zonePowerLines, SEA_NAMES, POWERS, idleAdvance, battleLoss, battleLuck, apply, def, reachable, moveTargets, moversFor, groupTargets, isAttackMove, landsAfterSeaBattle, attackMoveBlock, hubsBesideSea, pendingBattles, bombardChoices, canRaid, raidNeedsSoloBombers, unitsAt, deployOptions, hubCapacity, hasFacility, facilityMap, facilityDamage, facilityMax, facilityBlock, FACILITY_COST, maxMoves, unitCost, researchCost, incomeOf, vpOf, deployCapacity, purchaseRoom,
   isSea, isIceZone, battleSides, seasonOf, arcticFrozen, arcticFreezesNext, regionCoast, hostileAt, powerTeam, type Action, type ResearchResult, type GameState, type PowerId, type Unit, type UnitType, type Phase, autoLoadOptions, autoLoadActions, boardingChoices, plannedOrders, describeOrder, stackKey, cargoText, moveLegs, unitById,
@@ -90,6 +93,8 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
   const researchSeen = useRef(session.game.lastResearch?.id ?? 0);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const jump = (loc: string) => { setFocus((f) => ({ id: loc, n: (f?.n ?? 0) + 1 })); setSelected(loc); if (window.innerWidth < 720) setSheet(null); };
+  /** The keyboard route's "show this place": the map flies there, the panel stays open, nothing is moved. */
+  const routeSelect = (loc: string) => { setFocus((f) => ({ id: loc, n: (f?.n ?? 0) + 1 })); setSelected(loc); clearPick(); };
 
   const game = session.game;
   const human = !game.winner && (remote ? remote.mine.includes(game.active) : !isBot);
@@ -261,7 +266,8 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
     if (wide) setSideOff(false); else setSheet((s) => s ?? "panel");
   }, [game.phase, game.active]); // eslint-disable-line react-hooks/exhaustive-deps
   // Phone: once units are picked, drop the sheet to its peek so the map is free to tap a destination.
-  useEffect(() => { if (!wide && picked.length && sheet === "panel") setSheet(null); }, [picked.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (Not while picking with the keyboard: the focused buttons and the destination list are in the sheet.)
+  useEffect(() => { if (!wide && picked.length && sheet === "panel" && !keyboardInside(document.querySelector(".panel"))) setSheet(null); }, [picked.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // An attack plan needs its confirm card, which lives in the panel: open it for the decision, then tuck it away again.
   const reclose = useRef(false);
   useEffect(() => {
@@ -339,8 +345,10 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
           {cargoPop.aboard && <><small className="cargohead">Aboard</small>{Object.entries(cargoPop.aboard).map(([t, n]) => <div key={"a" + t} className="cargorow"><Piece owner={game.active as PowerId} type={t as UnitType} size={22} /><span>{n}× {label(t as UnitType)}</span></div>)}</>}
         </div>}
         <button className="sidetoggle" onClick={() => setSideOff(!sideOff)} aria-label={sideOff ? "Show side panel" : "Hide side panel"} title={sideOff ? "Show panel" : "Hide panel"}>{sideOff ? "◀" : "▶"}</button>
-        {showTray && <MoveTray game={game} session={session} cancelAt={cancelOrd} loc={selected} endPhase={endPhase} busy={advBusy} endLabel={game.phase === "combat_move" ? "Go to combat" : "Finish moves"} picked={picked} setPicked={setPicked} onClose={() => { clearPick(); setSelected(null); }} onOrders={openPanel} onUndo={undo} canUndo={session.history.length > 0} />}
-        <aside className={`panel ${sheet === "panel" ? "open" : ""}`}>
+        {showTray && <MoveTray game={game} session={session} cancelAt={cancelOrd} loc={selected} endPhase={endPhase} busy={advBusy} endLabel={game.phase === "combat_move" ? "Go to combat" : "Finish moves"} picked={picked} setPicked={setPicked} onClose={() => { clearPick(); setSelected(null); }} onOrders={openPanel} onUndo={undo} canUndo={session.history.length > 0}
+          dest={picked.length > 0 && <DestinationList compact game={game} picked={pickedUnits} targets={targets} uk={mode === "uk"} onChoose={onPick} />} />}
+        <aside className={`panel ${sheet === "panel" ? "open" : ""}`} aria-label="Orders panel"
+          onFocus={(e) => { if (!wide && sheet !== "panel" && (e.target as Element).matches(":focus-visible")) setSheet("panel"); }}>
           <div className="grab" onClick={() => setSheet(sheet === "panel" ? null : "panel")} />
           {game.winner ? <Winner game={game} warId={session.id} onNew={quit} onReport={() => setSheet("report")} onAskShare={askShare && session.id ? { warId: session.id, open: () => setAskOpen(true) } : undefined} /> : (
             <>
@@ -357,6 +365,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
                 {human && game.phase === "noncombat" && <AircraftList game={game} onFocus={(id) => setFocus({ id, n: Date.now() })} />}
                 {human && game.phase === "deploy" && <label className="trailtoggle"><input type="checkbox" checked={trail} onChange={(e) => setTrail(e.target.checked)} /> Show this turn's moves on the map</label>}
               </section>
+              {moving && <MoveRoute game={game} session={session} picked={pickedUnits} selected={selected} targets={targets} uk={mode === "uk"} plan={plan} boardAsk={boardAsk} onSelect={routeSelect} onChoose={onPick} />}
               {boardAsk && picked.length > 0 && (() => {
                 const ts = boardingChoices(game, pickedUnits, boardAsk);
                 if (!ts.length) return null;
@@ -386,9 +395,9 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
       {sheet === "chat" && asPower && <Drawer title="Chat" wide onClose={() => setSheet(null)}>
         <Chat game={game} speakers={speakers} as={asPower} setAs={setChatAs} act={act} seen={(id) => setChatSeen((s) => Math.max(s, id))} />
       </Drawer>}
-      {sheet === "report" && <Drawer title="War report" wide onClose={() => setSheet(null)}>{game.winner && <button className="primary backmap" onClick={() => setSheet(null)}>← Back to the map</button>}<WarReport game={game} viewer={remote ? remote.mine[0] ?? null : human ? game.active : null} /></Drawer>}
-      {sheet === "rules" && <div className="drawer rulebook-d"><div className="dh"><b>Rulebook</b><button onClick={() => setSheet("setup")}>✕</button></div><div className="db"><Rulebook /></div></div>}
-      {sheet === "setup" && remote && <Drawer title="Game" onClose={() => setSheet(null)}>
+      {sheet === "report" && <Drawer title="War report" wide modal onClose={() => setSheet(null)}>{game.winner && <button className="primary backmap" onClick={() => setSheet(null)}>← Back to the map</button>}<WarReport game={game} viewer={remote ? remote.mine[0] ?? null : human ? game.active : null} /></Drawer>}
+      {sheet === "rules" && <Drawer title="Rulebook" modal className="rulebook-d" onClose={() => setSheet("setup")}><Rulebook /></Drawer>}
+      {sheet === "setup" && remote && <Drawer title="Game" modal onClose={() => setSheet(null)}>
     <div className="players">{POWERS.map((p) => (
           <div key={p} className="prow"><i style={{ background: powerColor(p) }} /><span>{RULES.factions[p].name}</span><small>{remote.names[p] ?? "Bot"}{remote.mine.includes(p) ? " (you)" : ""}</small></div>
         ))}</div>
@@ -399,7 +408,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
         <Watch3dToggle />
         <TechList game={game} />
       </Drawer>}
-      {sheet === "setup" && !remote && <Drawer title="Players" onClose={() => setSheet(null)}>
+      {sheet === "setup" && !remote && <Drawer title="Players" modal onClose={() => setSheet(null)}>
         <div className="players">
           {POWERS.map((p) => (
             <div key={p} className="prow">
@@ -424,7 +433,8 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
       {showAsk && session.id && <SoloSharePrompt key={String(askOpen)} warId={session.id} onClose={() => setAskOpen(false)} />}
       <Combat3DHost game={game} controllers={session.controllers} />
       {researchShow && <ResearchModal r={researchShow} onClose={() => setResearchShow(null)} />}
-      {toast && <div className="toast">{toast}</div>}
+      {toast && <div className="toast" role="status">{toast}</div>}
+      <LiveRegion />
       {remote?.offline && <div className="offlinebar" role="alert">
         <span><b>You're offline.</b> Your {(remote.pending ?? 0) > 1 ? `last ${remote.pending} orders weren't` : "move wasn't"} sent. Reconnect, then try again.</span>
         <button className="primary" onClick={remote.offline.retry}>Retry</button>
@@ -434,9 +444,30 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
   );
 }
 
-function Drawer({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
-  return <div className={`drawer ${wide ? "wide" : ""}`}><div className="dh"><b>{title}</b><button onClick={onClose}>✕</button></div><div className="db">{children}</div></div>;
+/** A side drawer (a bottom sheet on phones). `modal` drawers (settings, rulebook, war report) dim the map and trap focus
+ * like every dialog (a11y/modal.ts); the diary and chat stay non-modal so the map can be used beside them. Both kinds take
+ * focus on open, close on Escape and hand focus back to the button that opened them. */
+export function Drawer({ title, onClose, children, wide, modal, className = "" }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; modal?: boolean; className?: string }) {
+  const box = useRef<HTMLDivElement>(null), headId = useId();
+  const body = <div ref={box} tabIndex={-1} role="dialog" aria-modal={modal || undefined} aria-labelledby={headId} className={`drawer ${wide ? "wide" : ""} ${className}`}
+    onKeyDown={modal ? undefined : (e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>
+    <div className="dh"><b id={headId}>{title}</b><button onClick={onClose} aria-label={`Close ${title.toLowerCase()}`}>✕</button></div><div className="db">{children}</div></div>;
+  return modal ? <ModalDrawer box={box} onClose={onClose}>{body}</ModalDrawer> : <NonModal box={box}>{body}</NonModal>;
 }
+function ModalDrawer({ box, onClose, children }: { box: React.RefObject<HTMLDivElement | null>; onClose: () => void; children: React.ReactNode }) {
+  useModal(box, { onEscape: onClose, fallback: menuButton });
+  return <div className="drawerscrim" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>{children}</div>;
+}
+function NonModal({ box, children }: { box: React.RefObject<HTMLDivElement | null>; children: React.ReactNode }) {
+  useEffect(() => {
+    const a = document.activeElement as HTMLElement | null, opener = a && a !== document.body ? a : null, el = box.current;
+    el?.focus({ preventScroll: true });
+    return () => { if (el?.contains(document.activeElement) || document.activeElement === document.body) (opener?.isConnected ? opener : menuButton())?.focus(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <>{children}</>;
+}
+/** The header control that opens the drawers (the gear, or the More menu where the gear is hidden): where focus goes back when the opener is gone. */
+const menuButton = () => [...document.querySelectorAll<HTMLElement>('.menu button[aria-label="Settings and new game"], .menu button[aria-label="More"]')].find((b) => b.offsetParent !== null) ?? null;
 function TechList({ game }: { game: GameState }) {
   return <div className="tech"><h3>Breakthroughs</h3>
     {POWERS.map((p) => <div key={p}><i style={{ background: powerColor(p) }} /> {RULES.factions[p].name}: {game.tech[p].length ? game.tech[p].join(", ").replace(/_/g, " ") : "—"}</div>)}</div>;
@@ -624,8 +655,9 @@ function useWide() {
 }
 
 /** Panel-closed move controls: tap a stack to add one, the minus to take one back, then tap a destination on the map. */
-function MoveTray({ game, session, cancelAt, loc, picked, setPicked, onClose, onOrders, onUndo, canUndo, endPhase, endLabel, busy }: {
+function MoveTray({ game, session, cancelAt, loc, picked, setPicked, onClose, onOrders, onUndo, canUndo, endPhase, endLabel, busy, dest }: {
   game: GameState; session: Session; cancelAt?: (i: number | number[]) => boolean; loc: string | null; endPhase: () => void; endLabel: string; busy?: boolean; picked: string[]; setPicked: (p: string[]) => void; onClose: () => void; onOrders: () => void; onUndo: () => void; canUndo: boolean;
+  /** The "Move to" list, for choosing a destination without the map. */ dest?: React.ReactNode;
 }) {
   const groups = new Map<string, Unit[]>();
   for (const u of game.units) {
@@ -658,6 +690,7 @@ function MoveTray({ game, session, cancelAt, loc, picked, setPicked, onClose, on
           <FinishMoves game={game} endPhase={endPhase} label={endLabel} busy={busy} />
         </span>
       </div>
+      {dest}
       {here.length > 0 && picked.length === 0 && (
         <div className="mtorders">
           <div className="mtohead"><b>Orders here</b>{cancelAt && here.length > 1 && <button className="cancelall" onClick={() => cancelAt(here.map((o) => o.index))}>Cancel all {here.length}</button>}{cancelAt && into.length > 1 && into.length < here.length && <button className="cancelall" onClick={() => cancelAt(into.map((o) => o.index))}>Cancel the {into.length} attacks here</button>}</div>
@@ -734,7 +767,7 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
         </span>
         <span className="st">{d.atk}/{d.def_}{mine(u) ? ` · move ${u.moves}/${maxMoves(game, u)}` : ` · range ${d.move}`}</span>
         {m ? <span className="step">
-          <button onClick={() => bump(g, -1)} disabled={!sel}>−</button><b>{sel}</b><button onClick={() => bump(g, 1)} disabled={sel >= g.length}>+</button>
+          <button onClick={() => bump(g, -1)} disabled={!sel} aria-label={`Pick one fewer ${label(u.type)}`}>−</button><b aria-label={`${sel} of ${g.length} ${label(u.type)} picked`}>{sel}</b><button onClick={() => bump(g, 1)} disabled={sel >= g.length} aria-label={`Pick one more ${label(u.type)}`}>+</button>
         </span> : null}
       </div>;
     })}
@@ -767,16 +800,19 @@ function LocationCard({ game, loc, human, picked, setPicked, mode, setMode, act 
 const ABOUT_EMAIL = "support@irontide1942.com";
 const PRIVACY_URL = "https://irontide1942.com/privacy";
 function AboutPanel({ onClose }: { onClose: () => void }) {
-  return <div role="dialog" aria-modal="true" aria-label="About and AI use" onClick={onClose}
+  // Modal (a11y/modal.ts): focus starts on the heading so a screen reader reads from the top; Escape closes; focus returns to the About button.
+  const box = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null), headId = useId();
+  useModal(box, { onEscape: onClose, initial: head });
+  return <div onClick={onClose}
     style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 16 }}>
-    <div onClick={(e) => e.stopPropagation()} style={{ background: "#1b1a17", border: "1px solid #c9a227", borderRadius: 10, padding: 20, maxWidth: 560, maxHeight: "90vh", overflowY: "auto", lineHeight: 1.5 }}>
-      <h2 style={{ marginTop: 0 }}>About this game and AI use</h2>
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={headId} onClick={(e) => e.stopPropagation()} style={{ background: "#1b1a17", border: "1px solid #c9a227", borderRadius: 10, padding: 20, maxWidth: 560, maxHeight: "90vh", overflowY: "auto", lineHeight: 1.5 }}>
+      <h2 ref={head} id={headId} tabIndex={-1} style={{ marginTop: 0 }}>About this game and AI use</h2>
       <p>I built Iron Tide with Claude, an AI assistant made by Anthropic. I am a hobbyist war strategy gamer, and I have played video and board strategy games for more than 20 years, including Axis &amp; Allies, Stellaris, the Total War series, Age of Empires II and IV, and countless tabletop games.</p>
       <p>I used AI because I am one person making this in my spare time. I have put real thought and care into the mechanics and the balance, and I believe long-time players of tabletop grand strategy games will find it compelling.</p>
       <p>Feedback is welcome. Email me at <a href={`mailto:${ABOUT_EMAIL}`}>{ABOUT_EMAIL}</a>.</p>
       <p>How Iron Tide handles your data: <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy policy</a>.</p>
       <p className="note" style={{ fontSize: 12, opacity: 0.7 }}>The games named above are my influences. Iron Tide is an original game and is not affiliated with them.</p>
-      <button className="primary" onClick={onClose} autoFocus>Close</button>
+      <button className="primary" onClick={onClose}>Close</button>
     </div>
   </div>;
 }
@@ -895,17 +931,24 @@ function PhaseTrack({ game }: { game: GameState }) {
 /** Header overflow (narrower screens): the buttons that do not fit. */
 function MoreMenu({ items }: { items: { label: string; run: () => void }[] }) {
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); trigger.current?.focus(); } };
     window.addEventListener("pointerdown", off); window.addEventListener("keydown", esc);
+    box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(); // a menu opens with its first item focused
     return () => { window.removeEventListener("pointerdown", off); window.removeEventListener("keydown", esc); };
   }, [open]);
+  // Up and Down move between the items; Tab leaves the menu and closes it
+  const keys = (e: React.KeyboardEvent) => {
+    const its = [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])], i = its.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); its[(i + (e.key === "ArrowDown" ? 1 : its.length - 1)) % its.length]?.focus(); }
+    else if (e.key === "Tab") setOpen(false);
+  };
   return <div className="moremenu m-narrow" ref={box}>
-    <button aria-label="More" aria-haspopup="menu" aria-expanded={open} title="Menu, diary, report, settings" onClick={() => setOpen(!open)}><span aria-hidden>☰</span><span className="lbl"> More</span></button>
-    {open && <div className="morepop" role="menu">{items.map((it) => <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.run(); }}>{it.label}</button>)}</div>}
+    <button ref={trigger} aria-label="More" aria-haspopup="menu" aria-expanded={open} title="Menu, diary, report, settings" onClick={() => setOpen(!open)}><span aria-hidden>☰</span><span className="lbl"> More</span></button>
+    {open && <div className="morepop" role="menu" onKeyDown={keys}>{items.map((it) => <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.run(); }}>{it.label}</button>)}</div>}
   </div>;
 }
 

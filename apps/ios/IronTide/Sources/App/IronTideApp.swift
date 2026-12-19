@@ -47,6 +47,8 @@ struct IronTideApp: App {
 struct RootView: View {
     let store: GameStore
     @Environment(\.scenePhase) private var scenePhase
+    /// The battle board (game.battle) or a battle scene (store.replay) is over the game screen.
+    static func battleCoversGame(battle: Bool, replay: Bool) -> Bool { battle || replay }
 
     var body: some View {
         ZStack {
@@ -58,11 +60,19 @@ struct RootView: View {
             } else if !store.atHome, let lobby = store.online.lobby {
                 ServerLobbyView(store: store, game: lobby)
             } else if let game = store.game, !store.atHome {
+                // While the battle board or a battle scene covers the game, nothing behind it is reachable by VoiceOver on any
+                // layout (iPhone, iPad, the Duo open or folded with its cover strip and place card): `.isModal` alone does
+                // not keep VoiceOver out of the UIKit map and the cover's controls, so the game is hidden outright.
                 GameView(store: store, game: game)
                     // the first map takes a moment to build: keep "Setting up the war…" over it until it is up
                     .task { try? await Task.sleep(for: .milliseconds(120)); store.gameShown() }
+                    .accessibilityHidden(Self.battleCoversGame(battle: game.battle != nil, replay: store.replay != nil))
                 if let battle = game.battle, store.replay == nil {
+                    // modal for VoiceOver like every dialog; escape closes it like its ✕ (the battle stays pending)
                     BattleBoard(store: store, battle: battle)
+                        .accessibilityAddTraits(.isModal)
+                        .accessibilityAction(.escape) { store.send(["kind": "closeBattle"]) }
+                        .onAppear { AccessibilityNotification.ScreenChanged().post() } // VoiceOver re-reads: the game behind has gone
                 }
                 if store.starting { StartingWar() }
             } else if store.ready {

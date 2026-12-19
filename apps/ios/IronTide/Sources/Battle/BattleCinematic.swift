@@ -45,6 +45,9 @@ struct BattleCinematic: View {
         .onChange(of: animatedDice) { hud.animatedDice = animatedDice }
         .background(Color.black)
         .accessibilityAddTraits(.isModal)
+        // the escape gesture or Escape skips the scene, as on the web
+        .accessibilityAction(.escape) { store.send(["kind": "replayDone"]) }
+        .background { Button("Skip") { store.send(["kind": "replayDone"]) }.keyboardShortcut(.cancelAction).hidden().accessibilityHidden(true) }
     }
 
     private var titleBar: some View {

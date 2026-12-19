@@ -4,6 +4,7 @@ import type { Replay } from "../combat3d/replay";
 import { drawScene, spriteKeys, type Sprites } from "./draw2d";
 import { buildScene2D, tallies, type RollEvent, type Scene2D } from "./scene2d";
 import { getAnimatedDice, setAnimatedDice } from "./view";
+import { useModal } from "../a11y/modal";
 import "./b2d.css";
 
 export interface Battle2DProps { replay: Replay; outcome?: string; onClose: () => void }
@@ -97,7 +98,7 @@ export function Battle2D({ replay, outcome, onClose }: Battle2DProps) {
   const card = (side: "atk" | "def") => ({ side, owner: side === "atk" ? replay.attackerOwner : replay.defenderOwner, n: side === "atk" ? hud.atk : hud.def, p: side === "atk" ? hud.ap : hud.dp });
   const cards = [card("atk"), card("def")];
   return (
-    <div className="b2d" role="dialog" aria-label="Battle">
+    <SceneModal>
       <div className="b2d-stage">
         <canvas ref={cv} />
         <div className="b2d-title">
@@ -120,7 +121,7 @@ export function Battle2D({ replay, outcome, onClose }: Battle2DProps) {
         {hud.done && <div className="b2d-result" onClick={onClose}><div>{outcome || "Battle ends"}</div><small>tap to continue</small></div>}
         {!art && <div className="b2d-result" style={{ fontSize: 14 }}>Laying out the board…</div>}
       </div>
-    </div>
+    </SceneModal>
   );
 }
 
@@ -145,11 +146,21 @@ function DiceBox({ side, cls, color, who, d, tick, onOpen }: { side: string; cls
   );
 }
 
+/** The battle scene is modal: focus starts on its controls, Tab stays inside and the page behind is inert. Escape and Space
+ * are handled by the scene itself (they skip it, or close the dice list first), so the modal hook does not take Escape. */
+function SceneModal({ children }: { children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useModal(box, { initial: ".b2d-controls .primary" });
+  return <div ref={box} tabIndex={-1} className="b2d" role="dialog" aria-modal="true" aria-label="Battle">{children}</div>;
+}
+
 /** Every die rolled so far, by side and round, grouped by the unit that rolled it. */
 function DiceDetail({ rolls, cards, onClose }: { rolls: RollEvent[]; cards: { side: "atk" | "def"; who: string; color: string }[]; onClose: () => void }) {
   const rounds = [...new Set(rolls.map((r) => r.round))].sort((a, b) => a - b);
+  const box = useRef<HTMLDivElement>(null);
+  useModal(box); // Escape closes it through the scene's own key handler (detail first, then the scene)
   return (
-    <div className="b2d-detail" role="dialog" aria-label="All dice rolled">
+    <div ref={box} tabIndex={-1} className="b2d-detail" role="dialog" aria-modal="true" aria-label="All dice rolled">
       <div className="b2d-dpanel">
         <div className="b2d-dtop"><b>Every die rolled</b><span>{rolls.length} dice · {rolls.filter((r) => r.hit).length} hits</span><button onClick={onClose}>Close ✕</button></div>
         <div className="b2d-dbody">
