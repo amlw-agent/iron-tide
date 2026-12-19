@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apply, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
-import { api, NetworkError } from "./api";
+import { api, ApiError, NetworkError } from "./api";
+import { clearGameOutboxes, loadOutbox, saveOutbox, type StoredOrder } from "./outboxStore";
 import { connected, watchGame, watchStatus } from "./live";
 import type { GameApi, RemoteInfo, Session, Controller } from "./store";
 
@@ -34,7 +35,11 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   const [pending, setPending] = useState(0); // orders sent or queued and not yet answered, for "Waiting for server…"
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   /** Orders not yet accepted by the server, in order. Each keeps its request id, so sending one again is applied once. */
-  const outbox = useRef<{ action?: Action; undo?: true; requestId: string; expect?: ExpectPhase }[]>([]);
+  const outbox = useRef<StoredOrder[]>([]);
+  /** This player's account id (from the game's seats) and the latest server state, for the kept outbox (outboxStore.ts). */
+  const uid = useRef<string | null>(null);
+  const restored = useRef(false);
+  const latest = useRef<GameState | null>(null);
   /** The advance waiting for its answer (see advanceTiming). */
   const adv = useRef<{ id: string; at: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [advancing, setAdvancing] = useState(false);
@@ -46,10 +51,26 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   useEffect(() => watchStatus(setLive), []);
 
   const say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? null : t)), 3200); }, []);
-  const adopt = useCallback((v: GameView) => { known.current = v.version; setView(v); setGame(v.state); }, []);
-  const reload = useCallback(async () => { try { adopt(await api<GameView>("GET", `/games/${id}`)); } catch (e: any) { say(e.message); } }, [id, adopt, say]);
+  /** Keeps the orders not yet answered in this tab, so a reload sends them again with the same request ids. An undo
+   * (it has no request id yet) and everything after it are not kept: sending one twice would undo twice. */
+  const persist = useCallback(() => {
+    if (!uid.current) return;
+    const upto = outbox.current.findIndex((o) => o.undo);
+    saveOutbox(uid.current, id, upto < 0 ? outbox.current : outbox.current.slice(0, upto));
+  }, [id]);
+  const adopt = useCallback((v: GameView) => {
+    known.current = v.version; latest.current = v.state; setView(v); setGame(v.state);
+    uid.current = v.seats.find((s) => v.mine.includes(s.power) && s.userId)?.userId ?? uid.current;
+    if (v.status === "finished" || v.state?.winner) clearGameOutboxes(id); // nothing left to send in a finished war
+  }, [id]);
+  const reload = useCallback(async () => {
+    try { adopt(await api<GameView>("GET", `/games/${id}`)); }
+    catch (e: any) {
+      if (e instanceof ApiError && (e.status === 403 || e.status === 404)) clearGameOutboxes(id); // left, or gone
+      say(e.message);
+    }
+  }, [id, adopt, say]);
 
-  useEffect(() => { void reload(); }, [reload]);
   // Live: the server pushes a note when the game changes. While the socket is down, poll every 15 s instead.
   useEffect(() => {
     // While orders are in flight a note is remembered, not acted on: the outbox reloads once it is idle (see pump).
@@ -84,15 +105,15 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
         const next = outbox.current[0]!;
         try {
           adopt(await api<GameView>("POST", next.undo ? `/games/${id}/undo` : `/games/${id}/action`, next.undo ? undefined : { action: next.action, requestId: next.requestId, ...(next.expect ? { expect: next.expect } : {}) }));
-          outbox.current.shift();
+          outbox.current.shift(); persist();
           release(next.requestId);
         } catch (e: any) {
           // an undo has no request id, so it is never sent twice: a lost one is dropped and the player undoes again
           // (it may still have been applied, so the game is reloaded once the player taps Retry, before they undo again)
           // a failure never leaves the advance buttons waiting, even for an advance queued behind this order
           if (adv.current) release(adv.current.id);
-          if (e instanceof NetworkError) { if (next.undo) { outbox.current.shift(); heard.current = Infinity; } stalled.current = true; setOffline(true); break; }
-          outbox.current.shift();
+          if (e instanceof NetworkError) { if (next.undo) { outbox.current.shift(); persist(); heard.current = Infinity; } stalled.current = true; setOffline(true); break; }
+          outbox.current.shift(); persist();
           say(e.message); await reload();
         }
       }
@@ -104,18 +125,37 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
       }
       busy.current = outbox.current.length; setPending(outbox.current.length);
     });
-  }, [id, adopt, say, reload, release]);
+  }, [id, adopt, say, reload, release, persist]);
   const send = useCallback((o: { action?: Action; undo?: true; expect?: ExpectPhase }) => {
     const requestId = crypto.randomUUID();
-    outbox.current.push({ ...o, requestId });
+    outbox.current.push({ ...o, requestId, at: Date.now() });
+    persist();
     busy.current = outbox.current.length; setPending(outbox.current.length);
     if (o.action && ADVANCE.has(o.action.type)) { // marked before pump runs, so its answer always finds it
       adv.current = { id: requestId, at: Date.now(), timer: setTimeout(() => release(requestId, true), advanceTiming.timeout) };
       setAdvancing(true);
     }
     pump();
-  }, [pump, release]);
+  }, [pump, release, persist]);
   const retry = useCallback(() => { stalled.current = false; setOffline(false); pump(); }, [pump]);
+
+  // Opening the game: load it, then send again (same request ids, in order) what this tab had not had answered before a
+  // reload. The server applies each request id once, so orders it already has change nothing.
+  useEffect(() => {
+    void (async () => {
+      await reload();
+      if (restored.current || !uid.current) return;
+      restored.current = true;
+      const kept = loadOutbox(uid.current, id);
+      if (!kept.length) return;
+      let shown = latest.current;
+      for (const o of kept) if (shown && o.action && !RANDOM.has(o.action.type)) { try { shown = apply(shown, o.action); } catch { /* the server already has it */ } }
+      if (shown && shown !== latest.current) setGame(shown);
+      outbox.current = [...kept, ...outbox.current];
+      busy.current = outbox.current.length; setPending(outbox.current.length);
+      pump();
+    })();
+  }, [reload, id, pump]);
 
   const act = useCallback((a: Action, quiet = false): boolean => {
     if (!game) return false;

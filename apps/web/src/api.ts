@@ -1,4 +1,5 @@
 // Client for the Iron Tide server. The dev server proxies /api; a hosted build sets VITE_API_URL to the server's URL.
+import { clearOutboxes } from "./outboxStore";
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "/api";
 export const apiBase = () => BASE;
 const ACCESS = "ironTide.token";
@@ -8,7 +9,7 @@ export const getToken = () => localStorage.getItem(ACCESS);
 export interface SignedIn { accessToken: string; refreshToken: string }
 export function setTokens(t: SignedIn | null) {
   if (t) { localStorage.setItem(ACCESS, t.accessToken); localStorage.setItem(REFRESH, t.refreshToken); }
-  else { localStorage.removeItem(ACCESS); localStorage.removeItem(REFRESH); }
+  else { localStorage.removeItem(ACCESS); localStorage.removeItem(REFRESH); clearOutboxes(); } // signed out: no orders kept for anyone
 }
 /** Kept for callers that only clear the session. */
 export const setToken = (t: string | null) => { if (!t) setTokens(null); else localStorage.setItem(ACCESS, t); };

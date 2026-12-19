@@ -1,6 +1,7 @@
 // Sign-in (Apple, Google, emailed code) and the account panel (handle, avatar, devices, delete) for online play.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, getToken, setTokens, type SignedIn } from "./api";
+import { clearOutboxes } from "./outboxStore";
 import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
 
@@ -40,7 +41,8 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
   const [err, setErr] = useState("");
   const googleBox = useRef<HTMLDivElement>(null);
 
-  const finish = async (r: SignInResult) => { setTokens(r); await uploadLocalProfile(); onDone(r.user); };
+  // another account in this tab never sees (or sends) the orders a previous one left unsent
+  const finish = async (r: SignInResult) => { clearOutboxes(r.user.id); setTokens(r); await uploadLocalProfile(); onDone(r.user); };
   const run = async (f: () => Promise<void>) => { setErr(""); setBusy(true); try { await f(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
 
   useEffect(() => { api<AuthConfig>("GET", "/auth/config").then(setCfg).catch(() => setCfg({ email: true, apple: null, google: null })); }, []);
