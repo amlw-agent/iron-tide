@@ -75,8 +75,8 @@ export function filterName(text: string): FilterResult {
   return { clean: true, masked: text };
 }
 export const isCleanName = (text: string): boolean => filterName(text).clean;
-/** The answer when a player picks a name the filter rejects. */
-export const NAME_MESSAGE = "That name isn't allowed — please choose another";
+/** The answer when a player picks a name the filter rejects: why, and what to do. */
+export const NAME_MESSAGE = "That name can't be used. Try a different spelling or another name.";
 
 export const isClean = (text: string): boolean => filterText(text).clean;
 export const FILTER_MESSAGE = "That message has language that isn't allowed here. Please reword it.";

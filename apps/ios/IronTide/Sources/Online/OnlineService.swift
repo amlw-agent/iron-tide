@@ -347,7 +347,11 @@ final class OnlineService: NSObject {
                     let r: IdResponse = try await self.api.call("POST", "/lobbies", ["name": g.name, "players": g.players, "hostGroup": g.hostGroup,
                                                                               "turnHours": g.turnHours, "toggles": g.toggles, "public": g.isPublic, "invite": g.invite])
                     self.open(r.id)
-                } catch { self.store?.show(error.localizedDescription) }
+                } catch {
+                    self.store?.show(error.localizedDescription)
+                    // The form has closed by now, so the short message over the map is also read out.
+                    if (error as? ServerError)?.nameNotAllowed == true { AccessibilityNotification.Announcement(error.localizedDescription).post() }
+                }
             }
         }
     }

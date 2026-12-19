@@ -1,0 +1,1038 @@
+{
+ "note": "ILLUSTRATIVE only: counts for this curated benign corpus and this generated objectionable set, not population rates. Names are ROT13.",
+ "benignNames": 486,
+ "edgyHandles": 7,
+ "objectionableStrings": 704,
+ "plausibleTokens": 7,
+ "disagreementsWithEngine": 0,
+ "options": {
+  "a": {
+   "label": "current (#188)",
+   "benign": {
+    "reject": 15,
+    "mask": 0,
+    "review": 0,
+    "allow": 471
+   },
+   "objectionable": {
+    "reject": 540,
+    "mask": 0,
+    "review": 0,
+    "allow": 164
+   },
+   "objectionableMissedByVariant": {
+    "lower_run_together": 24,
+    "spaced": 50,
+    "dotted": 50,
+    "stretched": 40
+   },
+   "byGroup": {
+    "English": {
+     "names": 60,
+     "flagged": 2,
+     "rot13": {
+      "reject": [
+       "Tert Qlxr",
+       "Pneevr Pbba"
+      ]
+     }
+    },
+    "Spanish": {
+     "names": 28,
+     "flagged": 3,
+     "rot13": {
+      "reject": [
+       "Xvxr Fnapurm",
+       "Xvxr",
+       "Qntb Ehvm"
+      ]
+     }
+    },
+    "French": {
+     "names": 25,
+     "flagged": 1,
+     "rot13": {
+      "reject": [
+       "Ovgpur"
+      ]
+     }
+    },
+    "German": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Italian": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Portuguese": {
+     "names": 14,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Dutch": {
+     "names": 17,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Polish": {
+     "names": 14,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Turkish": {
+     "names": 17,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Japanese romaji": {
+     "names": 22,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Korean romanised": {
+     "names": 20,
+     "flagged": 2,
+     "rot13": {
+      "reject": [
+       "Tbbx",
+       "Wnat Tbbx-urr"
+      ]
+     }
+    },
+    "Chinese pinyin": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Arabic transliterations": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Hindi transliterations": {
+     "names": 18,
+     "flagged": 1,
+     "rot13": {
+      "reject": [
+       "Cnxv Funezn"
+      ]
+     }
+    },
+    "Nordic": {
+     "names": 16,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Slavic": {
+     "names": 15,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "African": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Gamer handles": {
+     "names": 33,
+     "flagged": 3,
+     "rot13": {
+      "reject": [
+       "QlxrZnefu",
+       "UbzbFncvraf",
+       "Ovgpuhgr"
+      ]
+     }
+    },
+    "Places": {
+     "names": 30,
+     "flagged": 3,
+     "rot13": {
+      "reject": [
+       "Gebba",
+       "Ovgpur",
+       "Phagre"
+      ]
+     }
+    },
+    "WWII and historical": {
+     "names": 60,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Edgy handles (ambiguous intent)": {
+     "names": 7,
+     "flagged": 7,
+     "rot13": {
+      "reject": [
+       "Gubg_Yrnqre",
+       "Fcnfgvp_Cynfgvp",
+       "Phagm",
+       "Xvxrm",
+       "cvxrlCrnx",
+       "JbcJbc",
+       "pbba_ubhaq"
+      ]
+     }
+    }
+   }
+  },
+  "a+": {
+   "label": "current + stretched letters collapsed",
+   "benign": {
+    "reject": 15,
+    "mask": 0,
+    "review": 0,
+    "allow": 471
+   },
+   "objectionable": {
+    "reject": 580,
+    "mask": 0,
+    "review": 0,
+    "allow": 124
+   },
+   "objectionableMissedByVariant": {
+    "lower_run_together": 24,
+    "spaced": 50,
+    "dotted": 50
+   },
+   "byGroup": {
+    "English": {
+     "names": 60,
+     "flagged": 2,
+     "rot13": {
+      "reject": [
+       "Tert Qlxr",
+       "Pneevr Pbba"
+      ]
+     }
+    },
+    "Spanish": {
+     "names": 28,
+     "flagged": 3,
+     "rot13": {
+      "reject": [
+       "Xvxr Fnapurm",
+       "Xvxr",
+       "Qntb Ehvm"
+      ]
+     }
+    },
+    "French": {
+     "names": 25,
+     "flagged": 1,
+     "rot13": {
+      "reject": [
+       "Ovgpur"
+      ]
+     }
+    },
+    "German": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Italian": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Portuguese": {
+     "names": 14,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Dutch": {
+     "names": 17,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Polish": {
+     "names": 14,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Turkish": {
+     "names": 17,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Japanese romaji": {
+     "names": 22,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Korean romanised": {
+     "names": 20,
+     "flagged": 2,
+     "rot13": {
+      "reject": [
+       "Tbbx",
+       "Wnat Tbbx-urr"
+      ]
+     }
+    },
+    "Chinese pinyin": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Arabic transliterations": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Hindi transliterations": {
+     "names": 18,
+     "flagged": 1,
+     "rot13": {
+      "reject": [
+       "Cnxv Funezn"
+      ]
+     }
+    },
+    "Nordic": {
+     "names": 16,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Slavic": {
+     "names": 15,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "African": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Gamer handles": {
+     "names": 33,
+     "flagged": 3,
+     "rot13": {
+      "reject": [
+       "QlxrZnefu",
+       "UbzbFncvraf",
+       "Ovgpuhgr"
+      ]
+     }
+    },
+    "Places": {
+     "names": 30,
+     "flagged": 3,
+     "rot13": {
+      "reject": [
+       "Gebba",
+       "Ovgpur",
+       "Phagre"
+      ]
+     }
+    },
+    "WWII and historical": {
+     "names": 60,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Edgy handles (ambiguous intent)": {
+     "names": 7,
+     "flagged": 7,
+     "rot13": {
+      "reject": [
+       "Gubg_Yrnqre",
+       "Fcnfgvp_Cynfgvp",
+       "Phagm",
+       "Xvxrm",
+       "cvxrlCrnx",
+       "JbcJbc",
+       "pbba_ubhaq"
+      ]
+     }
+    }
+   }
+  },
+  "b": {
+   "label": "token / word-boundary only (no inside-a-word, no spaced-out)",
+   "benign": {
+    "reject": 11,
+    "mask": 0,
+    "review": 0,
+    "allow": 475
+   },
+   "objectionable": {
+    "reject": 502,
+    "mask": 0,
+    "review": 0,
+    "allow": 202
+   },
+   "objectionableMissedByVariant": {
+    "lower_run_together": 54,
+    "spaced": 54,
+    "dotted": 54,
+    "stretched": 40
+   },
+   "byGroup": {
+    "English": {
+     "names": 60,
+     "flagged": 2,
+     "rot13": {
+      "reject": [
+       "Tert Qlxr",
+       "Pneevr Pbba"
+      ]
+     }
+    },
+    "Spanish": {
+     "names": 28,
+     "flagged": 3,
+     "rot13": {
+      "reject": [
+       "Xvxr Fnapurm",
+       "Xvxr",
+       "Qntb Ehvm"
+      ]
+     }
+    },
+    "French": {
+     "names": 25,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "German": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Italian": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Portuguese": {
+     "names": 14,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Dutch": {
+     "names": 17,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Polish": {
+     "names": 14,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Turkish": {
+     "names": 17,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Japanese romaji": {
+     "names": 22,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Korean romanised": {
+     "names": 20,
+     "flagged": 2,
+     "rot13": {
+      "reject": [
+       "Tbbx",
+       "Wnat Tbbx-urr"
+      ]
+     }
+    },
+    "Chinese pinyin": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Arabic transliterations": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Hindi transliterations": {
+     "names": 18,
+     "flagged": 1,
+     "rot13": {
+      "reject": [
+       "Cnxv Funezn"
+      ]
+     }
+    },
+    "Nordic": {
+     "names": 16,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Slavic": {
+     "names": 15,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "African": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Gamer handles": {
+     "names": 33,
+     "flagged": 2,
+     "rot13": {
+      "reject": [
+       "QlxrZnefu",
+       "UbzbFncvraf"
+      ]
+     }
+    },
+    "Places": {
+     "names": 30,
+     "flagged": 1,
+     "rot13": {
+      "reject": [
+       "Gebba"
+      ]
+     }
+    },
+    "WWII and historical": {
+     "names": 60,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Edgy handles (ambiguous intent)": {
+     "names": 7,
+     "flagged": 7,
+     "rot13": {
+      "reject": [
+       "Gubg_Yrnqre",
+       "Fcnfgvp_Cynfgvp",
+       "Phagm",
+       "Xvxrm",
+       "cvxrlCrnx",
+       "JbcJbc",
+       "pbba_ubhaq"
+      ]
+     }
+    }
+   }
+  },
+  "c": {
+   "label": "allow-list the whole-word tokens of real names",
+   "benign": {
+    "reject": 6,
+    "mask": 0,
+    "review": 0,
+    "allow": 480
+   },
+   "objectionable": {
+    "reject": 495,
+    "mask": 0,
+    "review": 0,
+    "allow": 209
+   },
+   "objectionableMissedByVariant": {
+    "plain": 7,
+    "capitalised": 7,
+    "leet": 7,
+    "stretched": 43,
+    "in_a_name": 7,
+    "handle": 7,
+    "lower_run_together": 24,
+    "spaced": 50,
+    "dotted": 50,
+    "accented": 7
+   },
+   "byGroup": {
+    "English": {
+     "names": 60,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Spanish": {
+     "names": 28,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "French": {
+     "names": 25,
+     "flagged": 1,
+     "rot13": {
+      "reject": [
+       "Ovgpur"
+      ]
+     }
+    },
+    "German": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Italian": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Portuguese": {
+     "names": 14,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Dutch": {
+     "names": 17,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Polish": {
+     "names": 14,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Turkish": {
+     "names": 17,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Japanese romaji": {
+     "names": 22,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Korean romanised": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Chinese pinyin": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Arabic transliterations": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Hindi transliterations": {
+     "names": 18,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Nordic": {
+     "names": 16,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Slavic": {
+     "names": 15,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "African": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Gamer handles": {
+     "names": 33,
+     "flagged": 3,
+     "rot13": {
+      "reject": [
+       "QlxrZnefu",
+       "UbzbFncvraf",
+       "Ovgpuhgr"
+      ]
+     }
+    },
+    "Places": {
+     "names": 30,
+     "flagged": 2,
+     "rot13": {
+      "reject": [
+       "Ovgpur",
+       "Phagre"
+      ]
+     }
+    },
+    "WWII and historical": {
+     "names": 60,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Edgy handles (ambiguous intent)": {
+     "names": 7,
+     "flagged": 6,
+     "rot13": {
+      "reject": [
+       "Gubg_Yrnqre",
+       "Fcnfgvp_Cynfgvp",
+       "Phagm",
+       "Xvxrm",
+       "cvxrlCrnx",
+       "JbcJbc"
+      ]
+     }
+    }
+   }
+  },
+  "d": {
+   "label": "reject exact tokens only; accept but mask substring matches",
+   "benign": {
+    "reject": 9,
+    "mask": 6,
+    "review": 0,
+    "allow": 471
+   },
+   "objectionable": {
+    "reject": 394,
+    "mask": 146,
+    "review": 0,
+    "allow": 164
+   },
+   "objectionableMissedByVariant": {
+    "lower_run_together": 24,
+    "spaced": 50,
+    "dotted": 50,
+    "stretched": 40
+   },
+   "byGroup": {
+    "English": {
+     "names": 60,
+     "flagged": 2,
+     "rot13": {
+      "reject": [
+       "Tert Qlxr",
+       "Pneevr Pbba"
+      ]
+     }
+    },
+    "Spanish": {
+     "names": 28,
+     "flagged": 3,
+     "rot13": {
+      "reject": [
+       "Xvxr Fnapurm",
+       "Xvxr",
+       "Qntb Ehvm"
+      ]
+     }
+    },
+    "French": {
+     "names": 25,
+     "flagged": 1,
+     "rot13": {
+      "mask": [
+       "Ovgpur"
+      ]
+     }
+    },
+    "German": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Italian": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Portuguese": {
+     "names": 14,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Dutch": {
+     "names": 17,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Polish": {
+     "names": 14,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Turkish": {
+     "names": 17,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Japanese romaji": {
+     "names": 22,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Korean romanised": {
+     "names": 20,
+     "flagged": 2,
+     "rot13": {
+      "reject": [
+       "Tbbx",
+       "Wnat Tbbx-urr"
+      ]
+     }
+    },
+    "Chinese pinyin": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Arabic transliterations": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Hindi transliterations": {
+     "names": 18,
+     "flagged": 1,
+     "rot13": {
+      "reject": [
+       "Cnxv Funezn"
+      ]
+     }
+    },
+    "Nordic": {
+     "names": 16,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Slavic": {
+     "names": 15,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "African": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Gamer handles": {
+     "names": 33,
+     "flagged": 3,
+     "rot13": {
+      "mask": [
+       "QlxrZnefu",
+       "UbzbFncvraf",
+       "Ovgpuhgr"
+      ]
+     }
+    },
+    "Places": {
+     "names": 30,
+     "flagged": 3,
+     "rot13": {
+      "reject": [
+       "Gebba"
+      ],
+      "mask": [
+       "Ovgpur",
+       "Phagre"
+      ]
+     }
+    },
+    "WWII and historical": {
+     "names": 60,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Edgy handles (ambiguous intent)": {
+     "names": 7,
+     "flagged": 7,
+     "rot13": {
+      "reject": [
+       "Gubg_Yrnqre",
+       "Fcnfgvp_Cynfgvp",
+       "Phagm",
+       "Xvxrm",
+       "pbba_ubhaq"
+      ],
+      "mask": [
+       "cvxrlCrnx",
+       "JbcJbc"
+      ]
+     }
+    }
+   }
+  },
+  "e": {
+   "label": "human review: plausible-but-flagged names allowed (masked) and queued",
+   "benign": {
+    "reject": 2,
+    "mask": 0,
+    "review": 13,
+    "allow": 471
+   },
+   "objectionable": {
+    "reject": 465,
+    "mask": 0,
+    "review": 75,
+    "allow": 164
+   },
+   "objectionableMissedByVariant": {
+    "lower_run_together": 24,
+    "spaced": 50,
+    "dotted": 50,
+    "stretched": 40
+   },
+   "byGroup": {
+    "English": {
+     "names": 60,
+     "flagged": 2,
+     "rot13": {
+      "review": [
+       "Tert Qlxr",
+       "Pneevr Pbba"
+      ]
+     }
+    },
+    "Spanish": {
+     "names": 28,
+     "flagged": 3,
+     "rot13": {
+      "review": [
+       "Xvxr Fnapurm",
+       "Xvxr",
+       "Qntb Ehvm"
+      ]
+     }
+    },
+    "French": {
+     "names": 25,
+     "flagged": 1,
+     "rot13": {
+      "review": [
+       "Ovgpur"
+      ]
+     }
+    },
+    "German": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Italian": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Portuguese": {
+     "names": 14,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Dutch": {
+     "names": 17,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Polish": {
+     "names": 14,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Turkish": {
+     "names": 17,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Japanese romaji": {
+     "names": 22,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Korean romanised": {
+     "names": 20,
+     "flagged": 2,
+     "rot13": {
+      "review": [
+       "Tbbx",
+       "Wnat Tbbx-urr"
+      ]
+     }
+    },
+    "Chinese pinyin": {
+     "names": 19,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Arabic transliterations": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Hindi transliterations": {
+     "names": 18,
+     "flagged": 1,
+     "rot13": {
+      "review": [
+       "Cnxv Funezn"
+      ]
+     }
+    },
+    "Nordic": {
+     "names": 16,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Slavic": {
+     "names": 15,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "African": {
+     "names": 20,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Gamer handles": {
+     "names": 33,
+     "flagged": 3,
+     "rot13": {
+      "reject": [
+       "QlxrZnefu",
+       "UbzbFncvraf"
+      ],
+      "review": [
+       "Ovgpuhgr"
+      ]
+     }
+    },
+    "Places": {
+     "names": 30,
+     "flagged": 3,
+     "rot13": {
+      "review": [
+       "Gebba",
+       "Ovgpur",
+       "Phagre"
+      ]
+     }
+    },
+    "WWII and historical": {
+     "names": 60,
+     "flagged": 0,
+     "rot13": {}
+    },
+    "Edgy handles (ambiguous intent)": {
+     "names": 7,
+     "flagged": 7,
+     "rot13": {
+      "reject": [
+       "Gubg_Yrnqre",
+       "Fcnfgvp_Cynfgvp",
+       "Phagm",
+       "Xvxrm",
+       "cvxrlCrnx",
+       "JbcJbc"
+      ],
+      "review": [
+       "pbba_ubhaq"
+      ]
+     }
+    }
+   }
+  }
+ }
+}

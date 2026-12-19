@@ -13,7 +13,7 @@ import { notifyUser, onlineHere } from "./realtime";
 import { pushUser } from "./push";
 import { HttpError, loadSeats, startGame, viewFor, withGame, type GameRow, type SeatRow } from "./games";
 import { JOIN_OPEN_SQL, lobbyClock } from "./listing";
-import { allowedName, masked, shownGame, shownGameSql, shownHandle, shownHandleSql, shownName, shownNameSql } from "./names";
+import { allowedName, masked, needsNewName, shownGame, shownGameSql, shownHandle, shownHandleSql, shownName, shownNameSql } from "./names";
 
 const APP_URL = () => process.env.APP_URL ?? "http://localhost:5173";
 const need = async (req: FastifyRequest): Promise<User> => { const s = await sessionFromRequest(req); if (!s) throw new AuthError(401, "Sign in first"); return s.user; };
@@ -166,8 +166,11 @@ export function registerLobbyRoutes(app: FastifyInstance) {
       const me = await need(req);
       const b = req.body;
       if (!b.name.trim()) throw new HttpError(400, "Name the game");
-      allowedName(b.name.trim());
-      return createLobby(me, b);
+      // The iOS app names an unnamed game "<your name> war". If your stored name is one the filter now refuses, that
+      // would be refused too, though you typed nothing; it becomes "My war" instead (this also covers older builds).
+      const name = needsNewName(me.name) && b.name.trim() === `${me.name} war` ? "My war" : b.name.trim();
+      allowedName(name, "gameName");
+      return createLobby(me, { ...b, name });
     });
 
   app.post("/lobbies/join", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } }, schema: { body: { type: "object", properties: { code: { type: "string", maxLength: 32 }, gameId: { type: "string", maxLength: 36 }, group: { type: "integer", minimum: 0, maximum: 4 } } } } },

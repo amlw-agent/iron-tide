@@ -3,6 +3,7 @@
 // Web counterpart: apps/web/src/Account.tsx.
 import AuthenticationServices
 import SwiftUI
+import UIKit
 
 /// What sign-in methods the server offers (email codes need a mail provider).
 private struct AuthConfig: Decodable { let email: Bool }
@@ -123,6 +124,12 @@ struct AccountView: View {
     @State private var name = ""
     @State private var handle = ""
     @State private var message: String?
+    /// A name the server refused: the message is announced, focus goes back to the field, and a report link is offered.
+    @State private var refused: (field: String, tried: String, report: String)?
+    @FocusState private var focused: String?
+    @State private var appealOpen = false
+    @State private var appealNote: String?
+    @Environment(\.openURL) private var openURL
     @State private var confirmDelete = false
     @State private var deleteText = ""
     @State private var showBlocked = false
@@ -142,10 +149,10 @@ struct AccountView: View {
                         .accessibilityElement(children: .combine)
                     }
                     Section("Profile") {
-                        TextField("Name", text: $name).onSubmit { save(["name": name]) }
+                        TextField("Name", text: $name).focused($focused, equals: "name").onSubmit { save(["name": name]) }
                         HStack {
                             Text("@")
-                            TextField("handle", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit { save(["handle": handle]) }
+                            TextField("handle", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().focused($focused, equals: "handle").onSubmit { save(["handle": handle]) }
                         }
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {
@@ -161,7 +168,27 @@ struct AccountView: View {
                             Text("Your name or handle isn't allowed, so other players see it starred out. Please choose another.").font(.caption).foregroundStyle(.red)
                         }
                         Button("Save name and handle") { save(["name": name, "handle": handle]) }
-                        if let message { Text(message).font(.caption).foregroundStyle(Theme.dim) }
+                        if let message { Text(message).font(.caption).foregroundStyle(refused == nil ? Theme.dim : .red) }
+                        if let r = refused {
+                            // An email the player sends themself. With no email app set up, opening it fails (or shows
+                            // an empty setup screen), so the address and text are also here to copy.
+                            DisclosureGroup("Think this is a mistake? Report it", isExpanded: $appealOpen) {
+                                Text("This is an email you send from your own email account to \(r.report), so the moderator sees your email address. It includes the name you tried. A person reads it; we can't promise when you'll hear back.")
+                                    .font(.caption)
+                                Button("Open my email app") {
+                                    guard let url = Self.reportURL(r) else { return }
+                                    openURL(url) { opened in
+                                        if !opened { note("No email app opened. Copy the address and the text below into any email.") }
+                                    }
+                                }
+                                Text(r.report).font(.caption.monospaced()).textSelection(.enabled)
+                                Button("Copy address") { UIPasteboard.general.string = r.report; note("Address copied.") }
+                                Text(Self.appealText(r.tried)).font(.caption).textSelection(.enabled)
+                                Button("Copy text") { UIPasteboard.general.string = Self.appealText(r.tried); note("Text copied.") }
+                                if let appealNote { Text(appealNote).font(.caption).foregroundStyle(Theme.dim) }
+                            }
+                            .font(.caption)
+                        }
                     }
                     Section {
                         Toggle("Team chat", isOn: Binding(get: { me.push_team_chat ?? true }, set: { v in save(["pushTeamChat": v]) })).tint(Theme.brass)
@@ -231,9 +258,37 @@ struct AccountView: View {
 
     private func save(_ fields: [String: Any]) {
         message = nil
+        refused = nil
+        appealOpen = false
+        appealNote = nil
         Task {
             do { try await service.updateAccount(fields); message = "Saved." }
+            catch let e as ServerError where e.nameNotAllowed {
+                let field = e.field == "handle" ? "handle" : "name"
+                message = e.message
+                refused = (field, (fields[field] as? String) ?? "", e.report ?? "moderation@irontide1942.com")
+                focused = field
+                AccessibilityNotification.Announcement(e.message).post()
+            }
             catch { message = error.localizedDescription }
         }
+    }
+
+    /// Shown and read out (VoiceOver), for the copy buttons and a mail app that didn't open.
+    private func note(_ text: String) {
+        appealNote = text
+        AccessibilityNotification.Announcement(text).post()
+    }
+
+    /// The same text as the web (Account.tsx appealText): the refused name and room to say why it's fine.
+    static func appealText(_ tried: String) -> String { "I think this name was refused by mistake: \(tried)\n\nWhy it's fine (for example, it's my real name):\n" }
+
+    /// An email the player sends themself, like a chat report.
+    private static func reportURL(_ r: (field: String, tried: String, report: String)) -> URL? {
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = r.report
+        c.queryItems = [URLQueryItem(name: "subject", value: "Iron Tide refused my name"), URLQueryItem(name: "body", value: appealText(r.tried))]
+        return c.url
     }
 }

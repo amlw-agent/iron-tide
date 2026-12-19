@@ -4,14 +4,26 @@
 // stars out the flagged words. The owner sees their own name as stored (and /me says it needs changing).
 import crypto from "node:crypto";
 import type pg from "pg";
-import { NAME_MESSAGE, filterName } from "@game/engine";
-import { AuthError } from "./auth";
+import { NAME_MESSAGE, REPORT_EMAIL, filterName } from "@game/engine";
 import { pool } from "./db";
 import { notifyUser } from "./realtime";
 
-/** Refuse a name the filter rejects (a 400 with NAME_MESSAGE). Returns the name for chaining. */
-export function allowedName(text: string): string {
-  if (!filterName(text).clean) throw new AuthError(400, NAME_MESSAGE);
+export type NameField = "name" | "handle" | "gameName";
+/**
+ * A name the filter refused. The 400 is {error: NAME_MESSAGE, code: "name_not_allowed", field, report}: older apps show
+ * `error` as before; newer ones move focus to `field` and offer to email `report` if the player thinks it's a mistake.
+ */
+// A plain Error, not an AuthError: auth.ts imports this module, so extending its class here would be a load-order cycle.
+export class NameNotAllowed extends Error {
+  readonly status = 400;
+  readonly code = "name_not_allowed";
+  constructor(readonly field: NameField) { super(NAME_MESSAGE); }
+  body() { return { error: this.message, code: this.code, field: this.field, report: REPORT_EMAIL }; }
+}
+
+/** Refuse a name the filter rejects (see NameNotAllowed). Returns the name for chaining. */
+export function allowedName(text: string, field: NameField): string {
+  if (!filterName(text).clean) throw new NameNotAllowed(field);
   return text;
 }
 

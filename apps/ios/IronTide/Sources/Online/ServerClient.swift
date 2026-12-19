@@ -32,11 +32,15 @@ struct ServerError: LocalizedError, Sendable {
     var retryAfter: TimeInterval? = nil
     /// The server refused sign-in because the account is suspended (`suspended: true`).
     var suspended = false
-    /// The server's error code, when it sends one (`not_found`, `not_suspended`, `in_progress`, `replayed`).
+    /// The server's error code, when it sends one (`not_found`, `not_suspended`, `in_progress`, `replayed`, `name_not_allowed`).
     var code: String? = nil
+    /// For a refused name: the field ("name", "handle", "gameName") and where to report a mistake.
+    var field: String? = nil
+    var report: String? = nil
     var errorDescription: String? { message }
     /// Every 429 reads the same, whatever the server's wording (web: TOO_MANY in api.ts).
     static let tooMany = "Too many requests. Try again in a moment."
+    var nameNotAllowed: Bool { code == "name_not_allowed" }
 }
 
 /// The sign-in tokens, in the Keychain, readable only on this device after its first unlock.
@@ -142,7 +146,8 @@ final class ServerClient {
         guard (200..<300).contains(status) else {
             let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             throw ServerError(status: status, message: (obj?["error"] as? String) ?? "The server couldn't do that (\(status)).",
-                              suspended: (obj?["suspended"] as? Bool) == true, code: obj?["code"] as? String)
+                              suspended: (obj?["suspended"] as? Bool) == true, code: obj?["code"] as? String,
+                              field: obj?["field"] as? String, report: obj?["report"] as? String)
         }
         return data
     }

@@ -194,11 +194,11 @@ export function registerAccountRoutes(app: FastifyInstance) {
       if (b.handle !== undefined) {
         handle = normalizeHandle(b.handle);
         if (!handle) throw new AuthError(400, "A handle is 3 to 20 letters, numbers or underscores");
-        allowedName(handle);
+        allowedName(handle, "handle");
       }
       if (b.avatar !== undefined && !(AVATARS as readonly string[]).includes(b.avatar)) throw new AuthError(400, "Pick one of the avatars");
       if (b.name !== undefined && !b.name.trim()) throw new AuthError(400, "Enter a display name");
-      if (b.name !== undefined) allowedName(b.name.trim());
+      if (b.name !== undefined) allowedName(b.name.trim(), "name");
       try {
         const { rows } = await pool.query(
           `update users u set notify = coalesce($2, notify), name = coalesce($3, name), handle = coalesce($4, handle), avatar = coalesce($5, avatar), share_analytics = coalesce($6, share_analytics),

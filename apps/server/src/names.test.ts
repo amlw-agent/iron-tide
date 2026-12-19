@@ -15,7 +15,7 @@ const { buildApp } = await import("./index");
 const { migrate, pool } = await import("./db");
 const { setKeySet } = await import("./auth");
 const { setPushSender, pushesSettled } = await import("./push");
-const { NAME_MESSAGE } = await import("@game/engine");
+const { NAME_MESSAGE, REPORT_EMAIL } = await import("@game/engine");
 const { caller, lastCode, signIn } = await import("./test-helpers");
 
 // Offensive examples are ROT13 here, as in the engine's tests, so none sits in plain text.
@@ -64,8 +64,12 @@ describe("new names are checked", () => {
     const a = await signIn(app, "edit@names.dev", "Edith");
     for (const body of [{ name: `Big ${BAD}` }, { name: r("avttre").split("").join(" ") }, { handle: `the_${BAD}_1` }, { handle: `${BAD2}99` }, { name: "Ok", handle: `x${BAD}` }]) {
       const res = await call("PATCH", "/me", a.accessToken, body);
-      expect(res, JSON.stringify(body)).toMatchObject({ status: 400, body: { error: NAME_MESSAGE } });
+      expect(res, JSON.stringify(body)).toMatchObject({ status: 400, body: { error: NAME_MESSAGE, code: "name_not_allowed", report: REPORT_EMAIL } });
     }
+    // The field to put focus back in, for each kind of name.
+    expect((await call("PATCH", "/me", a.accessToken, { name: `Big ${BAD}` })).body.field).toBe("name");
+    expect((await call("PATCH", "/me", a.accessToken, { handle: `the_${BAD}_1` })).body.field).toBe("handle");
+    expect(NAME_MESSAGE).toBe("That name can't be used. Try a different spelling or another name.");
     expect((await call("GET", "/me", a.accessToken)).body.user).toMatchObject({ name: "Edith", handle: a.user.handle, nameNeedsChange: false });
     // ordinary names that only look rude, and the character rules for handles still apply
     expect((await call("PATCH", "/me", a.accessToken, { name: "Cassandra Hancock", handle: "scunthorpe_fc" })).body.user).toMatchObject({ name: "Cassandra Hancock", handle: "scunthorpe_fc" });
@@ -73,11 +77,19 @@ describe("new names are checked", () => {
   });
   it("refuses a game name when a game or lobby is created", async () => {
     const a = await signIn(app, "host@names.dev", "Hosta");
-    expect(await call("POST", "/lobbies", a.accessToken, { name: `${BAD} war`, players: 2 })).toMatchObject({ status: 400, body: { error: NAME_MESSAGE } });
-    expect(await call("POST", "/games", a.accessToken, { name: `War${BAD2}`, power: "J" })).toMatchObject({ status: 400, body: { error: NAME_MESSAGE } });
+    expect(await call("POST", "/lobbies", a.accessToken, { name: `${BAD} war`, players: 2 })).toMatchObject({ status: 400, body: { error: NAME_MESSAGE, code: "name_not_allowed", field: "gameName" } });
+    expect(await call("POST", "/games", a.accessToken, { name: `War${BAD2}`, power: "J" })).toMatchObject({ status: 400, body: { error: NAME_MESSAGE, field: "gameName" } });
+    // An unnamed game from the iOS app is called "<your name> war"; with a refused stored name it becomes "My war".
+    await pool.query("update users set name = $2 where id = $1", [a.user.id, `Lord ${BAD}`]);
+    const auto = (await call("POST", "/lobbies", a.accessToken, { name: `Lord ${BAD} war`, players: 2 })).body.id;
+    expect((await pool.query("select name from games where id = $1", [auto])).rows[0].name).toBe("My war");
+    expect((await call("POST", "/lobbies", a.accessToken, { name: `Lady ${BAD} war`, players: 2 })).status).toBe(400);
+    await pool.query("update users set name = 'Hosta' where id = $1", [a.user.id]);
+    // Other 400s keep their plain shape.
+    expect((await call("POST", "/lobbies", a.accessToken, { name: " ", players: 2 })).body).toEqual({ error: "Name the game" });
     expect((await call("POST", "/lobbies", a.accessToken, { name: "Essex Grape Assassin's Creed", players: 2 })).status).toBe(200);
     expect((await call("POST", "/games", a.accessToken, { name: "Battle of Midway", power: "J" })).status).toBe(200);
-    expect((await pool.query("select count(*)::int n from games where host_id = $1", [a.user.id])).rows[0].n).toBe(2);
+    expect((await pool.query("select count(*)::int n from games where host_id = $1", [a.user.id])).rows[0].n).toBe(3);
   });
 });
 

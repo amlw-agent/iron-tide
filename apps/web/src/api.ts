@@ -14,7 +14,7 @@ export function setTokens(t: SignedIn | null) {
 export const setToken = (t: string | null) => { if (!t) setTokens(null); else localStorage.setItem(ACCESS, t); };
 
 /** retryAfterMs: the server's Retry-After on a 429, when it sent one. */
-/** `data` is the error response body (e.g. `suspended`, `code`). */
+/** `data` is the error response body (e.g. `suspended`, `code`; for a refused name {code: "name_not_allowed", field, report}). */
 export class ApiError extends Error { constructor(public status: number, m: string, public retryAfterMs?: number, public data: Record<string, any> = {}) { super(m); } }
 /** Every 429 reads the same, whatever the server's wording. */
 export const TOO_MANY = "Too many requests. Try again in a moment.";

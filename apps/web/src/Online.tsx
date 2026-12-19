@@ -93,16 +93,17 @@ function CreateGame({ friends, onClose, onCreated }: { friends: Friend[]; onClos
   const [isPublic, setPublic] = useState(false);
   const [invite, setInvite] = useState<string[]>([]);
   const [err, setErr] = useState("");
+  const nameRef = useRef<HTMLInputElement>(null);
   const labels = groupLabels(players);
   const go = async () => {
     try {
       const r = await api<{ id: string }>("POST", "/lobbies", { name, players, hostGroup: side, turnHours: hours, toggles: { research }, public: isPublic, invite });
       onCreated(r.id);
-    } catch (e: any) { setErr(e.message); }
+    } catch (e: any) { setErr(e.message); if (e instanceof ApiError && e.data?.field === "gameName") nameRef.current?.focus(); }
   };
   return <div className="card create">
     <h3>New online game</h3>
-    <input placeholder="Game name" value={name} onChange={(e) => setName(e.target.value)} />
+    <input ref={nameRef} placeholder="Game name" aria-label="Game name" value={name} onChange={(e) => setName(e.target.value)} aria-describedby={err ? "lobby-err" : undefined} />
     <label>Players <select value={players} onChange={(e) => { setPlayers(Number(e.target.value)); setSide(0); setInvite([]); }}>{[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
     <label>You play <select value={side} onChange={(e) => setSide(Number(e.target.value))}>{labels.map((l, i) => <option key={i} value={i}>{l}</option>)}</select></label>
     <label>Time per turn <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
@@ -115,7 +116,7 @@ function CreateGame({ friends, onClose, onCreated }: { friends: Friend[]; onClos
       <div className="botpick">{friends.map((f) => <label key={f.id} className="chk"><input type="checkbox" checked={invite.includes(f.id)} disabled={!invite.includes(f.id) && invite.length >= players - 1}
         onChange={(e) => setInvite(e.target.checked ? [...invite, f.id] : invite.filter((x) => x !== f.id))} /> {f.name} <small>@{f.handle}</small></label>)}</div>
     </>}
-    {err && <div className="formerr">{err}</div>}
+    <div role="alert">{err && <div className="formerr" id="lobby-err">{err}</div>}</div>
     <div className="row"><button className="primary" onClick={go} disabled={!name.trim()}>Create</button><button onClick={onClose}>Cancel</button></div>
   </div>;
 }

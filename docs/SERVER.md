@@ -120,13 +120,41 @@ Manual deploy of the working tree:
   (`POST /me/profile/wars`, no report documents); online games are added when they finish.
 - Names (`src/names.ts`): display names, handles and game names go through the engine's name filter (`filterName`,
   stricter than chat: run-together words and the longer listed terms inside a word are caught too). A new or changed
-  name that fails is refused with a 400, "That name isn't allowed — please choose another" (`PATCH /me`, `POST /games`,
-  `POST /lobbies`). A new account whose Apple, Google or email name fails starts as "Player 1234"; generated handles
+  name that fails is refused with a 400, `{error: "That name can't be used. Try a different spelling or another name.",
+  code: "name_not_allowed", field: "name" | "handle" | "gameName", report: <moderation email>}` (`PATCH /me`, `POST /games`,
+  `POST /lobbies`); older apps just show `error`, newer ones put focus back in the field and offer "Think this is a
+  mistake? Report it" (an email the player sends to `report`). A new account whose Apple, Google or email name fails starts as "Player 1234"; generated handles
   are checked too. Stored names are never rewritten: every response, push and email that shows another player's name,
   handle or game name stars out the flagged words, and its owner sees it as stored, with `nameNeedsChange: true` on
   `/me` so the apps ask them to pick another. Chat reports emailed to the moderator keep the real handles.
 - Before iOS ships this, `docs/PRIVACY.md` and the App Store privacy label must be rewritten: the server stores the
   account email, handle and the record of wars.
+
+## Moderation: name appeals
+
+A player whose real name (or an ordinary word) is refused by the name filter can choose "Think this is a mistake? Report
+it" on the Account screen (web and iOS).
+
+- **What the player sends.** It is an email from their own email account to `moderation@irontide1942.com`, with the
+  refused name filled in. Before sending, the app says the email shows their address, includes the name, is read by a
+  person, and that there is no promised reply time. With no email app set up, the link does nothing, or opens an empty
+  setup screen (web), or doesn't open (iOS). The app therefore also shows the address and the text with Copy buttons.
+- **Where it lands.** Cloudflare Email Routing forwards `moderation@` to John's inbox. Nothing reaches or is stored by
+  the game server.
+- **Granting a name.** First check that it really is a name or an ordinary word, not a disguised slur. There is no
+  per-account override: a stored name the filter flags is starred out for other players and refused by `PATCH /me`.
+  The only grant is a filter change in a release:
+  - Add the narrowest form to `packages/engine/src/data/wordfilter.json`:
+    - the full name as a phrase in `phrases` (comma-separated, ROT13, like "Royal Troon"), or
+    - an ordinary word that contains a listed term in `allow`.
+  - Add a test in `packages/engine/src/moderation.test.ts` (examples ROT13).
+  - Run `pnpm ios:assets` and regenerate `apps/server/src/name-corpus/results.json` (see its README).
+  - Merge. The server deploy applies it, because names are checked and masked on the server only, so no app update is
+    needed for it to take effect.
+- **Telling the player.** Reply to their email: yes (it will work after the next server release; then they save the
+  name again in Account) or no (suggest a different spelling). Delete the thread once handled.
+- **Not covered.** Operator display overrides (#192) hide a bad name; they don't grant one. Instant grants would need a
+  per-account approved-name override that `shown()` honours (option (e) in the name filter comparison).
 
 ## Live updates (`src/realtime.ts`)
 

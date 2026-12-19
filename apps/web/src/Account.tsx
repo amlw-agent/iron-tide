@@ -9,6 +9,8 @@ import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
 import { SoloShareSwitch, useSoloChoice } from "./SoloSharing";
 
+import { appealDisclosure, appealHref, appealText } from "./appeal";
+
 /** handleShown: the handle as other players see it (the name filter stars out a flagged one); absent from older servers. */
 export interface Me { id: string; email: string | null; name: string; handle: string; handleShown?: string; avatar: string; notify: boolean; share_analytics?: boolean; push_team_chat?: boolean; push_global_chat?: boolean;
   /** The stored name or handle is one the name filter now refuses; other players see it starred out. */
@@ -159,11 +161,20 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
   const [confirm, setConfirm] = useState("");
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState(false);
+  // A refused name: the message sits by the fields, is announced (role="alert"), and focus goes back to the field.
+  const [nameErr, setNameErr] = useState<{ message: string; field: string; tried: string; report: string } | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null), handleRef = useRef<HTMLInputElement>(null);
   const loadSessions = () => api<{ sessions: SessionRow[] }>("GET", "/me/sessions").then((r) => setSessions(r.sessions)).catch(() => {});
   useEffect(() => { void loadSessions(); }, []);
   const patch = async (b: Partial<Me>) => {
-    setErr(""); setSaved(false);
-    try { setMe((await api<{ user: Me }>("PATCH", "/me", b)).user); setSaved(true); } catch (e: any) { setErr(e.message); }
+    setErr(""); setSaved(false); setNameErr(null);
+    try { setMe((await api<{ user: Me }>("PATCH", "/me", b)).user); setSaved(true); } catch (e: any) {
+      if (e instanceof ApiError && e.data?.code === "name_not_allowed") {
+        const field = e.data?.field === "handle" ? "handle" : "name";
+        setNameErr({ message: e.message, field, tried: String(field === "handle" ? b.handle : b.name), report: e.data?.report ?? "moderation@irontide1942.com" });
+        (field === "handle" ? handleRef : nameRef).current?.focus();
+      } else setErr(e.message);
+    }
   };
   const signOut = async () => { await api("POST", "/auth/logout").catch(() => {}); setTokens(null); setMe(null); };
   const del = async () => { try { await api("DELETE", "/me"); setTokens(null); setMe(null); } catch (e: any) { setErr(e.message); } };
@@ -176,8 +187,12 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
       <div className="note">Other players see you as {[me.shown_name, me.shown_handle && `@${me.shown_handle}`].filter(Boolean).join(" ")}. Your own name and handle are kept.
         Choose a new {me.shown_name && me.shown_handle ? "display name and handle" : me.shown_name ? "display name" : "handle"} below; once {me.shown_name && me.shown_handle ? "they pass" : "it passes"} the language filter, everyone sees {me.shown_name && me.shown_handle ? "them" : "it"} instead.</div>
     </div>}
-    <label>Display name <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
-    <label>Handle (how friends find you) <input value={handle} maxLength={20} onChange={(e) => setHandle(e.target.value.toLowerCase())} /></label>
+    <label>Display name <input ref={nameRef} value={name} maxLength={40} onChange={(e) => setName(e.target.value)}
+      aria-invalid={nameErr?.field === "name" || undefined} aria-describedby={nameErr?.field === "name" ? "name-err" : undefined} /></label>
+    <label>Handle (how friends find you) <input ref={handleRef} value={handle} maxLength={20} onChange={(e) => setHandle(e.target.value.toLowerCase())}
+      aria-invalid={nameErr?.field === "handle" || undefined} aria-describedby={nameErr?.field === "handle" ? "name-err" : undefined} /></label>
+    <div role="alert">{nameErr && <div className="formerr" id="name-err">{nameErr.message}</div>}</div>
+    {nameErr && <NameAppeal key={nameErr.tried} tried={nameErr.tried} report={nameErr.report} />}
     {me.nameNeedsChange && <div className="formerr">Your name or handle isn't allowed, so other players see it starred out. Please choose another.</div>}
     <div className="row"><button className="primary" onClick={() => patch({ name, handle })} disabled={!name.trim() || (name === me.name && handle === me.handle)}>Save</button>{saved && <span className="note">Saved.</span>}</div>
     <div className="note">Avatar</div>
@@ -201,7 +216,35 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
     <div className="note">Deletes your account, your record of wars and your sign-ins. Games you're playing carry on with the CPU in your seat. This can't be undone.</div>
     <div className="row"><input placeholder={`Type ${me.handle} to confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
       <button className="danger" onClick={del} disabled={confirm !== me.handle}>Delete my account</button></div>
-    {err && <div className="formerr">{err}</div>}
+    <div role="alert">{err && <div className="formerr">{err}</div>}</div>
+  </div>;
+}
+
+// ---------- "Think this is a mistake?" for a refused name ----------
+
+/**
+ * An email the player sends themself (like a chat report). Opening it needs an email app; with none set up a mailto
+ * link does nothing or opens an empty setup screen, so the address and the text are shown with Copy buttons as well.
+ */
+function NameAppeal({ tried, report }: { tried: string; report: string }) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState("");
+  const text = appealText(tried);
+  const href = appealHref(report, tried);
+  const copy = async (what: string, value: string) => {
+    try { await navigator.clipboard.writeText(value); setStatus(`${what} copied.`); }
+    catch { setStatus(`Couldn't copy. Select the ${what.toLowerCase()} below and copy it.`); }
+  };
+  return <div className="appeal">
+    <button className="linkish" aria-expanded={open} aria-controls="name-appeal" onClick={() => setOpen(!open)}>Think this is a mistake? Report it</button>
+    {open && <div id="name-appeal">
+      <p className="note" id="name-appeal-about">{appealDisclosure(report)}</p>
+      <div className="row"><a href={href} aria-describedby="name-appeal-about">Open my email app</a></div>
+      <p className="note">If no email app opens, send this text to <b>{report}</b> from any email account.</p>
+      <div className="row"><button onClick={() => copy("Address", report)}>Copy address</button><button onClick={() => copy("Text", text)}>Copy text</button></div>
+      <label>Text to send <textarea readOnly rows={4} value={text} /></label>
+      <div role="status" className="note">{status}</div>
+    </div>}
   </div>;
 }
 
