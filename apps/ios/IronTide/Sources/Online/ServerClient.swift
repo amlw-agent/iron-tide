@@ -11,7 +11,7 @@ enum ServerConfig {
     /// `-server <url>` on the command line overrides it (simulator tests against a local server).
     static var baseURL: URL {
         if let s = UserDefaults.standard.string(forKey: "server"), let u = URL(string: s) { return u }
-        let s = Bundle.main.object(forInfoDictionaryKey: "IronTideServer") as? String ?? "https://server-production-86b77396.up.railway.app"
+        let s = Bundle.main.object(forInfoDictionaryKey: "IronTideServer") as? String ?? "https://irontide1942.com"
         return URL(string: s)!
     }
     static func url(_ path: String) -> URL { URL(string: baseURL.absoluteString + path)! }
