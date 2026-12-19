@@ -43,7 +43,9 @@ export function MoveRoute({ game, session, picked, selected, targets, uk, plan, 
     const ids = picked.map((u) => u.id).join();
     if (acts.length > lastActs.current) {
       const said = orderAnnouncement(session.history, acts, game);
-      if (said) { announce(said); if (keyboardInside(document.querySelector(".panel"))) next.current?.focus(); }
+      // the chosen row (or the attack card's Confirm) has gone: carry on from Next, unless the player is on the map
+      const at = document.activeElement;
+      if (said) { announce(said); if (!at || at === document.body || keyboardInside(document.querySelector(".panel"))) next.current?.focus(); }
     } else if (ids !== lastPick.current) announce(picked.length ? `${unitSummary(picked)} picked` : "Nothing picked");
     lastActs.current = acts.length; lastPick.current = ids;
   }, [acts.length, picked]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -89,7 +91,7 @@ export function DestinationList({ id, game, picked, targets, uk = false, onChoos
   const body = <ul id={id} className="destlist" aria-labelledby={head}>
     {list.map((d) => {
       const o = odds.get(d.id);
-      return <li key={d.id}><button type="button" className={d.attack ? "attack" : ""} onClick={() => onChoose(d.id)} aria-label={destinationLabel(d, o)}>
+      return <li key={d.id}><button type="button" data-id={d.id} data-attack={d.attack || undefined} className={d.attack ? "attack" : ""} onClick={() => onChoose(d.id)} aria-label={destinationLabel(d, o)}>
         <span className="dn">{d.attack ? <b aria-hidden>{d.raid && !d.defenders ? "✈" : "⚔"} </b> : null}{d.name}</span>
         <small aria-hidden>{[d.defenders || null, o != null ? `≈${Math.round(o * 100)}% win` : null, d.cost ? `move ${d.cost}` : null].filter(Boolean).join(" · ")}</small>
       </button></li>;

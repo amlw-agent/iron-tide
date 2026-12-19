@@ -441,7 +441,7 @@ function ModalDrawer({ box, onClose, children }: { box: React.RefObject<HTMLDivE
 }
 function NonModal({ box, children }: { box: React.RefObject<HTMLDivElement | null>; children: React.ReactNode }) {
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null, el = box.current;
+    const a = document.activeElement as HTMLElement | null, opener = a && a !== document.body ? a : null, el = box.current;
     el?.focus({ preventScroll: true });
     return () => { if (el?.contains(document.activeElement) || document.activeElement === document.body) (opener?.isConnected ? opener : menuButton())?.focus(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
