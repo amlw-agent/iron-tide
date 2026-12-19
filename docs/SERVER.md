@@ -86,7 +86,9 @@ Manual deploy of the working tree:
   account joins that account. Password sign-in remains only for accounts made before this; there is no registration.
 - Sessions: a 1-hour access token and a 60-day refresh token that rotates on every use, one row per device, both
   stored as sha256 hashes. `GET/DELETE /me/sessions` lists and signs out devices.
-- Account: display name, unique handle (3-20 of a-z, 0-9, _), preset avatar, email notifications. `DELETE /me` removes
+- Account: display name, unique handle (3-20 of a-z, 0-9, _), preset avatar, email notifications, chat push settings.
+  `PATCH /me` takes `name`, `handle`, `avatar`, `notify`, `shareAnalytics`, `pushTeamChat` and `pushGlobalChat`; `/me`
+  returns them as `notify`, `share_analytics`, `push_team_chat` (default true) and `push_global_chat` (default false). `DELETE /me` removes
   the person: lobbies they host are cancelled, the CPU takes their seats in running games (their turn passes at the
   next timer tick), finished games keep the result without the link, another player becomes host.
 - Profile: `GET /me/profile` (wars + `summarize` from `packages/warbook`). Devices upload their local record once
@@ -151,7 +153,18 @@ only link from the analytics id to the person.
 
 The iOS app registers its APNs token with `POST /me/devices {token, env}` after sign-in (`env` is `sandbox` for Xcode builds,
 `production` for TestFlight and the App Store). Tokens belong to a session, so signing out forgets the device. The server
-pushes "your turn", "the war is over", game invitations and friend requests, with a title and one line only (never chat).
+pushes "your turn", "the war is over", game invitations and friend requests, with a title and one line only.
+
+Chat pushes (`kind: "chat"`, `games.ts` `notifyChat`) carry the sender's power and the message text: title
+"Germany · Team chat · <game>" (the game name is left out if the title would pass 60 characters), body the text after
+the engine's language filter, cut to 180 characters. `thread-id` and `game` are the game id, so iOS groups them by game and
+a tap opens the game; the app drops a chat push about the game already on screen. A message is pushed only to players who
+may read it (alliance messages to that alliance, the same rule as the game view), who turned that channel on
+(`push_team_chat`, on by default; `push_global_chat`, off by default), and who have not blocked the sender. Never to the
+sender's own seats, CPU seats or empty seats. A player gets at most one chat push per game and channel every 30 seconds
+(`chat_push_log`, claimed in one statement); the rest of a burst is skipped. Pushes are sent after the move commits and
+never hold up the response. Players with the game open on a socket still get the push (presence is per server instance;
+the app hides it instead).
 Off until these Railway variables are set: `APNS_KEY_ID`, `APNS_TEAM_ID` (K2D5T4JT6T), `APNS_KEY` (the .p8 key text;
 `\n` escapes are accepted). A token Apple reports as dead (410 or 400) is deleted.
 

@@ -59,6 +59,9 @@ struct Account: Decodable, Sendable, Equatable {
     let avatar: String
     let notify: Bool
     let share_analytics: Bool?
+    /// Chat push notifications per channel (absent from older servers: team on, global off).
+    let push_team_chat: Bool?
+    let push_global_chat: Bool?
 }
 
 struct SignInResult: Decodable, Sendable { let accessToken: String; let refreshToken: String; let user: Account; let created: Bool? }

@@ -10,14 +10,20 @@ keeps and why.
 
 - **Your account.** When you sign in with Apple, Google or an emailed code we keep: your email address (with Sign in with
   Apple you can hide it, and we then get a private relay address from Apple), the name you choose, a handle such as
-  `@ann_1234`, an avatar, and whether you want turn emails. We never see your Apple or Google password.
+  `@ann_1234`, an avatar, whether you want turn emails, and which chat notifications you want. We never see your Apple or Google password.
 - **Signed-in devices.** For each device you sign in on, we keep the kind of device ("iPhone", "iPad", "Browser"), when it was
-  last used, and, if you allow notifications on iPhone or iPad, the push token Apple gives us to send "your turn" and
-  invitation notifications. We do not keep IP addresses, device identifiers or advertising ids. Our server logs record only
+  last used, and, if you allow notifications on iPhone or iPad, the push token Apple gives us to send "your turn", invitation and chat
+  notifications. We do not keep IP addresses, device identifiers or advertising ids. Our server logs record only
   the request path and result, never your IP address or browser details.
 - **Your games.** The games you play online, their moves and their chat are kept on the server so you can carry on from any
   device. Other players in a game see your name, handle and messages. Hidden information (dice seeds, other powers'
   unrevealed research) is never sent to your device until the rules reveal it.
+- **Chat notifications.** On iPhone and iPad you can be notified when someone writes in an online game. These notifications
+  contain the sender's power (for example "Germany") and the message text, and pass through Apple's push service to reach
+  your device. You choose them per channel under **Account > Notifications**: team chat (your alliance) is on by default,
+  global chat (everyone at the table) is off by default. You are never notified of messages you are not allowed to read or
+  of messages from players you have blocked. Whether the text shows on your lock screen follows your phone's notification
+  preview setting (Settings > Notifications > Show Previews).
 - **Friends and blocks.** Who you are friends with, friend requests, game invitations, and the players you have blocked.
 - **Reports.** If you report a chat message, we keep the message, who sent it, the game and your reason, and email it to our
   moderator (moderation@irontide1942.com), who reviews reports within 24 hours and can remove players who break the rules.
