@@ -149,7 +149,9 @@ final class OnlineService: NSObject {
 
     func signOut() {
         Task {
-            if let t = deviceToken { _ = try? await api.send("DELETE", "/me/devices/\(t)", body: nil) }
+            if let t = deviceToken, let body = try? JSONSerialization.data(withJSONObject: ["token": t]) {
+                _ = try? await api.send("DELETE", "/me/devices", body: body)
+            }
             _ = try? await api.post("/auth/logout")
             signedOut(note: nil)
         }

@@ -259,4 +259,10 @@ export const MIGRATIONS: Migration[] = [
         primary key (user_id, game_id, channel)
       );`,
   },
+  {
+    id: 9,
+    name: "android push devices",
+    sql: `
+      alter table devices add column if not exists platform text not null default 'ios' check (platform in ('ios', 'android'));`,
+  },
 ];

@@ -43,6 +43,7 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 | `APPLE_SERVICE_ID` | Apple Services ID for web sign-in; unset hides the Apple button |
 | `GOOGLE_WEB_CLIENT_ID` | Google OAuth web client id; unset hides the Google button |
 | `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID` | optional extra Google audiences |
+| `FCM_SERVICE_ACCOUNT_JSON` | optional Firebase service account JSON (or `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY`) for Android push via FCM HTTP v1 |
 
 Secrets are set in Railway only, never committed.
 
@@ -152,22 +153,25 @@ analytics id's link to the account (`users.analytics_id`) and the seats' link in
 
 ## Push notifications (`src/push.ts`)
 
-The iOS app registers its APNs token with `POST /me/devices {token, env}` after sign-in (`env` is `sandbox` for Xcode builds,
-`production` for TestFlight and the App Store). Tokens belong to a session, so signing out forgets the device. The server
-pushes "your turn", "the war is over", game invitations and friend requests, with a title and one line only.
+Native apps register their push token with `POST /me/devices {token, env, platform}` after sign-in (`platform` defaults to
+`ios`, where `env` is `sandbox` for Xcode builds and `production` for TestFlight/App Store; Android sends `platform: "android"`
+with its FCM registration token). Tokens belong to a session, so signing out forgets the device (`DELETE /me/devices {token}`).
+The server pushes "your turn", "the war is over", game invitations and friend requests, with a title and one line only.
 
 Chat pushes (`kind: "chat"`, `games.ts` `notifyChat`) carry the sender's power and the message text: title
 "Germany · Team chat · <game>" (the game name is left out if the title would pass 60 characters), body the text after
-the engine's language filter, cut to 180 characters. `thread-id` and `game` are the game id, so iOS groups them by game and
-a tap opens the game; the app drops a chat push about the game already on screen. A message is pushed only to players who
+the engine's language filter, cut to 180 characters. `thread-id` (iOS) / `tag` (Android) and `game` carry the game id, so
+notifications group cleanly and a tap opens the game; both apps drop a foreground chat push about the game already on screen. A message is pushed only to players who
 may read it (alliance messages to that alliance, the same rule as the game view), who turned that channel on
 (`push_team_chat`, on by default; `push_global_chat`, off by default), and who have not blocked the sender. Never to the
 sender's own seats, CPU seats or empty seats. A player gets at most one chat push per game and channel every 30 seconds
 (`chat_push_log`, claimed in one statement); the rest of a burst is skipped. Pushes are sent after the move commits and
 never hold up the response. Players with the game open on a socket still get the push (presence is per server instance;
 the app hides it instead).
-Off until these Railway variables are set: `APNS_KEY_ID`, `APNS_TEAM_ID` (K2D5T4JT6T), `APNS_KEY` (the .p8 key text;
-`\n` escapes are accepted). A token Apple reports as dead (410 or 400) is deleted.
+APNs is off until these Railway variables are set: `APNS_KEY_ID`, `APNS_TEAM_ID` (K2D5T4JT6T), `APNS_KEY` (the .p8 key text;
+`\n` escapes are accepted). FCM HTTP v1 is off until `FCM_SERVICE_ACCOUNT_JSON` (or `FCM_PROJECT_ID` + `FCM_CLIENT_EMAIL` +
+`FCM_PRIVATE_KEY`) is set. Dead tokens confirmed by Apple (410/400) or Google (`UNREGISTERED` / `SENDER_ID_MISMATCH` / invalid
+registration token) are deleted automatically.
 
 ## iOS client
 

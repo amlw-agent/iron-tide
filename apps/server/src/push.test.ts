@@ -9,7 +9,7 @@ process.env.APNS_KEY_ID = "ABC123DEFG";
 process.env.APNS_TEAM_ID = "K2D5T4JT6T";
 const { buildApp } = await import("./index");
 const { migrate, pool } = await import("./db");
-const { setPushSender, pushUser, pushesSettled } = await import("./push");
+const { setPushSender, setFcmSender, pushUser, pushesSettled } = await import("./push");
 const { caller, signIn } = await import("./test-helpers");
 
 let app: Awaited<ReturnType<typeof buildApp>>;
@@ -60,6 +60,56 @@ describe("push", () => {
     await call("POST", "/me/devices", cy.accessToken, { token: "ef".repeat(32) });
     await call("POST", "/auth/logout", cy.accessToken);
     expect((await pool.query("select count(*)::int n from devices where user_id = $1", [cy.user.id])).rows[0].n).toBe(0);
+  });
+
+  it("registers an Android FCM token, pushes to it preserving case, unregisters via body, and forgets only confirmed dead tokens", async () => {
+    const fcmSent: any[] = [];
+    let fcmResult: { status: number; errorCode?: string; invalidToken?: boolean } = { status: 200 };
+    process.env.FCM_SERVICE_ACCOUNT_JSON = JSON.stringify({
+      project_id: "iron-tide-test",
+      client_email: "fcm@iron-tide-test.iam.gserviceaccount.com",
+      private_key: "unused-in-mock",
+    });
+    const prevFcm = (await import("./push")).sendOneFcm;
+    setFcmSender(async (payload) => { fcmSent.push(payload); return fcmResult; });
+    try {
+      const droid = await signIn(app, "droid@push.dev", "Droid");
+      // Realistic 152-char FCM registration token (exceeds Fastify's default 100-char URL param limit).
+      const tok = `cXyZ_0123456789AbCdEf:APA91b${"AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_".repeat(3)}End99`;
+      expect(tok.length).toBeGreaterThan(140);
+      expect((await call("POST", "/me/devices", droid.accessToken, { token: tok, platform: "android" })).body).toEqual({ ok: true, push: true });
+      expect((await call("POST", "/me/devices", droid.accessToken, { token: "bad token spaces", platform: "android" })).status).toBe(400);
+
+      await pushUser(droid.user.id, { kind: "turn", game: "game-1", title: "Your turn", body: "Japan, round 1" });
+      expect(fcmSent).toHaveLength(1);
+      expect(fcmSent[0]).toMatchObject({
+        message: {
+          token: tok,
+          notification: { title: "Your turn", body: "Japan, round 1" },
+          data: { kind: "turn", game: "game-1" },
+          android: { priority: "HIGH", notification: { channel_id: "irontide_turns", tag: "turn:game-1" } },
+        },
+      });
+
+      // A generic 400 payload error must NOT delete the device token.
+      fcmResult = { status: 400, errorCode: "INVALID_ARGUMENT", invalidToken: false };
+      await pushUser(droid.user.id, { kind: "chat", game: "game-1", title: "Chat", body: "Hi" });
+      expect(fcmSent[1]!.message.android).toMatchObject({ priority: "NORMAL", notification: { channel_id: "irontide_chat", tag: "chat:game-1" } });
+      expect((await pool.query("select count(*)::int n from devices where user_id = $1", [droid.user.id])).rows[0].n).toBe(1);
+
+      // A confirmed UNREGISTERED error deletes the dead device token.
+      fcmResult = { status: 404, errorCode: "UNREGISTERED", invalidToken: true };
+      await pushUser(droid.user.id, { kind: "chat", game: "game-1", title: "Chat", body: "Hi" });
+      expect((await pool.query("select count(*)::int n from devices where user_id = $1", [droid.user.id])).rows[0].n).toBe(0);
+
+      // Re-register and verify DELETE /me/devices with JSON body removes a >140-char FCM token cleanly.
+      expect((await call("POST", "/me/devices", droid.accessToken, { token: tok, platform: "android" })).status).toBe(200);
+      expect((await call("DELETE", "/me/devices", droid.accessToken, { token: tok })).status).toBe(200);
+      expect((await pool.query("select count(*)::int n from devices where user_id = $1", [droid.user.id])).rows[0].n).toBe(0);
+    } finally {
+      setFcmSender(prevFcm);
+      delete process.env.FCM_SERVICE_ACCOUNT_JSON;
+    }
   });
 });
 
