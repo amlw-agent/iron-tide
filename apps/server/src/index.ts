@@ -115,10 +115,10 @@ async function main() {
         // Retries with backoff: moderator emails about chat reports, Sign in with Apple revocations still owed.
         await retryReportNotifications().catch((e) => app.log.error(`report notify retry failed: ${safeError(e)}`));
         await retryAppleRevocations().catch((e) => app.log.error(`apple revoke retry failed: ${safeError(e)}`));
-        // Off unless BAN_RETENTION_PURGE=1 (not set anywhere): deletes bans that ended long ago.
+        // With BAN_RETENTION_PURGE=1 (set on Railway): deletes bans that ended more than BAN_RETENTION_DAYS (90) ago.
         await scheduledBanPurge().catch((e) => app.log.error(`ban purge failed: ${safeError(e)}`));
         await pool.query("delete from used_id_tokens where expires_at < now()").catch(() => {});
-        // Drops the originals of hidden chat messages after the retention period; off unless MODERATION_PURGE=on.
+        // With MODERATION_PURGE=on (set on Railway): drops hidden chat messages' originals after MODERATION_RETENTION_DAYS (90).
         await moderationRetentionTick().catch((e) => app.log.error(`moderation purge failed: ${safeError(e)}`));
       });
     }

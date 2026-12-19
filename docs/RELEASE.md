@@ -16,15 +16,16 @@ signed in from the Keychain (R3). P1 to P4, R1 and R3 were decided by the orches
 reversible. The candidate report (scratchpad agent-rc2/report.md) lists the commits, tests and gates.
 
 **Still John's decision (none of these is approved, and the candidate doesn't depend on any of them):**
-- [ ] B2: the 90-day retention of ended suspensions (`purge-ended-bans`; the timer only runs with BAN_RETENTION_PURGE=1,
-  which is set nowhere). Not active, not approved.
-- [ ] Purging removed messages' originals after 90 days (#186; only with MODERATION_PURGE=on, set nowhere). Not active,
-  not approved. Deleting push tokens of expired sign-ins (R1 stops sending; deleting would be a retention change).
+- [x] B2: suspensions are deleted 90 days after they end (John approved 19 Dec 2026; BAN_RETENTION_PURGE=1 on staging
+  and production).
+- [x] Removed messages' originals are deleted 90 days after the removal (John approved 19 Dec 2026; MODERATION_PURGE=on
+  on staging and production).
+- [ ] Deleting push tokens of expired sign-ins (R1 stops sending; deleting would be a retention change). Not approved.
 - [ ] Chat after account deletion: messages stay in their games (unchanged from candidate 1).
 - [ ] Community rules wording: "There is zero tolerance for objectionable content and abusive players." in
   `docs/COMMUNITY.md` is the draft's wording, kept as it is, and is **not approved policy**.
-- [ ] App Privacy label: the four PROPOSED rows below (Emails or Text Messages, Contacts, Other Diagnostic Data,
-  Customer Support), each pending John's decision.
+- [x] App Privacy label: the four rows below (Emails or Text Messages, Contacts, Other Diagnostic Data, Customer Support)
+  are declared (orchestrator decision under John's goal, 19 Dec 2026, following Apple's definitions) and in the manifest.
 - [x] Chat hiding on a block stays one-way: the blocker stops seeing the blocked player's chat; the blocked player still
   sees the blocker's (orchestrator decision, reversible; pinned by blocks-everywhere.test.ts). Policy, rules and app
   text say so.
@@ -139,7 +140,7 @@ Online play runs on the Iron Tide server (docs/SERVER.md): Debug builds use stag
 
 ## App Privacy label (checked against candidate 2's code, 2026-12-19)
 
-Data is collected: **Yes**. Used for tracking: **No** (no ad SDKs, no tracking domains, `NSPrivacyTracking` false). Every type below is linked to the user and none is used for tracking. The manifest (`apps/ios/IronTide/Resources/PrivacyInfo.xcprivacy`) declares the same seven declared types; the four PROPOSED rows are not in it.
+Data is collected: **Yes**. Used for tracking: **No** (no ad SDKs, no tracking domains, `NSPrivacyTracking` false). Every type below is linked to the user and none is used for tracking. The manifest (`apps/ios/IronTide/Resources/PrivacyInfo.xcprivacy`) declares the same eleven types.
 
 | Category > type | Collected | Linked | Tracking | Purposes | What it is (code) |
 | --- | --- | --- | --- | --- | --- |
@@ -148,40 +149,51 @@ Data is collected: **Yes**. Used for tracking: **No** (no ad SDKs, no tracking d
 | Identifiers > User ID | Yes | Yes | No | App Functionality, Analytics | account id (no longer sent to other players: each gets a per-viewer reference, `refs.ts`), handle (starred out for others when the name filter flags it; a moderator's neutral handle in `users.shown_handle`), Apple/Google `sub` (`identities`; a SHA-256 of it in `ban_identities` when suspended), a SHA-256 of each Apple/Google ID token used to delete a suspended account until it expires (`used_id_tokens`), the encrypted Sign in with Apple refresh token once revocation is configured (`apple_tokens`, `apple.ts`), and `users.analytics_id`, the gameplay id the server can map to the account (`migrations.ts` 3, `analytics.ts`) |
 | Identifiers > Device ID | Yes | Yes | No | App Functionality, Analytics | APNs push token in `devices`, linked to the account and sign-in (`push.ts`; nothing is sent once that sign-in has expired); random install id sent with signed-out local-game uploads, `analytics_games.install_id`, **linked** (a persistent per-device identifier; the manifest already declares Device ID as linked) (`analytics.ts`, `SoloSharing.swift`, `telemetry.ts`) |
 | User Content > Gameplay Content | Yes | Yes | No | App Functionality, Analytics | online games, profile record, gameplay analytics with platform and app version (`games.ts`, `profile_wars`, `analytics.ts`) |
-| User Content > Other User Content | Yes | Yes | No | App Functionality | chat (until John decides on Emails or Text Messages below), game names (listed with the host's and players' handles under Open games for public games, `lobby.ts`), chat reports and reports about names and games with their email delivery state and moderator status (`engine.ts` applyChat, `safety.ts`, `moderation.ts`), the originals of chat messages a moderator removed (`hidden_messages`, `chat-moderation.ts`) |
+| User Content > Other User Content | Yes | Yes | No | App Functionality | game names (listed with the host's and players' handles under Open games for public games, `lobby.ts`), chat reports and reports about names and games with their email delivery state and moderator status (`engine.ts` applyChat, `safety.ts`, `moderation.ts`), the originals of chat messages a moderator removed (`hidden_messages`, `chat-moderation.ts`) |
 | Usage Data > Product Interaction | Yes | Yes | No | Analytics | time into the turn of each online move and undo marks (`analytics_actions.ms_into_turn`, `undone`) |
-| User Content > Emails or Text Messages | **PROPOSED, pending John's decision** | Yes | No | App Functionality | in-game chat (team and world channels), stored in `games.state.chat`, sent through APNs as chat notifications, kept after account deletion (`games.ts`). Apple: in-app messaging between users "Declare emails or text messages". Would add `NSPrivacyCollectedDataTypeEmailsOrTextMessages`; chat would then leave Other User Content |
-| Contacts > Contacts | **PROPOSED, pending John's decision** | Yes | No | App Functionality | the in-app social graph: `friendships`, friend requests, `game_invites`, `blocks` (`lobby.ts`, `safety.ts`); not the device address book. Would add `NSPrivacyCollectedDataTypeContacts` |
-| Diagnostics > Other Diagnostic Data | **PROPOSED, pending John's decision** | Yes | No | App Functionality | Railway's edge request logs (IP address, user agent with app build and OS, path, status, timing, size; outside our code), our request log (method, redacted path, status, request id), the sign-in's device kind and platform, the app version on uploads. Would add `NSPrivacyCollectedDataTypeOtherDiagnosticData` |
-| User Content > Customer Support | **PROPOSED, pending John's decision** | Yes | No | App Functionality | support and moderation email (the app only opens `mailto:`), matched to accounts for deletion requests and name appeals (`AboutView.swift`, `moderation.ts` delete-account, `appeal.ts`). Would add `NSPrivacyCollectedDataTypeCustomerSupport` |
+| User Content > Emails or Text Messages | Yes | Yes | No | App Functionality | in-game chat (team and world channels), stored in `games.state.chat`, sent through APNs as chat notifications, kept after account deletion (`games.ts`). Apple: in-app messaging between users "Declare emails or text messages". In the manifest.; chat would then leave Other User Content |
+| Contacts > Contacts | Yes | Yes | No | App Functionality | the in-app social graph: `friendships`, friend requests, `game_invites`, `blocks` (`lobby.ts`, `safety.ts`); not the device address book. In the manifest. |
+| Diagnostics > Other Diagnostic Data | Yes | Yes | No | App Functionality | Railway's edge request logs (IP address, user agent with app build and OS, path, status, timing, size; outside our code), our request log (method, redacted path, status, request id), the sign-in's device kind and platform, the app version on uploads. In the manifest. |
+| User Content > Customer Support | Yes | Yes | No | App Functionality | support and moderation email (the app only opens `mailto:`), matched to accounts for deletion requests and name appeals (`AboutView.swift`, `moderation.ts` delete-account, `appeal.ts`). In the manifest. |
 
 Not collected: Phone Number, Physical Address, Other Contact Info, Health and Fitness, Financial Info, Location, Sensitive Info, Photos or Videos, Audio, Browsing History, Search History, Advertising Data, Other Usage Data, Crash Data, Performance Data, Purchases, Other Data. (Contacts, Emails or Text Messages, Other Diagnostic Data and Customer Support are proposed above, pending John's decision.)
 
 Candidate 2 adds no declared category or purpose: moderator name overrides (Name, User ID), removed messages' originals and the moderation audit (Other User Content; the audit holds ids, categories and the moderator's label), reports about names and games (Other User Content), one-use ID-token hashes (User ID), ban categories and notes (with the suspension, App Functionality), per-viewer references instead of other players' account ids (less data shared, not more), the community-rules notice and the web's unsent moves (kept on the device only, not collected). The 90-day purges of ended suspensions and of removed messages' originals are not active and not approved; the label doesn't depend on them.
 
-Judgement calls for John (the code doesn't settle them): the four PROPOSED rows above; the platform and app version stored with solo gameplay uploads (Gameplay Content, or Other Diagnostic Data if that row is adopted); the sign-in's device kind ("iPhone", "iPad", "Browser") (part of sign-in, or Other Diagnostic Data). Evidence per statement: candidate 2's privacy audit (`scratchpad/agent-rc2/privacy-audit.md`).
+Judgement calls for John (the code doesn't settle them): the platform and app version stored with solo gameplay uploads (Gameplay Content, or Other Diagnostic Data if that row is adopted); the sign-in's device kind ("iPhone", "iPad", "Browser") (part of sign-in, or Other Diagnostic Data). Evidence per statement: candidate 2's privacy audit (`scratchpad/agent-rc2/privacy-audit.md`).
 
-## Age rating answers (from the features)
+## Age rating answers (John chose 16+, 19 Dec 2026)
+
+Evidence: scratchpad age-rating study (Apple's definitions quoted; battles on about 75% of turns in a recorded bot war;
+the 2D battle board shows soldier, tank, aircraft and ship sprites firing, with explosions and no blood; battle scenes
+are on by default and can be skipped or turned off; 3D battles are switched off in code).
 
 | Question | Answer | Why |
 | --- | --- | --- |
-| Messaging and chat | Yes | Players chat in online games, including with strangers met through Find a game and public lobbies |
-| User-generated content | Yes | Chat, display names, handles and game names are visible to other players |
-| Unrestricted web access | No | The only web view shows the war report made on the device |
-| Advertising | No | No ads |
-| Gambling, simulated gambling, contests, loot boxes | No | Dice are a rule mechanic; nothing is wagered or won; no purchases |
-| Parental controls | No | None in the app |
-| Age assurance | No | The app does not check ages |
-| Sexual content or nudity, alcohol/tobacco/drugs, horror or fear, medical | None | No such content |
+| Cartoon or Fantasy Violence | None | Historical-looking units, not cartoon or fantasy |
+| Realistic Violence | **Infrequent** | John's call: the pieces are miniature game tokens and scenes can be turned off. The frequency evidence points to Frequent (18+); a reviewer may ask |
+| Prolonged Graphic or Sadistic Realistic Violence | None | No blood or gore; destroyed units dim, aircraft spin out, ships sink |
+| Guns or Other Weapons | Frequent | Rifles, tank and naval guns, artillery, bombs and torpedoes fire in every battle |
+| Mature or Suggestive Themes | Frequent | The whole game is set in WWII with real nations ("war or political strife") |
+| Profanity or Crude Humor | Infrequent | The app's own text is clean; strangers can chat (filtered, Report and Block) |
+| Horror/Fear, Alcohol/Tobacco/Drugs, Sexual Content or Nudity (both), Medical, Health or Wellness | None | No such content |
+| Simulated Gambling, Gambling, Loot Boxes | None / No | Dice are a rule; nothing is wagered; no purchases |
+| Contests | Frequent | Head-to-head skill matches between players with a kept win/loss record (no leaderboards) |
+| Unrestricted Web Access | No | The only web view shows the war report made on the device |
+| User-Generated Content | Yes | Chat, display names, handles and game names are visible to other players |
+| Messaging and Chat | Yes | In-game chat, including with strangers from Find a game and public lobbies |
+| Social Media, Advertising, Shared Location, Parental Controls, Age Assurance | No | None in the app |
 
-Safety features to name where asked: a word filter on chat, Report message, and Block. Reports are stored and emailed to moderation@irontide1942.com.
+Resulting rating: **16+** (Frequent mature themes; Infrequent realistic violence). Revisit if battles become more vivid
+or 3D battles are switched back on (the licensed soldier model shows soldiers thrown by explosions).
 
-John's call (depends on policy, not code): the violence level and frequency (a WWII war game played with pieces on a map and a 2D battle sequence; 3D battles are off in the beta), whether the war setting counts as mature or suggestive themes, the profanity answer for the app's own text, and whether Find a game stays open to strangers (see "Before general availability").
+Safety features to name where asked: a word filter on chat, names and game names; Report and Block on web and iOS;
+reports are stored and emailed to moderation@irontide1942.com.
 
 ## Chat safety (App Store guideline 1.2)
 Word filter (`packages/engine/src/data/wordfilter.json`, shared by web, iOS and the server; the server also applies it to display names, handles and game names, `apps/server/src/names.ts`). Report: long-press a message > Report message; it goes to the server, is stored and emailed to the moderator (MODERATOR_EMAIL, moderation@irontide1942.com). Block: Chat > Safety > Block, or long-press a message (iOS); the actions button on a message (web); Block host in Open games and the lobby (both). Blocks are kept on the server, so the blocked player's chat is hidden from the blocker on every device and neither can friend or invite the other, or join or be matched into a game the other is in: a block with anyone seated counts, not only the host (`safety.ts` NO_BLOCK_IN_GAME, `lobby.ts` seatPlayer, `games.ts` per-power join). Report about a game or its host: Open games and the lobby (#192). Blocked players: Account (web and iOS) and the chat's Safety menu (iOS).
 - [ ] (J) App Store Connect > App Information / TestFlight: feedback email support@irontide1942.com, contact name John Tyler. Beta App Review contact info also asks for a phone number (seen only by Apple reviewers, never shown to testers).
-- [ ] Review notes: use the draft above (where Report and Block are, what happens to a report, solo play needs no account, Sign in with Apple with any Apple ID, no demo account).
+- [ ] Review notes: use the draft above (where Report and Block are, what happens to a report, solo play needs no account; online play with the two review accounts in Sign-in information (docs/SERVER.md "App Review accounts"), or Sign in with Apple with any Apple ID).
 
 ## Before general availability (multiplayer)
 - [x] Push notifications set up in production (APNs key above).
