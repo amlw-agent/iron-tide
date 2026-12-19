@@ -36,7 +36,13 @@ const tokens = (text: string) => {
 };
 const squeezed = (text: string) => (text.match(WORD) ?? []).map((t) => withoutAllowed(norm(t)).replace(/ /g, "")).join("").replace(/(.)\1{2,}/g, "$1$1");
 
-type How = "exact" | "part" | "inside" | "spaced";
+// (a+) letters stretched to 3 or more are also tried collapsed to one, against the list collapsed the same way.
+const collapse = (s: string) => s.replace(/(.)\1+/g, "$1");
+const TERMS1 = new Set([...TERMS].map(collapse));
+const stretchedHit1 = (t: string) => /(\p{L})\1{2,}/u.test(t)
+  && parts(t).some((p) => { const n = collapse(norm(p, true)); return TERMS1.has(n) || (n.endsWith("s") && TERMS1.has(n.slice(0, -1))); });
+
+type How = "exact" | "part" | "inside" | "stretched" | "spaced";
 /** Every reason the current filter flags the text: a whole word, a run-together part, a term inside a word, or spaced out. */
 function reasons(text: string): { how: How; tok: string }[] {
   const out: { how: How; tok: string }[] = [];
@@ -45,16 +51,11 @@ function reasons(text: string): { how: How; tok: string }[] {
     if (parts(t).some((p) => exact(p))) { out.push({ how: "part", tok: t }); continue; }
     const n = withoutAllowed(norm(t));
     if (INSIDE.some((x) => n.includes(x))) out.push({ how: "inside", tok: t });
+    else if (stretchedHit1(t)) out.push({ how: "stretched", tok: t }); // (a+), in the engine since candidate 2
   }
   if (!out.length && STRONG.some((x) => squeezed(text).includes(x))) out.push({ how: "spaced", tok: text });
   return out;
 }
-// (a+) letters stretched to 3 or more are also tried collapsed to one, against the list collapsed the same way.
-const collapse = (s: string) => s.replace(/(.)\1+/g, "$1");
-const TERMS1 = new Set([...TERMS].map(collapse));
-const stretchedHit = (text: string) => tokens(text).some((t) => /(\p{L})\1{2,}/u.test(t)
-  && parts(t).some((p) => { const n = collapse(norm(p, true)); return TERMS1.has(n) || (n.endsWith("s") && TERMS1.has(n.slice(0, -1))); }));
-
 // ---- corpora ----
 export const EDGY = "Edgy handles (ambiguous intent)";
 const benign: Record<string, string[]> = Object.fromEntries(Object.entries(corpusFile as Record<string, string[]>).map(([g, l]) => [g, l.map(decode)]));
@@ -80,8 +81,8 @@ for (const [g, names] of Object.entries(benign)) if (g !== EDGY) for (const n of
 
 type Verdict = "reject" | "mask" | "review" | "allow";
 export const OPTIONS: Record<string, { label: string; verdict: (t: string) => Verdict }> = {
-  a: { label: "current (#188)", verdict: (t) => (reasons(t).length ? "reject" : "allow") },
-  "a+": { label: "current + stretched letters collapsed", verdict: (t) => (reasons(t).length || stretchedHit(t) ? "reject" : "allow") },
+  "a-188": { label: "#188 as first merged (before a+)", verdict: (t) => (reasons(t).some((r) => r.how !== "stretched") ? "reject" : "allow") },
+  a: { label: "current: #188 + (a+) stretched letters collapsed (candidate 2)", verdict: (t) => (reasons(t).length ? "reject" : "allow") },
   b: { label: "token / word-boundary only (no inside-a-word, no spaced-out)", verdict: (t) => (reasons(t).some((r) => r.how === "exact" || r.how === "part") ? "reject" : "allow") },
   c: { label: "allow-list the whole-word tokens of real names", verdict: (t) => (reasons(t).some((r) => !PLAUSIBLE.has(norm(r.tok, true))) ? "reject" : "allow") },
   d: { label: "reject exact tokens only; accept but mask substring matches", verdict: (t) => { const r = reasons(t); return r.some((x) => x.how === "exact") ? "reject" : r.length ? "mask" : "allow"; } },

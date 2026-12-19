@@ -6,8 +6,8 @@
  "plausibleTokens": 7,
  "disagreementsWithEngine": 0,
  "options": {
-  "a": {
-   "label": "current (#188)",
+  "a-188": {
+   "label": "#188 as first merged (before a+)",
    "benign": {
     "reject": 15,
     "mask": 0,
@@ -180,8 +180,8 @@
     }
    }
   },
-  "a+": {
-   "label": "current + stretched letters collapsed",
+  "a": {
+   "label": "current: #188 + (a+) stretched letters collapsed (candidate 2)",
    "benign": {
     "reject": 15,
     "mask": 0,
@@ -529,16 +529,16 @@
     "allow": 480
    },
    "objectionable": {
-    "reject": 495,
+    "reject": 535,
     "mask": 0,
     "review": 0,
-    "allow": 209
+    "allow": 169
    },
    "objectionableMissedByVariant": {
     "plain": 7,
     "capitalised": 7,
     "leet": 7,
-    "stretched": 43,
+    "stretched": 3,
     "in_a_name": 7,
     "handle": 7,
     "lower_run_together": 24,
@@ -688,15 +688,14 @@
    },
    "objectionable": {
     "reject": 394,
-    "mask": 146,
+    "mask": 186,
     "review": 0,
-    "allow": 164
+    "allow": 124
    },
    "objectionableMissedByVariant": {
     "lower_run_together": 24,
     "spaced": 50,
-    "dotted": 50,
-    "stretched": 40
+    "dotted": 50
    },
    "byGroup": {
     "English": {
@@ -865,16 +864,15 @@
     "allow": 471
    },
    "objectionable": {
-    "reject": 465,
+    "reject": 505,
     "mask": 0,
     "review": 75,
-    "allow": 164
+    "allow": 124
    },
    "objectionableMissedByVariant": {
     "lower_run_together": 24,
     "spaced": 50,
-    "dotted": 50,
-    "stretched": 40
+    "dotted": 50
    },
    "byGroup": {
     "English": {

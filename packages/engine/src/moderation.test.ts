@@ -60,6 +60,14 @@ describe("name filter (display names, handles, game names)", () => {
     for (const n of [w, `Big ${w}`, `Big${w[0]!.toUpperCase()}${w.slice(1)}99`, `${w}99`, `the_${w}_1234`, r("ovt") + r("fxnax") + "42",
       "x" + r("ergneq") + "x", "$" + r("yhg"), r("e3gneq"), s.split("").join(" "), s.split("").join("."), "Scunthorpe" + r("phag")]) expect(isCleanName(n), n).toBe(false);
   });
+  it("(a+) catches a listed word stretched past a double letter, in names only, and leaves doubled names alone", () => {
+    const w = r("snttbg"); // a listed word with a doubled letter; stretching its first letter leaves a "double" norm() keeps
+    const stretched = w.slice(0, 2) + w[2]!.repeat(4) + w.slice(3);
+    expect(isCleanName(stretched)).toBe(false);
+    expect(isCleanName(`Big${stretched[0]!.toUpperCase()}${stretched.slice(1)}`)).toBe(false);
+    expect(filterName(`ann ${stretched}`).masked).toBe(`ann ${"*".repeat(stretched.length)}`);
+    for (const n of ["Aaron", "Mississippi", "Llewellyn", "Hannah", "Brooooklyn", "Zzzap", "Woooo", "Grrr Ann"]) expect(isCleanName(n), n).toBe(true);
+  });
   it("masks only the flagged word, or the whole name when spaced out", () => {
     expect(filterName(`Big ${r("snttbg")} 7`).masked).toBe("Big ****** 7");
     expect(filterName(`ann_${r("fyhg")}`).masked).toBe("ann_****");

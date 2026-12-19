@@ -57,11 +57,22 @@ export function filterText(text: string): FilterResult {
 
 /** Parts of a run-together word: "BigWord99" -> "Big", "Word99", "Word". */
 const parts = (tok: string): string[] => tok.split(/(?<=\p{Ll})(?=\p{Lu})/u).flatMap((p) => [p, p.replace(/\d+$/, ""), p.replace(/^\d+/, "")]);
-/** Whole-word hit on the word or any of its parts, or an unmistakable term inside it. */
+/** Runs of a letter squeezed to one ("aaa" -> "a"). */
+const collapse = (s: string): string => s.replace(/(.)\1+/g, "$1");
+/** The list collapsed the same way, for words stretched past recognition ("waaaaaaord"). */
+const TERMS1 = new Set([...TERMS].map(collapse));
+/**
+ * (a+) A word with a letter stretched to 3 or more is also tried with every run collapsed to one letter, against the
+ * list collapsed the same way: norm() keeps a double ("aa"), which misses a listed word that has a single letter there.
+ * Only words that contain such a stretch are tried, so ordinary names (with at most doubled letters) are never affected.
+ */
+const stretchedHit = (tok: string): boolean => /(\p{L})\1{2,}/u.test(tok)
+  && parts(tok).some((p) => { const n = collapse(norm(p, true)); return TERMS1.has(n) || (n.endsWith("s") && TERMS1.has(n.slice(0, -1))); });
+/** Whole-word hit on the word or any of its parts, an unmistakable term inside it, or a stretched listed word (a+). */
 const nameHit = (tok: string): boolean => {
   if (parts(tok).some(hit)) return true;
   const n = withoutAllowed(norm(tok));
-  return INSIDE.some((t) => n.includes(t));
+  return INSIDE.some((t) => n.includes(t)) || stretchedHit(tok);
 };
 
 /**
