@@ -270,6 +270,9 @@ final class IronTideTests: XCTestCase {
         _ = try await pickManchuria(engine)
         var view = await send(engine, ["kind": "tap", "loc": "kamchatka"])
         XCTAssertNotNil(view.game?.panel.plan, "an attack on the Russian Far East opens the plan card")
+        // the move coach keeps step 1 on the picked stack, never "nothing of yours can move from here" on the target
+        XCTAssertEqual(view.game?.panel.moveHint?.steps.first, "Selected 9 units in Manchuria")
+        XCTAssertEqual(view.game?.panel.moveHint?.step, 3)
         view = await send(engine, ["kind": "planCancel"])
         XCTAssertNil(view.game?.panel.plan)
         XCTAssertEqual(view.game?.map.selected, "manchu_steppe")

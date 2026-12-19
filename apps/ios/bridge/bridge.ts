@@ -15,7 +15,7 @@ import { runScenario, stateDigest } from "../../../packages/scenarios/src/run";
 import { powerColors } from "../../../packages/design/src/tokens";
 import { freshBattleScene, markPlayed, type Replay } from "../../web/src/combat3d/replay";
 import { buildScene2D, type Scene2D } from "../../web/src/battle2d/scene2d";
-import { cancelSelection, tapRefusal, turnKey } from "../../web/src/selection";
+import { cancelSelection, coachState, tapRefusal, turnKey } from "../../web/src/selection";
 
 /** "remote" is a power another player (or the server's CPU) runs: this device only watches it. */
 type Controller = "human" | "bot" | "remote";
@@ -551,8 +551,8 @@ function panel(game: GameState) {
   if (me && (ph === "combat_move" || ph === "noncombat")) {
     // the move coach, same wording as the web panel (engine moveHint)
     const sel = ui.selected;
-    const canMoveHere = !!sel && game.units.some((u) => u.loc === sel && u.owner === p && (u.moves > 0 || (!!u.loadedOn && def(u.type).dom === "land")));
-    out.moveHint = moveHint({ phase: ph, selected: !!sel, canMoveHere, picked: ui.picked.length, planning: !!ui.plan, verb: "Tap" });
+    const { canMoveHere, source } = coachState(game, sel, pickedUnits()); // shared with the web (selection.ts)
+    out.moveHint = moveHint({ phase: ph, selected: !!sel, canMoveHere, picked: ui.picked.length, planning: !!ui.plan, verb: "Tap", source });
   }
   if (me && ph === "research") {
     const c = researchCost(game, p);

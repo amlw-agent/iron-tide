@@ -2,9 +2,9 @@
 // The helpers in selection.ts are what the web game (App.tsx onPick, the plan and boarding Cancel buttons, the turn
 // effect) calls; the second block drives the iOS bridge (the code the app runs in JavaScriptCore) through the same flow.
 import { beforeEach, describe, expect, it } from "vitest";
-import { apply, newGame, POWERS, type GameState, type Unit } from "@game/engine";
+import { apply, moveHint, newGame, POWERS, type GameState, type Unit } from "@game/engine";
 import { dispatch } from "../../ios/bridge/bridge";
-import { cancelSelection, tapRefusal, tapsOrigin, turnKey } from "./selection";
+import { cancelSelection, coachState, tapRefusal, tapsOrigin, turnKey } from "./selection";
 
 /** Japan in its first attack move (seed 1942): Manchuria holds 6 infantry, 2 artillery and a tank. */
 function japanAttackMove(): GameState {
@@ -41,6 +41,42 @@ describe("selection helpers (web App.tsx and the iOS bridge)", () => {
   });
 });
 
+describe("move coach states (web MoveHint and the iOS bridge both use coachState + moveHint)", () => {
+  const coach = (g: GameState, selected: string | null, picked: Unit[], planning = false) => {
+    const { canMoveHere, source } = coachState(g, selected, picked);
+    return moveHint({ phase: "combat_move", selected: !!selected, canMoveHere, picked: picked.length, planning, verb: "Click", source });
+  };
+  const NOTHING = /^Nothing of yours can move from here/;
+  it("a source with units selected, nothing picked: step 2", () => {
+    const h = coach(japanAttackMove(), "manchu_steppe", []);
+    expect(h.step).toBe(2);
+    expect(h.steps[0]).not.toMatch(NOTHING);
+  });
+  it("units picked: step 3, step 1 names the source", () => {
+    const g = japanAttackMove(), h = coach(g, "manchu_steppe", stack(g, "manchu_steppe"));
+    expect(h.step).toBe(3);
+    expect(h.steps[0]).toBe("Selected 9 units in Manchuria");
+  });
+  it("an attack plan open (the target is the selected place): consistent, no 'nothing can move'", () => {
+    const g = japanAttackMove(), h = coach(g, "kamchatka", stack(g, "manchu_steppe"), true);
+    expect(h.step).toBe(3);
+    expect(h.steps[0]).toBe("Selected 9 units in Manchuria");
+    expect(h.steps[2]).toBe("Check the odds, then Confirm attack or Cancel");
+  });
+  it("an empty territory selected with nothing picked: 'nothing of yours can move from here'", () => {
+    const h = coach(japanAttackMove(), "gobi_khanate", []);
+    expect(h.step).toBe(1);
+    expect(h.steps[0]).toMatch(NOTHING);
+  });
+  it("after Cancel: the selection is back on the stack, all 9 still picked, the coach agrees", () => {
+    const g = japanAttackMove(), picked = stack(g, "manchu_steppe");
+    const h = coach(g, cancelSelection(picked, "kamchatka"), picked);
+    expect(h.step).toBe(3);
+    expect(h.steps[0]).toBe("Selected 9 units in Manchuria");
+    expect(h.steps[2]).toBe("Click a highlighted destination on the map");
+  });
+});
+
 describe("selection through the iOS bridge", () => {
   const send = (e: object) => JSON.parse(dispatch(JSON.stringify(e)));
   const japanHuman = Object.fromEntries(POWERS.map((p) => [p, p === "J" ? "human" : "bot"]));
@@ -60,11 +96,14 @@ describe("selection through the iOS bridge", () => {
     expect(pickAll("manchu_steppe").game.panel.location.picked).toBe(9);
     let v = send({ kind: "tap", loc: "kamchatka" });
     expect(v.game.panel.plan).toBeTruthy();
+    expect(v.game.panel.moveHint.steps[0]).toBe("Selected 9 units in Manchuria"); // never "nothing can move" in the preview
+    expect(v.game.panel.moveHint.step).toBe(3);
     v = send({ kind: "planCancel" });
     expect(v.game.panel.plan).toBeFalsy();
     expect(v.game.map.selected).toBe("manchu_steppe");
     expect(v.game.panel.location.id).toBe("manchu_steppe");
     expect(v.game.panel.location.picked).toBe(9);
+    expect(v.game.panel.moveHint.steps[0]).toBe("Selected 9 units in Manchuria");
     v = send({ kind: "tap", loc: "manchu_steppe" });
     expect(v.toast).toBeNull();
     expect(v.game.map.selected).toBe("manchu_steppe");
