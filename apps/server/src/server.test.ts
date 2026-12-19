@@ -73,6 +73,8 @@ describe("async multiplayer", () => {
 describe("foundations", () => {
   it("reports health with the database up", async () => {
     expect(await call("GET", "/health")).toEqual({ status: 200, body: { ok: true } });
+    // the web app calls the API under /api on the same origin
+    expect(await call("GET", "/api/health")).toEqual({ status: 200, body: { ok: true } });
   });
   it("re-running migrations is a no-op", async () => {
     expect(await migrate()).toBe(0);
