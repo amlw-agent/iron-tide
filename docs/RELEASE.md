@@ -102,15 +102,22 @@ Data is collected: **Yes**. Used for tracking: **No** (no ad SDKs, no tracking d
 
 | Category > type | Collected | Linked | Tracking | Purposes | What it is (code) |
 | --- | --- | --- | --- | --- | --- |
-| Contact Info > Email Address | Yes | Yes | No | App Functionality | `users.email`, `identities.email`: sign-in, turn and invitation emails (`auth.ts`, `games.ts`, `lobby.ts`) |
+| Contact Info > Email Address | Yes | Yes | No | App Functionality | `users.email`, `identities.email`: sign-in, turn and invitation emails (`auth.ts`, `games.ts`, `lobby.ts`); a SHA-256 of the verified address in `ban_identities` while an account is suspended (`moderation.ts`) |
 | Contact Info > Name | Yes | Yes | No | App Functionality | `users.name`, shown to other players (`auth.ts`, `accounts.ts`) |
-| Identifiers > User ID | Yes | Yes | No | App Functionality, Analytics | account id, handle, Apple/Google `sub` (`identities`), and `users.analytics_id`, the gameplay id the server can map to the account (`migrations.ts` 3, `analytics.ts`) |
+| Identifiers > User ID | Yes | Yes | No | App Functionality, Analytics | account id, handle, Apple/Google `sub` (`identities`; a SHA-256 of it in `ban_identities` when suspended), the encrypted Sign in with Apple refresh token once revocation is configured (`apple_tokens`, `apple.ts`), and `users.analytics_id`, the gameplay id the server can map to the account (`migrations.ts` 3, `analytics.ts`) |
 | Identifiers > Device ID | Yes | Yes | No | App Functionality, Analytics | APNs push token in `devices`, linked to the account (`push.ts`); random install id sent with signed-out solo uploads, `analytics_games.install_id`, not linked (`analytics.ts`, `OnlineService.swift`, `telemetry.ts`) |
 | User Content > Gameplay Content | Yes | Yes | No | App Functionality, Analytics | online games, profile record, gameplay analytics with platform and app version (`games.ts`, `profile_wars`, `analytics.ts`) |
-| User Content > Other User Content | Yes | Yes | No | App Functionality | chat, game names, chat reports (`engine.ts` applyChat, `safety.ts`) |
+| User Content > Other User Content | Yes | Yes | No | App Functionality | chat, game names, chat reports with their email delivery state (`engine.ts` applyChat, `safety.ts`) |
 | Usage Data > Product Interaction | Yes | Yes | No | Analytics | time into the turn of each online move and undo marks (`analytics_actions.ms_into_turn`, `undone`) |
 
 Not collected: Phone Number, Physical Address, Other Contact Info, Health and Fitness, Financial Info, Location, Sensitive Info, Contacts, Emails or Text Messages, Photos or Videos, Audio, Customer Support (support mail arrives by email, outside the app), Browsing History, Search History, Advertising Data, Other Usage Data, Crash Data, Performance Data, Other Diagnostic Data, Purchases, Other Data.
+
+Moderation and Sign in with Apple revocation (PR #175) add no category and no purpose. Suspensions keep hashes of the
+sign-in ids and the verified email already declared above (User ID, Email Address), linked to the account while it
+exists, for App Functionality, which in Apple's definitions covers preventing fraud and implementing security measures.
+The Apple refresh token is an Apple-issued account identifier/credential, kept only to revoke the sign-in at deletion, so
+it sits under User ID for App Functionality. Report delivery state describes the report (Other User Content), and holds
+no new data about the person. `PrivacyInfo.xcprivacy` therefore needs no change.
 
 Judgement calls for John (the code doesn't settle them): the platform and app version stored with solo gameplay uploads are counted under Gameplay Content rather than Other Diagnostic Data, and the sign-in's device kind ("iPhone", "iPad", "Browser") is counted as part of sign-in rather than Other Data. Declaring either separately is the more cautious choice.
 
