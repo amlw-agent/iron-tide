@@ -17,8 +17,8 @@ that has shipped. They run on deploy (the Railway pre-deploy command) and on boo
 
 ## Hosting: Railway
 
-Project **Iron Tide**, environments `staging` (deploys from `main` automatically) and `production` (promoted by
-hand). Each has a `server` service and its own Postgres. The image is `apps/server/Dockerfile` (build context is the
+Project **Iron Tide**, environments `staging` (deploys from `main` automatically) and `production` (also deploys
+from `main`, once CI passes). Each has a `server` service and its own Postgres. The image is `apps/server/Dockerfile` (build context is the
 repo root; it runs a single esbuild bundle). Service settings live in Railway, not the repo (Railway deprecated
 `railway.json`; its replacement `.railway/railway.ts` can adopt them later):
 
@@ -137,9 +137,10 @@ Manual deploy of the working tree:
 
 What is stored: a random `analytics_id` per player (never the account id), platform, app version, seed, toggles, which
 powers were human or CPU, every move with its round, phase, power and time into the turn, undo marks, and the result.
-Never stored: IPs, device identifiers, names, emails or chat. A player who turns "Share gameplay data" off
+Signed-out solo uploads carry a random install id made by the app (`install_id`). Never stored: IPs, hardware or
+advertising identifiers, names, emails or chat. A player who turns "Share gameplay data" off
 (`PATCH /me {shareAnalytics:false}`, and the toggle in the apps) is not logged. Deleting an account removes the
-only link from the analytics id to the person.
+analytics id's link to the account (`users.analytics_id`) and the seats' link in online games; analytics rows stay.
 
 - Online games: logged in the same transaction as each move (`analytics_games` id `online:<game>`); the CPU's turns
   are one `botTurn` entry each.
