@@ -8,7 +8,7 @@ Plan: "Iron Tide online: move from Game Center to our own server" (2026-12-19).
     podman run -d --name iron-tide-pg -p 5432:5432 -e POSTGRES_USER=game -e POSTGRES_PASSWORD=game \
       -e POSTGRES_DB=game_dev docker.io/library/postgres:16 && podman exec iron-tide-pg createdb -U game game_test
     pnpm --filter @game/server dev      # http://localhost:3001 (the web dev server proxies /api to it)
-    pnpm --filter @game/server test     # uses game_test
+    pnpm --filter @game/server test     # uses game_test; TEST_DATABASE_URL points the tests at another database
 
 ## Schema changes
 
@@ -44,6 +44,8 @@ repo root; it runs a single esbuild bundle). Service settings live in Railway, n
 | `GOOGLE_WEB_CLIENT_ID` | Google OAuth web client id; unset hides the Google button |
 | `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID` | optional extra Google audiences |
 | `APPLE_SIGNIN_KEY_ID`, `APPLE_SIGNIN_KEY`, `APPLE_TEAM_ID` | optional; turn on Sign in with Apple token revocation (see below) |
+| `MODERATION_PURGE` | `on` turns on the purge of hidden chat messages' originals (see [Removing a message](#removing-a-message)); off when unset |
+| `MODERATION_RETENTION_DAYS` | optional, default 90: how long a hidden message's original is kept before that purge drops it |
 
 Secrets are set in Railway only, never committed.
 
@@ -149,6 +151,8 @@ run where someone already has access to the Railway project, so it adds no new w
 | `unban <handle\|userId>` | lift the ban; they can sign in to the same account again |
 | `list-bans [--all]` | bans in force (or all, with lifted and expired ones) |
 | `delete-account <handle\|userId> (--confirm-email <address> \| --no-email-check)` | delete an account on the player's emailed request (below); any ban stays |
+| `hide-message <gameId> <messageId> --reason <category> [--report <id>] [--operator <name>]` | remove one chat message from every player's view (below); `--report` also marks that report actioned |
+| `unhide-message <gameId> <messageId> [--reason <category>] [--report <id>] [--operator <name>]` | put a hidden message back, while its original is still kept |
 
 Output carries handles, report text, reasons and dates only: never email addresses, IPs or Apple/Google subjects.
 
@@ -198,6 +202,30 @@ Why hashes: a ban has to outlive the account it was made for, or deleting the ac
 sha256 of each identity means `ban_identities` holds no readable Apple or Google id or address. The hash is unkeyed (no
 extra secret to manage), so someone with database access who already knows an address can check whether it is banned;
 Apple and Google subjects are opaque ids that can't be guessed. Write ban reasons without personal data.
+
+### Removing a message
+
+`show-report <id>` prints the exact `hide-message` command for the reported message (game id and message number).
+`hide-message` takes the game's lock like a move, replaces the message's text with `[message removed by a moderator]`
+and adds `removed: true`, in the game state and in every undo snapshot, and bumps the game's version, so every open
+game refreshes over `/ws`. The message keeps its slot (id, sender, channel, round, time), so the thread still reads in
+order. The game doesn't move: no turn, deadline, undo depth or game log change. Blocked-sender and alliance filtering
+apply to the placeholder as to any message. A chat push for it that has not gone out yet is not sent. A removed
+message can't be reported again.
+
+- `--reason` is a category: `harassment`, `hate`, `sexual`, `violence`, `threat`, `personal-info`, `spam`, `cheating`,
+  `other` (for `unhide-message`: `appeal-upheld`, `mistake`, `other`, default `other`). No free text, so no personal
+  data lands in the audit.
+- `--operator` says who ran it. Without it the OS user is used, except a container's `root` or `node`, where the
+  command refuses: inside `railway ssh` always pass `--operator`.
+- Every hide and unhide is a row in `moderation_actions` (action, operator, time, game and message ids, category,
+  report). The command's output and the server logs carry ids only, never the message, handles or the operator.
+- The original text is kept only in `hidden_messages`, for an appeal. `unhide-message` puts it back in the game and
+  deletes that copy. (The report, if there was one, keeps its own copy in `chat_reports`, as before, and so does the
+  report email.)
+- Retention: with `MODERATION_PURGE=on`, the timer drops originals hidden more than `MODERATION_RETENTION_DAYS`
+  (default 90) days ago, leaving the row (ids, sender power, channel, dates) with no text; it logs only a count. A
+  purged message can no longer be restored. The purge is off unless that variable is set.
 
 Options considered for this, and why the operator command was chosen: letting a banned identity sign in to a restricted
 "delete my account" session would mean a second kind of session that every route must refuse, so one missed check gives

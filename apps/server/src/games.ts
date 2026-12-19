@@ -129,9 +129,12 @@ export async function notifyChat(g: GameRow, seats: SeatRow[], senderId: string,
   const title = head.length + g.name.length <= 60 ? `${head} · ${g.name}` : head;
   const text = filterText(m.text).masked;
   const body = text.length > CHAT_PUSH_CHARS ? `${text.slice(0, CHAT_PUSH_CHARS - 1).trimEnd()}…` : text;
+  // A moderator may hide the message while these pushes are still going out: checked before each one is claimed and sent.
+  const hidden = async () => !!(await pool.query("select 1 from hidden_messages where game_id = $1 and message_id = $2", [g.id, m.id])).rowCount;
   for (const [userId, p] of players) {
     if (!canRead(m, p.mine) || !(m.channel === "all" ? p.global : p.team)) continue;
     if ((await blockedBy(userId)).has(senderId)) continue;
+    if (await hidden()) return;
     // Claims the slot only if the last chat push for this game and channel is older than the gap (one statement, so
     // two messages at once can't both claim it).
     const { rowCount } = await pool.query(
@@ -389,7 +392,8 @@ export function registerRoutes(app: FastifyInstance) {
       const seat = seats.find((s) => s.power === g.state?.active);
       if (g.status !== "active" || seat?.user_id !== u.id) throw httpError(403, "It isn't your turn");
       if (!g.history.length) throw httpError(409, "Nothing to undo");
-      const prev = { ...g.history[g.history.length - 1]!, chat: g.state?.chat }; // keep chat across undo
+      // Chat is kept across undo, always from the current state: a message a moderator hid (chat-moderation.ts) can't come back.
+      const prev = { ...g.history[g.history.length - 1]!, chat: g.state?.chat };
       await analyticsUndo(db, g.id);
       const { rows } = await db.query("update games set state=$2, history=$3, version=version+1, updated_at=now() where id=$1 returning *", [g.id, JSON.stringify(prev), JSON.stringify(g.history.slice(0, -1))]);
       return await viewFor(rows[0], seats, u);

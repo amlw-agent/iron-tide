@@ -7,6 +7,7 @@ import { registerAccountRoutes } from "./accounts";
 import { registerRealtime } from "./realtime";
 import { registerSafetyRoutes, retryReportNotifications } from "./safety";
 import { retryAppleRevocations } from "./apple";
+import { moderationRetentionTick } from "./chat-moderation";
 import { safeError } from "./background";
 import { logPath } from "./logpath";
 import { registerLobbyRoutes } from "./lobby";
@@ -97,6 +98,8 @@ async function main() {
         // Retries with backoff: moderator emails about chat reports, Sign in with Apple revocations still owed.
         await retryReportNotifications().catch((e) => app.log.error(`report notify retry failed: ${safeError(e)}`));
         await retryAppleRevocations().catch((e) => app.log.error(`apple revoke retry failed: ${safeError(e)}`));
+        // Drops the originals of hidden chat messages after the retention period; off unless MODERATION_PURGE=on.
+        await moderationRetentionTick().catch((e) => app.log.error(`moderation purge failed: ${safeError(e)}`));
       });
     }
     catch (e) { app.log.error(e); }

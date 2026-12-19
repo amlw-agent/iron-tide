@@ -7,6 +7,8 @@ import { BAN_ACTIVE, banHash, normalizeHandle } from "./auth";
 import { deleteAccount, handOverSeats } from "./accounts";
 import { revokeAppleTokens } from "./apple";
 import { notifyUser } from "./realtime";
+import { HttpError } from "./games";
+import { HIDE_REASONS, ModerationError, UNHIDE_REASONS, hideMessage, operatorName, unhideMessage } from "./chat-moderation";
 
 type Out = (line: string) => void;
 
@@ -21,7 +23,16 @@ const USAGE = `Usage: node server.mjs moderation <command>
   list-bans [--all]                            bans in force (--all: lifted and expired ones too)
   delete-account <handle|userId> (--confirm-email <address> | --no-email-check)
                                                delete an account on the player's emailed request (for banned
-                                               players, who can't sign in to do it); any ban stays in force`;
+                                               players, who can't sign in to do it); any ban stays in force
+  hide-message <gameId> <messageId> --reason <category> [--report <id>] [--operator <name>]
+                                               remove one chat message from every player's view (it shows as
+                                               "[message removed by a moderator]"); the original is kept for appeal
+                                               only in hidden_messages, until the retention period ends
+                                               categories: ${HIDE_REASONS.join(", ")}
+  unhide-message <gameId> <messageId> [--reason <category>] [--report <id>] [--operator <name>]
+                                               put a hidden message back (until its original is purged)
+                                               categories: ${UNHIDE_REASONS.join(", ")} (default other)
+  --operator: who is running the command, kept in moderation_actions (defaults to the OS user, except root/node)`;
 
 /** Parses `--name value` and `--flag` options after the positional arguments. */
 function parse(args: string[]) {
@@ -84,6 +95,11 @@ async function showReport(id: string | undefined, out: Out): Promise<number> {
               (select count(*) from bans b where b.user_id = $1 and ${BAN_ACTIVE})::int as active`, [r.reported_id]);
     out(`Sender's history: ${h.reports} report(s), ${h.bans} ban(s)${h.active ? ", banned now" : ""}`);
     if (!h.active) out(`To ban:    node server.mjs moderation ban ${r.sender ?? r.reported_id} --reason "..." --report ${r.id}`);
+  }
+  if (r.game_id && r.message_id !== null) {
+    const { rows: [h] } = await pool.query("select purged_at from hidden_messages where game_id = $1 and message_id = $2", [r.game_id, r.message_id]);
+    out(h ? `Message:   hidden from players${h.purged_at ? ", original purged" : ""}`
+      : `To hide:   node server.mjs moderation hide-message ${r.game_id} ${r.message_id} --reason <${HIDE_REASONS.join("|")}> --report ${r.id} --operator <you>`);
   }
   if (r.status === "open") out(`To close:  node server.mjs moderation resolve-report ${r.id} [--dismiss]`);
   return 0;
@@ -201,6 +217,31 @@ async function deleteCmd(ref: string | undefined, opt: Record<string, string | t
   return 0;
 }
 
+/** hide-message / unhide-message. Prints ids only: never the message, the sender or the operator. */
+async function messageCmd(hide: boolean, pos: string[], opt: Record<string, string | true>, out: Out): Promise<number> {
+  const [gameId, msg] = pos;
+  if (!gameId || !msg || !/^\d+$/.test(msg)) { out(`Give the game id and message number, e.g. ${hide ? "hide" : "unhide"}-message <gameId> 12 (show-report prints both).`); return 2; }
+  const reasons: readonly string[] = hide ? HIDE_REASONS : UNHIDE_REASONS;
+  const reason = typeof opt.reason === "string" ? opt.reason.trim().toLowerCase() : hide ? "" : "other";
+  if (!reasons.includes(reason)) { out(`--reason must be one of: ${reasons.join(", ")}.`); return 2; }
+  const reportId = typeof opt.report === "string" && /^\d+$/.test(opt.report) ? Number(opt.report) : undefined;
+  if (opt.report !== undefined && reportId === undefined) { out("--report must be a report number."); return 2; }
+  const operator = operatorName(opt.operator);
+  if (!operator) { out("Say who is running this: --operator <your name> (it is kept in the moderation audit)."); return 2; }
+  try {
+    const r = await (hide ? hideMessage : unhideMessage)(gameId, Number(msg), { reason, operator, reportId });
+    out(hide
+      ? `Hid message ${msg} in game ${gameId.toLowerCase()} (moderation action #${r.actionId}, ${reason}). Every player now sees "[message removed by a moderator]"; game version ${r.version}.`
+      : `Restored message ${msg} in game ${gameId.toLowerCase()} (moderation action #${r.actionId}, ${reason}); game version ${r.version}.`);
+    if (hide && reportId !== undefined) out(`Report #${reportId} marked actioned.`);
+    return 0;
+  } catch (e) {
+    if (e instanceof ModerationError) { out(e.message); return e.code; }
+    if (e instanceof HttpError && e.status === 404) { out("No such game."); return 1; }
+    throw e;
+  }
+}
+
 /** Runs one moderation command. Returns the process exit code. */
 export async function runModeration(args: string[], out: Out = console.log): Promise<number> {
   const [cmd, ...rest] = args;
@@ -213,6 +254,8 @@ export async function runModeration(args: string[], out: Out = console.log): Pro
     case "unban": return unban(pos[0], out);
     case "list-bans": await listBans(!!opt.all, out); return 0;
     case "delete-account": return deleteCmd(pos[0], opt, out);
+    case "hide-message": return messageCmd(true, pos, opt, out);
+    case "unhide-message": return messageCmd(false, pos, opt, out);
     default: out(USAGE); return cmd && cmd !== "help" ? 2 : 0;
   }
 }
