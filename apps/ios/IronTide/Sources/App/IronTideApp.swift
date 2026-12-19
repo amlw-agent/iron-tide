@@ -66,7 +66,11 @@ struct RootView: View {
                 GameView(store: store, game: game)
                     // the first map takes a moment to build: keep "Setting up the war…" over it until it is up
                     .task { try? await Task.sleep(for: .milliseconds(120)); store.gameShown() }
-                    .accessibilityHidden(Self.battleCoversGame(battle: game.battle != nil, replay: store.replay != nil))
+                    .accessibilityHidden(Self.battleCoversGame(battle: game.battle != nil, replay: store.replay != nil)
+                                         || GameView.dialogCoversGame(game, sharing: nil))
+                // the game's research result and move-on confirmations ("Buy nothing this turn?"), beside the game so
+                // the game behind them can be hidden as above
+                GameView.dialogs(store: store, game: game).environment(\.activePower, game.header.active)
                 if let battle = game.battle, store.replay == nil {
                     // modal for VoiceOver like every dialog; escape closes it like its ✕ (the battle stays pending)
                     BattleBoard(store: store, battle: battle)

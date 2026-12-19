@@ -21,32 +21,25 @@ struct GameView: View {
     enum Sheet: String, Identifiable { case diary, report, chat, settings; var id: String { rawValue } }
     enum Drawer { case peek, half, full }
 
-    /// One of the game's own dialogs is up over it: a research result, a move-on confirmation (GameDialog; for example
-    /// purchase's "Buy nothing this turn?" with Skip purchase / Go back) or the finished-war sharing question. The game
-    /// behind it (the adaptive layout, or the folded Duo's cover with its strip and purchase screen) then leaves the
-    /// accessibility tree, as it does under the battle board (RootView.battleCoversGame), so VoiceOver reaches only the
-    /// dialog. `.isModal` on the dialog alone left the panel and the shop's steppers listed (#183's XCUITest finding).
-    /// Also read live by the UIKit map (MapView), which SwiftUI's modifier does not reach.
+    /// One of the game's own dialogs is up over it: a research result or a move-on confirmation (GameDialog; for
+    /// example purchase's "Buy nothing this turn?" with Skip purchase / Go back), or, when `sharing` is given, the
+    /// finished-war sharing question. RootView then hides the game (the adaptive layout, or the folded Duo's cover with
+    /// its strip and purchase screen) from VoiceOver, as under the battle board, for the first two, which it draws
+    /// beside the game (`dialogs`). `.isModal` on the dialog alone left the panel and the shop's steppers listed (#183's
+    /// XCUITest finding). The sharing question stays in GameView's overlay (its condition needs GameView's sheet state),
+    /// so for it only the UIKit map (MapView, which reads this live) leaves the tree.
     static func dialogCoversGame(_ game: GameVM?, sharing: SoloSharing?) -> Bool {
         guard let game else { return false }
         if game.panel.researchResult != nil || game.panel.advanceAsk != nil { return true }
-        // the sharing question's own condition, as in `dialogs` below (it waits while a sheet is over the game; the
-        // sheet is then the screen VoiceOver is on, so hiding the game under it changes nothing)
+        // the sharing question's own condition, as in GameView's overlay
         guard let sharing, game.online == nil, game.header.winner != nil, let id = game.header.warId else { return false }
         return sharing.askingFor == id || (sharing.awaitingAnswer && sharing.waitingWar == id)
     }
 
     var body: some View {
-        // The game and its own dialogs are siblings, as RootView does for the battle board: hiding the game from
-        // VoiceOver only works this way. On a view that carries the dialog in an .overlay it had no effect (the gate's
-        // XCUITest still listed the panel and the shop behind the purchase confirmation).
-        ZStack {
-            Group {
-                // The foldable's small outer screen has a layout of its own.
-                if folded { CoverView(store: store, game: game, home: home, orderOwner: orderOwner, sheet: $sheet) } else { adaptive }
-            }
-            .accessibilityHidden(Self.dialogCoversGame(game, sharing: store.online.sharing))
-            dialogs
+        Group {
+            // The foldable's small outer screen has a layout of its own.
+            if folded { CoverView(store: store, game: game, home: home, orderOwner: orderOwner, sheet: $sheet) } else { adaptive }
         }
         .environment(\.activePower, game.header.active)
         .foldedState($folded)
@@ -77,6 +70,14 @@ struct GameView: View {
                 }
             }
         }
+        .overlay {
+            // gameplay sharing asks once, after the finished war's report is closed (nothing is sent before the answer)
+            // (by itself only while the device choice isn't made; after that only from this war's own "Choose for this war")
+            if game.online == nil, game.header.winner != nil, sheet == nil, let id = game.header.warId,
+               store.online.sharing.askingFor == id || (store.online.sharing.awaitingAnswer && store.online.sharing.waitingWar == id) {
+                SoloShareDialog(sharing: store.online.sharing, warId: id).id("\(id)-\(store.online.sharing.askingFor ?? "")")
+            }
+        }
         .onChange(of: game.header.winner) { _, w in
             // The war is over: open the war report first so it is not missed; Done goes back to the map
             if w != nil, sheet == nil { endReportShown = true; sheet = .report }
@@ -96,16 +97,12 @@ struct GameView: View {
         }
     }
 
-    /// The game's own dialogs, over the game (formerly its .overlay; the conditions are unchanged).
-    @ViewBuilder private var dialogs: some View {
+    /// The game's own move-on and research dialogs, drawn by RootView beside the game (as the battle board is), so the
+    /// game behind them can be hidden from VoiceOver: hiding from inside GameView, with the dialog in its overlay, had
+    /// no effect in the gate's XCUITest. Conditions are the ones the game's overlay used.
+    @ViewBuilder static func dialogs(store: GameStore, game: GameVM) -> some View {
         if let r = game.panel.researchResult { ResearchDialog(r: r) { store.send(["kind": "closeResearch"]) } }
         if let a = game.panel.advanceAsk { AdvanceDialog(ask: a, confirm: { store.send(["kind": "advanceConfirm"]) }, cancel: { store.send(["kind": "advanceCancel"]) }) }
-        // gameplay sharing asks once, after the finished war's report is closed (nothing is sent before the answer)
-        // (by itself only while the device choice isn't made; after that only from this war's own "Choose for this war")
-        if game.online == nil, game.header.winner != nil, sheet == nil, let id = game.header.warId,
-           store.online.sharing.askingFor == id || (store.online.sharing.awaitingAnswer && store.online.sharing.waitingWar == id) {
-            SoloShareDialog(sharing: store.online.sharing, warId: id).id("\(id)-\(store.online.sharing.askingFor ?? "")")
-        }
     }
 
     private var adaptive: some View {
