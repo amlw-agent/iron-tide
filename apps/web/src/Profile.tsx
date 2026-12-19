@@ -2,6 +2,7 @@ import { useState } from "react";
 import { POWERS, RULES, type PowerId, type Team } from "@game/engine";
 import { summarize, type FinishedWar, type Record3 } from "@game/warbook";
 import { loadProfile } from "./profileStore";
+import { getToken } from "./api";
 import { powerColor } from "./MapView";
 
 const rec = (r: Record3) => `${r.wins}–${r.losses}${r.draws ? `–${r.draws}` : ""}`;
@@ -16,7 +17,7 @@ async function shareReport(html: string, frame: HTMLIFrameElement | null, name: 
   frame?.contentWindow?.print();
 }
 
-/** A finished war's report document, with Save as PDF and Share. Everything stays on this device. */
+/** A finished war's report document, with Save as PDF and Share. The document stays on this device unless the player shares it. */
 export function ReportViewer({ html, title, onClose }: { html: string; title: string; onClose: () => void }) {
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   return (
@@ -34,8 +35,13 @@ export function ReportViewer({ html, title, onClose }: { html: string; title: st
   );
 }
 
-/** Profile on the home screen: your record and your last five finished wars. Kept on this device only. */
-export function ProfileCard({ refresh = 0 }: { refresh?: number }) {
+/** Where the record is kept, worded for the player (iOS: ProfileCard.whereKept). Signed in, the server keeps the record too. */
+export const profileWhere = (signedIn: boolean) => signedIn
+  ? "Your record is also saved to your account on the Iron Tide server, and finished online games are added to it. War report documents stay on this device."
+  : "Your record and war reports stay on this device.";
+
+/** Profile on the home screen: your record and your last five finished wars. Kept on this device; signed in, the record is also kept with the account. */
+export function ProfileCard({ refresh = 0, signedIn = !!getToken() }: { refresh?: number; signedIn?: boolean }) {
   void refresh;
   const [open, setOpen] = useState<FinishedWar | null>(null);
   const profile = loadProfile();
@@ -44,7 +50,7 @@ export function ProfileCard({ refresh = 0 }: { refresh?: number }) {
   return (
     <section className="profile">
       <h3>Your profile</h3>
-      {s.total.played === 0 ? <p className="hint">Finish a war and your record and its war report appear here. Everything stays on this device.</p> : (
+      {s.total.played === 0 ? <p className="hint">Finish a war and your record and its war report appear here. {profileWhere(signedIn)}</p> : (
         <>
           <div className="pstats">
             <div><b>{s.total.wins}</b><span>Wins</span></div>
@@ -54,6 +60,7 @@ export function ProfileCard({ refresh = 0 }: { refresh?: number }) {
           </div>
           <div className="pchips">{POWERS.filter((p) => pr(p).played > 0).map((p) => <span key={p}><i style={{ background: powerColor(p) }} />{RULES.factions[p].name} {rec(pr(p))}</span>)}</div>
           <h4>Last {s.recent.length === 1 ? "game" : `${s.recent.length} games`}</h4>
+          <p className="hint">{profileWhere(signedIn)}</p>
           <ul className="plist">{s.recent.map((w) => (
             <li key={w.id}>
               <i style={{ background: powerColor(w.power) }} />

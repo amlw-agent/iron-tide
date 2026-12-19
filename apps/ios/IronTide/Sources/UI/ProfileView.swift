@@ -1,6 +1,7 @@
 // The profile card on the home screen (record, per-faction record, last five wars) and the war report document viewer.
 // Web counterpart: apps/web/src/Profile.tsx. The document is the same HTML on both platforms (packages/warbook); here it is
-// shown in a web view and turned into a PDF for the share sheet. Nothing leaves the device unless the player shares it.
+// shown in a web view and turned into a PDF for the share sheet. Report documents never leave the device unless the player
+// shares them; signed in, the record (without the documents) is also kept with the account.
 import SwiftUI
 import UIKit
 import WebKit
@@ -15,7 +16,7 @@ struct ProfileCard: View {
             Text("YOUR PROFILE").font(.system(size: 11, weight: .semibold, design: .serif)).kerning(2).foregroundStyle(Theme.dim)
             Card {
                 if p.total.played == 0 {
-                    Text("Finish a war and your record and its war report appear here. Everything stays on this device.").font(.caption).foregroundStyle(Theme.dim)
+                    Text("Finish a war and your record and its war report appear here. \(Self.whereKept(signedIn: store.online.signedIn))").font(.caption).foregroundStyle(Theme.dim)
                 } else {
                     HStack(spacing: 8) {
                         stat("\(p.total.wins)", "Wins"); stat("\(p.total.losses)", "Losses")
@@ -23,6 +24,7 @@ struct ProfileCard: View {
                     }
                     FlowChips(items: store.rules.powers.filter { p.record(power: $0.id).played > 0 }.map { ($0.name, p.record(power: $0.id).text, store.color($0.id)) })
                     Text("LAST \(p.recent.count == 1 ? "GAME" : "\(p.recent.count) GAMES")").font(.system(size: 10, weight: .semibold, design: .serif)).kerning(1.5).foregroundStyle(Theme.dim)
+                    Text(Self.whereKept(signedIn: store.online.signedIn)).font(.caption2).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                     ForEach(p.recent) { w in
                         HStack(spacing: 8) {
                             Circle().fill(store.color(w.power)).frame(width: 9, height: 9)
@@ -41,6 +43,12 @@ struct ProfileCard: View {
             }
         }
         .fullScreenCover(item: $open) { w in ReportDocumentView(title: "\(store.powerName(w.power)) war report", html: w.html ?? "") { open = nil } }
+    }
+
+    /// Where the record is kept (web: `profileWhere` in Profile.tsx). Signed in, the server keeps the record too (POST /me/profile/wars).
+    static func whereKept(signedIn: Bool) -> String {
+        signedIn ? "Your record is also saved to your account on the Iron Tide server, and finished online games are added to it. War report documents stay on this device."
+                 : "Your record and war reports stay on this device."
     }
 
     private func label(_ r: String) -> String { r == "win" ? "Won" : r == "loss" ? "Lost" : "Draw" }

@@ -1,6 +1,6 @@
 // Sign-in (Apple, Google, emailed code) and the account panel (handle, avatar, devices, delete) for online play.
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, setTokens, type SignedIn } from "./api";
+import { api, getToken, setTokens, type SignedIn } from "./api";
 import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
 
@@ -127,7 +127,7 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
     <div className="row avatars">{Object.entries(AVATARS).map(([k, g]) => (
       <button key={k} className={me.avatar === k ? "primary" : ""} aria-label={k} onClick={() => patch({ avatar: k })}>{g}</button>))}</div>
     <label className="chk"><input type="checkbox" checked={me.notify} onChange={(e) => patch({ notify: e.target.checked })} /> Email me when it's my turn</label>
-    <label className="chk"><input type="checkbox" checked={me.share_analytics !== false} onChange={(e) => { setSharing(e.target.checked); void patch({ shareAnalytics: e.target.checked } as Partial<Me>); }} /> Share gameplay data (your moves, never your name or device) to improve the bots and balance</label>
+    <label className="chk"><input type="checkbox" checked={me.share_analytics !== false} onChange={(e) => { setSharing(e.target.checked); void patch({ shareAnalytics: e.target.checked } as Partial<Me>); }} /> Share gameplay data to improve the bots and balance: your moves and results under a random id, not your name or email (solo games also send the platform and app version)</label>
     <h3 className="sect">Notifications</h3>
     <div className="note">A notification on your iPhone or iPad (in the Iron Tide app) when someone writes in an online game: team chat is your alliance's channel, global chat is World at war. It shows the sender's power and the message.</div>
     <label className="chk"><input type="checkbox" checked={me.push_team_chat !== false} onChange={(e) => patch({ pushTeamChat: e.target.checked } as Partial<Me>)} /> Team chat</label>
@@ -144,4 +144,20 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
       <button className="danger" onClick={del} disabled={confirm !== me.handle}>Delete my account</button></div>
     {err && <div className="formerr">{err}</div>}
   </div>;
+}
+
+/** The home screen's Account entry for a signed-in player (also when playing locally): opens the account panel, with sign out. */
+export function AccountEntry({ onSignedOut }: { onSignedOut?: () => void }) {
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [open, setOpen] = useState(false);
+  const [signedIn, setSignedIn] = useState(() => !!getToken());
+  useEffect(() => { if (signedIn) api<{ user: Me }>("GET", "/me").then((r) => setMe(r.user)).catch(() => setMe(null)); }, [signedIn]);
+  if (!signedIn || me === null) return null;
+  const update = (u: Me | null) => { if (u) { setMe(u); return; } setMe(null); setOpen(false); setSignedIn(false); onSignedOut?.(); };
+  return <>
+    <button type="button" className="acctbtn" aria-expanded={open} onClick={() => setOpen(!open)} disabled={!me}>
+      {me ? <>{AVATARS[me.avatar] ?? ""} @{me.handle} · Account</> : "Account"}
+    </button>
+    {open && me && <div className="acctpanel"><AccountPanel me={me} setMe={update} onClose={() => setOpen(false)} /></div>}
+  </>;
 }

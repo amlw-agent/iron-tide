@@ -390,3 +390,9 @@ input[type=text], input[type=email], input[type=password], input:not([type]) { b
 .prow .dots { display: inline-flex; gap: 3px; }
 .online { color: #8fcf8a; }
 .avatar { display: inline-block; width: 1.4em; text-align: center; }
+
+/* account entry on the home screens (signed-in players) */
+.acctrow:empty { display: none; } .acctrow { margin: 14px 0 0; }
+button.acctbtn { font: 500 14px var(--ui); min-height: 36px; padding: 6px 14px; border: 1px solid var(--line); color: var(--text); background: var(--ink-3); }
+.sub button.acctbtn { font-style: normal; margin-left: 8px; vertical-align: middle; }
+.acctpanel { width: 100%; }

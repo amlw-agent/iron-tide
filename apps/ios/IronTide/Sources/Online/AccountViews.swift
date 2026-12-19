@@ -145,7 +145,7 @@ struct AccountView: View {
                         Toggle("Email me when it's my turn", isOn: Binding(get: { me.notify }, set: { v in save(["notify": v]) })).tint(Theme.brass)
                         Toggle("Share gameplay data", isOn: Binding(get: { me.share_analytics ?? true }, set: { v in save(["shareAnalytics": v]) })).tint(Theme.brass)
                     } footer: {
-                        Text("Gameplay data is the moves played (yours under a random id, never your name, email or device) and is used to balance the game and improve the CPU. Chat is never included.")
+                        Text("Gameplay data is the moves played and the result, stored under a random id, not your name or email. Solo games also send the platform and app version, and when you're signed out a random install id. It is used to balance the game and improve the CPU. Chat is never included.")
                     }
                     Section {
                         Button("Sign out") { service.signOut(); dismiss() }
