@@ -10,6 +10,8 @@ export interface GameView {
   config: { turnHours: number; toggles: Record<string, boolean | number>; players?: number; groups?: PowerId[][]; public?: boolean };
   seats: { power: PowerId; kind: "open" | "human" | "bot"; userName: string | null; handle?: string | null; userId?: string | null; cpuFill?: boolean }[];
   state: GameState | null;
+  /** Public lobbies only: "expired" once its time for joining ran out (no longer in Open games or Find a game). */
+  publicListing?: "listed" | "expired";
 }
 const RANDOM = new Set(["fight", "retreat", "raid", "research"]);
 

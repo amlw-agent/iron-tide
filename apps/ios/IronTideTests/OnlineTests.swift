@@ -28,6 +28,9 @@ final class OnlineTests: XCTestCase {
         XCTAssertEqual(g.config.groups?.count, 2)
         XCTAssertEqual(g.seats.first?.userName, "Ann")
         XCTAssertEqual(g.config.turnHours, 24)
+        XCTAssertNil(g.publicListing) // older servers and private lobbies send none
+        let expired = try JSONDecoder().decode(ServerGame.self, from: Data(json.replacingOccurrences(of: "\"state\":null", with: "\"state\":null,\"publicListing\":\"expired\"").utf8))
+        XCTAssertEqual(expired.publicListing, "expired")
     }
 
     func testOpenLobbiesDecodeFromTheServer() throws {

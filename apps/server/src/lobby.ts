@@ -12,6 +12,7 @@ import { eitherBlocked } from "./safety";
 import { notifyUser, onlineHere } from "./realtime";
 import { pushUser } from "./push";
 import { HttpError, loadSeats, startGame, viewFor, withGame, type GameRow, type SeatRow } from "./games";
+import { JOIN_OPEN_SQL, lobbyClock } from "./listing";
 
 const APP_URL = () => process.env.APP_URL ?? "http://localhost:5173";
 const need = async (req: FastifyRequest): Promise<User> => { const s = await sessionFromRequest(req); if (!s) throw new AuthError(401, "Sign in first"); return s.user; };
@@ -142,10 +143,13 @@ export function registerLobbyRoutes(app: FastifyInstance) {
   app.post("/lobbies/join", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } }, schema: { body: { type: "object", properties: { code: { type: "string", maxLength: 32 }, gameId: { type: "string", maxLength: 36 }, group: { type: "integer", minimum: 0, maximum: 4 } } } } },
     async (req: FastifyRequest<{ Body: { code?: string; gameId?: string; group?: number } }>) => {
       const me = await need(req);
-      // By code: any game whose code you were given. By id (Open games): only a public game, so a private one can't be
-      // joined by guessing or reusing its id.
+      // By code: any game whose code you were given, even after its time for joining ran out (listing.ts). By id (Open
+      // games): only a public game, so a private one can't be joined by guessing or reusing its id, and only while it is
+      // still listed, so a stale list never seats a stranger in a lobby whose join window has expired.
       const { rows: [g] } = req.body.code ? await pool.query("select id from games where invite_code = $1", [req.body.code.trim()])
-        : req.body.gameId && UUID.test(req.body.gameId) ? await pool.query("select id from games where id = $1 and coalesce((config->>'public')::boolean, false)", [req.body.gameId]) : { rows: [] as any[] };
+        : req.body.gameId && UUID.test(req.body.gameId) ? await pool.query(
+          `select g.id from games g where g.id = $1 and coalesce((g.config->>'public')::boolean, false)
+              and (g.status <> 'lobby' or ${JOIN_OPEN_SQL("$2")})`, [req.body.gameId, lobbyClock.now()]) : { rows: [] as any[] };
       if (!g) throw new HttpError(404, req.body.code ? "That invite code doesn't match a game" : "That game isn't open to join");
       return seatPlayer(g.id, me, req.body.group);
     });
@@ -233,8 +237,9 @@ export function registerLobbyRoutes(app: FastifyInstance) {
   // ---------- Find a game ----------
 
   /**
-   * Public lobbies with a free seat that this player could join (not their own, not a blocked host), newest first,
-   * optionally only for one player count. Each lists its groups so the player can pick a side.
+   * Public lobbies with a free seat that this player could join (not their own, not a blocked host, still open for
+   * joining: see listing.ts), newest first, optionally only for one player count. Each lists its groups so the player
+   * can pick a side.
    */
   app.get("/lobbies/open", async (req: FastifyRequest<{ Querystring: { players?: string } }>) => {
     const me = await need(req);
@@ -248,7 +253,8 @@ export function registerLobbyRoutes(app: FastifyInstance) {
           and exists (select 1 from seats s where s.game_id = g.id and s.kind = 'open')
           and not exists (select 1 from seats s where s.game_id = g.id and s.user_id = $2)
           and not exists (select 1 from blocks b where (b.user_id = g.host_id and b.blocked_id = $2) or (b.user_id = $2 and b.blocked_id = g.host_id))
-        order by g.created_at desc limit 50`, [players, me.id]);
+          and ${JOIN_OPEN_SQL("$3")}
+        order by g.created_at desc limit 50`, [players, me.id, lobbyClock.now()]);
     if (!rows.length) return { lobbies: [] };
     const { rows: seats } = await pool.query(
       `select s.game_id, s.power, s.kind, s.user_id, s.cpu_fill, u.handle from seats s left join users u on u.id = s.user_id
@@ -268,7 +274,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
     };
   });
 
-  /** Join the oldest public lobby for this many players with a free seat, or open a new one. */
+  /** Join the oldest public lobby for this many players with a free seat that is still open for joining, or open a new one. */
   app.post("/matchmaking", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } }, schema: { body: { type: "object", required: ["players"], properties: { players: { type: "integer", minimum: 2, maximum: 5 } } } } },
     async (req: FastifyRequest<{ Body: { players: number } }>) => {
       const me = await need(req);
@@ -278,7 +284,8 @@ export function registerLobbyRoutes(app: FastifyInstance) {
             and exists (select 1 from seats s where s.game_id = g.id and s.kind = 'open')
             and not exists (select 1 from seats s where s.game_id = g.id and s.user_id = $2)
             and not exists (select 1 from blocks b where (b.user_id = g.host_id and b.blocked_id = $2) or (b.user_id = $2 and b.blocked_id = g.host_id))
-          order by g.created_at limit 5`, [req.body.players, me.id]);
+            and ${JOIN_OPEN_SQL("$3")}
+          order by g.created_at limit 5`, [req.body.players, me.id, lobbyClock.now()]);
       for (const r of rows) {
         try { return { ...(await seatPlayer(r.id, me)), created: false }; } catch (e) { if (!(e instanceof HttpError)) throw e; }
       }

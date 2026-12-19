@@ -156,6 +156,9 @@ function OnlineGame({ id, onExit }: { id: string; onExit: () => void }) {
   return <Game api={gapi} remote={remote} />;
 }
 
+/** Shown to the host of a public lobby whose time for joining ran out (the server's publicListing; iOS: ServerLobbyView). */
+export const LISTING_EXPIRED = "This lobby is no longer listed publicly (open for joining expired). Players with the invite link or an invitation can still join, and you can start now.";
+
 function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise<void>; onExit: () => void }) {
   const [err, setErr] = useState("");
   const { friends } = useFriends();
@@ -181,6 +184,7 @@ function Lobby({ view, reload, onExit }: { view: GameView; reload: () => Promise
         <div key={f.id} className="row"><span>{f.name} <small>@{f.handle}</small>{f.online && <small className="online"> · online</small>}</span>
           <button onClick={() => call("/invites", { userId: f.id })}>Invite</button></div>))}
     </div>}
+    {isHost && view.publicListing === "expired" && <p className="note" role="status">{LISTING_EXPIRED}</p>}
     {err && <div className="formerr">{err}</div>}
     <div className="row">
       {isHost && <button className="primary big" onClick={() => call("/start-now")}>{openGroups.length ? "Start now (CPU plays empty seats)" : "Start game"}</button>}

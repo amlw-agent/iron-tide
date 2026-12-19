@@ -19,6 +19,8 @@ struct ServerGame: Decodable, Sendable, Equatable {
     let mine: [String]
     let seats: [Seat]
     let config: Config
+    /// Public lobbies only: "expired" once its time for joining ran out (no longer offered in Open games or Find a game).
+    let publicListing: String?
 }
 
 struct Friend: Decodable, Sendable, Identifiable, Equatable { let id, handle, name, avatar: String; let online: Bool? }

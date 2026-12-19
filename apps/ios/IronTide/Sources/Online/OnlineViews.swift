@@ -136,6 +136,8 @@ extension OnlineLobbyView {
 
 /// The pre-game lobby: each side and who holds it, invitations, the invite code, and the host's Start now.
 struct ServerLobbyView: View {
+    /// Shown to the host of a public lobby whose time for joining ran out (web: LISTING_EXPIRED in Online.tsx).
+    static let listingExpired = "This lobby is no longer listed publicly (open for joining expired). Players with the invite code or an invitation can still join, and you can start now."
     let store: GameStore
     let game: ServerGame
     @State private var confirmStart = false
@@ -169,8 +171,11 @@ struct ServerLobbyView: View {
                         }
                     }
                 } header: { Text("\(game.name) · \(hoursText(game.config.turnHours)) per turn · \(game.config.public == true ? "Public" : "Invite only")") } footer: {
-                    Text(isHost ? "The game starts by itself when every side has a player. Start now gives empty sides to the CPU; a player who joins later takes over."
-                                : "The game starts when every side has a player, or when the host starts it.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        if isHost && game.publicListing == "expired" { Text(Self.listingExpired).foregroundStyle(Theme.brass) }
+                        Text(isHost ? "The game starts by itself when every side has a player. Start now gives empty sides to the CPU; a player who joins later takes over."
+                                    : "The game starts when every side has a player, or when the host starts it.")
+                    }
                 }
                 if let code = game.inviteCode {
                     Section("Invite") {

@@ -134,6 +134,15 @@ Manual deploy of the working tree:
   Open games and join a side with `POST /lobbies/join {gameId, group}`. Private lobbies are only joined by code or invite.
 - Find a game: `POST /matchmaking {players}` joins the oldest public lobby of that size with a free seat (never your
   own, never across a block), or opens a new public lobby with a random side for you.
+- Join window (`src/listing.ts`): a public lobby is offered to strangers (Open games, Find a game, joining by `gameId`)
+  only while `now < games.created_at + config.joinHours` hours. `joinHours` is set at creation (1 to 168, default 24;
+  neither app sends it, so every lobby so far has 24); a row without it counts as 24. At exactly `joinHours` it has
+  expired. The check is read-only, at query time: an expired lobby is never closed, cancelled, deleted or rewritten, and
+  no migration touches existing rows. Its host still sees it, can invite and Start now, and anyone with its invite code
+  or an invitation can still join. `GET /games/:id` carries `publicListing: "listed" | "expired"` for public lobbies so
+  the host's lobby screen can say it is no longer listed. A "host last seen" rule was considered and left out: the only
+  signal, `sessions.last_used_at`, is not touched while a host waits on the live socket, and sessions are deleted on
+  sign-out, so it would hide lobbies whose hosts are still there.
 - Email sign-in is only offered (`/auth/config`) and accepted when a real mail provider is set in production.
 
 ## Gameplay analytics (`src/analytics.ts`)
