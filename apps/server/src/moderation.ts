@@ -177,7 +177,7 @@ async function unban(ref: string | undefined, out: Out): Promise<number> {
 
 async function listBans(all: boolean, out: Out) {
   const { rows } = await pool.query(
-    `select b.id, b.handle, b.reason_category, b.note, b.created_at, b.expires_at, b.lifted_at, b.report_id, b.user_id is null as deleted,
+    `select b.id, b.handle, b.reason_category, coalesce(b.note, b.reason) as note, b.created_at, b.expires_at, b.lifted_at, b.report_id, b.user_id is null as deleted,
             (${BAN_ACTIVE}) as active, (select count(*)::int from ban_identities i where i.ban_id = b.id) as identities
        from bans b ${all ? "" : `where ${BAN_ACTIVE}`} order by b.id desc limit 200`);
   if (!rows.length) { out(all ? "No bans." : "No bans in force."); return; }

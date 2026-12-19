@@ -323,12 +323,13 @@ export const MIGRATIONS: Migration[] = [
     id: 10,
     name: "ban reason categories and retention",
     sql: `
-      -- A ban keeps a category, not free text; the moderator's words move to an optional note that is cleared with the
-      -- account (and by the retention purge). Bans made before this keep their text as the note, category 'other'.
+      -- A ban keeps a category, not free text; the moderator's words go in an optional note that is cleared with the
+      -- account. Additive only (candidate 2): the old "reason" column stays, now optional, so code from before this
+      -- migration still works after a rollback. Bans made before this keep their text in "reason" (read as the note,
+      -- moderation.ts coalesce(note, reason)) with category 'other'; the default stays so older code can still insert.
       alter table bans add column reason_category text not null default 'other'
         check (reason_category in ('harassment', 'hate', 'spam', 'cheating', 'other'));
-      alter table bans alter column reason_category drop default;
-      alter table bans rename column reason to note;
-      alter table bans alter column note drop not null;`,
+      alter table bans add column note text;
+      alter table bans alter column reason drop not null;`,
   },
 ];

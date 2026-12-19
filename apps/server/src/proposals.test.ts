@@ -5,7 +5,7 @@ import crypto, { generateKeyPairSync } from "node:crypto";
 import { beforeAll, afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 process.env.NODE_ENV = "test";
-process.env.DATABASE_URL = "postgres://game:game@localhost:5432/game_test";
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://game:game@localhost:5432/game_test";
 process.env.AUTH_RATE_LIMIT_PER_MIN = "1000";
 process.env.APPLE_BUNDLE_ID = "com.johntyler.irontide";
 process.env.GOOGLE_WEB_CLIENT_ID = "web-client.apps.googleusercontent.com";
@@ -66,6 +66,20 @@ describe("A3: a suspended player deletes their account from the sign-in screen",
     expect((await appleSignIn("a3-apple")).status).toBe(403);
     const lines = logs.mock.calls.map((c) => c.join(" ")).filter((l) => l.startsWith("moderation:"));
     expect(lines).toEqual(["moderation: a suspended account was deleted at the player's request (sign-in: apple)"]);
+  });
+  it("a ban made before migration 10 keeps its text as the note and loses it with the account (additive migration)", async () => {
+    const a = await appleSignIn("b3-legacy");
+    const id = a.body.user.id;
+    // what candidate 1's code writes: free text in "reason", no category or note (the column default gives 'other')
+    const { rows: [b] } = await pool.query("insert into bans (user_id, handle, reason) values ($1, $2, 'legacy words') returning id, reason_category", [id, a.body.user.handle]);
+    expect(b.reason_category).toBe("other");
+    const out: string[] = [];
+    await runModeration(["list-bans"], (l) => out.push(l));
+    expect(out.join("\n")).toContain('note: "legacy words"');
+    const r = await call("POST", "/auth/delete-suspended", undefined, { provider: "apple", idToken: await appleToken("b3-legacy", "n-l"), nonce: "n-l" });
+    expect(r.status).toBe(200);
+    expect((await pool.query("select user_id, handle, note, reason, reason_category from bans where id = $1", [b.id])).rows[0])
+      .toEqual({ user_id: null, handle: null, note: null, reason: null, reason_category: "other" });
   });
   it("needs the nonce, a valid token, a suspended account, and never creates one", async () => {
     const a = await appleSignIn("a3-checks");
