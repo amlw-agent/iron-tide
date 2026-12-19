@@ -28,6 +28,10 @@ struct MapView: UIViewRepresentable {
         v.renderer?.update(vm)
         if let home { v.setHome(home) }
         if let focus, focus.n != v.focusSeen { v.focusSeen = focus.n; v.fly(to: focus.loc) }
+        // under the battle board or a battle scene the UIKit map leaves VoiceOver too (RootView hides the SwiftUI side)
+        let underBattle = RootView.battleCoversGame(battle: store.game?.battle != nil, replay: store.replay != nil)
+        v.isAccessibilityElement = !underBattle
+        v.accessibilityElementsHidden = underBattle
         v.setNeedsDisplay()
     }
 }
