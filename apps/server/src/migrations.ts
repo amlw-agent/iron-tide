@@ -278,8 +278,8 @@ export const MIGRATIONS: Migration[] = [
       create table bans (
         id bigserial primary key,
         user_id uuid references users(id) on delete set null,
-        handle text not null,                     -- at the time of the ban, for the operator's listing
-        reason text not null,
+        handle text,                              -- at the time of the ban, for the operator's listing; cleared if the account is deleted
+        reason text not null,                     -- the moderator's words: no personal data
         created_at timestamptz not null default now(),
         expires_at timestamptz,                   -- null: until lifted
         lifted_at timestamptz,
@@ -287,14 +287,15 @@ export const MIGRATIONS: Migration[] = [
       );
       create index bans_user_idx on bans(user_id);
       -- The sign-in identities a ban blocks (apple / google subject, or provider 'email' with a verified address), so the
-      -- same Apple ID, Google account or address can't come back as a new account.
+      -- same Apple ID, Google account or address can't come back as a new account. Only a sha256 of each is kept
+      -- (auth.ts banHash), so the table holds no readable subject or address and still outlives a deleted account.
       create table ban_identities (
         ban_id bigint not null references bans(id) on delete cascade,
         provider text not null,
-        subject text not null,
-        primary key (ban_id, provider, subject)
+        subject_hash text not null,
+        primary key (ban_id, provider, subject_hash)
       );
-      create index ban_identities_lookup_idx on ban_identities(provider, subject);
+      create index ban_identities_lookup_idx on ban_identities(provider, subject_hash);
 
       -- Sign in with Apple refresh tokens, kept only so account deletion can revoke them (encrypted, never returned or logged).
       create table apple_tokens (

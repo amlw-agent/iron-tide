@@ -20,12 +20,21 @@ export async function isBanned(userId: string, db: pg.Pool | pg.PoolClient = poo
   const { rowCount } = await db.query(`select 1 from bans b where b.user_id = $1 and ${BAN_ACTIVE}`, [userId]);
   return !!rowCount;
 }
+/**
+ * How a banned identity is kept: sha256 of "iron-tide-ban:<provider>:<subject>" (email subjects lowercased), so a ban
+ * can match a sign-in without the table holding readable subjects or addresses. Unkeyed on purpose (no secret to
+ * manage), so someone with database access could test whether a *known* address is banned; Apple and Google subjects
+ * are opaque random ids and can't be guessed.
+ */
+export const banHash = (provider: string, subject: string) =>
+  sha256(`iron-tide-ban:${provider}:${provider === "email" ? subject.toLowerCase() : subject}`);
+
 /** True if a ban in force blocks this sign-in identity, or its verified email address. */
 async function identityBanned(db: pg.PoolClient, id: VerifiedIdentity, email: string | null): Promise<boolean> {
   const { rowCount } = await db.query(
     `select 1 from ban_identities i join bans b on b.id = i.ban_id
-      where ${BAN_ACTIVE} and ((i.provider = $1 and i.subject = $2) or (i.provider = 'email' and i.subject = $3))`,
-    [id.provider, id.subject, email && id.emailVerified ? email : null]);
+      where ${BAN_ACTIVE} and ((i.provider = $1 and i.subject_hash = $2) or (i.provider = 'email' and i.subject_hash = $3))`,
+    [id.provider, banHash(id.provider, id.subject), email && id.emailVerified ? banHash("email", email) : null]);
   return !!rowCount;
 }
 

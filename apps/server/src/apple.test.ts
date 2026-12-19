@@ -140,6 +140,63 @@ describe("with the Sign in with Apple key configured", () => {
     expect(lines.at(-1)).toBe(`apple: gave up revoking a deleted account's Sign in with Apple token after ${REVOKE_MAX_ATTEMPTS} attempts (provider status 500 invalid_grant)`);
     for (const l of lines) expect(l).not.toContain(REFRESH);
   });
+  it("still revokes a token stored under the previous key after a rotation", async () => {
+    const s = await appleSignIn("apple-rv-rotate"); // stored under TESTKEY123 (key A)
+    expect((await stored(s.user.id))[0].key_id).toBe("TESTKEY123");
+    const b = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    try {
+      process.env.APPLE_SIGNIN_KEY_ID_PREVIOUS = CONFIG.APPLE_SIGNIN_KEY_ID;
+      process.env.APPLE_SIGNIN_KEY_PREVIOUS = CONFIG.APPLE_SIGNIN_KEY;
+      process.env.APPLE_SIGNIN_KEY_ID = "TESTKEYBBB";
+      process.env.APPLE_SIGNIN_KEY = b.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+      hits = [];
+      expect((await call("DELETE", "/me", s.accessToken)).status).toBe(200);
+      expect(hits).toHaveLength(1);
+      expect(hits[0]!.form).toMatchObject({ token: REFRESH, token_type_hint: "refresh_token" });
+      // signed with the new key B; key A only decrypted the token
+      expect(decodeProtectedHeader(hits[0]!.form.client_secret!).kid).toBe("TESTKEYBBB");
+      await jwtVerify(hits[0]!.form.client_secret!, b.publicKey, { issuer: "TEAMID1234" });
+      expect((await pool.query("select 1 from users where id = $1", [s.user.id])).rowCount).toBe(0);
+    } finally {
+      delete process.env.APPLE_SIGNIN_KEY_ID_PREVIOUS; delete process.env.APPLE_SIGNIN_KEY_PREVIOUS;
+      configure(true);
+    }
+  });
+  it("re-encrypts under the new key when the player signs in again", async () => {
+    const first = await appleSignIn("apple-rv-reseal");
+    const b = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    try {
+      process.env.APPLE_SIGNIN_KEY_ID = "TESTKEYBBB";
+      process.env.APPLE_SIGNIN_KEY = b.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+      await appleSignIn("apple-rv-reseal");
+      expect((await stored(first.user.id))[0].key_id).toBe("TESTKEYBBB");
+    } finally { configure(true); }
+  });
+  it("without the previous key, a rotated-out token is logged and dropped, and the account still deletes", async () => {
+    const s = await appleSignIn("apple-rv-lost");
+    const b = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      process.env.APPLE_SIGNIN_KEY_ID = "TESTKEYBBB";
+      process.env.APPLE_SIGNIN_KEY = b.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+      hits = [];
+      expect((await call("DELETE", "/me", s.accessToken)).status).toBe(200);
+      expect(hits).toHaveLength(0);
+      expect((await pool.query("select 1 from users where id = $1", [s.user.id])).rowCount).toBe(0);
+      expect((await pool.query("select count(*)::int as n from apple_revocations")).rows[0].n).toBe(0);
+      expect(errors.mock.calls.map((c) => c.join(" "))).toEqual([expect.stringContaining("apple: a stored token could not be decrypted")]);
+    } finally { configure(true); }
+  });
+  it("deletes an account that signed in before revocation was configured, with no Apple call", async () => {
+    configure(false);
+    const s = await appleSignIn("apple-rv-before"); // sent a code, but nothing was configured to exchange it
+    configure(true);
+    expect(await stored(s.user.id)).toHaveLength(0);
+    hits = [];
+    expect((await call("DELETE", "/me", s.accessToken)).status).toBe(200);
+    expect(hits).toHaveLength(0);
+    expect((await pool.query("select 1 from users where id = $1", [s.user.id])).rowCount).toBe(0);
+  });
   it("needs nothing from a sign-in that sent no code", async () => {
     const s = await appleSignIn("apple-rv-nocode", {});
     expect(hits).toHaveLength(0);

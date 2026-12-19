@@ -218,6 +218,38 @@ describe("bans", () => {
     expect((await social("apple", { sub: "apple-gone" })).status).toBe(403);
     expect((await emailSignIn("gone@ban.dev")).status).toBe(403);
   });
+  it("keeps banned identities only as hashes", async () => {
+    const a = await social("apple", { sub: "apple-hashed", email: "hashed@ban.dev", email_verified: true });
+    const id = await banUser(a.body.user.id, "test");
+    const { rows } = await pool.query("select * from ban_identities where ban_id = $1 order by provider", [id]);
+    expect(rows.map((r) => r.provider)).toEqual(["apple", "email"]);
+    const { banHash } = await import("./auth");
+    expect(rows.map((r) => r.subject_hash)).toEqual([banHash("apple", "apple-hashed"), banHash("email", "hashed@ban.dev")]);
+    const dump = JSON.stringify(rows);
+    expect(dump).not.toContain("apple-hashed");
+    expect(dump).not.toContain("hashed@ban.dev");
+  });
+});
+
+describe("the outbox log line", () => {
+  it("names no address, subject or code", async () => {
+    setMailer(createMailer());
+    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    await call("POST", "/auth/email/start", undefined, { email: "Quiet.Person@Log.dev" });
+    const t = await reportedGame("log");
+    await t.report();
+    await settled();
+    const lines = logs.mock.calls.map((c) => c.join(" ")).filter((l) => l.includes("[mail:outbox]"));
+    expect(lines.length).toBeGreaterThanOrEqual(3); // sign-in codes and the report
+    expect(lines.some((l) => l.includes("(sign-in code)"))).toBe(true);
+    expect(lines.some((l) => l.includes("(chat report)"))).toBe(true);
+    for (const l of lines) {
+      expect(l).not.toMatch(/[^\s@]+@[^\s@]+\.[a-z]+/i); // no email address
+      expect(l).not.toMatch(/\b\d{6}\b/); // no sign-in code
+      expect(l).not.toContain("rude words");
+      expect(l).not.toContain("Game log");
+    }
+  });
 });
 
 describe("moderation commands", () => {
@@ -276,5 +308,34 @@ describe("moderation commands", () => {
     expect((await run("frobnicate")).code).toBe(2);
     expect((await run("help")).text).toContain("Usage: node server.mjs moderation");
     expect((await call("GET", "/me", p.accessToken)).status).toBe(200); // nothing happened to them
+  });
+  it("deletes a banned player's account on request, keeping the ban", async () => {
+    const a = await social("apple", { sub: "apple-del-req", email: "Req@Del.dev", email_verified: true });
+    const handle = a.body.user.handle;
+    await run("ban", handle, "--reason", "Abuse");
+    // the request has to come from an address on the account
+    expect((await run("delete-account", handle)).code).toBe(2);
+    const wrong = await run("delete-account", handle, "--confirm-email", "someone@else.dev");
+    expect(wrong.code).toBe(1);
+    expect(wrong.text).not.toContain("req@del.dev");
+    expect((await pool.query("select 1 from users where id = $1", [a.body.user.id])).rowCount).toBe(1);
+
+    const ok = await run("delete-account", handle, "--confirm-email", "REQ@del.dev");
+    expect(ok).toEqual({ code: 0, text: `Deleted @${handle}. Their ban stays in force: the blocked sign-in identities are kept as hashes only.` });
+    // personal data gone ...
+    expect((await pool.query("select 1 from users where id = $1", [a.body.user.id])).rowCount).toBe(0);
+    expect((await pool.query("select 1 from identities where user_id = $1 or subject = 'apple-del-req'", [a.body.user.id])).rowCount).toBe(0);
+    const ban = (await pool.query("select * from bans where reason = 'Abuse'")).rows[0];
+    expect(ban).toMatchObject({ user_id: null, handle: null });
+    expect(JSON.stringify((await pool.query("select * from ban_identities where ban_id = $1", [ban.id])).rows)).not.toMatch(/req@del\.dev|apple-del-req/i);
+    // ... and the ban still holds against the same Apple ID and address
+    expect((await social("apple", { sub: "apple-del-req" })).status).toBe(403);
+    expect((await emailSignIn("req@del.dev")).status).toBe(403);
+    expect((await run("list-bans")).text).toContain(`ban #${ban.id}  - (account deleted)`);
+  });
+  it("can delete without an email check when told to", async () => {
+    const p = await signIn(app, "nocheck@del.dev");
+    expect((await run("delete-account", p.user.handle, "--no-email-check")).text).toBe(`Deleted @${p.user.handle}.`);
+    expect((await pool.query("select 1 from users where id = $1", [p.user.id])).rowCount).toBe(0);
   });
 });

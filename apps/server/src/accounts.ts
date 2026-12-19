@@ -229,6 +229,8 @@ export async function deleteAccount(userId: string) {
       `update games g set host_id = (select s.user_id from seats s where s.game_id = g.id and s.user_id is not null limit 1) where host_id = $1`, [userId]);
     await db.query("update game_events set user_id = null where user_id = $1", [userId]);
     await queueAppleRevocations(db, userId); // anything revokeAppleTokens could not revoke, for the timer to retry
+    // A ban outlives the account (its identities are only hashes), but loses the handle; user_id goes with the row.
+    await db.query("update bans set handle = null where user_id = $1", [userId]);
     if (u.email) {
       await db.query("delete from outbox where to_email = $1", [u.email]);
       await db.query("delete from email_codes where email = $1", [u.email]);

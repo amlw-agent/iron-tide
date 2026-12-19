@@ -7,6 +7,10 @@
 // APNS_TEAM_ID) are set. Refresh tokens are stored encrypted (AES-256-GCM, the key derived from APPLE_SIGNIN_KEY) and
 // are never returned by an API or written to a log. Revocation failure never blocks deleting an account: what is still
 // owed goes into apple_revocations (no link to the person) and the timer retries it.
+//
+// Rotating the key: tokens are tagged with the key id they were encrypted under. Set APPLE_SIGNIN_KEY_ID_PREVIOUS and
+// APPLE_SIGNIN_KEY_PREVIOUS to the old pair and they still decrypt (the old key is only used to decrypt; every Apple
+// call is signed with the current key). A token is re-encrypted under the current key whenever its owner signs in again.
 import crypto from "node:crypto";
 import { importPKCS8, SignJWT } from "jose";
 import type pg from "pg";
@@ -16,10 +20,14 @@ import { backoffMin, safeError } from "./background";
 const APPLE = "https://appleid.apple.com";
 export const REVOKE_MAX_ATTEMPTS = 8;
 
-export interface AppleConfig { keyId: string; key: string; teamId: string }
+export interface AppleConfig { keyId: string; key: string; teamId: string; previous: { keyId: string; key: string } | null }
+const pem = (v: string) => v.replace(/\\n/g, "\n");
 export function appleSigninConfig(): AppleConfig | null {
   const keyId = process.env.APPLE_SIGNIN_KEY_ID, key = process.env.APPLE_SIGNIN_KEY, teamId = process.env.APPLE_TEAM_ID ?? process.env.APNS_TEAM_ID;
-  return keyId && key && teamId ? { keyId, key: key.replace(/\\n/g, "\n"), teamId } : null;
+  const prevId = process.env.APPLE_SIGNIN_KEY_ID_PREVIOUS, prevKey = process.env.APPLE_SIGNIN_KEY_PREVIOUS;
+  return keyId && key && teamId
+    ? { keyId, key: pem(key), teamId, previous: prevId && prevKey && prevId !== keyId ? { keyId: prevId, key: pem(prevKey) } : null }
+    : null;
 }
 
 /** Test hook: replaces the network call to Apple. */
@@ -38,19 +46,21 @@ async function clientSecret(cfg: AppleConfig, clientId: string): Promise<string>
 
 // ---------- encryption at rest ----------
 
-const aesKey = (cfg: AppleConfig, keyId: string) =>
-  Buffer.from(crypto.hkdfSync("sha256", cfg.key, "iron-tide/apple-token", keyId, 32));
+const aesKey = (keyText: string, keyId: string) =>
+  Buffer.from(crypto.hkdfSync("sha256", keyText, "iron-tide/apple-token", keyId, 32));
 export function sealToken(cfg: AppleConfig, token: string): string {
   const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv("aes-256-gcm", aesKey(cfg, cfg.keyId), iv);
+  const c = crypto.createCipheriv("aes-256-gcm", aesKey(cfg.key, cfg.keyId), iv);
   const ct = Buffer.concat([c.update(token, "utf8"), c.final()]);
   return ["v1", iv.toString("base64url"), c.getAuthTag().toString("base64url"), ct.toString("base64url")].join(".");
 }
 export function openToken(cfg: AppleConfig, keyId: string, sealed: string): string | null {
   const [v, iv, tag, ct] = sealed.split(".");
-  if (v !== "v1" || !iv || !tag || !ct || keyId !== cfg.keyId) return null; // encrypted under a key that has since been replaced
+  // The current key, or the previous one during a rotation. Anything else was encrypted under a key that is gone.
+  const keyText = keyId === cfg.keyId ? cfg.key : keyId === cfg.previous?.keyId ? cfg.previous.key : null;
+  if (v !== "v1" || !iv || !tag || !ct || !keyText) return null;
   try {
-    const d = crypto.createDecipheriv("aes-256-gcm", aesKey(cfg, keyId), Buffer.from(iv, "base64url"));
+    const d = crypto.createDecipheriv("aes-256-gcm", aesKey(keyText, keyId), Buffer.from(iv, "base64url"));
     d.setAuthTag(Buffer.from(tag, "base64url"));
     return Buffer.concat([d.update(Buffer.from(ct, "base64url")), d.final()]).toString("utf8");
   } catch { return null; }
@@ -113,7 +123,7 @@ export async function revokeAppleTokens(userId: string): Promise<number> {
     for (const r of rows) {
       const out = await revokeOne(cfg, r.client_id, r.key_id, r.token_enc);
       if (out === "ok" || out === "unreadable") {
-        if (out === "unreadable") console.error("apple: a stored token could not be decrypted (the Sign in with Apple key changed); dropped");
+        if (out === "unreadable") console.error("apple: a stored token could not be decrypted (encrypted under a Sign in with Apple key that is no longer set as APPLE_SIGNIN_KEY or APPLE_SIGNIN_KEY_PREVIOUS); dropped without revoking");
         await pool.query("delete from apple_tokens where user_id = $1 and client_id = $2", [userId, r.client_id]);
         if (out === "ok") n++;
       } else console.error(`apple: token revocation failed at account deletion (${out}); queued for retry`);

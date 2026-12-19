@@ -3,8 +3,9 @@
 // `railway ssh`), so moderation creates no new way in. Output carries what a moderator needs (handles, report text,
 // reasons, dates), never email addresses, IPs or identity subjects.
 import { pool } from "./db";
-import { BAN_ACTIVE, normalizeHandle } from "./auth";
-import { handOverSeats } from "./accounts";
+import { BAN_ACTIVE, banHash, normalizeHandle } from "./auth";
+import { deleteAccount, handOverSeats } from "./accounts";
+import { revokeAppleTokens } from "./apple";
 import { notifyUser } from "./realtime";
 
 type Out = (line: string) => void;
@@ -17,7 +18,10 @@ const USAGE = `Usage: node server.mjs moderation <command>
                                                suspend a player: signs them out everywhere, the CPU takes their
                                                seats, and their Apple, Google and email sign-ins are refused
   unban <handle|userId>                        lift a player's ban
-  list-bans [--all]                            bans in force (--all: lifted and expired ones too)`;
+  list-bans [--all]                            bans in force (--all: lifted and expired ones too)
+  delete-account <handle|userId> (--confirm-email <address> | --no-email-check)
+                                               delete an account on the player's emailed request (for banned
+                                               players, who can't sign in to do it); any ban stays in force`;
 
 /** Parses `--name value` and `--flag` options after the positional arguments. */
 function parse(args: string[]) {
@@ -109,11 +113,11 @@ export async function banUser(userId: string, reason: string, opts: { days?: num
       [u.id, u.handle, reason, opts.days ?? null, opts.reportId ?? null]);
     banId = b.id;
     // Every way they sign in: Apple and Google subjects, emailed-code addresses, and the account's verified email.
-    await db.query(
-      `insert into ban_identities (ban_id, provider, subject)
-       select $1::bigint, provider, subject from identities where user_id = $2
-       union select $1::bigint, 'email', lower($3) where $3::text is not null
-       on conflict do nothing`, [banId, u.id, u.email]);
+    // Kept only as hashes (banHash), so they can outlive the account without readable personal data.
+    const ids = (await db.query("select provider, subject from identities where user_id = $1", [u.id])).rows as { provider: string; subject: string }[];
+    if (u.email) ids.push({ provider: "email", subject: u.email });
+    for (const i of ids)
+      await db.query("insert into ban_identities (ban_id, provider, subject_hash) values ($1, $2, $3) on conflict do nothing", [banId, i.provider, banHash(i.provider, i.subject)]);
     // Players who share a game with them hear about the seat change.
     others = (await db.query(
       `select distinct s2.user_id from seats s join seats s2 on s2.game_id = s.game_id join games g on g.id = s.game_id
@@ -166,9 +170,35 @@ async function listBans(all: boolean, out: Out) {
   if (!rows.length) { out(all ? "No bans." : "No bans in force."); return; }
   for (const b of rows) {
     const state = b.active ? (b.expires_at ? `until ${day(b.expires_at)}` : "until lifted") : b.lifted_at ? `lifted ${day(b.lifted_at)}` : "expired";
-    out(`ban #${b.id}  @${b.handle}${b.deleted ? " (account deleted)" : ""}  ${day(b.created_at)}  ${state}  ${b.identities} identities${b.report_id ? `  report #${b.report_id}` : ""}`);
+    out(`ban #${b.id}  ${b.handle ? `@${b.handle}` : "-"}${b.deleted ? " (account deleted)" : ""}  ${day(b.created_at)}  ${state}  ${b.identities} identities${b.report_id ? `  report #${b.report_id}` : ""}`);
     out(`    reason: ${JSON.stringify(b.reason)}`);
   }
+}
+
+/**
+ * Delete an account for a player who asked by email (a banned player can't sign in to use DELETE /me). The request
+ * must come from an address on the account: `--confirm-email` is checked against the account's email and its sign-in
+ * identities' emails without printing them. `--no-email-check` is for when the operator has verified the request some
+ * other way (e.g. a reply through Apple's relay address). The same deletion as DELETE /me (Apple tokens revoked first,
+ * when configured); bans and their hashed identities stay, so the person still can't come back.
+ */
+async function deleteCmd(ref: string | undefined, opt: Record<string, string | true>, out: Out): Promise<number> {
+  const u = await findUser(ref);
+  if (!u) { out(`No player ${ref ?? ""}.`); return 1; }
+  if (typeof opt["confirm-email"] === "string") {
+    const want = opt["confirm-email"].trim().toLowerCase();
+    const { rowCount } = await pool.query(
+      "select 1 from users where id = $1 and lower(email) = $2 union select 1 from identities where user_id = $1 and lower(email) = $2", [u.id, want]);
+    if (!rowCount) { out(`That address is not on @${u.handle}'s account. Nothing was deleted.`); return 1; }
+  } else if (opt["no-email-check"] !== true) {
+    out("Say how the request was checked: --confirm-email <the address it came from>, or --no-email-check. Nothing was deleted.");
+    return 2;
+  }
+  const { rows: [b] } = await pool.query(`select count(*)::int as n from bans b where b.user_id = $1 and ${BAN_ACTIVE}`, [u.id]);
+  await revokeAppleTokens(u.id);
+  await deleteAccount(u.id);
+  out(`Deleted @${u.handle}.${b.n ? " Their ban stays in force: the blocked sign-in identities are kept as hashes only." : ""}`);
+  return 0;
 }
 
 /** Runs one moderation command. Returns the process exit code. */
@@ -182,6 +212,7 @@ export async function runModeration(args: string[], out: Out = console.log): Pro
     case "ban": return ban(pos[0], opt, out);
     case "unban": return unban(pos[0], out);
     case "list-bans": await listBans(!!opt.all, out); return 0;
+    case "delete-account": return deleteCmd(pos[0], opt, out);
     default: out(USAGE); return cmd && cmd !== "help" ? 2 : 0;
   }
 }
