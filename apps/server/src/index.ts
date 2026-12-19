@@ -4,6 +4,8 @@ import rateLimit from "@fastify/rate-limit";
 import { LOCK, exclusively, migrate, pool } from "./db";
 import { passOverdue, registerRoutes, warnSoon } from "./games";
 import { registerAccountRoutes } from "./accounts";
+import { registerRealtime } from "./realtime";
+import { registerSafetyRoutes } from "./safety";
 
 /** CORS_ORIGINS: comma-separated list of allowed browser origins. Unset (dev, tests) allows any origin. */
 function corsOrigins(): true | string[] {
@@ -29,6 +31,8 @@ export async function buildApp() {
     max: Number(process.env.RATE_LIMIT_PER_MIN ?? 300),
     timeWindow: "1 minute",
     allowList: (req) => req.url === "/health",
+    // The client address (from X-Forwarded-For behind the proxy). Kept in memory only, never logged or stored.
+    keyGenerator: (req) => { try { return req.ip; } catch { return "unknown"; } },
   });
   app.get("/health", async (_req, reply) => {
     try { await pool.query("select 1"); return { ok: true }; }
@@ -36,6 +40,8 @@ export async function buildApp() {
   });
   registerRoutes(app);
   registerAccountRoutes(app);
+  registerSafetyRoutes(app);
+  await registerRealtime(app);
   return app;
 }
 

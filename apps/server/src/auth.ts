@@ -63,7 +63,9 @@ const bearer = (req: FastifyRequest) => { const h = req.headers.authorization; r
 
 export async function sessionFromRequest(req: FastifyRequest): Promise<{ user: User; sessionId: string } | null> {
   const token = bearer(req);
-  if (!token) return null;
+  return token ? sessionFromToken(token) : null;
+}
+export async function sessionFromToken(token: string): Promise<{ user: User; sessionId: string } | null> {
   const { rows } = await pool.query(
     `update sessions s set last_used_at = now() from users u
       where s.access_hash = $1 and s.access_expires_at > now() and u.id = s.user_id

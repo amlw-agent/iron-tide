@@ -5,6 +5,7 @@ import { POWERS, RULES, apply, botTurn, newGame, pendingBattles, EngineError, ty
 import { pool } from "./db";
 import { AuthError, userFromRequest, type User } from "./auth";
 import { recordOnlineWar } from "./accounts";
+import { blockedBy } from "./safety";
 import { mailer } from "./mailer";
 
 const NO_UNDO = new Set(["fight", "retreat", "submerge", "raid", "research", "policy"]);
@@ -20,7 +21,15 @@ interface GameRow {
 }
 interface SeatRow { power: PowerId; kind: "open" | "human" | "bot"; user_id: string | null; name: string | null; email: string | null; notify: boolean | null }
 
-const publicState = (s: GameState | null): GameState | null => (s ? ({ ...s, rng: 0 } as GameState) : null);
+/**
+ * What a viewer may see of the game: never the dice state, and of other powers' research only the breakthroughs
+ * already revealed in use (the owner always sees their own). The last research result is shown only to its power.
+ */
+export function viewerState(s: GameState | null, mine: PowerId[]): GameState | null {
+  if (!s) return null;
+  const tech = Object.fromEntries(POWERS.map((p) => [p, mine.includes(p) ? s.tech[p] ?? [] : (s.tech[p] ?? []).filter((t) => s.revealed?.[p]?.includes(t))])) as GameState["tech"];
+  return { ...s, rng: 0, tech, lastResearch: s.lastResearch && mine.includes(s.lastResearch.power) ? s.lastResearch : undefined } as GameState;
+}
 
 async function loadSeats(db: Pool | Db, gameId: string): Promise<SeatRow[]> {
   const { rows } = await db.query(
@@ -30,20 +39,27 @@ async function loadSeats(db: Pool | Db, gameId: string): Promise<SeatRow[]> {
 type Pool = pg.Pool;
 
 /** Alliance chat is only sent to players on that side (spectators see the world channel only). */
+function muteChat(state: GameState | null, muted: Set<PowerId>): GameState | null {
+  return state && muted.size && state.chat ? { ...state, chat: state.chat.filter((m) => !muted.has(m.from)) } : state;
+}
 function filterChat<T extends { chat?: { from: PowerId; channel: string }[] } | null>(state: T, mine: PowerId[]): T {
   if (!state || !state.chat) return state;
   const teams = new Set(mine.map((p) => RULES.factions[p].team));
   return { ...state, chat: state.chat.filter((m) => m.channel === "all" || teams.has(RULES.factions[m.from].team)) };
 }
 
-function view(g: GameRow, seats: SeatRow[], me: User) {
+/** The view with blocked players' chat removed. Every response that carries a game goes through this. */
+async function viewFor(g: GameRow, seats: SeatRow[], me: User) { return view(g, seats, me, await blockedBy(me.id)); }
+
+function view(g: GameRow, seats: SeatRow[], me: User, blocked: Set<string> = new Set()) {
   const mine = seats.filter((s) => s.user_id === me.id).map((s) => s.power);
+  const muted = new Set(seats.filter((s) => s.user_id && blocked.has(s.user_id)).map((s) => s.power));
   return {
     id: g.id, name: g.name, status: g.status, version: g.version, config: g.config, winner: g.winner,
     inviteCode: mine.length || g.host_id === me.id ? g.invite_code : undefined, hostId: g.host_id,
     deadline: g.turn_deadline, mine,
     seats: seats.map((s) => ({ power: s.power, kind: s.kind, userName: s.name })),
-    state: filterChat(publicState(g.state), mine),
+    state: muteChat(filterChat(viewerState(g.state, mine), mine), muted),
     canUndo: g.history.length > 0,
   };
 }
@@ -229,7 +245,7 @@ export function registerRoutes(app: FastifyInstance) {
     if (!rows[0]) throw httpError(404, "No such game");
     const seats = await loadSeats(pool, req.params.id);
     if (!seats.some((s) => s.user_id === u.id)) throw httpError(403, "You're not in this game");
-    return view(rows[0], seats, u);
+    return await viewFor(rows[0], seats, u);
   });
   app.get("/games/:id/version", async (req: FastifyRequest<{ Params: { id: string } }>) => {
     await need(req);
@@ -260,7 +276,7 @@ export function registerRoutes(app: FastifyInstance) {
       g.state = null;
       const state = newGame(g.config.seed, g.config.toggles as any);
       const ng = await advance(db, { ...g, status: "active" }, seats, state, [], "start", u.id);
-      return view(ng, seats, u);
+      return await viewFor(ng, seats, u);
     });
   });
 
@@ -276,14 +292,14 @@ export function registerRoutes(app: FastifyInstance) {
         if (seats.find((s) => s.power === a.from)?.user_id !== u.id) throw httpError(403, "You can only speak as your own power");
         const nextState = apply(g.state, a);
         const { rows } = await db.query("update games set state=$2, version=version+1, updated_at=now() where id=$1 returning *", [g.id, JSON.stringify(nextState)]);
-        return view(rows[0], seats, u);
+        return await viewFor(rows[0], seats, u);
       }
       const seat = seats.find((s) => s.power === g.state!.active);
       if (seat?.user_id !== u.id) throw httpError(403, "It isn't your turn");
       const next = apply(g.state, a);
       const history = NO_UNDO.has(a.type) ? [] : [...g.history.slice(-60), g.state];
       const ng = await advance(db, g, seats, next, history, a.type, u.id);
-      return view(ng, seats, u);
+      return await viewFor(ng, seats, u);
     });
   });
 
@@ -295,7 +311,7 @@ export function registerRoutes(app: FastifyInstance) {
       if (!g.history.length) throw httpError(409, "Nothing to undo");
       const prev = { ...g.history[g.history.length - 1]!, chat: g.state?.chat }; // keep chat across undo
       const { rows } = await db.query("update games set state=$2, history=$3, version=version+1, updated_at=now() where id=$1 returning *", [g.id, JSON.stringify(prev), JSON.stringify(g.history.slice(0, -1))]);
-      return view(rows[0], seats, u);
+      return await viewFor(rows[0], seats, u);
     });
   });
 
