@@ -11,6 +11,7 @@ import XCTest
     private var sent: [[String: Any]] = []
     private var gate: SoloSharing.AccountGate = .signedOut
     private var failing = false
+    private var clock = Date(timeIntervalSince1970: 1_800_000_000)
 
     override func setUp() async throws {
         suite = "SoloSharingTests.\(UUID().uuidString)"
@@ -29,6 +30,7 @@ import XCTest
         s.appVersion = "9.9"
         s.send = { [unowned self] body in if self.failing { return false }; self.sent.append(body); return true }
         s.account = { [unowned self] in self.gate }
+        s.now = { [unowned self] in self.clock }
         return s
     }
     private func record(_ id: String) -> String {
@@ -213,7 +215,10 @@ import XCTest
         await finish(s, "w1")
         XCTAssertEqual(s.state(of: "w1"), .pending)
         failing = false
-        await finish(s, "w1") // opened again (or the next launch): tried again
+        await finish(s, "w1") // opened again at once: still backing off
+        XCTAssertTrue(sent.isEmpty)
+        clock += 31
+        await finish(s, "w1") // opened again (or the next launch) after the wait: tried again
         XCTAssertEqual(sent.count, 1)
 
         failing = true
@@ -231,10 +236,118 @@ import XCTest
         failing = true
         await finish(s, "w1")
         failing = false
+        clock += 31
         let again = make()
         again.flush(); await again.settle()
         XCTAssertEqual(sent.count, 1)
         XCTAssertEqual(again.state(of: "w1"), .done)
+    }
+
+    // MARK: - The war that asked the question
+
+    func testShareFromThePromptSendsTheWarSignedOut() async {
+        let s = make()
+        await finish(s, "w1")
+        await choose(s, .share)
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertNotNil(sent.first?["installId"])
+    }
+
+    func testShareFromThePromptSignedInWithTheAccountOnSendsItUnderTheAccount() async {
+        let s = make()
+        gate = .on
+        await finish(s, "w1")
+        await choose(s, .share)
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertNil(sent.first?["installId"])
+    }
+
+    func testShareFromThePromptSignedInWithTheAccountOffSendsNothing() async {
+        let s = make()
+        gate = .off
+        await finish(s, "w1")
+        await choose(s, .share)
+        XCTAssertTrue(sent.isEmpty)
+        XCTAssertEqual(s.state(of: "w1"), .never)
+    }
+
+    func testPuttingTheQuestionOffSendsNothing() async {
+        let s = make()
+        await finish(s, "w1")
+        s.notNow(); s.flush(); await s.settle()
+        XCTAssertTrue(sent.isEmpty)
+        XCTAssertNil(s.choice)
+        XCTAssertEqual(s.state(of: "w1"), .ask)
+    }
+
+    func testDontShareFromThePromptNeverSendsTheWar() async {
+        let s = make()
+        await finish(s, "w1")
+        await choose(s, .dont)
+        await choose(s, .share)
+        XCTAssertTrue(sent.isEmpty)
+        XCTAssertEqual(s.state(of: "w1"), .never)
+    }
+
+    /// Escape, then later Share in Settings: the war is still waiting, so this explicit Share sends it.
+    func testPutOffThenShareInSettingsSendsTheWaitingWar() async {
+        let s = make()
+        await finish(s, "w1")
+        s.notNow()
+        let later = make() // another launch
+        await choose(later, .share)
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(later.state(of: "w1"), .done)
+    }
+
+    // MARK: - The queue
+
+    func testTheQueueKeepsAtMostFiveWars() async {
+        let s = make()
+        await choose(s, .share)
+        failing = true
+        for i in 1...7 { clock += 1; await finish(s, "w\(i)") }
+        XCTAssertEqual(s.queued, ["w3", "w4", "w5", "w6", "w7"])
+        XCTAssertEqual(s.state(of: "w1"), .never)
+        XCTAssertEqual(s.state(of: "w2"), .never)
+    }
+
+    func testAFailingWarIsGivenUpAfterEightTries() async {
+        let s = make()
+        await choose(s, .share)
+        failing = true
+        await finish(s, "w1")
+        for _ in 1..<8 { clock += 7 * 3600; s.flush(); await s.settle() }
+        XCTAssertEqual(s.state(of: "w1"), .never)
+        XCTAssertTrue(s.queued.isEmpty)
+        failing = false
+        clock += 7 * 3600; s.flush(); await s.settle()
+        XCTAssertTrue(sent.isEmpty)
+    }
+
+    func testARetryAfterAFailureSendsTheWarOnce() async {
+        let s = make()
+        await choose(s, .share)
+        failing = true
+        await finish(s, "w1")
+        failing = false
+        clock += 31
+        s.flush(); s.flush(); s.finished(record("w1")); await s.settle()
+        XCTAssertEqual(sent.count, 1)
+        clock += 3600
+        s.flush(); await s.settle()
+        XCTAssertEqual(sent.count, 1)
+    }
+
+    func testTurningOffEmptiesTheQueue() async {
+        let s = make()
+        await choose(s, .share)
+        failing = true
+        await finish(s, "w1"); await finish(s, "w2")
+        XCTAssertEqual(s.queued.count, 2)
+        await choose(s, .dont)
+        XCTAssertTrue(s.queued.isEmpty)
+        XCTAssertEqual(s.state(of: "w1"), .never)
     }
 
     /// The prompt and the switch (in a form) draw at phone, folded and iPad sizes, at the default and the largest Dynamic

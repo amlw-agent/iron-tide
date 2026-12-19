@@ -1,14 +1,17 @@
-// Gameplay sharing for solo (local) wars, asked for first. Web twin: apps/web/src/telemetry.ts and SoloSharing.tsx.
+// Gameplay sharing for local wars (solo and hotseat), asked for first. Web twin: apps/web/src/telemetry.ts and SoloSharing.tsx.
 //
-// When a solo war ends the bridge hands over its record: seed, settings, who played each power (human or CPU), every
+// When a local war ends the bridge hands over its record: seed, settings, who played each power (human or CPU), every
 // move (never chat) and the result. The upload adds the platform ("ios") and the app version, and, signed out, a random
-// install id made on this device (signed in, the server files it under the account's random gameplay id). No name or
-// email is sent.
+// install id made on this device (signed in, the server files it under the account's random gameplay id and no install
+// id is sent). No name or email is sent.
 //
 // Nothing is uploaded until the player chooses. The choice is per device: not chosen yet, Share or Don't share. A war is
 // sent only when this device says Share AND, when signed in, the account's "Share gameplay data" is on. Only wars that
-// finished while Share was on (or that were waiting for the first answer when Share was chosen) are ever sent. Don't
-// share deletes the install id and drops every waiting upload for good. Signing in or out never changes the choice.
+// ended while Share was on, or the war that was waiting for the first answer when the player then chose Share, are ever
+// sent; putting the question off or Don't share never sends it. Waiting wars are kept in Application Support (at most
+// `queueMax`), retried with backoff at most `maxTries` times, and sent at most once. Don't share deletes the install id
+// and every waiting record for good. An upload already on its way may still finish, and turning sharing off doesn't
+// delete games already uploaded. Signing in or out never changes the choice.
 import Foundation
 import Observation
 import SwiftUI
@@ -35,12 +38,21 @@ final class SoloSharing {
     @ObservationIgnored var account: () -> AccountGate = { .signedOut }
     @ObservationIgnored var appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "ios"
     @ObservationIgnored private var flushing: Task<Void, Never>?
+    /// The clock (tests move it on to reach retry times).
+    @ObservationIgnored var now: () -> Date = { Date() }
+
+    static let queueMax = 5
+    static let maxTries = 8
+    /// Wait before try n+1: 30 s, 1 min, 2 min ... up to 6 h (the same as the web).
+    static func backoff(_ tries: Int) -> TimeInterval { min(30 * pow(2, Double(max(0, tries - 1))), 6 * 3600) }
 
     static let choiceKey = "soloSharing"
     /// Before the ask-first change: a Bool copied from the account. Only an explicit false is carried over.
     static let legacyKey = "shareGameplay"
     static let installKey = "installId"
     static let warsKey = "soloShareWars"
+    /// Per waiting war: [tries so far, next try (seconds since 1970), when it was queued].
+    static let retryKey = "soloShareRetry"
 
     init(defaults: UserDefaults = .standard, folder: URL? = nil) {
         self.defaults = defaults
@@ -61,6 +73,12 @@ final class SoloSharing {
         set { defaults.set(newValue.mapValues(\.rawValue), forKey: Self.warsKey); waitingWar = newValue.first { $0.value == .ask }?.key }
     }
     func state(of id: String) -> WarState? { wars[id] }
+    private var retry: [String: [Double]] {
+        get { defaults.dictionary(forKey: Self.retryKey) as? [String: [Double]] ?? [:] }
+        set { defaults.set(newValue, forKey: Self.retryKey) }
+    }
+    /// Wars whose records wait on this device (tests).
+    var queued: [String] { retry.keys.sorted() }
     var installId: String? { defaults.string(forKey: Self.installKey) }
 
     private func file(_ id: String) -> URL { folder.appendingPathComponent(id.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" } + ".json") }
@@ -79,10 +97,11 @@ final class SoloSharing {
         case .dont:
             // forget this device's id and every waiting or retrying upload, so none is ever sent later
             defaults.removeObject(forKey: Self.installKey)
-            for id in w.keys { w[id] = .never; drop(id) }
+            for (id, s) in w where s != .done { w[id] = .never; drop(id) }
             try? FileManager.default.removeItem(at: folder)
+            retry = [:]
         case .share:
-            for (id, s) in w where s == .ask { w[id] = .pending }
+            for (id, s) in w where s == .ask { w[id] = retry[id] != nil ? .pending : .never }
         }
         wars = w
         awaitingAnswer = false
@@ -107,14 +126,21 @@ final class SoloSharing {
         guard let obj = try? JSONSerialization.jsonObject(with: Data(record.utf8)) as? [String: Any], let id = obj["id"] as? String else { return }
         var w = wars
         if w[id] == nil {
+            var r = retry
+            let t = now().timeIntervalSince1970
             switch choice {
-            case .share: w[id] = .pending; keep(id, record)
+            case .share: w[id] = .pending; keep(id, record); r[id] = [0, t, t]
             case .dont: w[id] = .never
             case nil:
-                for (old, s) in w where s == .ask { w[old] = .never; drop(old) }
-                w[id] = .ask; keep(id, record)
+                for (old, s) in w where s == .ask { w[old] = .never; drop(old); r[old] = nil }
+                w[id] = .ask; keep(id, record); r[id] = [0, t, t]
                 awaitingAnswer = true
             }
+            // at most queueMax wars wait: the oldest goes first
+            for old in r.keys.sorted(by: { (r[$0]?[2] ?? 0) < (r[$1]?[2] ?? 0) }).dropLast(Self.queueMax) {
+                w[old] = .never; drop(old); r[old] = nil
+            }
+            retry = r
             wars = w
         }
         flush()
@@ -133,6 +159,7 @@ final class SoloSharing {
     private func flushNow() async {
         for (id, s) in wars where s == .pending {
             guard choice == .share else { return }
+            if let r = retry[id], r[1] > now().timeIntervalSince1970 { continue } // not yet: backing off
             let gate = account()
             if gate == .loading { return }
             if gate == .off { mark(id, .never); continue }
@@ -145,7 +172,13 @@ final class SoloSharing {
                 defaults.set(iid, forKey: Self.installKey)
                 body["installId"] = iid
             }
-            if await send(body) { mark(id, .done) }
+            if await send(body) { mark(id, .done); continue }
+            guard wars[id] == .pending else { continue } // turned off meanwhile
+            var r = retry[id] ?? [0, 0, now().timeIntervalSince1970]
+            r[0] += 1
+            if Int(r[0]) >= Self.maxTries { mark(id, .never); continue } // given up
+            r[1] = now().timeIntervalSince1970 + Self.backoff(Int(r[0]))
+            var all = retry; all[id] = r; retry = all
         }
     }
 
@@ -154,22 +187,23 @@ final class SoloSharing {
         guard w[id] == .pending else { return } // turned off meanwhile: it stays never
         w[id] = s; wars = w
         drop(id)
+        var r = retry; r[id] = nil; retry = r
     }
 }
 
 // MARK: - The prompt and the switch (wording matches SoloSharing.tsx)
 
 enum SoloShareText {
-    static let title = "Share finished solo games?"
-    static let body = "Help balance Iron Tide and improve the CPU. We send each finished game's settings, moves and result, the platform and app version, and a random ID: one made for this device, or your account's gameplay ID if you're signed in. No chat, name or email. You can change this any time in Settings."
+    static let title = "Share finished local games?"
+    static let body = "Help balance Iron Tide and improve the CPU by sharing finished local games (solo and hotseat). We send each game's settings, moves and result, the platform and app version, and a random ID: one made for this device, or your account's gameplay ID if you're signed in. No chat, name or email. Nothing is sent unless you choose Share. You can change this any time in Settings; turning it off stops future uploads, but can't stop one already on its way or delete games already sent."
     static func note(_ c: SoloSharing.Choice?) -> String {
         switch c {
-        case .share: "On: finished solo games on this device are shared."
+        case .share: "On: finished local games on this device are shared."
         case .dont: "Off: nothing from this device is shared."
         case nil: "Not chosen yet: nothing is shared until you choose."
         }
     }
-    static let what = "Settings, moves and result with a random ID; never chat, your name or email."
+    static let what = "Solo and hotseat games: settings, moves and result with a random ID; never chat, your name or email. Turning it off can't stop an upload already on its way or delete games already sent."
     static let privacy = URL(string: "https://irontide1942.com/privacy")!
 }
 
@@ -213,7 +247,7 @@ struct SoloShareDialog: View {
 
     @ViewBuilder private var buttons: some View {
         Button { sharing.set(.share) } label: { Text("Share").frame(maxWidth: .infinity) }.buttonStyle(.brass)
-            .accessibilityHint("Shares finished solo games from this device")
+            .accessibilityHint("Shares finished local games, solo and hotseat, from this device")
         Button { sharing.set(.dont) } label: { Text("Don't share").frame(maxWidth: .infinity) }.buttonStyle(.brass)
             .accessibilityHint("Nothing from this device is shared")
     }
@@ -225,7 +259,7 @@ struct SoloShareToggle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Toggle("Share finished solo games", isOn: Binding(get: { sharing.choice == .share }, set: { sharing.set($0 ? .share : .dont) }))
+            Toggle("Share finished local games", isOn: Binding(get: { sharing.choice == .share }, set: { sharing.set($0 ? .share : .dont) }))
                 .tint(Theme.brass)
                 .accessibilityValue(sharing.choice == nil ? "Off, not chosen yet" : sharing.choice == .share ? "On" : "Off")
             Text("\(SoloShareText.note(sharing.choice)) \(SoloShareText.what)").font(.caption).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)

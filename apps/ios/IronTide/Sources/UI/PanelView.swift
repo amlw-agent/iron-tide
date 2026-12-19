@@ -71,10 +71,10 @@ struct PanelView: View {
             if let onReport { Button("War report", action: onReport).buttonStyle(.brass) }
             Button("New game") { store.send(["kind": "quit"]) }.buttonStyle(.brassProminent)
             if game.online == nil, let id = game.header.warId, store.online.sharing.waitingWar == id {
-                Text("Sharing finished solo games isn't chosen yet, so this game hasn't been sent.").font(.caption).foregroundStyle(Theme.dim)
+                Text("Sharing finished local games isn't chosen yet, so this game hasn't been sent.").font(.caption).foregroundStyle(Theme.dim)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Choose", action: store.online.sharing.remind).buttonStyle(.brass)
-                    .accessibilityLabel("Choose whether to share finished solo games")
+                    .accessibilityLabel("Choose whether to share finished local games")
             }
         }
         .fullScreenCover(item: $reportWar) { w in ReportDocumentView(title: "\(store.powerName(w.power)) war report", html: w.html ?? "") { reportWar = nil } }

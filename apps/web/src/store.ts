@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCinematicBusy } from "./combat3d/busy";
 import { recordFinishedWar, humansOf } from "./profileStore";
-import { noteFinished, onSoloSharing, uploadSolo, type LogEntry, type SoloRecord } from "./telemetry";
+import { flushSolo, noteFinished, onSoloSharing, type LogEntry, type SoloRecord } from "./telemetry";
 import { apply, botDefenderDive, botAction, cancelOrder, cancelOrders, droppedSummary, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 
 export type Controller = "human" | "bot";
@@ -72,14 +72,18 @@ export function useGame() {
     if (session?.game.winner && warId) { try { recordFinishedWar(session.game, humansOf(session.controllers), warId); } catch { /* the profile is a nicety; never break the game */ } }
     // gameplay sharing asks first (telemetry.ts): the war gets its sharing state now, from the choice at this moment
     const rec = soloRecordOf(session);
-    if (!rec) return;
-    noteFinished(rec.id);
-    const send = () => { const r = soloRecordOf(ref.current); if (r) void uploadSolo(r); };
+    if (rec) { noteFinished(rec); void flushSolo(); }
+  }, [session?.game.winner, warId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // queued wars (kept apart from the save) go when they may: at launch, back online, after an answer, and on retry times
+  useEffect(() => {
+    const send = () => { void flushSolo(); };
     send();
     window.addEventListener("online", send);
-    const off = onSoloSharing(send); // the player answered or changed the switch: a pending war may go now
-    return () => { off(); window.removeEventListener("online", send); };
-  }, [session?.game.winner, warId]); // eslint-disable-line react-hooks/exhaustive-deps
+    const off = onSoloSharing(send);
+    const t = setInterval(send, 60_000);
+    return () => { off(); clearInterval(t); window.removeEventListener("online", send); };
+  }, []);
 
   const say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? null : t)), 3200); }, []);
 

@@ -55,24 +55,28 @@ which moves were undone. Signed-in players can turn this off under **Account > S
 Online > Account; on the web, your account panel). Your moves in online games are then no longer recorded, though the game
 itself (its settings, the CPU's moves, other sharing players' moves and the result) still is.
 
-**Solo games** (games on your device against the CPU, or hotseat) are uploaded only if you say so. Nothing is uploaded
-until you choose. The first time a war ends that could be shared, the app asks whether to share finished solo games, with
-two equal choices, Share and Don't share. If you close the question without answering, nothing is sent and it is asked
-again the next time a finished war is on screen. You can change your answer at any time with **Share finished solo games**
-in the game's settings, on the new-game screen, or under Account. The choice is kept on the device (or in the browser) where
-you make it and applies only there.
+**Local games (solo and hotseat)**, played on your device against the CPU or with others at the same screen, are uploaded
+only if you say so. Nothing is uploaded until you choose. The first time a war ends that could be shared, the app asks
+whether to share finished local games (solo and hotseat), with two equal choices, Share and Don't share. That war is
+uploaded only if you choose Share. If you close the question without answering, nothing is sent, the war keeps waiting,
+and the question comes back the next time a finished war is on screen; choosing Share later (in the question or with the
+switch) sends that waiting war too, and Don't share drops it. You can change your answer at any time with **Share finished
+local games** in the game's settings, on the new-game screen, or under Account. The choice is kept on the device (or in
+the browser) where you make it and applies only there.
 
-A shared solo war is uploaded once, when it ends, with the platform (iOS or web) and the app version; if the upload fails,
-the app tries again later, but only while sharing stays on. Signed out, it carries a random install id that the app makes
-and keeps on your device; it is not connected to an account. Signed in, it is stored under your account's gameplay id
-instead, and only if your account's **Share gameplay data** is on as well: both have to be on. Signing in or out never
-changes the device's choice. Turning the account's switch off also turns solo sharing off on the device you do it on;
-turning it on never turns sharing on for any device. The account screen shows when the two settings disagree.
+A shared local war is uploaded once, after it ends, with the platform (iOS or web) and the app version. Until it has gone,
+its record waits on your device in a small queue of at most five wars, kept apart from your saved game; if an upload fails,
+the app tries again later, waiting longer each time, up to eight tries, and only while sharing stays on. Signed out, the
+upload carries a random install id that the app makes and keeps on your device; it is not connected to an account.
+Signed in, it is stored under your account's gameplay id instead (no install id is sent), and only if your account's
+**Share gameplay data** is on as well: both have to be on. Signing in or out never changes the device's choice. Turning
+the account's switch off also stops sharing from the device you do it on; turning it on never turns sharing on for any
+device. The account screen shows when the two settings disagree.
 
-Turning **Share finished solo games** off deletes the install id from that device, and any finished war still waiting to
-upload is dropped and never sent, even if you turn sharing on again. Turning it back on makes a new install id, and from
-then on only wars that end while it is on are shared (and a war that was still waiting for your first answer, if you answer
-Share). Turning it off does not delete games that were already uploaded.
+Turning **Share finished local games** off deletes the install id from that device and empties its queue: any finished
+war still waiting is dropped and never sent, even if you turn sharing on again. An upload that is already on its way at
+that moment may still finish. Turning sharing back on makes a new install id, and from then on only wars that end while it
+is on are shared. Turning it off does not delete games that were already uploaded.
 
 Moves are stored under a random gameplay id, not your name, email or account id. While your account exists, the server can
 still connect this data to your account (through the gameplay id, and for online games through the game itself). Gameplay

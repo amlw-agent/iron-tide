@@ -1,4 +1,4 @@
-// Accessibility check of the web "Share finished solo games?" prompt (apps/web/src/SoloSharing.tsx): a real modal dialog,
+// Accessibility check of the web "Share finished local games?" prompt (apps/web/src/SoloSharing.tsx): a real modal dialog,
 // focus moves in, Tab and Shift-Tab stay inside, both answers look the same, Escape is neither answer, nothing uploads.
 // Usage from the repo root: node scripts/check-share-prompt.mjs   (CHROMIUM_PATH=<an installed Chromium> if Playwright's
 // pinned build isn't downloaded, e.g. ~/Library/Caches/ms-playwright/chromium_headless_shell-1243/.../chrome-headless-shell)
@@ -23,8 +23,8 @@ try {
   await page.goto(base, { waitUntil: "networkidle" });
 
   // the setup screen's switch: labelled, a switch, off while not chosen, with its state described
-  const sw = page.getByRole("switch", { name: "Share finished solo games" });
-  check(await sw.count() === 1, "setup screen has one switch named 'Share finished solo games'");
+  const sw = page.getByRole("switch", { name: "Share finished local games" });
+  check(await sw.count() === 1, "setup screen has one switch named 'Share finished local games'");
   check(!(await sw.isChecked()), "switch is off before any choice");
   const desc = await sw.evaluate((el) => document.getElementById(el.getAttribute("aria-describedby")).textContent);
   check(desc.startsWith("Not chosen yet"), `switch is described: "${desc.slice(0, 50)}…"`);
@@ -37,10 +37,10 @@ try {
     localStorage.setItem("ironTide.save.v1", JSON.stringify({ id: "wtest5", game, history: [], acts: [], controllers, seed: 5, toggles: {}, startControllers: controllers, log: [], logOk: true, rev: 3 }));
   }, `/@fs${join(ROOT, "packages/engine/src/index.ts")}`);
   await page.reload({ waitUntil: "networkidle" });
-  check(await page.getByRole("dialog", { name: "Share finished solo games?" }).count() === 0, "no prompt over the war report");
+  check(await page.getByRole("dialog", { name: "Share finished local games?" }).count() === 0, "no prompt over the war report");
   await page.getByRole("button", { name: "← Back to the map" }).click();
 
-  const dlg = page.getByRole("dialog", { name: "Share finished solo games?" });
+  const dlg = page.getByRole("dialog", { name: "Share finished local games?" });
   await dlg.waitFor({ timeout: 5000 });
   check(await dlg.getAttribute("aria-modal") === "true", "dialog is aria-modal");
   check((await dlg.evaluate((el) => document.getElementById(el.getAttribute("aria-describedby")).textContent)).includes("No chat, name or email"), "dialog is described by its text");

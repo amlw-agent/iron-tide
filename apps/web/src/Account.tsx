@@ -102,10 +102,10 @@ export function SignIn({ invited, onDone, onLocal }: { invited: boolean; onDone:
  */
 function SoloSharingHere({ accountOn }: { accountOn: boolean }) {
   const c = useSoloChoice();
-  const clash = accountOn && c !== "share" ? (c === "dont" ? "Solo sharing is off on this device, so solo games played here aren't shared." : "Solo sharing isn't chosen on this device yet, so solo games played here aren't shared.")
-    : !accountOn && c === "share" ? "Gameplay sharing is off for your account, so solo games aren't shared while you're signed in." : null;
+  const clash = accountOn && c !== "share" ? (c === "dont" ? "Sharing is off on this device, so local games played here aren't shared." : "Sharing isn't chosen on this device yet, so local games played here aren't shared.")
+    : !accountOn && c === "share" ? "Gameplay sharing is off for your account, so local games aren't shared while you're signed in." : null;
   return <>
-    <h3 className="sect">Solo games on this device</h3>
+    <h3 className="sect">Local games on this device</h3>
     <SoloShareSwitch />
     {clash && <div className="note" role="status">{clash}</div>}
   </>;
@@ -139,7 +139,7 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
     <div className="row avatars">{Object.entries(AVATARS).map(([k, g]) => (
       <button key={k} className={me.avatar === k ? "primary" : ""} aria-label={k} onClick={() => patch({ avatar: k })}>{g}</button>))}</div>
     <label className="chk"><input type="checkbox" checked={me.notify} onChange={(e) => patch({ notify: e.target.checked })} /> Email me when it's my turn</label>
-    <label className="chk"><input type="checkbox" checked={me.share_analytics !== false} onChange={(e) => { setSharing(e.target.checked); void patch({ shareAnalytics: e.target.checked } as Partial<Me>); }} /> Share gameplay data to improve the bots and balance: your moves and results under a random id, not your name or email. It covers your online games; a solo game is shared only when this and "Share finished solo games" below are both on (it also sends the platform and app version). Turning this off also turns solo sharing off in this browser.</label>
+    <label className="chk"><input type="checkbox" checked={me.share_analytics !== false} onChange={(e) => { setSharing(e.target.checked); void patch({ shareAnalytics: e.target.checked } as Partial<Me>); }} /> Share gameplay data to improve the bots and balance: your moves and results under a random id, not your name or email. It covers your online games; a local game (solo or hotseat) is shared only when this and "Share finished local games" below are both on (it also sends the platform and app version). Turning this off also stops sharing from this device; turning it on never turns this device on.</label>
     <h3 className="sect">Notifications</h3>
     <div className="note">A notification on your iPhone or iPad (in the Iron Tide app) when someone writes in an online game: team chat is your alliance's channel, global chat is World at war. It shows the sender's power and the message.</div>
     <label className="chk"><input type="checkbox" checked={me.push_team_chat !== false} onChange={(e) => patch({ pushTeamChat: e.target.checked } as Partial<Me>)} /> Team chat</label>

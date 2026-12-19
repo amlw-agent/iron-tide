@@ -1,8 +1,9 @@
-// Gameplay sharing asks first: nothing is uploaded until this device says Share, and the account's switch must agree.
+// Gameplay sharing asks first: nothing is uploaded until this browser says Share, and the account's switch must agree.
+// Waiting wars sit in a small queue apart from the save, retried with backoff a bounded number of times, sent once.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newGame } from "@game/engine";
 import { setTokens } from "./api";
-import { noteFinished, onSoloSharing, resetForTests, setSharing, setSoloChoice, soloChoice, uploadSolo, warShare, type SoloRecord } from "./telemetry";
+import { backoffMs, flushSolo, MAX_TRIES, noteFinished, onSoloSharing, queuedWars, QUEUE_MAX, resetForTests, setSharing, setSoloChoice, soloChoice, warShare, type SoloRecord } from "./telemetry";
 
 class MemoryStorage {
   m = new Map<string, string>();
@@ -18,6 +19,7 @@ let store: MemoryStorage;
 let calls: { method: string; path: string; body?: any }[];
 let accountShares = true;
 let failUploads = false;
+let clock = 1_800_000_000_000;
 
 function record(id: string): SoloRecord {
   const game = { ...newGame(5, {}), winner: "Axis" } as any;
@@ -25,10 +27,13 @@ function record(id: string): SoloRecord {
 }
 const posts = () => calls.filter((c) => c.method === "POST" && c.path.endsWith("/telemetry/games"));
 const signIn = () => setTokens({ accessToken: "a", refreshToken: "r" });
+const finish = (id: string) => noteFinished(record(id), clock);
+const flush = () => flushSolo(clock);
+const INSTALL = "ironTide.installId";
 
 beforeEach(() => {
   store = new MemoryStorage();
-  calls = []; accountShares = true; failUploads = false;
+  calls = []; accountShares = true; failUploads = false; clock = 1_800_000_000_000;
   vi.stubGlobal("localStorage", store);
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
     const path = url.replace(/^.*\/api/, "");
@@ -41,103 +46,101 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe("solo gameplay sharing asks first", () => {
+describe("local gameplay sharing asks first", () => {
   it("a fresh install uploads nothing before a choice", async () => {
     expect(soloChoice()).toBeNull();
-    expect(noteFinished("w1")).toBe("ask");
-    expect(await uploadSolo(record("w1"))).toBe("held");
+    expect(finish("w1")).toBe("ask");
+    expect((await flush()).w1).toBeUndefined();
     expect(calls).toHaveLength(0);
-    expect(store.getItem("ironTide.installId")).toBeNull();
+    expect(store.getItem(INSTALL)).toBeNull();
   });
 
   it("Share sends the waiting war, with the platform, app version and an install id when signed out", async () => {
-    noteFinished("w1");
+    finish("w1");
     setSoloChoice("share");
     expect(warShare("w1")).toBe("pending");
-    expect(await uploadSolo(record("w1"))).toBe("sent");
+    expect((await flush()).w1).toBe("sent");
     const [p] = posts();
     expect(p!.body.platform).toBe("web");
     expect(p!.body.appVersion).toBeTruthy();
     expect(p!.body.installId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(p!.body.installId).toBe(store.getItem("ironTide.installId"));
+    expect(p!.body.installId).toBe(store.getItem(INSTALL));
     expect(Object.keys(p!.body).sort()).toEqual(["actions", "appVersion", "controllers", "finalDigest", "finished", "id", "installId", "platform", "seed", "toggles"]);
     expect(warShare("w1")).toBe("done");
-    expect(await uploadSolo(record("w1"))).toBe("held"); // once only
+    expect(store.getItem("ironTide.uploaded.w1")).toBe("1");
+    expect(queuedWars()).toEqual([]);
+    await flush(); finish("w1"); await flush(); // once only
     expect(posts()).toHaveLength(1);
   });
 
   it("Don't share sends nothing", async () => {
     setSoloChoice("dont");
-    expect(noteFinished("w1")).toBe("never");
-    expect(await uploadSolo(record("w1"))).toBe("held");
+    expect(finish("w1")).toBe("never");
+    await flush();
     expect(calls).toHaveLength(0);
+    expect(queuedWars()).toEqual([]);
   });
 
   it("an old install with the old on value or nothing at all counts as not chosen", async () => {
     store.setItem("ironTide.shareGameplay", "1");
-    store.setItem("ironTide.installId", "6c0d2c55-6a8e-4b0e-9a3a-7f3a2a0c9b11");
+    store.setItem(INSTALL, "6c0d2c55-6a8e-4b0e-9a3a-7f3a2a0c9b11");
     expect(soloChoice()).toBeNull();
     expect(store.getItem("ironTide.shareGameplay")).toBeNull();
-    expect(noteFinished("w1")).toBe("ask");
-    expect(await uploadSolo(record("w1"))).toBe("held");
+    expect(finish("w1")).toBe("ask");
+    await flush();
     expect(calls).toHaveLength(0);
     resetForTests(); store.clear();
     expect(soloChoice()).toBeNull(); // absent
   });
 
-  it("an old explicit off stays off and loses its install id; old upload markers are kept as done", () => {
+  it("an old explicit off stays off and loses its install id", () => {
     store.setItem("ironTide.shareGameplay", "0");
-    store.setItem("ironTide.installId", "6c0d2c55-6a8e-4b0e-9a3a-7f3a2a0c9b11");
-    store.setItem("ironTide.uploaded.w0", "1");
+    store.setItem(INSTALL, "6c0d2c55-6a8e-4b0e-9a3a-7f3a2a0c9b11");
     expect(soloChoice()).toBe("dont");
-    expect(store.getItem("ironTide.installId")).toBeNull();
-    expect(store.getItem("ironTide.uploaded.w0")).toBeNull();
-    expect(warShare("w0")).toBe("never");
+    expect(store.getItem(INSTALL)).toBeNull();
   });
 
   it("an old upload marker means that war is never sent again", async () => {
     store.setItem("ironTide.uploaded.w0", "1");
     setSoloChoice("share");
-    expect(noteFinished("w0")).toBe("done");
-    expect(await uploadSolo(record("w0"))).toBe("held");
+    expect(finish("w0")).toBe("done");
+    await flush();
     expect(calls).toHaveLength(0);
   });
 
   it("signed in with the account's sharing off and this device on: no upload", async () => {
     setSoloChoice("share"); signIn(); accountShares = false;
-    noteFinished("w1");
-    expect(await uploadSolo(record("w1"))).toBe("held");
+    finish("w1");
+    await flush();
     expect(posts()).toHaveLength(0);
-    expect(warShare("w1")).toBe("never"); // finished while the account was off: never later either
+    expect(warShare("w1")).toBe("never"); // ended while the account was off: never later either
     accountShares = true;
-    expect(await uploadSolo(record("w1"))).toBe("held");
+    await flush();
     expect(posts()).toHaveLength(0);
   });
 
   it("signed in with the account on and this device not chosen: no upload", async () => {
     signIn(); accountShares = true;
-    noteFinished("w1");
-    expect(await uploadSolo(record("w1"))).toBe("held");
+    finish("w1");
+    await flush();
     expect(calls).toHaveLength(0);
   });
 
   it("signed in with both on: uploads under the account, without an install id", async () => {
     setSoloChoice("share"); signIn();
-    noteFinished("w1");
-    expect(await uploadSolo(record("w1"))).toBe("sent");
+    finish("w1");
+    expect((await flush()).w1).toBe("sent");
     expect(posts()[0]!.body.installId).toBeUndefined();
-    expect(store.getItem("ironTide.installId")).toBeNull();
+    expect(store.getItem(INSTALL)).toBeNull();
   });
 
   it("signing in after Don't share still uploads nothing and leaves the choice alone", async () => {
     setSoloChoice("dont");
     signIn(); accountShares = true;
     expect(soloChoice()).toBe("dont");
-    noteFinished("w1");
-    expect(await uploadSolo(record("w1"))).toBe("held");
+    finish("w1");
+    await flush();
     expect(calls).toHaveLength(0);
-    setSharing(true); // even turning the account's switch on never turns this device on
-    expect(soloChoice()).toBe("dont");
   });
 
   it("signing out keeps this device's choice", () => {
@@ -148,82 +151,161 @@ describe("solo gameplay sharing asks first", () => {
     expect(soloChoice()).toBe("dont");
   });
 
-  it("turning the account's sharing off turns this device off too", () => {
+  it("the account's switch off stops sharing from this device; on never turns it back on", () => {
     setSoloChoice("share");
-    store.setItem("ironTide.installId", "6c0d2c55-6a8e-4b0e-9a3a-7f3a2a0c9b11");
+    store.setItem(INSTALL, "6c0d2c55-6a8e-4b0e-9a3a-7f3a2a0c9b11");
     setSharing(false);
     expect(soloChoice()).toBe("dont");
-    expect(store.getItem("ironTide.installId")).toBeNull();
+    expect(store.getItem(INSTALL)).toBeNull();
+    setSharing(true);
+    expect(soloChoice()).toBe("dont");
+    store.clear(); resetForTests();
+    setSharing(true); // not chosen stays not chosen
+    expect(soloChoice()).toBeNull();
   });
 
   it("a war finished while off is not sent after turning sharing on", async () => {
     setSoloChoice("dont");
-    noteFinished("w1");
+    finish("w1");
     setSoloChoice("share");
     expect(warShare("w1")).toBe("never");
-    expect(await uploadSolo(record("w1"))).toBe("held");
+    await flush();
     expect(calls).toHaveLength(0);
   });
 
-  it("turning off deletes the install id and clears waiting and retrying uploads", async () => {
+  it("turning off deletes the install id and empties the queue, for good", async () => {
     setSoloChoice("share");
-    noteFinished("w1");
     failUploads = true;
-    expect(await uploadSolo(record("w1"))).toBe("failed");
-    expect(warShare("w1")).toBe("pending");
-    expect(store.getItem("ironTide.installId")).not.toBeNull();
-    store.setItem("ironTide.uploaded.w0", "1");
-    resetForTests(); // the next launch reads the old marker
+    finish("w1"); finish("w2");
+    await flush();
+    expect(queuedWars().sort()).toEqual(["w1", "w2"]);
+    expect(store.getItem(INSTALL)).not.toBeNull();
     setSoloChoice("dont");
-    expect(store.getItem("ironTide.installId")).toBeNull();
-    expect(store.getItem("ironTide.uploaded.w0")).toBeNull();
+    expect(store.getItem(INSTALL)).toBeNull();
+    expect(queuedWars()).toEqual([]);
+    expect(store.getItem("ironTide.soloShareQueue")).toBeNull();
     expect(warShare("w1")).toBe("never");
     failUploads = false;
     setSoloChoice("share");
-    expect(await uploadSolo(record("w1"))).toBe("held");
-    expect(posts()).toHaveLength(1); // only the failed attempt from before
+    clock += 3600_000;
+    await flush();
+    expect(posts()).toHaveLength(2); // only the two failed attempts from before
   });
 
   it("turning sharing back on makes a new install id", async () => {
     setSoloChoice("share");
-    noteFinished("w1");
-    await uploadSolo(record("w1"));
+    finish("w1");
+    await flush();
     const first = posts()[0]!.body.installId;
     setSoloChoice("dont");
     setSoloChoice("share");
-    noteFinished("w2");
-    await uploadSolo(record("w2"));
+    finish("w2");
+    await flush();
     const second = posts()[1]!.body.installId;
     expect(second).toMatch(/^[0-9a-f-]{36}$/);
     expect(second).not.toBe(first);
   });
 
-  it("a failed upload is tried again only while Share stays on", async () => {
+  it("a failed upload waits (backoff), is tried again only while Share stays on, and is sent once", async () => {
     setSoloChoice("share");
-    noteFinished("w1");
+    finish("w1");
     failUploads = true;
-    expect(await uploadSolo(record("w1"))).toBe("failed");
+    expect((await flush()).w1).toBe("failed");
     failUploads = false;
-    expect(await uploadSolo(record("w1"))).toBe("sent");
+    expect((await flush()).w1).toBe("later"); // too soon
+    clock += backoffMs(1);
+    const [a, b] = await Promise.all([flush(), flush()]); // two triggers at once
+    expect([a.w1, b.w1].filter((x) => x === "sent")).toHaveLength(1);
+    expect(posts().filter((p) => p.body.id === "w1")).toHaveLength(2); // the failed try, then one success
 
-    noteFinished("w2");
+    finish("w2");
     failUploads = true;
-    expect(await uploadSolo(record("w2"))).toBe("failed");
+    await flush();
     setSoloChoice("dont");
     failUploads = false;
-    expect(await uploadSolo(record("w2"))).toBe("held");
+    clock += 3600_000;
+    await flush();
     expect(posts().filter((p) => p.body.id === "w2")).toHaveLength(1);
+  });
+
+  it("a war that keeps failing is given up after the last try", async () => {
+    setSoloChoice("share");
+    finish("w1");
+    failUploads = true;
+    for (let i = 0; i < MAX_TRIES; i++) { await flush(); clock += 7 * 3600_000; }
+    expect(warShare("w1")).toBe("never");
+    expect(queuedWars()).toEqual([]);
+    failUploads = false;
+    await flush();
+    expect(posts()).toHaveLength(MAX_TRIES);
+  });
+
+  it("a war still uploads after another game has started (the queue is apart from the save)", async () => {
+    setSoloChoice("share");
+    failUploads = true;
+    finish("A");
+    await flush();
+    failUploads = false;
+    store.setItem("ironTide.save.v1", JSON.stringify({ id: "B", game: newGame(9, {}) })); // game B replaces the save
+    clock += backoffMs(1);
+    expect((await flush()).A).toBe("sent");
+  });
+
+  it("the queue keeps at most a few wars, dropping the oldest", () => {
+    setSoloChoice("share");
+    for (let i = 1; i <= QUEUE_MAX + 2; i++) { clock += 1; finish(`w${i}`); }
+    expect(queuedWars().sort()).toEqual(["w3", "w4", "w5", "w6", "w7"]);
+    expect(warShare("w1")).not.toBe("pending"); // dropped (and forgotten): never sent
   });
 
   it("only the latest unanswered war waits; answering tells the screens", () => {
     let n = 0;
     onSoloSharing(() => n++);
-    noteFinished("w1");
-    noteFinished("w2");
+    finish("w1");
+    finish("w2");
     expect(warShare("w1")).toBeUndefined();
     expect(warShare("w2")).toBe("ask");
+    expect(queuedWars()).toEqual(["w2"]);
     setSoloChoice("share");
     expect(warShare("w2")).toBe("pending");
     expect(n).toBe(3);
+  });
+});
+
+describe("the war that asked the question", () => {
+  it("Share from the prompt sends it when signed out", async () => {
+    finish("w1"); setSoloChoice("share");
+    expect((await flush()).w1).toBe("sent");
+  });
+  it("Share from the prompt sends it signed in with the account on, without an install id", async () => {
+    signIn(); finish("w1"); setSoloChoice("share");
+    expect((await flush()).w1).toBe("sent");
+    expect(posts()[0]!.body.installId).toBeUndefined();
+  });
+  it("Share from the prompt signed in with the account off sends nothing", async () => {
+    signIn(); accountShares = false;
+    finish("w1"); setSoloChoice("share");
+    await flush();
+    expect(posts()).toHaveLength(0);
+    expect(warShare("w1")).toBe("never");
+  });
+  it("putting the question off (Escape) sends nothing", async () => {
+    finish("w1");
+    // Escape only closes the prompt: nothing is chosen
+    await flush();
+    expect(calls).toHaveLength(0);
+    expect(warShare("w1")).toBe("ask");
+  });
+  it("Don't share never sends it, even if Share is chosen later", async () => {
+    finish("w1"); setSoloChoice("dont"); setSoloChoice("share");
+    await flush();
+    expect(calls).toHaveLength(0);
+  });
+  it("Escape, then Share later in Settings: the still-waiting war is sent by that explicit Share", async () => {
+    finish("w1");
+    await flush();
+    resetForTests(); // a later visit
+    setSoloChoice("share");
+    expect((await flush()).w1).toBe("sent");
   });
 });

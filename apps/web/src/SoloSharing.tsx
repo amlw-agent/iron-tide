@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { onSoloSharing, setSoloChoice, soloChoice, warShare, type SoloChoice } from "./telemetry";
 import "./SoloSharing.css";
 
-export const SHARE_TITLE = "Share finished solo games?";
-export const SHARE_TEXT = "Help balance Iron Tide and improve the CPU. We send each finished game's settings, moves and result, the platform and app version, and a random ID: one made for this device, or your account's gameplay ID if you're signed in. No chat, name or email. You can change this any time in Settings.";
+export const SHARE_TITLE = "Share finished local games?";
+export const SHARE_TEXT = "Help balance Iron Tide and improve the CPU by sharing finished local games (solo and hotseat). We send each game's settings, moves and result, the platform and app version, and a random ID: one made for this device, or your account's gameplay ID if you're signed in. No chat, name or email. Nothing is sent unless you choose Share. You can change this any time in Settings; turning it off stops future uploads, but can't stop one already on its way or delete games already sent.";
 const PRIVACY_URL = "https://irontide1942.com/privacy";
 
 /** This device's choice, kept in step with every other screen that changes it. */
@@ -18,7 +18,7 @@ export function useAwaitingAnswer(id: string | undefined): boolean {
 }
 
 export function choiceNote(c: SoloChoice) {
-  return c === "share" ? "On: finished solo games on this device are shared."
+  return c === "share" ? "On: finished local games on this device are shared."
     : c === "dont" ? "Off: nothing from this device is shared."
     : "Not chosen yet: nothing is shared until you choose.";
 }
@@ -29,8 +29,8 @@ export function SoloShareSwitch() {
   const note = useId();
   return <div className="soloswitch">
     <label className="chk"><input type="checkbox" role="switch" checked={c === "share"} aria-checked={c === "share"} aria-describedby={note}
-      onChange={(e) => setSoloChoice(e.target.checked ? "share" : "dont")} /> Share finished solo games</label>
-    <p id={note} className="soloswitch-note">{choiceNote(c)} Settings, moves and result with a random ID; never chat, your name or email. <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy policy</a></p>
+      onChange={(e) => setSoloChoice(e.target.checked ? "share" : "dont")} /> Share finished local games</label>
+    <p id={note} className="soloswitch-note">{choiceNote(c)} Solo and hotseat games: settings, moves and result with a random ID; never chat, your name or email. Turning it off can't stop an upload already on its way or delete games already sent. <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy policy</a></p>
   </div>;
 }
 
@@ -71,5 +71,5 @@ export function SoloSharePrompt({ onClose }: { onClose: () => void }) {
 
 /** A line on the finished war's panel while the question is unanswered, to open it again. */
 export function SoloShareReminder({ onOpen }: { onOpen: () => void }) {
-  return <p className="note soloreminder">Sharing finished solo games isn't chosen yet, so this game hasn't been sent. <button type="button" className="linkish" onClick={onOpen}>Choose</button></p>;
+  return <p className="note soloreminder">Sharing finished local games isn't chosen yet, so this game hasn't been sent. <button type="button" className="linkish" onClick={onOpen}>Choose</button></p>;
 }
