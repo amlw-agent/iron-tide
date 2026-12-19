@@ -105,6 +105,8 @@ Manual deploy of the working tree:
   Messages say only *what* changed (`{type:"game", id, version}`, `{type:"user", what}`); clients fetch the view over
   REST, so the per-viewer filtering stays in one place. Web: `apps/web/src/live.ts` (polls every 15 s while the socket
   is down).
+- A `{type:"game", id}` with no version means "fetch this game again": it goes only to one player's devices when what
+  they may see changed without the game changing (a block or unblock, `refreshUserGames`).
 - Chat stays in the game state on the server: anyone holding a seat can write at any time, alliance messages are only
   sent to that alliance, and the engine's language filter runs on the server. It reaches the other players live.
 - Game views never include the dice state, other powers' unrevealed breakthroughs or another power's research result.
@@ -114,6 +116,9 @@ Manual deploy of the working tree:
 `POST /games/:id/report {messageId, reason}` stores a report (`chat_reports`) and emails `MODERATOR_EMAIL`
 (default the engine's `REPORT_EMAIL`). `POST /blocks` (by user id, handle, or the game and power a player holds),
 `GET /blocks`, `DELETE /blocks/:id`: a blocked player's messages are left out of every game view sent to you.
+A player reports a message once (a second report of the same message from them gets 409). A block or unblock sends the
+blocker's devices the user event `blocks` and reloads the games they have open, so their chat follows on every device
+at once; if the block ended a friendship, the other player gets the usual `friends` event (nothing says it was a block).
 
 ## Friends, lobbies and Find a game (`src/lobby.ts`)
 
