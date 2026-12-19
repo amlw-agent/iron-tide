@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, setTokens, type SignedIn } from "./api";
 import { loadProfile } from "./profileStore";
+import { setSharing } from "./telemetry";
 
-export interface Me { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean }
+export interface Me { id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics?: boolean }
 interface AuthConfig { email: boolean; apple: { serviceId: string } | null; google: { clientId: string } | null }
 type SignInResult = SignedIn & { user: Me; created: boolean };
 
@@ -122,6 +123,7 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
     <div className="row avatars">{Object.entries(AVATARS).map(([k, g]) => (
       <button key={k} className={me.avatar === k ? "primary" : ""} aria-label={k} onClick={() => patch({ avatar: k })}>{g}</button>))}</div>
     <label className="chk"><input type="checkbox" checked={me.notify} onChange={(e) => patch({ notify: e.target.checked })} /> Email me when it's my turn</label>
+    <label className="chk"><input type="checkbox" checked={me.share_analytics !== false} onChange={(e) => { setSharing(e.target.checked); void patch({ shareAnalytics: e.target.checked } as Partial<Me>); }} /> Share gameplay data (your moves, never your name or device) to improve the bots and balance</label>
     <h3 className="sect">Signed-in devices</h3>
     {sessions.map((s) => <div key={s.id} className="row">
       <span>{s.label ?? s.platform ?? "Device"}{s.current ? " (this one)" : ""} · last used {new Date(s.last_used_at).toLocaleDateString()}</span>

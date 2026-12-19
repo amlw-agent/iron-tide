@@ -29,6 +29,9 @@ importers:
       '@game/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@game/scenarios':
+        specifier: workspace:*
+        version: link:../../packages/scenarios
       '@game/warbook':
         specifier: workspace:*
         version: link:../../packages/warbook
@@ -75,6 +78,9 @@ importers:
       '@game/rulebook':
         specifier: workspace:*
         version: link:../../packages/rulebook
+      '@game/scenarios':
+        specifier: workspace:*
+        version: link:../../packages/scenarios
       '@game/warbook':
         specifier: workspace:*
         version: link:../../packages/warbook

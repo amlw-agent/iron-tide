@@ -89,8 +89,8 @@ export function registerAccountRoutes(app: FastifyInstance) {
 
   app.get("/me", async (req) => ({ user: (await need(req)).user }));
 
-  app.patch("/me", { schema: body([], { notify: { type: "boolean" }, name: { type: "string", maxLength: 40 }, handle: { type: "string", maxLength: 20 }, avatar: { type: "string", maxLength: 20 } }) },
-    async (req: FastifyRequest<{ Body: { notify?: boolean; name?: string; handle?: string; avatar?: string } }>) => {
+  app.patch("/me", { schema: body([], { notify: { type: "boolean" }, shareAnalytics: { type: "boolean" }, name: { type: "string", maxLength: 40 }, handle: { type: "string", maxLength: 20 }, avatar: { type: "string", maxLength: 20 } }) },
+    async (req: FastifyRequest<{ Body: { notify?: boolean; shareAnalytics?: boolean; name?: string; handle?: string; avatar?: string } }>) => {
       const { user } = await need(req);
       const b = req.body ?? {};
       let handle: string | null = null;
@@ -102,9 +102,9 @@ export function registerAccountRoutes(app: FastifyInstance) {
       if (b.name !== undefined && !b.name.trim()) throw new AuthError(400, "Enter a display name");
       try {
         const { rows } = await pool.query(
-          `update users u set notify = coalesce($2, notify), name = coalesce($3, name), handle = coalesce($4, handle), avatar = coalesce($5, avatar)
+          `update users u set notify = coalesce($2, notify), name = coalesce($3, name), handle = coalesce($4, handle), avatar = coalesce($5, avatar), share_analytics = coalesce($6, share_analytics)
             where id = $1 returning ${USER_COLS}`,
-          [user.id, b.notify ?? null, b.name?.trim() || null, handle, b.avatar ?? null]);
+          [user.id, b.notify ?? null, b.name?.trim() || null, handle, b.avatar ?? null, b.shareAnalytics ?? null]);
         return { user: rows[0] };
       } catch (e: any) { if (e.code === "23505") throw new AuthError(409, "That handle is taken"); throw e; }
     });

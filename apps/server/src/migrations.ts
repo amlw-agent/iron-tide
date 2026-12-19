@@ -193,4 +193,40 @@ export const MIGRATIONS: Migration[] = [
       alter table seats add column cpu_fill boolean not null default false;  -- CPU holding an empty seat; a player may take it over
       create index games_public_lobby_idx on games ((config->>'players')) where status = 'lobby' and (config->>'public')::boolean;`,
   },
+  {
+    id: 6,
+    name: "gameplay analytics and idempotent actions",
+    sql: `
+      -- Gameplay analytics: what was played, never who (a random analytics_id, no device data, no chat).
+      alter table users add column share_analytics boolean not null default true;
+      create table analytics_games (
+        id text primary key,                     -- online:<game id> | solo:<client id>
+        source text not null,                    -- online | solo
+        analytics_id uuid,                       -- the uploader (solo) or null (online: see players)
+        install_id uuid,                         -- signed-out solo uploads
+        platform text, app_version text,
+        seed bigint not null, toggles jsonb not null default '{}',
+        players jsonb not null default '[]',     -- [{power, kind: human|bot, analytics_id?}]
+        winner text, rounds int, final_digest text, verified boolean not null default false,
+        started_at timestamptz, finished_at timestamptz,
+        created_at timestamptz not null default now()
+      );
+      create index analytics_games_finished_idx on analytics_games(finished_at);
+      create table analytics_actions (
+        game_id text not null references analytics_games(id) on delete cascade,
+        seq int not null,
+        round int not null, phase text not null, power text not null,
+        actor text not null,                     -- human | bot
+        action jsonb not null,
+        ms_into_turn int,
+        undone boolean not null default false,
+        primary key (game_id, seq)
+      );
+      create table action_requests (
+        game_id uuid not null references games(id) on delete cascade,
+        request_id text not null,
+        created_at timestamptz not null default now(),
+        primary key (game_id, request_id)
+      );`,
+  },
 ];

@@ -15,6 +15,7 @@
     "@game/design": "workspace:*",
     "@game/engine": "workspace:*",
     "@game/rulebook": "workspace:*",
+    "@game/scenarios": "workspace:*",
     "@game/warbook": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",

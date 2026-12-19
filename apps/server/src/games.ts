@@ -6,6 +6,7 @@ import { pool } from "./db";
 import { AuthError, userFromRequest, type User } from "./auth";
 import { recordOnlineWar } from "./accounts";
 import { blockedBy } from "./safety";
+import { analyticsAction, analyticsBotTurn, analyticsFinish, analyticsStart, analyticsUndo } from "./analytics";
 import { mailer } from "./mailer";
 
 const NO_UNDO = new Set(["fight", "retreat", "submerge", "raid", "research", "policy"]);
@@ -99,11 +100,12 @@ export function autoPass(state: GameState): GameState {
 }
 
 /** Let server-side bots play until a human is up (or the game ends). */
-function runBots(s: GameState, seats: SeatRow[]): GameState {
+function runBots(s: GameState, seats: SeatRow[], turns: GameState[] = []): GameState {
   let guard = 0;
   while (!s.winner && guard++ < 10) {
     const seat = seats.find((x) => x.power === s.active);
     if (seat?.kind !== "bot") break;
+    turns.push(s);
     s = botTurn(s);
   }
   return s;
@@ -118,7 +120,7 @@ async function save(db: Db, g: GameRow, state: GameState, history: GameState[], 
     [g.id, JSON.stringify(state), JSON.stringify(turnChanged ? [] : history), deadline, status, state.winner ? String(state.winner) : null, turnChanged ? false : g.warned]);
   await db.query("insert into game_events (game_id, version, user_id, kind, payload) values ($1,$2,$3,$4,$5)", [g.id, rows[0].version, userId, kind, JSON.stringify({ active: state.active, round: state.round, phase: state.phase })]);
   const ng = rows[0] as GameRow;
-  if (state.winner && !g.state?.winner) await recordOnlineWar(db, g.id, state, seats);
+  if (state.winner && !g.state?.winner) { await recordOnlineWar(db, g.id, state, seats); await analyticsFinish(db, g.id, state); }
   if (turnChanged) { await (state.winner ? notifyFinished(ng, seats) : notifyTurn(ng, seats)); }
   return ng;
 }
@@ -141,6 +143,7 @@ export const httpError = (s: number, m: string) => new HttpError(s, m);
 /** Deal the opening position and hand the first turn out (bots move first if they hold it). Caller holds the game lock. */
 export async function startGame(db: Db, g: GameRow, seats: SeatRow[], userId: string | null) {
   const state = newGame(g.config.seed, g.config.toggles as any);
+  await analyticsStart(db, g.id, g.config.seed, g.config.toggles, seats);
   return advance(db, { ...g, state: null, status: "active" }, seats, state, [], "start", userId);
 }
 
@@ -150,7 +153,9 @@ export async function advance(db: Db, g: GameRow, seats: SeatRow[], state: GameS
   let saved = await save(db, g, s, history, kind, userId, seats);
   void before;
   if (saved.state && !saved.state.winner) {
-    const after = runBots(saved.state, seats);
+    const turns: GameState[] = [];
+    const after = runBots(saved.state, seats, turns);
+    for (const t of turns) await analyticsBotTurn(db, g.id, t);
     if (after !== saved.state) saved = await save(db, saved, after, [], "bots", null, seats);
   }
   return saved;
@@ -284,13 +289,18 @@ export function registerRoutes(app: FastifyInstance) {
     });
   });
 
-  app.post("/games/:id/action", async (req: FastifyRequest<{ Params: { id: string }; Body: { action: Action; version?: number } }>) => {
+  app.post("/games/:id/action", async (req: FastifyRequest<{ Params: { id: string }; Body: { action: Action; version?: number; requestId?: string } }>) => {
     const u = await need(req);
     return withGame(req.params.id, async (db, g, seats) => {
       if (g.status !== "active" || !g.state) throw httpError(409, "The game isn't running");
       if (req.body.version !== undefined && req.body.version !== g.version) throw httpError(409, "The game has moved on; refreshing");
       const a = req.body.action;
       if (!a || typeof a !== "object") throw httpError(400, "Missing action");
+      // A retried request (same requestId) is applied once; the retry just gets the current view.
+      if (typeof req.body.requestId === "string" && req.body.requestId) {
+        const { rowCount } = await db.query("insert into action_requests (game_id, request_id) values ($1, $2) on conflict do nothing", [g.id, req.body.requestId.slice(0, 64)]);
+        if (!rowCount) return await viewFor(g, seats, u);
+      }
       if (a.type === "chat") {
         // chat is allowed any time, from any seat the user holds; it never advances the game
         if (seats.find((s) => s.power === a.from)?.user_id !== u.id) throw httpError(403, "You can only speak as your own power");
@@ -301,6 +311,8 @@ export function registerRoutes(app: FastifyInstance) {
       const seat = seats.find((s) => s.power === g.state!.active);
       if (seat?.user_id !== u.id) throw httpError(403, "It isn't your turn");
       const next = apply(g.state, a);
+      const turnStart = g.turn_deadline ? new Date(g.turn_deadline.getTime() - g.config.turnHours * 3_600_000) : null;
+      await analyticsAction(db, g.id, g.state, a, "human", u.id, turnStart);
       const history = NO_UNDO.has(a.type) ? [] : [...g.history.slice(-60), g.state];
       const ng = await advance(db, g, seats, next, history, a.type, u.id);
       return await viewFor(ng, seats, u);
@@ -314,6 +326,7 @@ export function registerRoutes(app: FastifyInstance) {
       if (g.status !== "active" || seat?.user_id !== u.id) throw httpError(403, "It isn't your turn");
       if (!g.history.length) throw httpError(409, "Nothing to undo");
       const prev = { ...g.history[g.history.length - 1]!, chat: g.state?.chat }; // keep chat across undo
+      await analyticsUndo(db, g.id);
       const { rows } = await db.query("update games set state=$2, history=$3, version=version+1, updated_at=now() where id=$1 returning *", [g.id, JSON.stringify(prev), JSON.stringify(g.history.slice(0, -1))]);
       return await viewFor(rows[0], seats, u);
     });

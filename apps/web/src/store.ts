@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCinematicBusy } from "./combat3d/busy";
 import { recordFinishedWar, humansOf } from "./profileStore";
+import { uploadSolo, type LogEntry } from "./telemetry";
 import { apply, botDefenderDive, botAction, cancelOrder, cancelOrders, droppedSummary, newGame, EngineError, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 
 export type Controller = "human" | "bot";
-export interface Session { /** Identifies this war in the profile. Old saves get one when they finish. */ id?: string; game: GameState; history: GameState[]; /** acts[i] is the action applied on history[i]; lets a single planned move be cancelled */ acts?: Action[]; controllers: Record<PowerId, Controller> }
+export interface Session {
+  /** Identifies this war in the profile. Old saves get one when they finish. */ id?: string; game: GameState; history: GameState[];
+  /** acts[i] is the action applied on history[i]; lets a single planned move be cancelled */ acts?: Action[]; controllers: Record<PowerId, Controller>;
+  /** For gameplay sharing (telemetry.ts): how the war began and every move since (no chat). Absent in old saves. */
+  seed?: number; toggles?: NewGameConfig["toggles"]; startControllers?: Record<PowerId, Controller>; log?: LogEntry[];
+  /** False once the log can no longer replay the game exactly (a cancelled order rewrote the turn). */ logOk?: boolean;
+}
 export interface NewGameConfig {
   seed: number; controllers: Record<PowerId, Controller>;
   toggles: { research: boolean; power_abilities: boolean; loot: boolean; neutral_penalty: boolean; panama_canal: boolean; suez_canal: boolean; impassable_borders?: boolean; arctic_winter?: boolean };
@@ -25,7 +32,8 @@ export function load(): Session | null {
   } catch { return null; }
 }
 export function create(cfg: NewGameConfig): Session {
-  return { id: `w${Date.now().toString(36)}${cfg.seed}`, game: newGame(cfg.seed, cfg.toggles), history: [], controllers: cfg.controllers };
+  return { id: `w${Date.now().toString(36)}${cfg.seed}`, game: newGame(cfg.seed, cfg.toggles), history: [], controllers: cfg.controllers,
+    seed: cfg.seed, toggles: cfg.toggles, startControllers: cfg.controllers, log: [], logOk: true };
 }
 export const defaultConfig = (): NewGameConfig => ({
   seed: Math.floor(Math.random() * 1e9),
@@ -34,6 +42,12 @@ export const defaultConfig = (): NewGameConfig => ({
 });
 
 const NO_UNDO = new Set(["fight", "retreat", "raid", "research"]);
+/** Undo takes back the latest move (never a controller change: those stay in effect). */
+function dropLast(log?: LogEntry[]): LogEntry[] | undefined {
+  if (!log) return log;
+  for (let i = log.length - 1; i >= 0; i--) if (log[i]!.type !== "$controllers") return [...log.slice(0, i), ...log.slice(i + 1)];
+  return log;
+}
 
 export function useGame() {
   const [session, setSession] = useState<Session | null>(() => load());
@@ -50,6 +64,8 @@ export function useGame() {
   const warId = session?.id ?? (session?.game.winner ? `legacy-${session.game.round}-${session.game.winner}-${session.game.log.length}` : undefined);
   useEffect(() => {
     if (session?.game.winner && warId) { try { recordFinishedWar(session.game, humansOf(session.controllers), warId); } catch { /* the profile is a nicety; never break the game */ } }
+    if (session?.game.winner && session.id && session.log && session.logOk && session.seed !== undefined && session.toggles && session.startControllers)
+      void uploadSolo({ id: session.id, seed: session.seed, toggles: session.toggles, controllers: session.startControllers, log: session.log, game: session.game });
   }, [session?.game.winner, warId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? null : t)), 3200); }, []);
@@ -63,7 +79,8 @@ export function useGame() {
       const history = a.type === "chat" ? cur.history : NO_UNDO.has(a.type) ? [] : [...cur.history.slice(-80), cur.game];
       const finalHist = a.type === "endPhase" && game.active !== cur.game.active ? [] : history;
       const acts = a.type === "chat" ? cur.acts ?? [] : finalHist.length ? [...(cur.acts ?? []), a].slice(-finalHist.length) : [];
-      const next = { ...cur, game, acts, history: finalHist };
+      const log = a.type === "chat" || !cur.log ? cur.log : [...cur.log, a];
+      const next = { ...cur, game, acts, history: finalHist, log };
       ref.current = next; setSession(next);
       return true;
     } catch (e) {
@@ -76,7 +93,7 @@ export function useGame() {
     const cur = ref.current;
     if (!cur || !cur.history.length) return;
     const game = { ...cur.history[cur.history.length - 1]!, chat: cur.game.chat }; // chat survives undo
-    const next = { ...cur, game, history: cur.history.slice(0, -1), acts: (cur.acts ?? []).slice(0, cur.history.length - 1) };
+    const next = { ...cur, game, history: cur.history.slice(0, -1), acts: (cur.acts ?? []).slice(0, cur.history.length - 1), log: dropLast(cur.log) };
     ref.current = next; setSession(next);
   }, []);
 
@@ -86,7 +103,7 @@ export function useGame() {
     if (!cur) return false;
     try {
       const r = Array.isArray(i) ? cancelOrders(cur.game, cur.history, cur.acts ?? [], i) : cancelOrder(cur.game, cur.history, cur.acts ?? [], i);
-      const next = { ...cur, game: r.game, history: r.history, acts: r.acts };
+      const next = { ...cur, game: r.game, history: r.history, acts: r.acts, logOk: false };
       ref.current = next; setSession(next);
       if (r.dropped.length) say(droppedSummary(cur.game, r.dropped));
       if (r.returnTo) onLoadCancelled?.(r.returnTo, r.game);
@@ -98,7 +115,7 @@ export function useGame() {
   const quit = useCallback(() => { ref.current = null; setSession(null); }, []);
   const setController = useCallback((p: PowerId, c: Controller) => {
     const cur = ref.current; if (!cur) return;
-    const next = { ...cur, controllers: { ...cur.controllers, [p]: c } };
+    const next = { ...cur, controllers: { ...cur.controllers, [p]: c }, log: cur.log ? [...cur.log, { type: "$controllers" as const, controllers: { [p]: c } }] : cur.log };
     ref.current = next; setSession(next);
   }, []);
 
