@@ -28,7 +28,7 @@ vi.mock("react", () => {
 });
 vi.mock("./live", () => {
   let note: ((v: number) => void) | null = null;
-  return { connected: () => true, watchStatus: () => () => {}, watchGame: (_id: string, f: (v: number) => void) => { note = f; return () => { note = null; }; }, __note: (v: number) => note?.(v) };
+  return { connected: () => true, watchStatus: () => () => {}, watchUser: () => () => {}, watchGame: (_id: string, f: (v: number) => void) => { note = f; return () => { note = null; }; }, __note: (v: number) => note?.(v) };
 });
 
 // ---- fake server --------------------------------------------------------------------------------------------------

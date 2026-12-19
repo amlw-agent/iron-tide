@@ -258,6 +258,9 @@ describe("moderation commands", () => {
   it("lists, shows, bans from and resolves reports, printing no email addresses", async () => {
     fakeProvider();
     const t = await reportedGame("cli");
+    // a second message from Ben, for the second report below (#194: one report per player per message, a repeat is 409)
+    await call("POST", `/games/${t.gameId}/action`, t.ben.accessToken, { action: { type: "chat", from: "B", channel: "all", text: "more words cli" } });
+    const msg2 = (await call("GET", `/games/${t.gameId}`, t.ann.accessToken)).body.state.chat.at(-1).id as number;
     const { body: { id } } = await t.report();
     await settled();
     const list = await run("list-reports");
@@ -293,7 +296,7 @@ describe("moderation commands", () => {
     expect((await emailSignIn(`ben@cli.dev`)).status).toBe(200);
 
     // a second report, dismissed
-    const second = (await t.report()).body.id;
+    const second = (await t.report(msg2)).body.id;
     expect((await run("resolve-report", String(second), "--dismiss", "--note", "banter")).text).toBe(`Report #${second} dismissed.`);
     expect(await row(second)).toMatchObject({ status: "dismissed", resolution: "banter" });
   });
