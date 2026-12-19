@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { canLand, def, moveHint, plannedOrders, describeOrder, groupPlannedOrders, plannedOrderOdds, isSea, RULES, SEA_NAMES, unitById, type GameState, type Unit } from "@game/engine";
 import type { Session } from "./store";
 import { OddsTriple } from "./BattleCalc";
+import { coachState } from "./selection";
 
 const NAME: Record<string, string> = { infantry: "Infantry", artillery: "Artillery", tank: "Tank", aa_gun: "Anti Air Gun", mobile_aa_gun: "Mobile Anti Air Gun", fighter: "Fighter", bomber: "Bomber", submarine: "Submarine", destroyer: "Destroyer", cruiser: "Cruiser", carrier: "Carrier", battleship: "Battleship", transport: "Transport" };
 const nm = (id: string) => RULES.regions[id]?.name ?? SEA_NAMES[id] ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -86,11 +87,11 @@ export function FinishMoves({ game, endPhase, label }: { game: GameState; endPha
 const HINT_KEY = "ironTide.moveHint";
 /** Move-phase coach (wording from the engine's moveHint, shared with iOS): three numbered steps with the current one lit,
  * and what the map highlights mean. Collapses to one line; the choice is remembered on this device. */
-export function MoveHint({ game, selected, picked, planning }: { game: GameState; selected: string | null; picked: number; planning: boolean }) {
+export function MoveHint({ game, selected, picked, planning }: { game: GameState; selected: string | null; picked: Unit[]; planning: boolean }) {
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(HINT_KEY) !== "closed"; } catch { return true; } });
   const toggle = () => { const v = !open; setOpen(v); try { localStorage.setItem(HINT_KEY, v ? "open" : "closed"); } catch { /* private mode */ } };
-  const canMoveHere = !!selected && game.units.some((u) => u.loc === selected && u.owner === game.active && (u.moves > 0 || (!!u.loadedOn && def(u.type).dom === "land")));
-  const h = moveHint({ phase: game.phase === "noncombat" ? "noncombat" : "combat_move", selected: !!selected, canMoveHere, picked, planning, verb: "Click" });
+  const { canMoveHere, source } = coachState(game, selected, picked); // shared with iOS (selection.ts)
+  const h = moveHint({ phase: game.phase === "noncombat" ? "noncombat" : "combat_move", selected: !!selected, canMoveHere, picked: picked.length, planning, verb: "Click", source });
   if (!open) return <button type="button" className="movehint closed" onClick={toggle} aria-expanded={false} title="Show how to move and what the map highlights mean"><span>{h.step}. {h.steps[h.step - 1]}</span><em>Help</em></button>;
   return (
     <div className="movehint" role="note" aria-label="How to move">

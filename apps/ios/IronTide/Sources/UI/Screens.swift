@@ -52,7 +52,6 @@ struct SetupView: View {
                 }
                     }
                     VStack(alignment: .leading, spacing: 18) {
-                Button { start(controllers) } label: { Text("Start game").frame(maxWidth: .infinity) }.buttonStyle(.brassProminent)
                 HStack {
                     Button { controllers = [:] } label: { Text("Hotseat (all human)").frame(maxWidth: .infinity) }.buttonStyle(.brass)
                     Button { controllers = Dictionary(uniqueKeysWithValues: store.rules.powers.filter { $0.id != "G" }.map { ($0.id, "bot") }) } label: {
@@ -79,6 +78,9 @@ struct SetupView: View {
                 .frame(maxWidth: columns ? 1000 : 560)
                 .frame(maxWidth: .infinity)
             }
+            // Start is pinned under the scrolling options, so it is on screen in any sheet size (iPad page sheets
+            // are taller than wide, which puts the options in one column). Web: the setup's sticky start bar.
+            .safeAreaInset(edge: .bottom, spacing: 0) { startBar(compact: columns) }
         }
         .background(Theme.ink)
         .overlay(alignment: .topTrailing) {
@@ -86,7 +88,26 @@ struct SetupView: View {
         }
     }
 
+    private func startBar(compact: Bool) -> some View {
+        Button { start(controllers) } label: {
+            HStack(spacing: 10) {
+                if store.starting { ProgressView().tint(Theme.ink) }
+                Text(store.starting ? "Setting up the war…" : "Start game")
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.brassProminent)
+        .disabled(store.starting)
+        .accessibilityIdentifier("startGame")
+        .frame(maxWidth: 560)
+        .padding(.horizontal, compact ? 16 : 24).padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(Theme.ink.opacity(0.96))
+        .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+    }
+
     private func start(_ c: [String: String]) {
+        guard !store.starting else { return }
         let all = Dictionary(uniqueKeysWithValues: store.rules.powers.map { ($0.id, c[$0.id] ?? "human") })
         store.newGame(controllers: all, toggles: toggles)
     }

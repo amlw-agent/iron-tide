@@ -513,3 +513,7 @@ button.movehint.closed em { font-style: normal; color: var(--brass); font-size: 
 @media (max-width: 800px) { .panel.open { z-index: 14; } }
 .panel .barriernote { color: #f0a193; } /* the dark red was for parchment; on the ink panel it was unreadable */
 .timeleft { font-variant-numeric: tabular-nums; } .timeleft.urgent { color: var(--warn); font-weight: 700; } /* the turn's final minute */
+/* setup: Start stays pinned to the bottom of the window while the players and options scroll (iOS: SetupView footer) */
+.setup .startbar { position: sticky; bottom: 0; z-index: 5; margin: 8px -24px 0; padding: 12px 24px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--ink) 14px); display: flex; gap: 10px; align-items: center; }
+.setup .startbar .primary { min-width: 220px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.setup .startbar .primary:disabled { opacity: 1; cursor: progress; }

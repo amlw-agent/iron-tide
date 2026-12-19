@@ -17,4 +17,11 @@ describe("moveHint (move-phase coach, web and iOS)", () => {
     expect(moveHint({ ...base, phase: "noncombat" }).note).toMatch(/never start a fight/);
     expect(moveHint(base).legend).toHaveLength(1);
   });
+  it("with units picked, step 1 names their source, never 'nothing can move' (an attack preview selects the target)", () => {
+    const plan = moveHint({ ...base, selected: true, canMoveHere: false, picked: 9, planning: true, source: "Manchuria" });
+    expect(plan.steps[0]).toBe("Selected 9 units in Manchuria");
+    expect(plan.step).toBe(3);
+    expect(moveHint({ ...base, selected: true, picked: 1, source: "Korea" }).steps[0]).toBe("Selected 1 unit in Korea");
+    expect(moveHint({ ...base, selected: true, picked: 2 }).steps[0]).toBe("Select a territory or sea zone with your units");
+  });
 });
