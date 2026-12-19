@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { POWERS, RULES, type GameState, type PowerId, type Team } from "@game/engine";
 import { makeFinishedWar, pickViewer, summarize, type FinishedWar } from "@game/warbook";
-import { allowedName, needsNewName } from "./names";
+import { allowedName, masked, needsNewName } from "./names";
 import { pool } from "./db";
 import { mailer } from "./mailer";
 import { later } from "./background";
@@ -23,7 +23,9 @@ const body = (required: string[], properties: Record<string, unknown>) => ({ bod
  * The account as its owner sees it. nameNeedsChange: the stored name or handle would now be refused by the name filter
  * (other players see it starred out), so the apps ask the player to pick another. Older apps ignore the field.
  */
-const own = (u: User) => ({ ...u, nameNeedsChange: needsNewName(u.name) || needsNewName(u.handle) });
+// handleShown: the handle as Open games and every other player see it (starred out if the name filter flags it), so
+// Find a game's disclosure names what will actually be published; the owner still gets the stored handle.
+const own = (u: User) => ({ ...u, handleShown: masked(u.handle), nameNeedsChange: needsNewName(u.name) || needsNewName(u.handle) });
 const signedIn = (t: Tokens, user: User, created = false) => ({ ...t, token: t.accessToken, user: own(user), created });
 
 async function need(req: FastifyRequest) {
