@@ -138,7 +138,7 @@ final class ServerClient {
     // MARK: Sign in with Apple support
 
     /// A fresh random nonce. Apple gets its SHA-256 (hex); the server gets the nonce itself and checks the two match.
-    static func makeNonce() -> String {
+    nonisolated static func makeNonce() -> String {
         var bytes = [UInt8](repeating: 0, count: 32)
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         return bytes.map { String(format: "%02x", $0) }.joined()

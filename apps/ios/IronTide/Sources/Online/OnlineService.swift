@@ -111,7 +111,7 @@ final class OnlineService: NSObject {
         Task {
             do {
                 let me: MeResponse = try await api.call("GET", "/me")
-                signedIn(me.user)
+                didSignIn(me.user)
             } catch let e as ServerError where e.status == 401 {
                 signedOut(note: nil)
             } catch {
@@ -131,13 +131,13 @@ final class OnlineService: NSObject {
     func completeSignIn(_ r: SignInResult) {
         api.setTokens(access: r.accessToken, refresh: r.refreshToken)
         askSignIn = false
-        signedIn(r.user)
+        didSignIn(r.user)
         uploadProfileOnce()
         let next = afterSignIn; afterSignIn = nil
         next?()
     }
 
-    private func signedIn(_ user: Account) {
+    private func didSignIn(_ user: Account) {
         account = user
         signInNote = nil
         UserDefaults.standard.set(true, forKey: "onlineUsed")

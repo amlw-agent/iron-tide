@@ -27,7 +27,7 @@ struct OnlineLobbyView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Game") {
+                Section {
                     TextField("Game name", text: $name)
                     Stepper("\(players) players", value: $players, in: 2...5)
                     Picker("You play", selection: $side) {
@@ -36,7 +36,7 @@ struct OnlineLobbyView: View {
                     Picker("Time per turn", selection: $hours) {
                         ForEach(turnChoices, id: \.self) { Text(hoursText($0)).tag($0) }
                     }
-                } footer: {
+                } header: { Text("Game") } footer: {
                     Text("When a player's time runs out, their turn passes automatically. Everyone gets a notification when it's their turn.")
                 }
                 if !service.friends.isEmpty {

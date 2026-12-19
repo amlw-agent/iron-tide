@@ -31,7 +31,7 @@ final class OnlineTests: XCTestCase {
     }
 
     /// The bridge's view of an online game, end to end in JavaScriptCore: queued moves come back with ids for the server.
-    @MainActor func testBridgeQueuesMovesForTheServer() throws {
+    @MainActor func testBridgeQueuesMovesForTheServer() async throws {
         let engine = EngineHost()
         let state = try XCTUnwrap(engine.debugNewGameState(seed: 7))
         let view = """
@@ -49,7 +49,7 @@ final class OnlineTests: XCTestCase {
             XCTAssertTrue(o?.outbox.first?.action?.contains("endPhase") ?? false)
             exp.fulfill()
         }
-        wait(for: [exp], timeout: 10)
+        await fulfillment(of: [exp], timeout: 10)
     }
 
     @MainActor func testRulesOfferTheOnlineSides() {
