@@ -1,7 +1,8 @@
 // Gameplay analytics: the moves played, so balance, the bots and the rules can be studied on real games.
 // Stored: a random analytics id per player (never the account id), platform, app version, seed, toggles, who was
-// human or CPU, each action with its round, phase and power, and the result. Never stored: IPs, device identifiers,
-// chat text, names or emails. A player who turns sharing off is not logged.
+// human or CPU, each action with its round, phase and power, and the result; a signed-out local-game upload also carries
+// a random install id made on the device. Never stored: IPs, account ids, chat text, names or emails. A player who turns
+// sharing off is not logged.
 import crypto from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type pg from "pg";

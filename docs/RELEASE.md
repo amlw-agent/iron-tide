@@ -18,7 +18,7 @@ Plan: **TestFlight external beta first** (lighter Beta App Review, up to 10,000 
 - [x] 1024x1024 app icon, no transparency
 - [x] `ITSAppUsesNonExemptEncryption = false` (no custom crypto), category Board Games
 - [x] Network use is the Iron Tide server only (online play, gameplay sharing). Permission prompt: notifications, asked after signing in (see "Online play" below)
-- [ ] Bump `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` (build number must increase on every upload)
+- [ ] Bump `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` (build number must increase on every upload). `MARKETING_VERSION` is 0.3.0 on the release candidate (`apps/ios/project.yml`); the build number is set at the archive step.
 - [ ] Release archive builds clean with Xcode 27 (check current SDK floor on Apple's news page before upload)
 - [x] Privacy manifest (`apps/ios/IronTide/Resources/PrivacyInfo.xcprivacy`): required-reason API UserDefaults (CA92.1), and the collected data types in the App Privacy label below (checked against the code 2026-12-19)
 - [ ] Parity list clear (`pnpm parity`, docs/PARITY.md)
@@ -48,6 +48,7 @@ Plan: **TestFlight external beta first** (lighter Beta App Review, up to 10,000 
 
 > - Sign in with Apple (Home > Sign in to play online). Try hiding your email.
 > - Find a game, or New online game > Create game, then Start now so the CPU plays the empty sides.
+> - Open games: create a game with Public game on and check another account sees it under Open games and can join a side; check Find a game says your handle will be listed before you press it.
 > - Add a friend by @handle, invite them to a game, and check it starts when every side has a player.
 > - Make moves; if you can, sign in at https://irontide1942.com with the same account and check your turn shows up there within a few seconds.
 > - Chat: team chat and global chat. Long-press a message to Report or Block. Check the chat notification switches under Account > Notifications.
@@ -62,7 +63,7 @@ Plan: **TestFlight external beta first** (lighter Beta App Review, up to 10,000 
 >
 > **Start a game quickly.** On Home, tap **New online game > Create game**, then in the lobby tap **Start now, CPU plays the empty side**. The game starts at once against the CPU. **Find a game** also works: if no one is waiting, it opens a public game where you are host and can tap Start now the same way. The app is landscape only on iPhone and iPad.
 >
-> **Chat safety (guideline 1.2).** A word filter on the server rejects messages with offensive language. In a game's chat, long-press any message for **Report message** (with an optional reason) or **Block**. The **Safety** (shield) menu in chat blocks anyone at the table and lists blocked players. A blocked player's chat is hidden on every device, any friendship ends, they can't find you by handle or send you friend requests or invitations, and neither of you can join a game the other hosts, including through Find a game. A report is stored on our server and emailed, with the message and its context, to moderation@irontide1942.com.
+> **Chat safety (guideline 1.2).** A word filter on the server rejects messages with offensive language, and display names, handles and game names that contain it; names stored before the filter are shown starred out to other players. In a game's chat, long-press any message for **Report message** (with an optional reason) or **Block**. The **Safety** (shield) menu in chat blocks anyone at the table and lists blocked players. A blocked player's chat is hidden on every device, any friendship ends, they can't find you by handle or send you friend requests or invitations, and neither of you can join a game the other hosts, including through Find a game. A report is stored on our server and emailed, with the message and its context, to moderation@irontide1942.com.
 >
 > **Account deletion.** Online > **Account** (person icon, top left) > **Delete account**. Type your handle to confirm. Deletion is immediate.
 >
@@ -104,12 +105,12 @@ Data is collected: **Yes**. Used for tracking: **No** (no ad SDKs, no tracking d
 
 | Category > type | Collected | Linked | Tracking | Purposes | What it is (code) |
 | --- | --- | --- | --- | --- | --- |
-| Contact Info > Email Address | Yes | Yes | No | App Functionality | `users.email`, `identities.email`: sign-in, turn and invitation emails (`auth.ts`, `games.ts`, `lobby.ts`); a SHA-256 of the verified address in `ban_identities` while an account is suspended (`moderation.ts`) |
+| Contact Info > Email Address | Yes | Yes | No | App Functionality | `users.email`, `identities.email`: sign-in, turn and invitation emails (`auth.ts`, `games.ts`, `lobby.ts`); the address with the hashed latest sign-in code in `email_codes`, and `outbox.to_email` when no mail provider is set (`auth.ts`, `mailer.ts`); a SHA-256 of the verified address in `ban_identities` while an account is suspended (`moderation.ts`) |
 | Contact Info > Name | Yes | Yes | No | App Functionality | `users.name`, shown to other players (`auth.ts`, `accounts.ts`) |
-| Identifiers > User ID | Yes | Yes | No | App Functionality, Analytics | account id, handle, Apple/Google `sub` (`identities`; a SHA-256 of it in `ban_identities` when suspended), the encrypted Sign in with Apple refresh token once revocation is configured (`apple_tokens`, `apple.ts`), and `users.analytics_id`, the gameplay id the server can map to the account (`migrations.ts` 3, `analytics.ts`) |
-| Identifiers > Device ID | Yes | Yes | No | App Functionality, Analytics | APNs push token in `devices`, linked to the account (`push.ts`); random install id sent with signed-out solo uploads, `analytics_games.install_id`, not linked (`analytics.ts`, `OnlineService.swift`, `telemetry.ts`) |
+| Identifiers > User ID | Yes | Yes | No | App Functionality, Analytics | account id (also shown to other players in a game's seats), handle (starred out for others when the name filter flags it, `names.ts`), Apple/Google `sub` (`identities`, where an emailed-code sign-in's subject is the address; a SHA-256 of it in `ban_identities` when suspended), the encrypted Sign in with Apple refresh token once revocation is configured (`apple_tokens`, `apple.ts`), and `users.analytics_id`, the gameplay id the server can map to the account (`migrations.ts` 3, `analytics.ts`) |
+| Identifiers > Device ID | Yes | Yes | No | App Functionality, Analytics | APNs push token in `devices`, linked to the account (`push.ts`); random install id sent with signed-out local-game uploads, `analytics_games.install_id`, not linked (`analytics.ts`, `SoloSharing.swift`, `telemetry.ts`) |
 | User Content > Gameplay Content | Yes | Yes | No | App Functionality, Analytics | online games, profile record, gameplay analytics with platform and app version (`games.ts`, `profile_wars`, `analytics.ts`) |
-| User Content > Other User Content | Yes | Yes | No | App Functionality | chat, game names, chat reports with their email delivery state (`engine.ts` applyChat, `safety.ts`) |
+| User Content > Other User Content | Yes | Yes | No | App Functionality | chat, game names (listed with the host's and players' handles under Open games for public games, `lobby.ts`), chat reports with their email delivery state and moderator status (`engine.ts` applyChat, `safety.ts`, `moderation.ts`) |
 | Usage Data > Product Interaction | Yes | Yes | No | Analytics | time into the turn of each online move and undo marks (`analytics_actions.ms_into_turn`, `undone`) |
 
 Not collected: Phone Number, Physical Address, Other Contact Info, Health and Fitness, Financial Info, Location, Sensitive Info, Contacts, Emails or Text Messages, Photos or Videos, Audio, Customer Support (support mail arrives by email, outside the app), Browsing History, Search History, Advertising Data, Other Usage Data, Crash Data, Performance Data, Other Diagnostic Data, Purchases, Other Data.
@@ -120,6 +121,12 @@ exists, for App Functionality, which in Apple's definitions covers preventing fr
 The Apple refresh token is an Apple-issued account identifier/credential, kept only to revoke the sign-in at deletion, so
 it sits under User ID for App Functionality. Report delivery state describes the report (Other User Content), and holds
 no new data about the person. `PrivacyInfo.xcprivacy` therefore needs no change.
+
+The rest of 0.3.0 adds no category or purpose either (checked against the candidate's code, 2026-12-19): asking before
+sharing local games (#179) changes when the declared Gameplay Content and Device ID are sent, not what; public games
+and Open games (#181, #189) show the already-declared handle, game name and settings to other signed-in players; the
+name filter (#188) only refuses or stars out names. The manifest's seven types match the table above. Evidence per
+statement: the 0.3.0 candidate's privacy audit (statement, code reference, verdict).
 
 Judgement calls for John (the code doesn't settle them): the platform and app version stored with solo gameplay uploads are counted under Gameplay Content rather than Other Diagnostic Data, and the sign-in's device kind ("iPhone", "iPad", "Browser") is counted as part of sign-in rather than Other Data. Declaring either separately is the more cautious choice. Also open: Railway's edge keeps every request's IP address, user agent and path in the project's HTTP logs (outside our code); how, or whether, that belongs in the label is not decided here.
 
@@ -141,12 +148,12 @@ Safety features to name where asked: a word filter on chat, Report message, and 
 John's call (depends on policy, not code): the violence level and frequency (a WWII war game played with pieces on a map and a 2D battle sequence; 3D battles are off in the beta), whether the war setting counts as mature or suggestive themes, the profanity answer for the app's own text, and whether Find a game stays open to strangers (see "Before general availability").
 
 ## Chat safety (App Store guideline 1.2)
-Word filter (`packages/engine/src/data/wordfilter.json`, shared by web, iOS and the server). Report: long-press a message > Report message; it goes to the server, is stored and emailed to the moderator (MODERATOR_EMAIL, moderation@irontide1942.com). Block: Chat > Safety > Block, or long-press a message; blocks are kept on the server, so the blocked player's chat is hidden on every device and they can't friend, invite or be matched with the blocker.
+Word filter (`packages/engine/src/data/wordfilter.json`, shared by web, iOS and the server; the server also applies it to display names, handles and game names, `apps/server/src/names.ts`). Report: long-press a message > Report message; it goes to the server, is stored and emailed to the moderator (MODERATOR_EMAIL, moderation@irontide1942.com). Block: Chat > Safety > Block, or long-press a message; blocks are kept on the server, so the blocked player's chat is hidden on every device and they can't friend or invite the blocker, or join or be matched into a game the blocker hosts (blocks are checked against a game's host only, `lobby.ts`).
 - [ ] (J) App Store Connect > App Information / TestFlight: feedback email support@irontide1942.com, contact name John Tyler. Beta App Review contact info also asks for a phone number (seen only by Apple reviewers, never shown to testers).
 - [ ] Review notes: use the draft above (where Report and Block are, what happens to a report, solo play needs no account, Sign in with Apple with any Apple ID, no demo account).
 
 ## Before general availability (multiplayer)
 - [x] Push notifications set up in production (APNs key above).
 - [ ] Spectators are not built.
-- [ ] Find a game pairs strangers: decide whether to keep it open or friends-only.
-- [ ] No moderator tools exist beyond the report email: nothing in the app or server bans a player or removes a message.
+- [x] Find a game pairs strangers: John chose to keep it open and listed under Open games, with a disclosure next to the button naming the handle that will be shown (#189). Public lobbies from New online game are opt-in (#181).
+- [ ] Moderator tools are operator-only commands on the server (`node server.mjs moderation ...`, docs/SERVER.md "Moderation"): list and resolve reports, ban and unban (sessions revoked, seats handed over, sign-in refused for the same Apple, Google or email identity), and delete a suspended player's account on an emailed request. Still missing: removing a single chat message (not in 0.3.0) and any in-app moderator role.
