@@ -45,23 +45,38 @@ and which outside services handle it.
 - **IP addresses.** The server uses your IP address in memory to limit how many requests one address can make. It is not
   written to the database or to our server logs, which record only the request method, path and result.
 
-## Gameplay data (on by default)
+## Gameplay data
 
-To balance the game and improve the CPU, we record the games played: the game's seed and settings, each move with its round,
-phase and power, which powers were human or CPU, and the result. Online games are recorded on the server as they are
-played, including how far into the turn each move was made and which moves were undone. A finished solo game is uploaded
-once when it ends, with the platform (iOS or web) and the app version. Chat is never included.
+To balance the game and improve the CPU, we record games: the game's seed and settings, each move with its round, phase
+and power, which powers were human or CPU, and the result. Chat is never included.
+
+**Online games** are recorded on the server as they are played, including how far into the turn each move was made and
+which moves were undone. Signed-in players can turn this off under **Account > Share gameplay data** (on iPhone and iPad,
+Online > Account; on the web, your account panel). Your moves in online games are then no longer recorded, though the game
+itself (its settings, the CPU's moves, other sharing players' moves and the result) still is.
+
+**Solo games** (games on your device against the CPU, or hotseat) are uploaded only if you say so. Nothing is uploaded
+until you choose. The first time a war ends that could be shared, the app asks whether to share finished solo games, with
+two equal choices, Share and Don't share. If you close the question without answering, nothing is sent and it is asked
+again the next time a finished war is on screen. You can change your answer at any time with **Share finished solo games**
+in the game's settings, on the new-game screen, or under Account. The choice is kept on the device (or in the browser) where
+you make it and applies only there.
+
+A shared solo war is uploaded once, when it ends, with the platform (iOS or web) and the app version; if the upload fails,
+the app tries again later, but only while sharing stays on. Signed out, it carries a random install id that the app makes
+and keeps on your device; it is not connected to an account. Signed in, it is stored under your account's gameplay id
+instead, and only if your account's **Share gameplay data** is on as well: both have to be on. Signing in or out never
+changes the device's choice. Turning the account's switch off also turns solo sharing off on the device you do it on;
+turning it on never turns sharing on for any device. The account screen shows when the two settings disagree.
+
+Turning **Share finished solo games** off deletes the install id from that device, and any finished war still waiting to
+upload is dropped and never sent, even if you turn sharing on again. Turning it back on makes a new install id, and from
+then on only wars that end while it is on are shared (and a war that was still waiting for your first answer, if you answer
+Share). Turning it off does not delete games that were already uploaded.
 
 Moves are stored under a random gameplay id, not your name, email or account id. While your account exists, the server can
-still connect this data to your account (through the gameplay id, and for online games through the game itself). If you
-are signed out, a solo game is uploaded with a random install id that the app makes and keeps on your device; it is not
-connected to an account.
-
-Signed-in players can turn this off under **Account > Share gameplay data** (on iPhone and iPad, Online > Account; on the
-web, your account panel). Your moves in online games are then no longer recorded, though the game itself (its settings,
-the CPU's moves, other sharing players' moves and the result) still is. The device you turn it off on also stops
-uploading solo games while you are signed out. There is no switch for players who have never signed in. Gameplay data has
-no expiry date, and it is not removed when you delete your account.
+still connect this data to your account (through the gameplay id, and for online games through the game itself). Gameplay
+data has no expiry date, and it is not removed when you delete your account.
 
 ## How long we keep things
 
