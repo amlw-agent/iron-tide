@@ -419,16 +419,8 @@ final class OnlineService: NSObject {
         inFlight = next.seq
         Task {
             do {
-                let data: Data
-                if next.kind == "undo" {
-                    data = try await api.post("/games/\(vm.gameId)/undo")
-                } else {
-                    guard let a = next.action, let action = try JSONSerialization.jsonObject(with: Data(a.utf8)) as? [String: Any] else { throw ServerError(status: 0, message: "Couldn't read that move.") }
-                    var body: [String: Any] = ["action": action, "requestId": next.requestId]
-                    // a phase advance says where the game was, so a second one for the same phase changes nothing
-                    if let e = next.expect, let expect = try? JSONSerialization.jsonObject(with: Data(e.utf8)) { body["expect"] = expect }
-                    data = try await api.post("/games/\(vm.gameId)/action", body)
-                }
+                let r = try Self.request(for: next, game: vm.gameId)
+                let data = try await api.post(r.path, r.body)
                 inFlight = nil
                 show(data, id: vm.gameId, ack: next.seq, reveal: false)
             } catch let e as ServerError where e.status == 0 {
@@ -443,6 +435,16 @@ final class OnlineService: NSObject {
                 reload(vm.gameId)
             }
         }
+    }
+
+    /// The request that sends a queued move. Every move carries its request id, undo too, so a retry after a lost answer
+    /// is applied once; a phase advance also says where the game was (`expect`), so a second one changes nothing.
+    nonisolated static func request(for next: OnlineVM.Outgoing, game: String) throws -> (path: String, body: [String: Any]) {
+        if next.kind == "undo" { return ("/games/\(game)/undo", ["requestId": next.requestId]) }
+        guard let a = next.action, let action = try JSONSerialization.jsonObject(with: Data(a.utf8)) as? [String: Any] else { throw ServerError(status: 0, message: "Couldn't read that move.") }
+        var body: [String: Any] = ["action": action, "requestId": next.requestId]
+        if let e = next.expect, let expect = try? JSONSerialization.jsonObject(with: Data(e.utf8)) { body["expect"] = expect }
+        return ("/games/\(game)/action", body)
     }
 
     func retry() {

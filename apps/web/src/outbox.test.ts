@@ -112,11 +112,13 @@ describe("the outbox survives a reload of the tab", () => {
     expect(Object.keys(o).sort()).toEqual(["action", "at", "requestId"]);
   });
 
-  it("an undo (no request id yet) and what follows it are not kept", async () => {
+  it("an undo is kept with its request id, in order with the orders around it", async () => {
     const h = mount(); await tick();
     srv.offline = true;
     h.out.api.act(buy); h.out.api.undo(); h.out.api.act(buy); await tick();
-    expect(JSON.parse(session.get("ironTide.outbox.u-ann.g1")!)).toHaveLength(1);
+    const kept = JSON.parse(session.get("ironTide.outbox.u-ann.g1")!);
+    expect(kept.map((o: any) => (o.undo ? "undo" : o.action.type))).toEqual(["buy", "undo", "buy"]);
+    expect(typeof kept[1].requestId).toBe("string");
   });
 });
 

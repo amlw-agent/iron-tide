@@ -1,5 +1,5 @@
 // The online client (useRemoteGame) against a fake server: a game change the server announces while orders are in
-// flight is loaded once the outbox is idle, a lost undo is followed by a reload when the player taps Retry, and a
+// flight is loaded once the outbox is idle, a lost undo is sent again on Retry and undoes once, and a
 // phase advance pressed twice moves the game on once while repeat purchases all go through.
 // React is a minimal hooks runtime here so the hook runs in Node; live.ts is a stub whose game note the test fires.
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,7 +32,7 @@ vi.mock("./live", () => {
 });
 
 // ---- fake server --------------------------------------------------------------------------------------------------
-type Server = { version: number; state: GameState; history: GameState[]; seen: Set<string>; gets: number; hold: Promise<void> | null; dropNext: boolean; offline: boolean; posts: any[] };
+type Server = { version: number; state: GameState; history: GameState[]; seen: Set<string>; gets: number; hold: Promise<void> | null; dropNext: boolean; offline: boolean; posts: any[]; undos?: number };
 let srv: Server;
 const viewOf = () => ({ id: "g1", name: "Test", status: "active", version: srv.version, winner: null, deadline: null, mine: ["J", "G"], canUndo: srv.history.length > 0,
   config: { turnHours: 24, toggles: {} }, seats: POWERS.map((p) => ({ power: p, kind: "human", userName: "P" })), state: srv.state });
@@ -51,7 +51,11 @@ vi.stubGlobal("fetch", async (url: string, init?: { method?: string; body?: stri
     if (!srv.seen.has(requestId) && !stale) { srv.seen.add(requestId); commit(apply(srv.state, action), [...srv.history, srv.state]); }
     out = viewOf();
   } else if (init?.method === "POST" && path === "/undo") {
-    commit({ ...srv.history.at(-1)!, chat: srv.state.chat }, srv.history.slice(0, -1));
+    // as the server: an undo's request id is applied once
+    const requestId = init.body ? JSON.parse(init.body).requestId : undefined;
+    srv.undos = (srv.undos ?? 0) + 1;
+    if (srv.offline) throw new TypeError("Failed to fetch");
+    if (!requestId || !srv.seen.has(`undo:${requestId}`)) { if (requestId) srv.seen.add(`undo:${requestId}`); commit({ ...srv.history.at(-1)!, chat: srv.state.chat }, srv.history.slice(0, -1)); }
     out = viewOf();
   } else if (path === "") { srv.gets++; out = viewOf(); }
   else out = { version: srv.version };
@@ -105,7 +109,7 @@ describe("online client: catching up after orders in flight", () => {
     expect(srv.gets).toBe(gets);
   });
 
-  it("a lost undo: Retry loads the game, so the player sees the undo was applied before undoing again", async () => {
+  it("a lost undo: Retry sends it again with the same id, so it undoes once and the player sees the result", async () => {
     const h = React.__mount(() => useRemoteGame("g1", () => {}));
     await tick();
     h.out.api.act(buy); await tick(); h.out.api.act(buy); await tick();
@@ -117,8 +121,25 @@ describe("online client: catching up after orders in flight", () => {
     expect(h.out.api.session.game.reserve.J).toHaveLength(2); // stale until Retry
     h.out.remote.offline.retry(); await tick();
     expect(h.out.remote.offline).toBeNull();
+    expect(srv.undos).toBe(2);                  // sent twice
+    expect(srv.state.reserve.J).toHaveLength(1); // undone once
     expect(h.out.api.session.game.reserve.J).toHaveLength(1);
     expect(h.out.view.version).toBe(srv.version);
+  });
+
+  it("two intentional undos (different ids) undo twice; an undo that never left is sent on Retry", async () => {
+    const h = React.__mount(() => useRemoteGame("g1", () => {}));
+    await tick();
+    h.out.api.act(buy); await tick(); h.out.api.act(buy); await tick(); h.out.api.act(buy); await tick();
+    h.out.api.undo(); await tick(); h.out.api.undo(); await tick();
+    expect(srv.state.reserve.J).toHaveLength(1);
+    srv.offline = true;
+    h.out.api.undo(); await tick();
+    expect(h.out.remote.offline).not.toBeNull();
+    expect(srv.state.reserve.J).toHaveLength(1);
+    srv.offline = false;
+    h.out.remote.offline.retry(); await tick();
+    expect(srv.state.reserve.J).toHaveLength(0);
   });
 });
 
