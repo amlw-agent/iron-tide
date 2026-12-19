@@ -319,7 +319,7 @@ export const MIGRATIONS: Migration[] = [
       );`,
   },
   {
-    id: 10,
+    id: 12, // 10 and 11 are taken on feature/moderation-retention-proposals and feature/suspended-deletion-screens
     name: "hiding single chat messages",
     sql: `
       -- What operators did to content ("node server.mjs moderation hide-message"), for audit. Ids and a reason category

@@ -268,7 +268,7 @@ are written into the game states and undo snapshots. So, before reverting:
 1. `list-hidden` to list every hidden message whose original is still kept;
 2. decide each one (a removal that was right can stay a placeholder: the old code shows it as ordinary text);
 3. `unhide-message <gameId> <messageId> --reason other --operator <name>` for each to restore, then `list-hidden` again;
-4. revert. Migration 10 is additive (two new tables) and can stay; the old code never reads them.
+4. revert. Migration 12 is additive (two new tables) and can stay; the old code never reads them.
 
 Messages whose original was already purged (`list-hidden --all` shows them as "original purged") can't be restored by
 anyone: they stay as placeholders after the revert. If the tables are later dropped by hand, export `list-hidden --all`
