@@ -3,7 +3,7 @@
 // effect) calls; the second block drives the iOS bridge (the code the app runs in JavaScriptCore) through the same flow.
 import { beforeEach, describe, expect, it } from "vitest";
 import { apply, moveHint, newGame, POWERS, type GameState, type Unit } from "@game/engine";
-import { dispatch } from "../../ios/bridge/bridge";
+import { dispatch } from "../../../packages/bridge/src/bridge";
 import { cancelSelection, coachState, tapRefusal, tapsOrigin, turnKey } from "./selection";
 
 /** Japan in its first attack move (seed 1942): Manchuria holds 6 infantry, 2 artillery and a tank. */

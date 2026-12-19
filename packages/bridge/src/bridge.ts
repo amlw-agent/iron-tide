@@ -10,14 +10,14 @@ import {
 } from "../../../packages/engine/src/index";
 import { matchSplits, defaultLossOrder, moveHint } from "../../../packages/engine/src/index";
 import { buildWarReportHtml, makeFinishedWar, pickViewer } from "../../../packages/warbook/src/index";
-import world from "../../web/src/data/world.json";
-import { attackOdds, destinationLabel, destinations, movableStops, orderAnnouncement, territoryLabel, unitSummary } from "../../web/src/routeData";
+import world from "../../../apps/web/src/data/world.json";
+import { attackOdds, destinationLabel, destinations, movableStops, orderAnnouncement, territoryLabel, unitSummary } from "../../../apps/web/src/routeData";
 import { runScenario, stateDigest } from "../../../packages/scenarios/src/run";
 import { powerColors } from "../../../packages/design/src/tokens";
-import { freshBattleScene, markPlayed, type Replay } from "../../web/src/combat3d/replay";
-import { buildScene2D, type Scene2D } from "../../web/src/battle2d/scene2d";
-import { cancelSelection, coachState, tapRefusal, turnKey } from "../../web/src/selection";
-import { firstUnsent, offlineText } from "../../web/src/offlineText";
+import { freshBattleScene, markPlayed, type Replay } from "../../../apps/web/src/combat3d/replay";
+import { buildScene2D, type Scene2D } from "../../../apps/web/src/battle2d/scene2d";
+import { cancelSelection, coachState, tapRefusal, turnKey } from "../../../apps/web/src/selection";
+import { firstUnsent, offlineText } from "../../../apps/web/src/offlineText";
 
 /** "remote" is a power another player (or the server's CPU) runs: this device only watches it. */
 type Controller = "human" | "bot" | "remote";

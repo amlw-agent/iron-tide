@@ -26,7 +26,7 @@ const alias = { "@game/engine": join(root, "packages/engine/src/index.ts"), "@ga
 
 // 1. Rules engine ------------------------------------------------------------
 await esbuild.build({
-  entryPoints: [join(here, "../bridge/bridge.ts")], bundle: true, format: "iife", globalName: "IronTide",
+  entryPoints: [join(here, "../../../packages/bridge/src/bridge.ts")], bundle: true, format: "iife", globalName: "IronTide",
   target: "es2020", outfile: join(out, "engine.js"), alias, legalComments: "none", minify: true,
 });
 

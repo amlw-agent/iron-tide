@@ -1,6 +1,6 @@
 // Generates every platform's design tokens from tokens.json. `--check` fails when a generated file is stale (CI).
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -68,6 +68,45 @@ ${subpaths.map((s) => "        [" + s.map(([x, y]) => `CGPoint(x: ${x}, y: ${y})
     ]
 }
 `;
+
+const kotlin = `// ${BANNER}
+package com.johntyler.irontide.ui.theme
+
+object Tokens {
+${Object.entries(t.chrome).map(([k, v]) => `    const val ${k} = "${v}"`).join("\n")}
+    val powers: Map<String, String> = mapOf(${Object.entries(t.powers).map(([k, v]) => `"${k}" to "${v}"`).join(", ")})
+    val teams: Map<String, String> = mapOf(${Object.entries(t.teams).map(([k, v]) => `"${k}" to "${v}"`).join(", ")})
+    /** Label colour on a button filled with the power colour. */
+    val powerInks: Map<String, String> = mapOf(${Object.entries(t.powerInk).map(([k, v]) => `"${k}" to "${v}"`).join(", ")})
+    const val arrowCasing = "${t.arrows.casing}"
+    const val arrowCasingAlpha = ${t.arrows.casingAlpha}f
+    const val arrowWidth = ${t.arrows.width}f
+    const val arrowCasingWidth = ${t.arrows.casingWidth}f
+    const val fontUI = "${t.fonts.ui}"
+    const val fontSerif = "${t.fonts.serif}"
+    const val fontCaps = "${t.fonts.caps}"
+    /** Text sizes (sp) and the minimum tap target (dp), shared with the web and iOS. */
+    const val textBody = ${t.type.body}f
+    const val textSmall = ${t.type.small}f
+    const val textMicro = ${t.type.micro}f
+    const val minTarget = ${t.type.target}f
+    const val radius =${t.radius.default}f
+    const val radiusSmall = ${t.radius.small}f
+    /** Currency mark (${t.currency.name}), polygons in a ${t.currency.viewBox}-unit box, filled even-odd. */
+    const val currencyBox = ${t.currency.viewBox}f
+    val currencyPolys: List<List<Pair<Float, Float>>> = listOf(
+${subpaths.map((s) => "        listOf(" + s.map(([x, y]) => `${x}f to ${y}f`).join(", ") + ")").join(",\n")}
+    )
+}
+`;
+
+const androidOutIdx = process.argv.indexOf("--android-out");
+if (androidOutIdx >= 0 && process.argv[androidOutIdx + 1]) {
+  const dest = resolve(process.argv[androidOutIdx + 1]);
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, kotlin);
+  process.exit(0);
+}
 
 const out = [
   [join(here, "src/tokens.ts"), ts],
