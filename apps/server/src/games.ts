@@ -5,7 +5,7 @@ import { POWERS, RULES, apply, botTurn, filterText, newGame, pendingBattles, Eng
 import { pool } from "./db";
 import { AuthError, userFromRequest, type User } from "./auth";
 import { recordOnlineWar } from "./accounts";
-import { blockedBy } from "./safety";
+import { blockedBy, blockedWithAny } from "./safety";
 import { pushEnabled, pushLater, pushUser } from "./push";
 import { analyticsAction, analyticsBotTurn, analyticsFinish, analyticsStart, analyticsUndo } from "./analytics";
 import { mailer } from "./mailer";
@@ -337,7 +337,8 @@ export function registerRoutes(app: FastifyInstance) {
       if (seats.some((s) => s.user_id === u.id)) return { id: g.id };
       const open = seats.filter((s) => s.kind === "open");
       const want = req.body?.power ? open.find((s) => s.power === req.body!.power) : open[0];
-      if (!want) throw httpError(409, "No seat is available");
+      // the same block rule as group lobbies (lobby.ts seatPlayer), with the same answer as a full game
+      if (!want || (await blockedWithAny(u.id, [g.host_id, ...seats.map((s) => s.user_id)], db))) throw httpError(409, "No seat is available");
       await db.query("update seats set kind='human', user_id=$3 where game_id=$1 and power=$2", [g.id, want.power, u.id]);
       return { id: g.id };
     });

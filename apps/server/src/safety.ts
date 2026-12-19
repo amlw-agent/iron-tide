@@ -94,6 +94,20 @@ export async function blockedBy(userId: string): Promise<Set<string>> {
   const { rows } = await pool.query("select blocked_id from blocks where user_id = $1", [userId]);
   return new Set(rows.map((r) => r.blocked_id as string));
 }
+/** True if `userId` has blocked, or been blocked by, any of `others` (the humans seated in a game, its host). */
+export async function blockedWithAny(userId: string, others: (string | null | undefined)[], db: { query: typeof pool.query } = pool): Promise<boolean> {
+  const ids = [...new Set(others.filter((x): x is string => !!x && x !== userId))];
+  if (!ids.length) return false;
+  const { rowCount } = await db.query("select 1 from blocks where (user_id = $1 and blocked_id = any($2)) or (user_id = any($2) and blocked_id = $1) limit 1", [userId, ids]);
+  return !!rowCount;
+}
+/**
+ * SQL for a `games g` row: no human seated in it, nor its host, has blocked the player `$param`, or been blocked by
+ * them. Open games and Find a game use it, so a game with anyone on either side of a block is never offered.
+ */
+export const NO_BLOCK_IN_GAME = (param: string) => `not exists (select 1 from blocks b
+            where (b.blocked_id = ${param} and (b.user_id = g.host_id or b.user_id in (select s2.user_id from seats s2 where s2.game_id = g.id and s2.user_id is not null)))
+               or (b.user_id = ${param} and (b.blocked_id = g.host_id or b.blocked_id in (select s2.user_id from seats s2 where s2.game_id = g.id and s2.user_id is not null))))`;
 /** True if either player has blocked the other. */
 export async function eitherBlocked(a: string, b: string): Promise<boolean> {
   const { rowCount } = await pool.query("select 1 from blocks where (user_id = $1 and blocked_id = $2) or (user_id = $2 and blocked_id = $1)", [a, b]);

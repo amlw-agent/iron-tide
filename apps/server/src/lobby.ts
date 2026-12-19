@@ -8,7 +8,7 @@ import type pg from "pg";
 import { pool } from "./db";
 import { mailer } from "./mailer";
 import { AuthError, sessionFromRequest, type User } from "./auth";
-import { eitherBlocked } from "./safety";
+import { NO_BLOCK_IN_GAME, blockedWithAny, eitherBlocked } from "./safety";
 import { notifyUser, onlineHere } from "./realtime";
 import { pushUser } from "./push";
 import { HttpError, loadSeats, startGame, viewFor, withGame, type GameRow, type SeatRow } from "./games";
@@ -70,10 +70,12 @@ async function seatPlayer(gameId: string, user: User, want?: number) {
     const groups = groupsOf(g, seats);
     if (groups.some((x) => x.userId === user.id)) return { id: g.id, started: g.status !== "lobby" };
     if (g.status === "finished") throw new HttpError(409, "That game is over");
-    if (g.host_id && (await eitherBlocked(g.host_id, user.id))) throw new HttpError(404, "That game isn't available");
     const free = groups.filter((x) => (g.status === "lobby" ? x.kind === "open" : x.cpuFill));
     const pick = want !== undefined ? free.find((x) => x.index === want) : free[0];
-    if (!pick) throw new HttpError(409, g.status === "lobby" ? "No seat is free" : "There's no CPU seat to take over");
+    // A block between this player and anyone in the game (any seated human, or the host), either way, refuses the join
+    // with exactly the answer a full game gives, so it never tells who blocked whom (by code, by id, CPU takeover).
+    if (!pick || (await blockedWithAny(user.id, [g.host_id, ...seats.map((x) => x.user_id)], db)))
+      throw new HttpError(409, g.status === "lobby" ? "No seat is free" : "There's no CPU seat to take over");
     await setGroup(db, g.id, pick.powers, "human", user.id);
     await db.query("update game_invites set status = 'accepted' where game_id = $1 and to_user = $2", [g.id, user.id]);
     let started = g.status !== "lobby";
@@ -272,7 +274,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
   // ---------- Find a game ----------
 
   /**
-   * Public lobbies with a free seat that this player could join (not their own, not a blocked host, still open for
+   * Public lobbies with a free seat that this player could join (not their own, nobody in it on either side of a block, still open for
    * joining: see listing.ts), newest first, optionally only for one player count. Each lists its groups so the player
    * can pick a side. At most OPEN_LOBBIES_CAP, newest first (no paging: neither app shows more).
    * Its own limits instead of the global one: per player (OPEN_LOBBIES_PER_MIN) and a looser one per address.
@@ -296,7 +298,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
           and ($1::int is null or (g.config->>'players')::int = $1)
           and exists (select 1 from seats s where s.game_id = g.id and s.kind = 'open')
           and not exists (select 1 from seats s where s.game_id = g.id and s.user_id = $2)
-          and not exists (select 1 from blocks b where (b.user_id = g.host_id and b.blocked_id = $2) or (b.user_id = $2 and b.blocked_id = g.host_id))
+          and ${NO_BLOCK_IN_GAME("$2")}
           and ${JOIN_OPEN_SQL("$3")}
         order by g.created_at desc limit ${OPEN_LOBBIES_CAP}`, [players, me.id, lobbyClock.now()]);
     if (!rows.length) return { lobbies: [] };
@@ -328,7 +330,7 @@ export function registerLobbyRoutes(app: FastifyInstance) {
           where g.status = 'lobby' and (g.config->>'public')::boolean and (g.config->>'players')::int = $1
             and exists (select 1 from seats s where s.game_id = g.id and s.kind = 'open')
             and not exists (select 1 from seats s where s.game_id = g.id and s.user_id = $2)
-            and not exists (select 1 from blocks b where (b.user_id = g.host_id and b.blocked_id = $2) or (b.user_id = $2 and b.blocked_id = g.host_id))
+            and ${NO_BLOCK_IN_GAME("$2")}
             and ${JOIN_OPEN_SQL("$3")}
           order by g.created_at limit 5`, [req.body.players, me.id, lobbyClock.now()]);
       for (const r of rows) {

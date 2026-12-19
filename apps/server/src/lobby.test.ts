@@ -210,7 +210,7 @@ describe("Open games (public lobbies)", () => {
     const g = await lobby(eve, { players: 2, public: true });
     await call("POST", "/blocks", eve.accessToken, { userId: hal.user.id }); // host blocks the viewer
     expect(await listed(hal, g.id)).toBe(false);
-    expect((await call("POST", "/lobbies/join", hal.accessToken, { gameId: g.id })).status).toBe(404);
+    expect((await call("POST", "/lobbies/join", hal.accessToken, { gameId: g.id })).status).toBe(409); // candidate 2: the answer a full seat gives (blocks-everywhere.test.ts)
     await call("DELETE", `/blocks/${hal.user.id}`, eve.accessToken);
     expect(await listed(hal, g.id)).toBe(true);
     await call("POST", "/blocks", gus.accessToken, { userId: eve.user.id }); // the viewer blocks the host
