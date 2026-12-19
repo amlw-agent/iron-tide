@@ -301,6 +301,15 @@ describe("the war that asked the question", () => {
     await flush();
     expect(calls).toHaveLength(0);
   });
+  it("Escape, then Share later: a war no longer queued (a newer war asked since) is not sent", async () => {
+    finish("w1");
+    clock += 1; finish("w2"); // w1 is no longer waiting
+    setSoloChoice("share");
+    const r = await flush();
+    expect(r.w1).toBeUndefined();
+    expect(r.w2).toBe("sent");
+    expect(posts().map((p) => p.body.id)).toEqual(["w2"]);
+  });
   it("Escape, then Share later in Settings: the still-waiting war is sent by that explicit Share", async () => {
     finish("w1");
     await flush();

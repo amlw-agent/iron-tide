@@ -300,6 +300,25 @@ import XCTest
         XCTAssertEqual(later.state(of: "w1"), .done)
     }
 
+    func testPutOffThenShareDoesNotSendAWarThatIsNoLongerWaiting() async {
+        let s = make()
+        await finish(s, "w1")
+        s.notNow()
+        clock += 1
+        await finish(s, "w2") // a newer war asks: w1 no longer waits
+        await choose(s, .share)
+        XCTAssertEqual(sent.map { $0["id"] as? String }, ["w2"])
+        XCTAssertEqual(s.state(of: "w1"), .never)
+    }
+
+    func testTheAccountSwitchOnNeverTurnsANotChosenDeviceOn() async {
+        let s = make()
+        s.accountChanged(on: true); await s.settle()
+        XCTAssertNil(s.choice)
+        await finish(s, "w1")
+        XCTAssertTrue(sent.isEmpty)
+    }
+
     // MARK: - The queue
 
     func testTheQueueKeepsAtMostFiveWars() async {
