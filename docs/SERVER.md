@@ -136,8 +136,8 @@ or a game you are in. Blocking also keeps the host's lobbies out of your Open ga
 report goes into `chat_reports` with `target_type` and is emailed (`Iron Tide name report #<id>`) through the same
 delivery and retries as chat reports. Safeguards:
 
-- one report per reporter per target (`target_key` `user:<host>` for a name, `game:<id>` for the game; a repeat answers
-  `{duplicate: true}` and stores nothing);
+- one report per reporter per target (`target_key` `user:<host>` for a name, `game:<id>` for the game); a repeat is
+  409 "You've already reported this game" (or "this player's name") and stores nothing, as for a repeated chat report;
 - at most 10 such reports per player per hour (429 after that), and the usual per-client request limit;
 - never about your own game (400), and only for a game you can see (a public lobby, or a game you are in);
 - a report hides, renames or penalises nothing by itself: a moderator reads it and decides (an override, a ban, or

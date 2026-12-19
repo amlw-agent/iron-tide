@@ -122,7 +122,7 @@ export function registerSafetyRoutes(app: FastifyInstance) {
   /**
    * Report the host's name, the game's name or something else about a game you can see (a public lobby, or a game you
    * are in). Stored and emailed like a chat report. Nothing is hidden or changed by a report: a moderator decides. One
-   * report per reporter per target, at most REPORTS_PER_HOUR an hour, never about your own game. The reported player is
+   * report per reporter per target (a repeat is 409), at most REPORTS_PER_HOUR an hour, never about your own game. The reported player is
    * never told who reported them.
    */
   app.post("/games/:id/report-name", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } }, schema: { body: { type: "object", required: ["reason"], properties: {
@@ -148,7 +148,8 @@ export function registerSafetyRoutes(app: FastifyInstance) {
         // One reporter at a time, so the hourly count and the insert can't race.
         await db.query("select pg_advisory_xact_lock(hashtext('name-report:' || $1))", [me.id]);
         const { rows: [dup] } = await db.query("select id from chat_reports where reporter_id = $1 and target_key = $2", [me.id, key]);
-        if (dup) { await db.query("rollback"); return { ok: true, id: dup.id, duplicate: true }; }
+        // Same as a repeated chat report (#194): 409, stored once, one email to the moderator.
+        if (dup) { await db.query("rollback"); throw new AuthError(409, kind === "player_name" ? "You've already reported this player's name" : "You've already reported this game"); }
         const { rows: [n] } = await db.query("select count(*)::int as n from chat_reports where reporter_id = $1 and target_key is not null and created_at > now() - interval '1 hour'", [me.id]);
         if (n.n >= REPORTS_PER_HOUR) { await db.query("rollback"); return reply.code(429).send({ error: "You've sent a lot of reports in the last hour. Try again later." }); }
         id = (await db.query(

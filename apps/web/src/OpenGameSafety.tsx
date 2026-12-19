@@ -1,7 +1,9 @@
 // Report and Block host for a game in Open games and in the lobby: per-row buttons, a report dialog (the host's name,
 // the game's name, or something else) and a block confirmation. Both dialogs are modal (focus moves in, stays in,
-// Escape closes, focus returns). The server keeps one report per target, at most 10 an hour, and never hides anything
-// by itself: a moderator decides. iOS counterpart: OpenGameSafety.swift.
+// Escape closes, focus returns). The server keeps one report per target (a repeat is 409), at most 10 an hour, and never
+// hides anything by itself: a moderator decides. iOS counterpart: SafetyButtons / ReportGameDialog in OnlineViews.swift.
+// The wording is the same as #194's chat Report and Block (apps/web/src/safety.ts COPY). Once #183's a11y/modal.ts and
+// #194's SafetyDialogs.tsx are on this branch's base, these dialogs move onto them and dialogFocus.ts goes.
 import { useId, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "./api";
 import { useDialogFocus } from "./dialogFocus";
@@ -19,12 +21,30 @@ export type ReportReason = (typeof REPORT_REASONS)[number]["value"];
 export const reportLabel = (t: SafetyTarget) => `Report game ${t.name}`;
 export const blockLabel = (t: SafetyTarget) => (t.hostHandle ? `Block host @${t.hostHandle}` : `Block the host of ${t.name}`);
 
-/** Sends a report; the answer is the line shown to the player. */
+/** The words shared with #194's chat Report and Block (its safety.ts COPY), so every report and block reads the same. */
+export const COPY = {
+  reported: "Reported. Our moderator will review it.",
+  already: (what: string) => `${what} There's nothing more to do.`,
+  reportBody: "What you report, the game and your reason go to our moderator. Nothing is hidden or changed until they decide, and the host isn't told who reported it.",
+  blockPoints: [
+    "Their chat is hidden from you in every game, on all your devices.",
+    "If you are friends, the friendship ends.",
+    "Neither of you can find the other by handle, send a friend request or invite, or join a game the other hosts, including through Find a game.",
+    "You could still meet in a game someone else hosts. Iron Tide doesn't tell them you blocked them.",
+  ],
+  blockWhere: "You can unblock them in Account.",
+} as const;
+
+/** Sends a report; the answer is the line shown to the player. A repeat (409) ends as "already", as for chat reports. */
 export async function sendReport(gameId: string, reason: ReportReason, note: string): Promise<string> {
   try {
-    const r = await api<{ duplicate?: boolean }>("POST", `/games/${gameId}/report-name`, { reason, note: note.trim() || undefined });
-    return r.duplicate ? "You've already reported this. A moderator will look at it." : "Thanks. The report went to a moderator, who decides what happens. The host isn't told who reported it.";
-  } catch (e) { return e instanceof ApiError ? e.message : "Couldn't send the report. Try again."; }
+    await api("POST", `/games/${gameId}/report-name`, { reason, note: note.trim() || undefined });
+    return COPY.reported;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) return COPY.already(`${e.message}.`);
+    if (e instanceof ApiError && e.status === 429) return "Too many reports in a short time. Wait a while, then try again.";
+    return e instanceof ApiError ? e.message : "Couldn't reach the Iron Tide server, so we couldn't send the report. Check your connection and try again.";
+  }
 }
 
 /** Report and Block host buttons for one game. */
@@ -71,7 +91,7 @@ export function ReportDialog({ target, onClose, send = sendReport }: { target: S
       <label className="safety-note">Details (optional)
         <textarea value={note} maxLength={300} rows={3} onChange={(e) => setNote(e.target.value)} />
       </label>
-      <p className="note">A moderator reads every report. Nothing is hidden until they decide, and the host isn't told who reported it.</p>
+      <p className="note">{COPY.reportBody}</p>
       <div className="row">
         <button type="button" onClick={onClose}>Cancel</button>
         <button type="button" className="primary" disabled={!reason || busy} onClick={async () => { setBusy(true); setDone(await send(target.id, reason!, note)); setBusy(false); }}>Send report</button>
@@ -84,7 +104,8 @@ export function BlockHostDialog({ target, onClose, onBlocked }: { target: Safety
   const [err, setErr] = useState("");
   const who = target.hostHandle ? `@${target.hostHandle}` : "this host";
   return <Dialog title={`Block ${who}?`} onClose={onClose}>
-    <p className="note">You won't see their games under Open games, Find a game won't put you with them, their chat is hidden from you, and they can't invite you or ask to be friends. You can unblock them in Account.</p>
+    <ul className="note">{COPY.blockPoints.map((p) => <li key={p}>{p}</li>)}</ul>
+    <p className="note">{COPY.blockWhere}</p>
     {err && <div className="formerr" role="alert">{err}</div>}
     <div className="row">
       <button type="button" onClick={onClose}>Cancel</button>

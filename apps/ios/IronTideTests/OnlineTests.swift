@@ -55,8 +55,10 @@ final class OnlineTests: XCTestCase {
         XCTAssertEqual(OnlineService.reportBody(reason: .gameName, note: "  ") as? [String: String], ["reason": "game_name"])
         let long = OnlineService.reportBody(reason: .other, note: " " + String(repeating: "x", count: 400))
         XCTAssertEqual((long["note"] as? String)?.count, SafetyText.noteLimit)
-        XCTAssertTrue(SafetyText.reportResult(duplicate: false).contains("isn't told who reported it"))
-        XCTAssertTrue(SafetyText.reportResult(duplicate: true).contains("already reported"))
+        XCTAssertEqual(SafetyText.reported, "Reported. Our moderator will review it.") // the same words as chat reports (web #194)
+        XCTAssertEqual(SafetyText.already("You've already reported this game"), "You've already reported this game. There's nothing more to do.")
+        XCTAssertTrue(SafetyText.reportFooter.contains("isn't told who reported it"))
+        XCTAssertTrue(SafetyText.blockMessage.hasSuffix("You can unblock them in Account."))
 
         let lobby = try JSONDecoder().decode(OpenLobby.self, from: Data(#"{"id":"g2","name":"Rude","players":2,"turnHours":24,"host":{"handle":"player-4821"},"groups":[]}"#.utf8))
         XCTAssertEqual(SafetyTarget(lobby), SafetyTarget(id: "g2", name: "Rude", hostHandle: "player-4821"))

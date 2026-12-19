@@ -2,7 +2,7 @@
 // dialog focus behaviour (in on open, trapped on Tab, Escape closes, back to the opener on close).
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BlockHostDialog, ReportDialog, SafetyButtons, blockLabel, reportLabel } from "./OpenGameSafety";
+import { BlockHostDialog, COPY, ReportDialog, SafetyButtons, blockLabel, reportLabel } from "./OpenGameSafety";
 import { FOCUSABLE, dialogFocus, wrapTarget, type Focusable } from "./dialogFocus";
 
 const lobby = { id: "g1", name: "Open war (4 players)", hostHandle: "ann_1" };
@@ -28,6 +28,7 @@ describe("Open games safety buttons", () => {
     expect(html.match(/type="radio"/g)).toHaveLength(3);
     expect(html).toMatch(/<button type="button" class="primary" disabled="">Send report<\/button>/);
     expect(html).toContain("the host isn&#x27;t told who reported it");
+    expect(COPY.reported).toBe("Reported. Our moderator will review it."); // the same words as #194's chat reports
   });
 
   it("the block dialog says what blocking does", () => {
@@ -35,6 +36,7 @@ describe("Open games safety buttons", () => {
     expect(html).toMatch(/role="dialog" aria-modal="true"/);
     expect(html).toContain("Block @ann_1?");
     expect(html).toContain("You can unblock them in Account.");
+    expect(html.match(/<li>/g)).toHaveLength(COPY.blockPoints.length);
   });
 });
 

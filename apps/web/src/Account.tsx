@@ -9,7 +9,7 @@ export interface Me {
   /** A moderator's neutral name and handle, shown to other players in place of yours (null when none). */
   shown_name?: string | null; shown_handle?: string | null;
 }
-interface Blocked { id: string; handle: string; name: string }
+
 interface AuthConfig { email: boolean; apple: { serviceId: string } | null; google: { clientId: string } | null }
 type SignInResult = SignedIn & { user: Me; created: boolean };
 
@@ -110,9 +110,6 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
   const [handle, setHandle] = useState(me.handle);
   const [name, setName] = useState(me.name);
   const [sessions, setSessions] = useState<SessionRow[]>([]);
-  const [blocked, setBlocked] = useState<Blocked[]>([]);
-  const loadBlocked = () => api<{ blocks: Blocked[] }>("GET", "/blocks").then((r) => setBlocked(r.blocks)).catch(() => {});
-  useEffect(() => { void loadBlocked(); }, []);
   const [confirm, setConfirm] = useState("");
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState(false);
@@ -145,10 +142,6 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
     <div className="note">A notification on your iPhone or iPad (in the Iron Tide app) when someone writes in an online game: team chat is your alliance's channel, global chat is World at war. It shows the sender's power and the message.</div>
     <label className="chk"><input type="checkbox" checked={me.push_team_chat !== false} onChange={(e) => patch({ pushTeamChat: e.target.checked } as Partial<Me>)} /> Team chat</label>
     <label className="chk"><input type="checkbox" checked={me.push_global_chat === true} onChange={(e) => patch({ pushGlobalChat: e.target.checked } as Partial<Me>)} /> Global chat</label>
-    <h3 className="sect">Blocked players</h3>
-    {!blocked.length && <div className="note">You haven't blocked anyone.</div>}
-    {blocked.map((b) => <div key={b.id} className="row"><span>{b.name} <small>@{b.handle}</small></span>
-      <button className="linkish" aria-label={`Unblock @${b.handle}`} onClick={async () => { await api("DELETE", `/blocks/${b.id}`).catch(() => {}); void loadBlocked(); }}>Unblock</button></div>)}
     <h3 className="sect">Signed-in devices</h3>
     {sessions.map((s) => <div key={s.id} className="row">
       <span>{s.label ?? s.platform ?? "Device"}{s.current ? " (this one)" : ""} · last used {new Date(s.last_used_at).toLocaleDateString()}</span>

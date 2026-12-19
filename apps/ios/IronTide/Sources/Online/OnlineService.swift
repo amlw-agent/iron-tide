@@ -41,8 +41,6 @@ struct OpenLobby: Decodable, Sendable, Identifiable, Equatable {
     let groups: [Side]
 }
 struct BlockedPlayer: Decodable, Sendable, Identifiable, Equatable { let id, handle, name: String }
-/// The answer to a report from Open games or the lobby (`duplicate`: this player already reported it).
-struct ReportAnswer: Decodable, Sendable { let ok: Bool?; let duplicate: Bool? }
 
 private struct MeResponse: Decodable { let user: Account }
 private struct IdResponse: Decodable { let id: String }
@@ -394,8 +392,10 @@ final class OnlineService: NSObject {
     /// Reports a game from Open games or the lobby: its host's name, its name, or something else. Returns the line to show.
     func reportGame(_ gameId: String, reason: ReportReason, note: String) async -> String {
         do {
-            let r: ReportAnswer = try await api.call("POST", "/games/\(gameId)/report-name", Self.reportBody(reason: reason, note: note))
-            return SafetyText.reportResult(duplicate: r.duplicate == true)
+            _ = try await api.post("/games/\(gameId)/report-name", Self.reportBody(reason: reason, note: note))
+            return SafetyText.reported
+        } catch let e as ServerError where e.status == 409 {
+            return SafetyText.already(e.message)
         } catch { return error.localizedDescription }
     }
     nonisolated static func reportBody(reason: ReportReason, note: String) -> [String: Any] {

@@ -259,15 +259,15 @@ describe("reports about names and games", () => {
 
   it("keeps one report per reporter per target", async () => {
     const again = await call("POST", `/games/${lobby}/report-name`, dee.accessToken, { reason: "game_other", note: "and more" });
-    expect(again.body).toMatchObject({ ok: true, duplicate: true });
+    expect(again).toEqual({ status: 409, body: { error: "You've already reported this game" } }); // as for a repeated chat report
     const name = await call("POST", `/games/${lobby}/report-name`, dee.accessToken, { reason: "player_name" });
-    expect(name.body.duplicate).toBeUndefined();
-    expect((await call("POST", `/games/${lobby}/report-name`, dee.accessToken, { reason: "player_name" })).body.duplicate).toBe(true);
+    expect(name.status).toBe(200);
+    expect(await call("POST", `/games/${lobby}/report-name`, dee.accessToken, { reason: "player_name" })).toEqual({ status: 409, body: { error: "You've already reported this player's name" } });
     const { rows } = await pool.query("select target_type, target_key, text from chat_reports where reporter_id = $1 order by id", [dee.user.id]);
     expect(rows.map((x) => x.target_type)).toEqual(["game_name", "player_name"]);
     expect(rows[1]).toMatchObject({ target_key: `user:${cy.user.id}`, text: `Cy (@${cy.user.handle})` });
     // another reporter about the same target is a separate report
-    expect((await call("POST", `/games/${lobby}/report-name`, ben.accessToken, { reason: "game_name" })).body.duplicate).toBeUndefined();
+    expect((await call("POST", `/games/${lobby}/report-name`, ben.accessToken, { reason: "game_name" })).status).toBe(200);
     await settled();
   });
 

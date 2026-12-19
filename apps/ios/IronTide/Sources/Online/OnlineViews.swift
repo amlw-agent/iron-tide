@@ -469,12 +469,18 @@ enum SafetyText {
     static func reportLabel(_ t: SafetyTarget) -> String { "Report game \(t.name)" }
     /// "Block host @ann_1", or "Block the host of Open war" when the handle isn't known.
     static func blockLabel(_ t: SafetyTarget) -> String { t.hostHandle.map { "Block host @\($0)" } ?? "Block the host of \(t.name)" }
-    static func reportResult(duplicate: Bool) -> String {
-        duplicate ? "You've already reported this. A moderator will look at it."
-                  : "Thanks. The report went to a moderator, who decides what happens. The host isn't told who reported it."
-    }
-    static let reportFooter = "A moderator reads every report. Nothing is hidden until they decide, and the host isn't told who reported it."
-    static let blockMessage = "You won't see their games under Open games, Find a game won't put you with them, their chat is hidden from you, and they can't invite you or ask to be friends. You can unblock them in Account."
+    /// The same words as the chat's Report and Block (web safety.ts COPY, #194).
+    static let reported = "Reported. Our moderator will review it."
+    /// A repeat report: the server answers 409 with what was already reported, as it does for chat messages.
+    static func already(_ serverMessage: String) -> String { "\(serverMessage). There's nothing more to do." }
+    static let reportFooter = "What you report, the game and your reason go to our moderator. Nothing is hidden or changed until they decide, and the host isn't told who reported it."
+    static let blockPoints = [
+        "Their chat is hidden from you in every game, on all your devices.",
+        "If you are friends, the friendship ends.",
+        "Neither of you can find the other by handle, send a friend request or invite, or join a game the other hosts, including through Find a game.",
+        "You could still meet in a game someone else hosts. Iron Tide doesn't tell them you blocked them.",
+    ]
+    static var blockMessage: String { (blockPoints.map { "• \($0)" } + ["You can unblock them in Account."]).joined(separator: "\n") }
     /// The longest note the server takes.
     static let noteLimit = 300
 }
