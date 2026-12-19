@@ -8,7 +8,7 @@ import { pool } from "./db";
 import { mailer } from "./mailer";
 import { later } from "./background";
 import { queueAppleRevocations, revokeAppleTokens, storeAppleToken } from "./apple";
-import { clearOnRename, overrideNote, tellEveryone } from "./names";
+import { clearOnRename, overrideNote, tellEveryone } from "./name-overrides";
 import {
   AuthError, CODE_TTL_MIN, EMAIL_RE, USER_COLS, accountFor, consumeEmailCode, createSession, issueEmailCode, normalizeHandle,
   bannedError, isBanned, providerConfig, refreshSession, sessionFromRequest, verifyIdToken, verifyPassword, type DeviceInfo, type Tokens, type User,
@@ -97,7 +97,7 @@ export function registerAccountRoutes(app: FastifyInstance) {
 
   // ---------- the account ----------
 
-  // nameOverride: a moderator put a neutral name in place of the player's (names.ts); the apps say so and offer a new one.
+  // nameOverride: a moderator put a neutral name in place of the player's (name-overrides.ts); the apps say so and offer a new one.
   app.get("/me", async (req) => { const { user } = await need(req); return { user, nameOverride: await overrideNote(user.id) }; });
 
   app.patch("/me", { schema: body([], { notify: { type: "boolean" }, shareAnalytics: { type: "boolean" }, pushTeamChat: { type: "boolean" }, pushGlobalChat: { type: "boolean" }, name: { type: "string", maxLength: 40 }, handle: { type: "string", maxLength: 20 }, avatar: { type: "string", maxLength: 20 } }) },

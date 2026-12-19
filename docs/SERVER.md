@@ -136,7 +136,8 @@ or a game you are in. Blocking also keeps the host's lobbies out of your Open ga
 report goes into `chat_reports` with `target_type` and is emailed (`Iron Tide name report #<id>`) through the same
 delivery and retries as chat reports. Safeguards:
 
-- one report per reporter per target (`target_key` `user:<host>` for a name, `game:<id>` for the game); a repeat is
+- one report per reporter per target (the reported player for a name, the game otherwise; a unique index on
+  `reported_id`/`game_id`, so deleting the account or game clears it); a repeat is
   409 "You've already reported this game" (or "this player's name") and stores nothing, as for a repeated chat report;
 - at most 10 such reports per player per hour (429 after that), and the usual per-client request limit;
 - never about your own game (400), and only for a game you can see (a public lobby, or a game you are in);
@@ -224,7 +225,7 @@ a banned player access again; it would also confirm to anyone holding the identi
 An emailed request alone needs someone to act on it anyway. The command keeps the ban check in sign-in absolute, adds no
 route, and runs only where Railway access already exists.
 
-**Neutral names instead of objectionable ones** (`src/names.ts`). For an offensive player name, handle or game name the
+**Neutral names instead of objectionable ones** (`src/name-overrides.ts`). For an offensive player name, handle or game name the
 first step is `override-name`, not a ban, a cancelled lobby or a deletion: it changes only what is shown and is fully
 reversible. `override-name user @handle --reason offensive --operator john` shows "Player 4821" and the handle
 "@player-4821" (`--field name` or `handle` covers only one; `--text` picks the words); `override-name game <id> ...`
@@ -239,7 +240,13 @@ shows "Open war". Reason categories: offensive, hate, sexual, harassment, impers
 - The player is told: `/me` returns `nameOverride` (what is covered and shown, since when; never the operator) and
   both apps say so in Account, asking for a new name. Saving a new name (and handle, if both are covered) that passes the
   language filter clears the override (`cleared_by 'player'`); one the filter catches leaves it in force.
-- `clear-override` shows the original again. Every set and clear is a `moderation_actions` row (ids, category, operator).
+- `clear-override` shows the original again (through the name filter's output masking once #188 lands, so a stored
+  name that still fails it shows starred out to others, and its owner is asked for a new one). Every set and clear is a
+  `moderation_actions` row: the target's uuid, a category, the operator's name and the time.
+- What these rows hold: `name_overrides` and `moderation_actions` keep the target's user or game uuid (no foreign key)
+  and the operator's name. While the account or game exists, the uuid identifies that account (a game uuid leads to its
+  players through `seats`); the rows stay after deletion, when the uuid no longer matches a row. Neither is purged yet.
+  Only people with Railway access read them, through these commands; no HTTP route returns them.
 - One override per target at a time; clear before setting another. Output shows the neutral text and ids, never the
   original name. Open screens refresh (the games' versions bump and the players get a live event).
 

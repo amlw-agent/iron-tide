@@ -9,7 +9,7 @@ import { blockedBy } from "./safety";
 import { pushEnabled, pushLater, pushUser } from "./push";
 import { analyticsAction, analyticsBotTurn, analyticsFinish, analyticsStart, analyticsUndo } from "./analytics";
 import { mailer } from "./mailer";
-import { shownGame, shownGameSql, shownHandleSql, shownName, shownNameSql } from "./names";
+import { shownGame, shownGameSql, shownHandleSql, shownName, shownNameSql } from "./name-overrides";
 
 const NO_UNDO = new Set(["fight", "retreat", "submerge", "raid", "research", "policy"]);
 /** Tighter per-client limit for sign-in, joining by code and sending invite emails (brute force and spam). */
@@ -22,7 +22,7 @@ export interface GameRow {
   /** groups: the powers each player plays (engine buildGroups), host first; absent in per-power games. */
   config: { seed: number; toggles: Record<string, boolean | number>; turnHours: number; players?: number; groups?: PowerId[][]; public?: boolean; joinHours?: number };
   state: GameState | null; version: number; history: GameState[]; turn_deadline: Date | null; warned: boolean; winner: string | null;
-  /** A moderator's neutral name in force (names.ts); `name` stays the original. Show it with shownGame(g). */
+  /** A moderator's neutral name in force (name-overrides.ts); `name` stays the original. Show it with shownGame(g). */
   shown_name?: string | null;
 }
 export interface SeatRow {

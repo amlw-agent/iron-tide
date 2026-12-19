@@ -7,15 +7,19 @@
 // Handles stay unique and untouched: an override neither frees the player's handle nor reserves the neutral one. The
 // shown handle ("player-1234") has a hyphen, which a real handle can't, so it never collides with or finds anyone.
 //
-// Every set and clear is recorded in moderation_actions (ids and a reason category). Nothing here logs a name, a handle
-// or an email address.
+// Every set and clear is recorded in moderation_actions (ids, a reason category and the operator's name). Nothing here
+// logs a name, a handle or an email address.
+//
+// Output masking (fix/filter-user-names, #188/#195): views read coalesce(shown_*, original) in SQL, and #188's masked()
+// / shown() star out a stored name at each output site after that. Clearing an override only nulls shown_*, so other
+// players then see the original through that masking (its masked form if it still fails the filter), never raw.
 import crypto from "node:crypto";
 import type pg from "pg";
 import { filterText } from "@game/engine";
 import { pool } from "./db";
 import { notifyUser } from "./realtime";
 
-/** Why a name was overridden: a category, never free text (so no personal data lands in the audit table). */
+/** Why a name was overridden: a category, never free text (so the audit table holds no player's words). */
 export const OVERRIDE_REASONS = ["offensive", "hate", "sexual", "harassment", "impersonation", "personal-info", "spam", "other"] as const;
 /** Why an override was cleared by an operator ('renamed' is recorded when the player picks a clean new name). */
 export const CLEAR_REASONS = ["appeal-upheld", "mistake", "other"] as const;

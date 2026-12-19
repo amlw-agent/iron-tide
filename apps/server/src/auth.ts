@@ -6,7 +6,7 @@ import { pool } from "./db";
 
 export interface User {
   id: string; email: string | null; name: string; handle: string; avatar: string; notify: boolean; share_analytics: boolean; push_team_chat: boolean; push_global_chat: boolean;
-  /** A moderator's neutral name and handle in force (names.ts), or null. Others see these; name and handle stay the player's own. */
+  /** A moderator's neutral name and handle in force (name-overrides.ts), or null. Others see these; name and handle stay the player's own. */
   shown_name?: string | null; shown_handle?: string | null;
 }
 export const USER_COLS = "u.id, u.email, u.name, u.handle, u.avatar, u.notify, u.share_analytics, u.push_team_chat, u.push_global_chat, u.shown_name, u.shown_handle";

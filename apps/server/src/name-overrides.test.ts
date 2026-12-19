@@ -233,7 +233,7 @@ describe("reports about names and games", () => {
     await settled();
     let row = (await pool.query("select * from chat_reports where id = $1", [r.body.id])).rows[0];
     expect(row).toMatchObject({ reporter_id: dee.user.id, reported_id: cy.user.id, game_id: lobby, message_id: null, text: "Cy's open war",
-      reason: "slur in the name", target_type: "game_name", target_key: `game:${lobby}`, status: "open", notify_state: "retrying" });
+      reason: "slur in the name", target_type: "game_name", status: "open", notify_state: "retrying" });
     expect(sent).toHaveLength(0);
     // the provider recovers; the timer job retries once the wait is over
     fail.status = null;
@@ -263,9 +263,11 @@ describe("reports about names and games", () => {
     const name = await call("POST", `/games/${lobby}/report-name`, dee.accessToken, { reason: "player_name" });
     expect(name.status).toBe(200);
     expect(await call("POST", `/games/${lobby}/report-name`, dee.accessToken, { reason: "player_name" })).toEqual({ status: 409, body: { error: "You've already reported this player's name" } });
-    const { rows } = await pool.query("select target_type, target_key, text from chat_reports where reporter_id = $1 order by id", [dee.user.id]);
+    const { rows } = await pool.query("select target_type, reported_id, text from chat_reports where reporter_id = $1 order by id", [dee.user.id]);
     expect(rows.map((x) => x.target_type)).toEqual(["game_name", "player_name"]);
-    expect(rows[1]).toMatchObject({ target_key: `user:${cy.user.id}`, text: `Cy (@${cy.user.handle})` });
+    expect(rows[1]).toMatchObject({ reported_id: cy.user.id, text: `Cy (@${cy.user.handle})` });
+    // the database itself refuses a second row for the same target
+    await expect(pool.query("insert into chat_reports (reporter_id, reported_id, game_id, target_type) values ($1, $2, $3, 'game_other')", [dee.user.id, cy.user.id, lobby])).rejects.toThrow(/chat_reports_dedupe_idx/);
     // another reporter about the same target is a separate report
     expect((await call("POST", `/games/${lobby}/report-name`, ben.accessToken, { reason: "game_name" })).status).toBe(200);
     await settled();

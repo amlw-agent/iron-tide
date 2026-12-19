@@ -12,7 +12,7 @@ import { eitherBlocked } from "./safety";
 import { notifyUser, onlineHere } from "./realtime";
 import { pushUser } from "./push";
 import { HttpError, loadSeats, startGame, viewFor, withGame, type GameRow, type SeatRow } from "./games";
-import { shownGame, shownGameSql, shownHandle, shownHandleSql, shownName, shownNameSql } from "./names";
+import { shownGame, shownGameSql, shownHandle, shownHandleSql, shownName, shownNameSql } from "./name-overrides";
 
 const APP_URL = () => process.env.APP_URL ?? "http://localhost:5173";
 const need = async (req: FastifyRequest): Promise<User> => { const s = await sessionFromRequest(req); if (!s) throw new AuthError(401, "Sign in first"); return s.user; };

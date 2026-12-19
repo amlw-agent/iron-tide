@@ -6,7 +6,7 @@ import { pool } from "./db";
 import { mailer } from "./mailer";
 import { AuthError, sessionFromRequest } from "./auth";
 import { backoffMin, later, safeError } from "./background";
-import { shownHandleSql, shownNameSql } from "./names";
+import { shownHandleSql, shownNameSql } from "./name-overrides";
 
 const need = async (req: FastifyRequest) => { const s = await sessionFromRequest(req); if (!s) throw new AuthError(401, "Sign in first"); return s.user; };
 const MODERATOR = () => process.env.MODERATOR_EMAIL ?? REPORT_EMAIL;
@@ -138,7 +138,6 @@ export function registerSafetyRoutes(app: FastifyInstance) {
       if (g.host_id === me.id) throw new AuthError(400, "You can't report your own game");
       const kind = req.body.reason;
       if (kind === "player_name" && !g.host_id) throw new AuthError(404, "That player has left");
-      const key = kind === "player_name" ? `user:${g.host_id}` : `game:${g.id}`;
       // What was reported, as it is now (the original, for the moderator to judge): the host's name, or the game's.
       const text = kind === "player_name" ? `${g.host_name} (@${g.host_handle})` : g.name;
       const db = await pool.connect();
@@ -147,15 +146,17 @@ export function registerSafetyRoutes(app: FastifyInstance) {
         await db.query("begin");
         // One reporter at a time, so the hourly count and the insert can't race.
         await db.query("select pg_advisory_xact_lock(hashtext('name-report:' || $1))", [me.id]);
-        const { rows: [dup] } = await db.query("select id from chat_reports where reporter_id = $1 and target_key = $2", [me.id, key]);
+        const { rows: [dup] } = await db.query(kind === "player_name"
+          ? "select id from chat_reports where reporter_id = $1 and target_type = 'player_name' and reported_id = $2"
+          : "select id from chat_reports where reporter_id = $1 and target_type in ('game_name', 'game_other') and game_id = $2", [me.id, kind === "player_name" ? g.host_id : g.id]);
         // Same as a repeated chat report (#194): 409, stored once, one email to the moderator.
         if (dup) { await db.query("rollback"); throw new AuthError(409, kind === "player_name" ? "You've already reported this player's name" : "You've already reported this game"); }
-        const { rows: [n] } = await db.query("select count(*)::int as n from chat_reports where reporter_id = $1 and target_key is not null and created_at > now() - interval '1 hour'", [me.id]);
+        const { rows: [n] } = await db.query("select count(*)::int as n from chat_reports where reporter_id = $1 and target_type <> 'message' and created_at > now() - interval '1 hour'", [me.id]);
         if (n.n >= REPORTS_PER_HOUR) { await db.query("rollback"); return reply.code(429).send({ error: "You've sent a lot of reports in the last hour. Try again later." }); }
         id = (await db.query(
-          `insert into chat_reports (reporter_id, reported_id, game_id, text, reason, target_type, target_key, next_notify_at)
-           values ($1, $2, $3, $4, $5, $6, $7, now()) returning id`,
-          [me.id, g.host_id, g.id, text, (req.body.note ?? "").trim(), kind, key])).rows[0].id as number;
+          `insert into chat_reports (reporter_id, reported_id, game_id, text, reason, target_type, next_notify_at)
+           values ($1, $2, $3, $4, $5, $6, now()) returning id`,
+          [me.id, g.host_id, g.id, text, (req.body.note ?? "").trim(), kind])).rows[0].id as number;
         await db.query("commit");
       } catch (e) { await db.query("rollback").catch(() => {}); throw e; } finally { db.release(); }
       later("report notify", () => notifyReport(id!));

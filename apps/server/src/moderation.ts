@@ -7,7 +7,7 @@ import { BAN_ACTIVE, banHash, normalizeHandle } from "./auth";
 import { deleteAccount, handOverSeats } from "./accounts";
 import { revokeAppleTokens } from "./apple";
 import { notifyUser } from "./realtime";
-import { OVERRIDE_USAGE, clearCmd, listOverrides, overrideCmd } from "./names";
+import { OVERRIDE_USAGE, clearCmd, listOverrides, overrideCmd } from "./name-overrides";
 
 type Out = (line: string) => void;
 
