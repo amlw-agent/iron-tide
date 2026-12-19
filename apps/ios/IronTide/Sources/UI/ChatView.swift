@@ -92,7 +92,7 @@ struct ChatView: View {
             Button("Send report") { sendReport(m) }
             Button("Cancel", role: .cancel) { reason = "" }
         } message: { m in
-            Text("The message from \(m.author ?? "this player") goes to the moderator, who can remove players who break the rules.")
+            Text("The message from \(m.author ?? "this player"), the game and your reason go to the moderator. You can also block this player.")
         }
         .sheet(isPresented: $showBlocked) { BlockedPlayersView(service: store.online) }
         .onAppear(perform: markSeen)
@@ -204,7 +204,7 @@ struct BlockedPlayersView: View {
                     }
                 }
                 Section {} footer: {
-                    Text("Blocked players' chat is hidden on all your devices. They can't send you friend requests or invitations, and Find a game never puts you together.")
+                    Text("Blocked players' chat is hidden on all your devices. They can't find you by handle or send you friend requests, and neither of you can join a game the other hosts, including through Find a game. You could still meet in a game someone else hosts.")
                 }
             }
             .navigationTitle("Blocked players")

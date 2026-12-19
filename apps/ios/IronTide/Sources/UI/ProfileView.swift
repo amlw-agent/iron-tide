@@ -48,7 +48,7 @@ struct ProfileCard: View {
     /// Where the record is kept (web: `profileWhere` in Profile.tsx). Signed in, the server keeps the record too (POST /me/profile/wars).
     static func whereKept(signedIn: Bool) -> String {
         signedIn ? "Your record is also saved to your account on the Iron Tide server, and finished online games are added to it. War report documents stay on this device."
-                 : "Everything stays on this device."
+                 : "Your record and war reports stay on this device."
     }
 
     private func label(_ r: String) -> String { r == "win" ? "Won" : r == "loss" ? "Lost" : "Draw" }

@@ -17,7 +17,7 @@ async function shareReport(html: string, frame: HTMLIFrameElement | null, name: 
   frame?.contentWindow?.print();
 }
 
-/** A finished war's report document, with Save as PDF and Share. Everything stays on this device. */
+/** A finished war's report document, with Save as PDF and Share. The document stays on this device unless the player shares it. */
 export function ReportViewer({ html, title, onClose }: { html: string; title: string; onClose: () => void }) {
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   return (
@@ -38,7 +38,7 @@ export function ReportViewer({ html, title, onClose }: { html: string; title: st
 /** Where the record is kept, worded for the player (iOS: ProfileCard.whereKept). Signed in, the server keeps the record too. */
 export const profileWhere = (signedIn: boolean) => signedIn
   ? "Your record is also saved to your account on the Iron Tide server, and finished online games are added to it. War report documents stay on this device."
-  : "Everything stays on this device.";
+  : "Your record and war reports stay on this device.";
 
 /** Profile on the home screen: your record and your last five finished wars. Kept on this device; signed in, the record is also kept with the account. */
 export function ProfileCard({ refresh = 0, signedIn = !!getToken() }: { refresh?: number; signedIn?: boolean }) {
