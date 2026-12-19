@@ -67,6 +67,7 @@ struct SetupView: View {
                         }
                     }
                 }
+                SoloShareToggle(sharing: store.online.sharing).font(.subheadline)
                 Text("Coastlines and borders: Natural Earth (public domain). Textures: Poly Haven (CC0).").font(.caption2).foregroundStyle(Theme.dim)
                     }
                 }
@@ -186,6 +187,7 @@ struct SettingsView: View {
                     Toggle("Play battle scenes", isOn: Binding(get: { game.header.watch3d }, set: { store.send(["kind": "setWatch3d", "on": $0]) }))
                     Toggle("Animated dice (2D board)", isOn: $animatedDice)
                 }
+                if game.online == nil { Section("Gameplay sharing") { SoloShareToggle(sharing: store.online.sharing) } }
                 Section {
                     if game.online != nil {
                         Button("Close game") { done(); store.online.closed(); store.send(["kind": "quit"]) }

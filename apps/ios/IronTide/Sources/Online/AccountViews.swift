@@ -145,6 +145,14 @@ struct AccountView: View {
                         Text("Gameplay data is the moves played and the result, stored under a random id, not your name or email. Solo games also send the platform and app version, and when you're signed out a random install id. It is used to balance the game and improve the CPU. Chat is never included.")
                     }
                     Section {
+                        SoloShareToggle(sharing: service.sharing)
+                        if let clash = soloClash(account: me.share_analytics != false) {
+                            Text(clash).font(.caption).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                        }
+                    } header: {
+                        Text("Solo games on this device")
+                    }
+                    Section {
                         Button("Sign out") { service.signOut(); dismiss() }
                         Button("Delete account", role: .destructive) { confirmDelete = true }
                     } footer: {
@@ -167,6 +175,16 @@ struct AccountView: View {
             } message: { Text("This can't be undone. Type @\(service.account?.handle ?? "") to confirm.") }
         }
         .preferredColorScheme(.dark)
+    }
+
+    /// This device's solo sharing is kept apart from the account's switch; a solo game is shared only when both are on.
+    private func soloClash(account on: Bool) -> String? {
+        switch (on, service.sharing.choice) {
+        case (true, .dont): "Solo sharing is off on this device, so solo games played here aren't shared."
+        case (true, nil): "Solo sharing isn't chosen on this device yet, so solo games played here aren't shared."
+        case (false, .share): "Gameplay sharing is off for your account, so solo games aren't shared while you're signed in."
+        default: nil
+        }
     }
 
     private func save(_ fields: [String: Any]) {

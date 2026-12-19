@@ -126,7 +126,9 @@
 		60EB8D734324AF3B8B22D15E /* b2d_A_tank_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2D9FF6E70E8D1032B21FC20C /* b2d_A_tank_l.webp */; };
 		62421E4DC95F39A471119265 /* b2d_bg_tropical_island.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A6113D4CF5265D2B11C47075 /* b2d_bg_tropical_island.jpg */; };
 		63BF69BC99A57E3581750D8F /* b2d_J_infantry_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1744D393606CAF40D7B5E627 /* b2d_J_infantry_l.webp */; };
+		66CFFA5AB4C5F6D2614E08E1 /* SoloSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E828BD599A2DB714A4C0F8B /* SoloSharing.swift */; };
 		6754F492D59CFC60D9AF74E0 /* env_water_normal.png in Resources */ = {isa = PBXBuildFile; fileRef = 110BF253E9E3A649B85D30AF /* env_water_normal.png */; };
+		68F7F094945298A69791BE39 /* SoloSharingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370590BCFDDB8C1AC035C726 /* SoloSharingTests.swift */; };
 		69BB1D730F93A864DEA14AA4 /* b2d_bg_jungle_coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 0C5CE182427F07BA94A72FD2 /* b2d_bg_jungle_coast.jpg */; };
 		69DE453A37C92066890FA944 /* b2d_A_artillery_r.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6902B31AAB34DF127F0F16F0 /* b2d_A_artillery_r.webp */; };
 		6A10F2FBFA7BF689A4AE2905 /* b2d_R_submarine_l.webp in Resources */ = {isa = PBXBuildFile; fileRef = 0AD4A15771810BF194C42297 /* b2d_R_submarine_l.webp */; };
@@ -359,6 +361,7 @@
 		0C5CE182427F07BA94A72FD2 /* b2d_bg_jungle_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_jungle_coast.jpg; sourceTree = "<group>"; };
 		0DBD81B6F912878AC9AEC8EF /* piece_G_carrier.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_G_carrier.png; sourceTree = "<group>"; };
 		0E477C9BE3B0FA78DD9EA2DF /* piece_N_battleship.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_N_battleship.png; sourceTree = "<group>"; };
+		0E828BD599A2DB714A4C0F8B /* SoloSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoloSharing.swift; sourceTree = "<group>"; };
 		0E9D1F60AFEFA9687A7A4EF4 /* b2d_N_battleship_l.webp */ = {isa = PBXFileReference; path = b2d_N_battleship_l.webp; sourceTree = "<group>"; };
 		0ECB2A54C845DD74CE120555 /* PanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelView.swift; sourceTree = "<group>"; };
 		0F51E588C7CFA93166262C28 /* piece_A_destroyer.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_A_destroyer.png; sourceTree = "<group>"; };
@@ -415,6 +418,7 @@
 		35A6D2E39EF6575D23C0FEF0 /* piece_J_destroyer.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = piece_J_destroyer.png; sourceTree = "<group>"; };
 		35F0D4C7A7192B8F9F9E1BCD /* b2d_R_destroyer_l.webp */ = {isa = PBXFileReference; path = b2d_R_destroyer_l.webp; sourceTree = "<group>"; };
 		3615674381C6477C8986D6A3 /* Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tokens.swift; sourceTree = "<group>"; };
+		370590BCFDDB8C1AC035C726 /* SoloSharingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoloSharingTests.swift; sourceTree = "<group>"; };
 		37177EE5687E1E3EEF80599B /* b2d_bg_stony_steppe_coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = b2d_bg_stony_steppe_coast.jpg; sourceTree = "<group>"; };
 		3814D01AEC89E2612913489F /* b2d_G_aa_gun_r.webp */ = {isa = PBXFileReference; path = b2d_G_aa_gun_r.webp; sourceTree = "<group>"; };
 		399CFE710486294AD177C78E /* b2d_N_artillery_r.webp */ = {isa = PBXFileReference; path = b2d_N_artillery_r.webp; sourceTree = "<group>"; };
@@ -781,6 +785,7 @@
 				566DE2B43714EB38E7CEB6AD /* OnlineService.swift */,
 				47A27E2CC8CD8305128E6FF4 /* OnlineViews.swift */,
 				E375D528742BD4A091F7391D /* ServerClient.swift */,
+				0E828BD599A2DB714A4C0F8B /* SoloSharing.swift */,
 			);
 			path = Online;
 			sourceTree = "<group>";
@@ -876,6 +881,7 @@
 			children = (
 				09820B04FB2DF7F38A463270 /* IronTideTests.swift */,
 				8F6BAFC9A2B826DEA2CFC4C6 /* OnlineTests.swift */,
+				370590BCFDDB8C1AC035C726 /* SoloSharingTests.swift */,
 			);
 			path = IronTideTests;
 			sourceTree = "<group>";
@@ -1532,6 +1538,7 @@
 				104E86758B1BDA85DDCC90B3 /* RulebookView.swift in Sources */,
 				595CAB62368E686A0B56EE0E /* Screens.swift in Sources */,
 				603CE52E18751800194EC07B /* ServerClient.swift in Sources */,
+				66CFFA5AB4C5F6D2614E08E1 /* SoloSharing.swift in Sources */,
 				F4F3CC3747C797998DFC4B26 /* SpriteAtlas.swift in Sources */,
 				FD7D527C1E4C1F69EE2FD932 /* Theme.swift in Sources */,
 				DCA3438BE5BC1793AD06A974 /* Tokens.swift in Sources */,
@@ -1544,6 +1551,7 @@
 			files = (
 				AC1C4350B5F3C6FFB718AC1D /* IronTideTests.swift in Sources */,
 				EFBDE92C2E5F8EB7673642AE /* OnlineTests.swift in Sources */,
+				68F7F094945298A69791BE39 /* SoloSharingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
