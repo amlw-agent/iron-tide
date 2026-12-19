@@ -9,7 +9,7 @@ struct HomeView: View {
     @State private var leaving: OnlineService.Row?
 
     private enum HomeSheet: String, Identifiable {
-        case solo, new, list, about
+        case solo, new, list, about, account
         var id: String { rawValue }
     }
 
@@ -30,6 +30,10 @@ struct HomeView: View {
                         Rectangle().fill(Theme.brass).frame(width: 40, height: 2)
                         Spacer()
                         if service.loading { ProgressView().controlSize(.small) }
+                        if let me = service.account {
+                            Button { sheet = .account } label: { Label("@\(me.handle) · Account", systemImage: "person.crop.circle").font(.caption) }
+                                .foregroundStyle(Theme.dim).accessibilityLabel("Account and sign out")
+                        }
                         Button { sheet = .about } label: { Label("About / AI use", systemImage: "info.circle").font(.caption) }.foregroundStyle(Theme.dim)
                     }
                     layout {
@@ -56,6 +60,7 @@ struct HomeView: View {
             case .new: OnlineLobbyView(store: store) { sheet = nil }
             case .list: OnlineListView(store: store) { sheet = nil }
             case .about: AboutView { sheet = nil }
+            case .account: AccountView(service: store.online)
             }
         }
     }
@@ -170,6 +175,9 @@ struct HomeView: View {
                 Button { sheet = .list } label: { Text("All online games and friends").frame(maxWidth: .infinity) }.buttonStyle(.brass)
                 Text(service.account.map { "Signed in as @\($0.handle). Online games work across iPhone, iPad and the web." } ?? "Online games work across iPhone, iPad and the web. Sign in with Apple to play.")
                     .font(.caption2).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                if service.signedIn {
+                    Button { sheet = .account } label: { Label("Account and sign out", systemImage: "person.crop.circle").frame(maxWidth: .infinity) }.buttonStyle(.brass)
+                }
             }
             // after the games and the start buttons, so your move and one-tap Play stay first
             ProfileCard(store: store)

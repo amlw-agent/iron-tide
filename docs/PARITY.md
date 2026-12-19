@@ -44,8 +44,10 @@ real drift: fix the platform, not the scenario.
 
 ## Player profile and war reports
 
-Both platforms keep a profile of finished wars on the device only (web `localStorage`, iOS `Documents/ironTide.profile.json`);
-nothing is uploaded, so the App Privacy label stays "Data Not Collected". The home screen shows wins, losses, the record as
+Both platforms keep a profile of finished wars on the device (web `localStorage`, iOS `Documents/ironTide.profile.json`).
+Signed out, nothing is uploaded. Signed in, the record (never the report documents) is also uploaded to the account once and
+finished online games are added on the server (docs/SERVER.md, Profile); the card's wording says which applies (web
+`profileWhere`, iOS `ProfileCard.whereKept`). The home screen shows wins, losses, the record as
 each alliance and each power, and the last five wars; the profile sits below the start buttons so games waiting for your
 move and one-tap Play stay first. A war's record and its report document come from shared code:
 

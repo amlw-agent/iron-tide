@@ -50,9 +50,8 @@ function Home({ me, setMe, open, local }: { me: Me; setMe: (u: Me | null) => voi
   const yourTurn = (g: Summary) => g.status === "active" && g.active && g.mine.includes(g.active as PowerId);
   return <div className="setup wide">
     <h1>IRON TIDE</h1>
-    <p className="sub">{AVATARS[me.avatar] ?? ""} Welcome, {me.name} <small>@{me.handle}</small></p>
-    <div className="row"><button className="primary" onClick={() => setCreating(true)}>New online game</button><button onClick={local}>Play locally</button>
-      <button className="linkish" onClick={() => setAccount(true)}>Account</button></div>
+    <p className="sub">{AVATARS[me.avatar] ?? ""} Welcome, {me.name} <small>@{me.handle}</small> <button type="button" className="acctbtn" aria-expanded={account} onClick={() => setAccount(!account)}>Account and sign out</button></p>
+    <div className="row"><button className="primary" onClick={() => setCreating(true)}>New online game</button><button onClick={local}>Play locally</button></div>
     {account && <AccountPanel me={me} setMe={setMe} onClose={() => setAccount(false)} />}
     {creating && <CreateGame friends={friendData.friends} onClose={() => setCreating(false)} onCreated={open} />}
     <div className="row"><span className="note">Find a game with other players:</span>
