@@ -376,7 +376,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
         <Diary game={game} mine={remote ? remote.mine[0] ?? null : (human ? game.active : null)} onJump={jump} />
       </Drawer>}
       {sheet === "chat" && asPower && <Drawer title="Chat" wide onClose={() => setSheet(null)}>
-        <Chat game={game} speakers={speakers} as={asPower} setAs={setChatAs} act={act} seen={(id) => setChatSeen((s) => Math.max(s, id))} />
+        <Chat game={game} speakers={speakers} as={asPower} setAs={setChatAs} act={act} seen={(id) => setChatSeen((s) => Math.max(s, id))} safety={remote?.safety} />
       </Drawer>}
       {sheet === "report" && <Drawer title="War report" wide modal onClose={() => setSheet(null)}>{game.winner && <button className="primary backmap" onClick={() => setSheet(null)}>← Back to the map</button>}<WarReport game={game} viewer={remote ? remote.mine[0] ?? null : human ? game.active : null} /></Drawer>}
       {sheet === "rules" && <Drawer title="Rulebook" modal className="rulebook-d" onClose={() => setSheet("setup")}><Rulebook /></Drawer>}

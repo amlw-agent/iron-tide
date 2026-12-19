@@ -1,6 +1,7 @@
 // Sign-in (Apple, Google, emailed code) and the account panel (handle, avatar, devices, delete) for online play.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, getToken, setTokens, type SignedIn } from "./api";
+import { BlockedPlayers } from "./Blocked";
 import { loadProfile } from "./profileStore";
 import { setSharing } from "./telemetry";
 
@@ -134,6 +135,7 @@ export function AccountPanel({ me, setMe, onClose }: { me: Me; setMe: (u: Me | n
       {!s.current && <button className="linkish" onClick={async () => { await api("DELETE", `/me/sessions/${s.id}`).catch(() => {}); void loadSessions(); }}>Sign out</button>}
     </div>)}
     <div className="row"><button onClick={signOut}>Sign out here</button><button onClick={onClose}>Close</button></div>
+    <BlockedPlayers />
     <h3 className="sect">Delete account</h3>
     <div className="note">Deletes your account, your record of wars and your sign-ins. Games you're playing carry on with the CPU in your seat. This can't be undone.</div>
     <div className="row"><input placeholder={`Type ${me.handle} to confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
