@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apply, POWERS, type Action, type GameState, type PowerId } from "@game/engine";
 import { api, ApiError, NetworkError } from "./api";
 import { clearGameOutboxes, loadOutbox, saveOutbox, type StoredOrder } from "./outboxStore";
+import { firstUnsent, offlineText } from "./offlineText";
 import { connected, watchGame, watchStatus } from "./live";
 import type { GameApi, RemoteInfo, Session, Controller } from "./store";
 
@@ -169,6 +170,6 @@ export function useRemoteGame(id: string, onExit: () => void): { api: GameApi; r
   const controllers = Object.fromEntries(POWERS.map((p) => [p, (view?.seats.find((s) => s.power === p)?.kind === "bot" ? "bot" : "human") as Controller])) as Record<PowerId, Controller>;
   const session: Session | null = game ? { game, history: view?.canUndo ? [game] : [], controllers } : null;
   const gameApi: GameApi = { session, act, undo, quit: onExit, toast, say, setController: () => {}, isBot: false };
-  const remote: RemoteInfo = { mine: view?.mine ?? [], names, deadline: view?.deadline ?? null, inviteCode: view?.inviteCode, onExit, pending, advancing, live, offline: offline ? { retry } : null };
+  const remote: RemoteInfo = { mine: view?.mine ?? [], names, deadline: view?.deadline ?? null, inviteCode: view?.inviteCode, onExit, pending, advancing, live, offline: offline ? { retry, ...offlineText(firstUnsent(outbox.current[0]), outbox.current.length) } : null };
   return { api: gameApi, remote, view, reload };
 }

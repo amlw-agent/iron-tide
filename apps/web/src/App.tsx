@@ -411,7 +411,7 @@ export function Game({ api, remote, onHome }: { api: GameApi; remote?: RemoteInf
       {researchShow && <ResearchModal r={researchShow} onClose={() => setResearchShow(null)} />}
       {toast && <div className="toast">{toast}</div>}
       {remote?.offline && <div className="offlinebar" role="alert">
-        <span><b>You're offline.</b> Your {(remote.pending ?? 0) > 1 ? `last ${remote.pending} orders weren't` : "move wasn't"} sent. Reconnect, then try again.</span>
+        <span><b>{remote.offline.title}</b> {remote.offline.body}</span>
         <button className="primary" onClick={remote.offline.retry}>Retry</button>
       </div>}
       <button className="fab" onClick={() => setSheet(sheet === "panel" ? null : "panel")}>{sheet === "panel" ? "Map" : "Panel"}</button>

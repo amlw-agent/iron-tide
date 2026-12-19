@@ -64,6 +64,9 @@ struct OnlineVM: Decodable, Sendable, Equatable {
     let advancing: Bool?
     /// Milliseconds until advances are taken again; the store asks the bridge again then, so they never stay stuck.
     let advanceWait: Double?
+    /// What to say if the queue can't reach the server (web: the offline bar; apps/web/src/offlineText.ts).
+    struct Offline: Decodable, Sendable, Equatable { let title, body: String }
+    let offline: Offline?
     /// Who controls each power (a player's name, or CPU).
     struct Roster: Decodable, Sendable, Equatable, Identifiable { let power, name, player: String; let you, cpu, joined: Bool; var id: String { power } }
     let roster: [Roster]?

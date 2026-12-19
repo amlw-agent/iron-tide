@@ -127,6 +127,24 @@ describe("online client: catching up after orders in flight", () => {
     expect(h.out.view.version).toBe(srv.version);
   });
 
+  it("the offline bar says what is waiting: an undo, then an undo and a move, then a move", async () => {
+    const h = React.__mount(() => useRemoteGame("g1", () => {}));
+    await tick();
+    h.out.api.act(buy); await tick();
+    srv.offline = true;
+    h.out.api.undo(); await tick();
+    expect(h.out.remote.offline.body).toMatch(/^Your undo may not have reached the server/);
+    h.out.api.act(buy); await tick();
+    expect(h.out.remote.offline.body).toMatch(/^Your undo and 1 more order may not have reached/);
+    srv.offline = false;
+    h.out.remote.offline.retry(); await tick();
+    expect(h.out.remote.offline).toBeNull();
+    srv.offline = true;
+    h.out.api.act(buy); await tick();
+    expect(h.out.remote.offline.body).toMatch(/^Your move may not have reached the server/);
+    expect(h.out.remote.offline.body).not.toMatch(/wasn't sent/);
+  });
+
   it("two intentional undos (different ids) undo twice; an undo that never left is sent on Retry", async () => {
     const h = React.__mount(() => useRemoteGame("g1", () => {}));
     await tick();
