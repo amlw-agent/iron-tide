@@ -108,6 +108,9 @@ fun GameScreen(
     onOpenSheet: (GameSheet) -> Unit,
     onOpenFinalReport: (FinishedWar) -> Unit,
     preloadedMap: MapData? = null,
+    sendFailed: Boolean = false,
+    barCovered: Boolean = false,
+    onRetryOutbox: () -> Unit = {},
 ) {
     var panelHidden by remember { mutableStateOf(false) }
     var drawer by remember { mutableStateOf(DrawerState.PEEK) }
@@ -158,10 +161,11 @@ fun GameScreen(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(IronTheme.ink)) {
         val screenH = maxHeight
-        val isCompactCover = foldPosture == FoldPosture.Flat && maxWidth < 560.dp && screenH < 420.dp
+        val isCompactCover = foldPosture == FoldPosture.FoldedCover ||
+            (foldPosture == FoldPosture.Flat && (screenH < 380.dp || (maxWidth < 600.dp && screenH < 440.dp)))
 
         if (isCompactCover) {
-            CoverLayout(
+            CoverScreenLayout(
                 store = store,
                 rules = rules,
                 game = game,
@@ -169,6 +173,9 @@ fun GameScreen(
                 preloadedMap = preloadedMap,
                 homeLoc = homeLoc,
                 orderOwner = orderOwner,
+                sendFailed = sendFailed,
+                barCovered = barCovered || game.panel.researchResult != null || game.panel.advanceAsk != null,
+                onRetryOutbox = onRetryOutbox,
                 onOpenSheet = onOpenSheet,
                 onOpenFinalReport = onOpenFinalReport,
             )
@@ -222,19 +229,23 @@ fun GameScreen(
                 preloadedMap = preloadedMap,
             )
 
-            TopBar(
-                store = store,
-                game = game,
-                compact = compact,
-                short = short,
-                wide = wide,
-                panelHidden = panelHidden,
-                onTogglePanel = { panelHidden = !panelHidden },
-                onOpenSheet = onOpenSheet,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .onSizeChanged { measuredBarH = with(density) { it.height.toDp().value } },
-            )
+            if (!barCovered && game.panel.researchResult == null && game.panel.advanceAsk == null) {
+                TopBar(
+                    store = store,
+                    game = game,
+                    compact = compact,
+                    short = short,
+                    wide = wide,
+                    panelHidden = panelHidden,
+                    sendFailed = sendFailed,
+                    onRetryOutbox = onRetryOutbox,
+                    onTogglePanel = { panelHidden = !panelHidden },
+                    onOpenSheet = onOpenSheet,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .onSizeChanged { measuredBarH = with(density) { it.height.toDp().value } },
+                )
+            }
 
             val bottomPad = (if (wide) safeBottom.value + 4f else (if (table != null) drawerH else peekH) + 8f).dp
             if (tray != null) {
@@ -357,113 +368,6 @@ fun GameScreen(
 }
 
 @Composable
-private fun CoverLayout(
-    store: GameStore,
-    rules: Rules,
-    game: GameVM,
-    focus: FocusRequest?,
-    preloadedMap: MapData?,
-    homeLoc: String?,
-    orderOwner: String?,
-    onOpenSheet: (GameSheet) -> Unit,
-    onOpenFinalReport: (FinishedWar) -> Unit,
-) {
-    var cardChoice by remember(game.header.phase) { mutableStateOf<Boolean?>(null) }
-    var menuOpen by remember { mutableStateOf(false) }
-    val moving = game.header.human && game.header.phase in MOVE_PHASES
-    val cardOpen = game.deciding || game.header.winner != null || (cardChoice ?: !moving)
-    val tray = game.moveTray
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val cardWidth = (maxWidth * 0.48f).coerceAtMost(290.dp)
-        MapView(
-            rules = rules,
-            vm = game.map,
-            covered = MapInsetsDp(top = 52f, right = if (cardOpen) cardWidth.value else 0f),
-            focus = focus,
-            home = homeLoc,
-            orderOwner = orderOwner,
-            onTap = { store.tap(it) },
-            onOrder = { from, to -> store.send("kind" to "order", "from" to from, "to" to to) },
-            preloadedMap = preloadedMap,
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(8.dp)
-                .padding(end = if (cardOpen) cardWidth else 0.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Box {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(IronTheme.ink.copy(alpha = 0.92f))
-                            .clickable { menuOpen = true }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        PowerDot(game.header.active, size = 16.dp)
-                        Column {
-                            CoinText("${game.header.name} · ${game.header.credits}$COIN_MARKER", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = IronTheme.text, maxLines = 1)
-                            Text("${game.header.phaseLabel} · R${game.header.round} · ★${game.header.axis}/${game.header.allies}", fontSize = 10.sp, color = IronTheme.dim, maxLines = 1)
-                        }
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text("War report") }, onClick = { menuOpen = false; onOpenSheet(GameSheet.REPORT) })
-                        DropdownMenuItem(text = { Text("War diary") }, onClick = { menuOpen = false; onOpenSheet(GameSheet.DIARY) })
-                        DropdownMenuItem(text = { Text(if (game.chat.unread > 0) "Chat (${game.chat.unread} new)" else "Chat") }, onClick = { menuOpen = false; onOpenSheet(GameSheet.CHAT) })
-                        DropdownMenuItem(text = { Text("Main menu") }, onClick = { menuOpen = false; store.goHome() })
-                        DropdownMenuItem(text = { Text("Settings") }, onClick = { menuOpen = false; onOpenSheet(GameSheet.SETTINGS) })
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                if (game.header.canUndo && !cardOpen) {
-                    BrassButton(onClick = { store.send("kind" to "undo") }, contentPadding = PaddingValues(6.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo", modifier = Modifier.size(16.dp))
-                    }
-                }
-                BrassButton(onClick = { cardChoice = !cardOpen }, contentPadding = PaddingValues(6.dp)) {
-                    Icon(if (cardOpen) Icons.Default.ChevronRight else Icons.AutoMirrored.Filled.List, contentDescription = "Orders", modifier = Modifier.size(16.dp))
-                }
-            }
-
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                if (tray != null) MoveTray(store = store, loc = tray, orders = game.ordersAt(tray.id), onOrders = { cardChoice = true })
-                Spacer(Modifier.weight(1f))
-                if (moving && !cardOpen) {
-                    val unlanded = game.panel.unlanded.orEmpty()
-                    EndTurnButton(
-                        title = if (game.header.phase == "combat_move") "Go to combat" else "Finish moves",
-                        warning = if (unlanded.isEmpty()) null else "Lose ${unlanded.size} aircraft",
-                        onConfirm = { store.send("kind" to "endPhase") },
-                        modifier = Modifier.width(156.dp),
-                    )
-                }
-            }
-        }
-
-        if (cardOpen) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .width(cardWidth)
-                    .fillMaxHeight()
-                    .background(IronTheme.ink2.copy(alpha = 0.97f))
-                    .verticalScroll(rememberScrollState())
-                    .padding(8.dp),
-            ) {
-                PanelContent(store = store, game = game, showsLocation = !moving, onReport = { onOpenSheet(GameSheet.REPORT) }, onOpenFinalReport = onOpenFinalReport)
-            }
-        }
-    }
-}
-
-@Composable
 private fun TopBar(
     store: GameStore,
     game: GameVM,
@@ -471,6 +375,8 @@ private fun TopBar(
     short: Boolean,
     wide: Boolean,
     panelHidden: Boolean,
+    sendFailed: Boolean,
+    onRetryOutbox: () -> Unit,
     onTogglePanel: () -> Unit,
     onOpenSheet: (GameSheet) -> Unit,
     modifier: Modifier = Modifier,
@@ -539,7 +445,7 @@ private fun TopBar(
                             .background(IronTheme.brass)
                             .padding(horizontal = 4.dp, vertical = 1.dp),
                     ) {
-                        Text("${minOf(game.chat.unread, 99)}", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1B140A))
+                        Text("${minOf(game.chat.unread, 99)}", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = IronTheme.arrowCasing)
                     }
                 }
             }
@@ -556,7 +462,7 @@ private fun TopBar(
             }
         }
         if (!short) PhaseStrip(h, labelled = !compact)
-        game.online?.let { OnlineBanner(it) }
+        game.online?.let { OnlineBanner(it, sendFailed = sendFailed, onRetry = onRetryOutbox) }
     }
 }
 
@@ -572,7 +478,7 @@ private fun PhaseStrip(h: Header, labelled: Boolean) {
                     text = p.label,
                     fontSize = 11.sp,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                    color = if (on) Color(0xFF231806) else IronTheme.dim,
+                    color = if (on) IronTheme.powerInk("N") else IronTheme.dim,
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(if (on) IronTheme.brass else Color.Transparent)
@@ -584,13 +490,15 @@ private fun PhaseStrip(h: Header, labelled: Boolean) {
 }
 
 @Composable
-private fun OnlineBanner(online: OnlineVM) {
+private fun OnlineBanner(online: OnlineVM, sendFailed: Boolean, onRetry: () -> Unit) {
     val deadlineTxt = remember(online.deadline) {
         online.deadline?.let {
             SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it.toLong()))
         }
     }
     val text = when {
+        sendFailed && online.offline != null -> "${online.offline.title} — ${online.offline.body}"
+        sendFailed -> "Couldn't reach the server. Tap Retry to send again."
         online.waitingFor != null -> "Waiting for ${online.waitingFor.player ?: "an opponent"} (${online.waitingFor.power})" + (deadlineTxt?.let { " · limit $it" } ?: "")
         online.holdsTurn -> "Your turn" + (deadlineTxt?.let { " · play by $it" } ?: "")
         else -> "Online game finished."
@@ -601,11 +509,17 @@ private fun OnlineBanner(online: OnlineVM) {
         modifier = Modifier
             .fillMaxWidth()
             .background(IronTheme.ink3, RoundedCornerShape(8.dp))
-            .border(1.dp, IronTheme.line.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+            .border(1.dp, if (sendFailed) IronTheme.bad.copy(alpha = 0.7f) else IronTheme.line.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        Text(text, fontSize = 11.sp, color = IronTheme.text, modifier = Modifier.weight(1f))
-        if (online.sending) {
+        Text(text, fontSize = 11.sp, color = if (sendFailed) IronTheme.bad else IronTheme.text, modifier = Modifier.weight(1f))
+        if (sendFailed) {
+            BrassButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
+                Text("Retry", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        } else if (online.advancing == true) {
+            Text("Waiting for server…", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IronTheme.brass)
+        } else if (online.sending) {
             Text("Syncing…", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IronTheme.brass)
         }
     }

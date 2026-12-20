@@ -40,11 +40,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.johntyler.irontide.engine.PanelVM
 import com.johntyler.irontide.ui.theme.BrassButton
 import com.johntyler.irontide.ui.theme.COIN_MARKER
 import com.johntyler.irontide.ui.theme.CoinText
 import com.johntyler.irontide.ui.theme.IronTheme
+import com.johntyler.irontide.ui.theme.Tokens
 
 /** Scrollable themed modal dialog with display-cutout and keyboard insets. */
 @Composable
@@ -57,71 +60,79 @@ fun GameDialog(
     maxWidth: Dp = 480.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.64f))
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-                onClick = onClose,
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .imePadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Box(
             modifier = Modifier
-                .widthIn(max = maxWidth)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(IronTheme.ink2)
-                .border(1.dp, edgeColor, RoundedCornerShape(16.dp))
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.64f))
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },
-                    onClick = {},
+                    onClick = onClose,
                 )
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .widthIn(max = maxWidth)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(IronTheme.ink2)
+                    .border(1.dp, edgeColor, RoundedCornerShape(16.dp))
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = {},
+                    )
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-                    if (badge != null) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                        if (badge != null) {
+                            Text(
+                                text = badge.uppercase(),
+                                fontFamily = FontFamily.Serif,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 2.sp,
+                                color = badgeColor,
+                            )
+                        }
                         Text(
-                            text = badge.uppercase(),
+                            text = title,
                             fontFamily = FontFamily.Serif,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 2.sp,
-                            color = badgeColor,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = IronTheme.text,
                         )
                     }
-                    Text(
-                        text = title,
-                        fontFamily = FontFamily.Serif,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = IronTheme.text,
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(Tokens.minTarget.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onClose),
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = IronTheme.dim, modifier = Modifier.size(18.dp))
+                    }
                 }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onClose),
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = IronTheme.dim, modifier = Modifier.size(18.dp))
-                }
+                content()
             }
-            content()
         }
     }
 }

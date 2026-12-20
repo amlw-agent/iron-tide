@@ -36,8 +36,10 @@ import com.johntyler.irontide.battle.BattleCinematicScreen
 import com.johntyler.irontide.engine.FinishedWar
 import com.johntyler.irontide.engine.GameStore
 import com.johntyler.irontide.online.OnlineService
+import com.johntyler.irontide.ui.game.ConfirmDialog
 import com.johntyler.irontide.ui.screens.AboutScreen
 import com.johntyler.irontide.ui.screens.ChatScreen
+import com.johntyler.irontide.ui.screens.SuspendedAccountDialog
 import com.johntyler.irontide.ui.screens.DiaryScreen
 import com.johntyler.irontide.ui.screens.HomeScreen
 import com.johntyler.irontide.ui.screens.OnlineLobbyScreen
@@ -132,6 +134,8 @@ fun RootScreen(
                     }
                 }
                 currentGame != null && !ui.atHome -> {
+                    val covered = gameSheet != null || openReport != null || ui.replay != null ||
+                        currentGame.battle != null || onlineState.suspendedMethod != null || onlineState.confirmJoinCode != null
                     GameScreen(
                         store = store,
                         rules = ui.rules,
@@ -142,6 +146,9 @@ fun RootScreen(
                         onOpenSheet = { gameSheet = it },
                         onOpenFinalReport = { openReport = it },
                         preloadedMap = ui.mapData,
+                        sendFailed = onlineState.sendFailed,
+                        barCovered = covered,
+                        onRetryOutbox = { online.retryOutbox() },
                     )
                     if (currentGame.battle != null && ui.replay == null) {
                         BattleBoardOverlay(store = store, battle = currentGame.battle, foldPosture = foldPosture)
@@ -219,6 +226,26 @@ fun RootScreen(
                     title = "${store.powerName(war.power)} war report",
                     html = war.html.orEmpty(),
                     onDone = { openReport = null },
+                )
+            }
+
+            // Suspended-account notice & Play-compliant self-deletion flow
+            onlineState.suspendedMethod?.let { method ->
+                SuspendedAccountDialog(
+                    method = method,
+                    online = online,
+                    onDone = { online.dismissSuspended() },
+                )
+            }
+
+            // Confirmation before joining an invite deep link (irontide://join/<code>)
+            onlineState.confirmJoinCode?.let { code ->
+                ConfirmDialog(
+                    title = "Join online game?",
+                    message = "Join the game for invite code $code?",
+                    confirm = "Join game",
+                    onConfirm = { online.confirmJoinPrompt() },
+                    onCancel = { online.dismissJoinPrompt() },
                 )
             }
 

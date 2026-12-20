@@ -59,6 +59,7 @@ import com.johntyler.irontide.ui.theme.IronTheme
 import com.johntyler.irontide.ui.theme.OddsBar
 import com.johntyler.irontide.ui.theme.PieceIcon
 import com.johntyler.irontide.ui.theme.PowerDot
+import com.johntyler.irontide.ui.theme.Tokens
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -99,6 +100,11 @@ fun PanelContent(
             } else {
                 PhaseCard(store, game)
                 if (showsLocation && location != null) LocationCard(store, game, location)
+            }
+            if (showsLocation) {
+                game.route?.let { route ->
+                    IronCard { MoveRouteView(store = store, route = route, selected = game.map.selected) }
+                }
             }
         }
 
@@ -414,6 +420,25 @@ private fun DeployControls(store: GameStore, activePower: String, d: PanelVM.Dep
 private fun MovePhaseControls(store: GameStore, game: GameVM) {
     val unlanded = game.panel.unlanded.orEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        game.panel.moveHint?.let { hint ->
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (hint.title.isNotBlank()) {
+                    Text(hint.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = IronTheme.text)
+                }
+                hint.steps.forEachIndexed { idx, stepText ->
+                    val active = idx == hint.step
+                    Text(
+                        "${idx + 1}. $stepText",
+                        fontSize = 11.5.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) IronTheme.brass else IronTheme.dim,
+                    )
+                }
+                if (hint.note.isNotBlank()) {
+                    Text(hint.note, fontSize = 11.sp, color = IronTheme.dim)
+                }
+            }
+        }
         EndTurnButton(
             title = if (game.header.phase == "combat_move") "Go to combat" else "Finish moves",
             warning = if (unlanded.isEmpty()) null else "Yes, lose ${unlanded.size} aircraft",
@@ -518,12 +543,19 @@ private fun OrderRow(store: GameStore, m: PanelVM.Move) {
                 Text(m.text, fontSize = 12.sp, color = IronTheme.text)
                 if (m.sub.isNotBlank()) Text(m.sub, fontSize = 10.sp, color = IronTheme.dim)
             }
-            Icon(
-                Icons.Default.Close,
-                contentDescription = "Cancel ${m.text}",
-                tint = IronTheme.dim,
-                modifier = Modifier.size(22.dp).clickable { store.send("kind" to "cancelOrder", "index" to m.index) },
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(Tokens.minTarget.dp)
+                    .clickable { store.send("kind" to "cancelOrder", "index" to m.index) },
+            ) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Cancel ${m.text}",
+                    tint = IronTheme.dim,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
         m.odds?.let { OddsBar(it.win, it.draw, it.lose) }
     }
@@ -651,7 +683,14 @@ private fun LocationCard(store: GameStore, game: GameVM, loc: PanelVM.Location) 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             PowerDot(game.map.owners[loc.id] ?: "N", size = 9.dp)
             Text(loc.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = IronTheme.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.Default.Close, contentDescription = "Close", tint = IronTheme.dim, modifier = Modifier.size(20.dp).clickable { store.tap(null) })
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(Tokens.minTarget.dp)
+                    .clickable { store.tap(null) },
+            ) {
+                Icon(Icons.Default.Close, contentDescription = "Close", tint = IronTheme.dim, modifier = Modifier.size(18.dp))
+            }
         }
         Text(loc.subtitle, fontSize = 11.sp, color = IronTheme.dim)
         for (b in loc.barriers) Text("⛰ $b", fontSize = 11.sp, color = IronTheme.dim)

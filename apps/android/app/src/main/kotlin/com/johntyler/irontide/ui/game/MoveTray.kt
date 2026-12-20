@@ -39,6 +39,7 @@ import com.johntyler.irontide.engine.PanelVM
 import com.johntyler.irontide.ui.theme.BrassButton
 import com.johntyler.irontide.ui.theme.IronTheme
 import com.johntyler.irontide.ui.theme.PieceIcon
+import com.johntyler.irontide.ui.theme.Tokens
 
 private val COUNT_PREFIX_RE = Regex("^\\d+× ")
 
@@ -122,7 +123,7 @@ fun MoveTray(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(width = 44.dp, height = 36.dp)
+                                .size(Tokens.minTarget.dp)
                                 .clickable { store.send("kind" to "cancelOrder", "index" to m.index) },
                         ) {
                             Icon(
@@ -166,14 +167,20 @@ fun MoveTray(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .offset(x = 5.dp, y = (-5).dp)
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(IronTheme.brass)
-                                    .border(1.dp, IronTheme.ink, CircleShape)
+                                    .offset(x = 8.dp, y = (-8).dp)
+                                    .size(Tokens.minTarget.dp)
                                     .clickable { store.send("kind" to "bump", "key" to row.key, "delta" to -1) },
                             ) {
-                                Icon(Icons.Default.Remove, contentDescription = "Fewer ${row.label}", tint = IronTheme.ink, modifier = Modifier.size(14.dp))
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(IronTheme.brass)
+                                        .border(1.dp, IronTheme.ink, CircleShape),
+                                ) {
+                                    Icon(Icons.Default.Remove, contentDescription = "Fewer ${row.label}", tint = IronTheme.ink, modifier = Modifier.size(14.dp))
+                                }
                             }
                         }
                     }

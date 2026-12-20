@@ -54,6 +54,7 @@ import com.johntyler.irontide.ui.game.GameDialog
 import com.johntyler.irontide.ui.theme.BrassButton
 import com.johntyler.irontide.ui.theme.IronTheme
 import com.johntyler.irontide.ui.theme.PowerDot
+import com.johntyler.irontide.ui.theme.Tokens
 
 @Composable
 fun ChatScreen(
@@ -204,12 +205,17 @@ fun ChatScreen(
                             Text(m.text, fontSize = 14.sp, color = if (m.own) IronTheme.text else Color(0xFFDDD2B8))
                         }
                         if (!m.own && m.author != null && (onReportMessage != null || onBlockPower != null)) {
-                            Box {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(Tokens.minTarget.dp)
+                                    .clickable { msgMenu = true },
+                            ) {
                                 Icon(
                                     Icons.Default.MoreVert,
                                     contentDescription = "Message options",
                                     tint = IronTheme.dim,
-                                    modifier = Modifier.size(20.dp).clickable { msgMenu = true },
+                                    modifier = Modifier.size(18.dp),
                                 )
                                 DropdownMenu(expanded = msgMenu, onDismissRequest = { msgMenu = false }) {
                                     if (onReportMessage != null) {

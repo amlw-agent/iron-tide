@@ -44,6 +44,7 @@ import com.johntyler.irontide.ui.theme.BrassButton
 import com.johntyler.irontide.ui.theme.IronCard
 import com.johntyler.irontide.ui.theme.IronTheme
 import com.johntyler.irontide.ui.theme.PowerDot
+import com.johntyler.irontide.ui.theme.Tokens
 
 val DEFAULT_TOGGLES: Map<String, Boolean> = mapOf(
     "research" to true,
@@ -155,12 +156,19 @@ fun SetupScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                         Text(o.label, fontSize = 13.sp, color = IronTheme.text, modifier = Modifier.weight(1f))
-                                        Icon(
-                                            Icons.Default.Info,
-                                            contentDescription = "About ${o.label}",
-                                            tint = IronTheme.brass,
-                                            modifier = Modifier.size(20.dp).clickable { infoOpen = if (infoOpen == o.key) null else o.key },
-                                        )
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(Tokens.minTarget.dp)
+                                                .clickable { infoOpen = if (infoOpen == o.key) null else o.key },
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Info,
+                                                contentDescription = "About ${o.label}",
+                                                tint = IronTheme.brass,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                         Spacer(Modifier.width(8.dp))
                                         Switch(
                                             checked = toggles[o.key] ?: true,

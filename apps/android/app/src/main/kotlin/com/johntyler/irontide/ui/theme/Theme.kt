@@ -77,7 +77,8 @@ object IronTheme {
     private val powerInkCache = Tokens.powerInks.mapValues { parseHexColor(it.value) }
     private val teamColorCache = Tokens.teams.mapValues { parseHexColor(it.value) }
     private val neutralColor = powerColorCache["N"] ?: Color(0xFF9A8F6C)
-    private val defaultInk = Color(0xFF231806)
+    private val defaultInk = powerInkCache.values.firstOrNull() ?: parseHexColor(Tokens.ink)
+    val arrowCasing = parseHexColor(Tokens.arrowCasing)
     private val defaultTeamEdge = teamColorCache["edge"] ?: Color(0xFF9B9279)
 
     fun powerColor(id: String): Color = powerColorCache[id] ?: neutralColor
@@ -88,7 +89,7 @@ object IronTheme {
 
 private val IronDarkColorScheme = darkColorScheme(
     primary = IronTheme.brass,
-    onPrimary = Color(0xFF231806),
+    onPrimary = IronTheme.powerInk("N"),
     background = IronTheme.ink,
     onBackground = IronTheme.text,
     surface = IronTheme.ink2,
@@ -126,7 +127,7 @@ fun BrassButton(
         else -> IronTheme.ink3
     }
     val ink = when {
-        prominent -> power?.let { IronTheme.powerInk(it) } ?: Color(0xFF231806)
+        prominent -> power?.let { IronTheme.powerInk(it) } ?: IronTheme.powerInk("N")
         else -> IronTheme.text
     }
     val borderColor = when {
@@ -137,7 +138,7 @@ fun BrassButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.defaultMinSize(minWidth = 36.dp, minHeight = 38.dp),
+        modifier = modifier.defaultMinSize(minWidth = Tokens.minTarget.dp, minHeight = Tokens.minTarget.dp),
         shape = RoundedCornerShape(9.dp),
         border = BorderStroke(1.dp, if (enabled) borderColor else borderColor.copy(alpha = 0.4f)),
         colors = ButtonDefaults.buttonColors(
