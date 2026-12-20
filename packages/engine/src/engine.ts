@@ -722,6 +722,7 @@ export function apply(prev: GameState, a: Action): GameState {
     }
     case "lossOrder": {
       if (s.phase !== "combat_move" && s.phase !== "combat") fail("Loss orders are set before the battle");
+      if (!(Object.hasOwn(RULES.regions, a.loc) || isSea(a.loc)) || !(Object.hasOwn(RULES.regions, a.from) || isSea(a.from))) fail("Unknown location");
       if ((s.battles[a.loc]?.round ?? 0) > 0) fail("The battle has already begun");
       if (!Array.isArray(a.order) || a.order.some((t) => !(t in RULES.units))) fail("Unknown unit type in loss order");
       ((s.lossOrders ??= {})[a.loc] ??= {})[a.from] = [...new Set(a.order)];
