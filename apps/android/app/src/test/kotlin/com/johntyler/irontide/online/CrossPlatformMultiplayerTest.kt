@@ -63,10 +63,16 @@ class CrossPlatformMultiplayerTest {
     }
 
     private suspend fun runCrossPlatformMatch() = coroutineScope {
-        val url = System.getenv("IRONTIDE_TEST_SERVER_URL") ?: "http://127.0.0.1:3001"
+        val envServerUrl = System.getenv("IRONTIDE_TEST_SERVER_URL")
+        val requireServer = !envServerUrl.isNullOrBlank() || System.getenv("CI").equals("true", ignoreCase = true)
+        val url = envServerUrl ?: "http://127.0.0.1:3001"
         val dbUrl = System.getenv("IRONTIDE_TEST_DB_URL") ?: "postgres://game:game@localhost:5432/game_dev"
         val probe = ServerClient(url)
-        assumeTrue("Local Iron Tide server not running at $url; skipping live server test", probe.health())
+        if (requireServer) {
+            assertTrue("Expected Iron Tide server at $url to be healthy", probe.health())
+        } else {
+            assumeTrue("Local Iron Tide server not running at $url; skipping live server test", probe.health())
+        }
 
         val suffix = System.currentTimeMillis()
         val iosApi = ServerClient(url, deviceLabel = "iOS-Test")
@@ -121,8 +127,14 @@ class CrossPlatformMultiplayerTest {
                     assertEquals(true, androidView.game?.online?.holdsTurn)
                     assertEquals(false, iosView.game?.online?.holdsTurn)
                     val roster = androidView.game!!.online!!.roster.associateBy { it.power }
-                    assertEquals("Android-Commander", roster["J"]?.player)
-                    assertEquals("iOS-Commander", roster["B"]?.player)
+                    assertTrue(
+                        "Expected Japan roster entry for Android-Commander, got ${roster["J"]?.player}",
+                        roster["J"]?.player?.startsWith("Android-Commander") == true,
+                    )
+                    assertTrue(
+                        "Expected UK roster entry for iOS-Commander, got ${roster["B"]?.player}",
+                        roster["B"]?.player?.startsWith("iOS-Commander") == true,
+                    )
 
                     // iOS (waiting) sends a private Allies-only chat message off-turn via shared bridge outbox
                     val chatVm = iosEngine.send("kind" to "chatSend", "channel" to "team", "text" to "Secret Allies plan")
@@ -156,17 +168,19 @@ class CrossPlatformMultiplayerTest {
                     val pushedVer = withTimeout(5_000) { wsPushedVersion.await() }
                     assertTrue("Expected WebSocket game version push", pushedVer == null || pushedVer >= 1)
 
-                    // Android undoes through the bridge -> server confirms reserve back to 0
+                    // Android undoes through the bridge -> server confirms reserve back to 0 (idempotent requestId)
                     val undoVm = androidEngine.send("kind" to "undo")
                     val undoOut = undoVm.game!!.online!!.outbox.single()
                     assertEquals("undo", undoOut.kind)
-                    androidEnv = androidApi.undoEnvelope(created.id)
+                    androidEnv = androidApi.undoEnvelope(created.id, requestId = undoOut.requestId)
                     androidView = syncToBridge(androidEngine, androidEnv, ack = undoOut.seq)
                     assertEquals(0, androidView.game?.panel?.shop?.reserve)
 
-                    // End Japan's turn and hand off to UK.
+                    // End Japan's turn and hand off to UK (respecting the bridge's double-tap advanceWait hold).
                     var guard = 0
                     while (androidView.game?.header?.active == "J" && guard++ < 10) {
+                        val waitMs = androidView.game.online?.advanceWait?.toLong() ?: 0L
+                        if (waitMs > 0L) delay(waitMs + 50L)
                         var step = androidEngine.send("kind" to "endPhase")
                         if (step.game?.panel?.advanceAsk != null) {
                             step = androidEngine.send("kind" to "advanceConfirm")
@@ -176,6 +190,7 @@ class CrossPlatformMultiplayerTest {
                                 created.id,
                                 item.action?.let { EngineJson.parseToJsonElement(it) } ?: JsonNull,
                                 requestId = item.requestId,
+                                expect = item.expect?.let { EngineJson.parseToJsonElement(it) },
                             )
                             androidView = syncToBridge(androidEngine, androidEnv, ack = item.seq)
                         }

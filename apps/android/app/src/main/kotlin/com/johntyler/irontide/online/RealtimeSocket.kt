@@ -44,6 +44,7 @@ class RealtimeSocket(
     private val tokenProvider: () -> String?,
     private val onGameUpdate: suspend (gameId: String, version: Int?) -> Unit,
     private val onUserEvent: suspend (what: String) -> Unit,
+    private val onAuthExpired: (suspend () -> Boolean)? = null,
 ) {
     private val subscribedGames = ConcurrentHashMap.newKeySet<String>()
     private val activeSocket = AtomicReference<Socket?>(null)
@@ -136,11 +137,28 @@ class RealtimeSocket(
                                             val what = msg["what"]?.jsonPrimitive?.contentOrNull ?: "games"
                                             onUserEvent(what)
                                         }
+                                        "error" -> {
+                                            val err = msg["error"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                            if (err.contains("sign in", ignoreCase = true)) {
+                                                if (onAuthExpired?.invoke() == true) {
+                                                    backoffMs = 250L
+                                                }
+                                                break
+                                            }
+                                        }
                                         "pong" -> { awaitingPong = false }
                                     }
                                 }
                                 0x8 -> { // close
+                                    val closeCode = if (frame.payload.size >= 2) {
+                                        ((frame.payload[0].toInt() and 0xFF) shl 8) or (frame.payload[1].toInt() and 0xFF)
+                                    } else {
+                                        0
+                                    }
                                     runCatching { writeFrame(out, 0x8, ByteArray(0)) }
+                                    if (closeCode == 4401 && onAuthExpired?.invoke() == true) {
+                                        backoffMs = 250L
+                                    }
                                     break
                                 }
                                 0x9 -> { // ping -> reply pong

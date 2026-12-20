@@ -51,9 +51,14 @@ data class GameVM(
     val chat: ChatVM,
     val report: WarReportVM,
     val online: OnlineVM? = null,
+    val route: RouteVM? = null,
 ) {
     val deciding: Boolean
         get() = panel.plan != null || panel.boardAsk != null
+
+    val hasCombatChoices: Boolean
+        get() = header.human && header.phase == "combat" &&
+            !(panel.bombard.isNullOrEmpty() && panel.raids.isNullOrEmpty() && panel.raidLog.isNullOrEmpty())
 
     val moveTray: PanelVM.Location?
         get() {
@@ -66,6 +71,18 @@ data class GameVM(
 
     fun ordersAt(id: String): List<PanelVM.Move> =
         panel.moves.orEmpty().filter { it.to == id || it.from == id }
+}
+
+@Serializable
+data class RouteVM(
+    val stops: List<Stop> = emptyList(),
+    val dest: List<Dest> = emptyList(),
+    val picked: String? = null,
+    val lastOrder: String? = null,
+    val orders: Int = 0,
+) {
+    @Serializable data class Stop(val id: String, val label: String)
+    @Serializable data class Dest(val id: String, val name: String, val label: String, val attack: Boolean = false)
 }
 
 @Serializable
@@ -82,12 +99,16 @@ data class OnlineVM(
     val mine: List<String> = emptyList(),
     val sending: Boolean = false,
     val outbox: List<Outgoing> = emptyList(),
+    val advancing: Boolean? = null,
+    val advanceWait: Double? = null,
+    val offline: Offline? = null,
     val roster: List<RosterEntry> = emptyList(),
 ) {
     @Serializable data class Waiting(val player: String? = null, val power: String)
     /** `action` and `expect` are JSON text. A phase advance carries `expect` (phase, round, active power), so the server
      *  ignores a second press of the same advance (bridge.ts `Outgoing`). */
     @Serializable data class Outgoing(val seq: Int, val kind: String, val requestId: String, val action: String? = null, val expect: String? = null)
+    @Serializable data class Offline(val title: String, val body: String)
     @Serializable data class RosterEntry(val power: String, val name: String, val player: String, val you: Boolean = false, val cpu: Boolean = false, val joined: Boolean = false)
 }
 
@@ -159,6 +180,7 @@ data class MapVM(
 @Serializable
 data class PanelVM(
     val help: String = "",
+    val moveHint: MoveHint? = null,
     val advanceAsk: AdvanceAsk? = null,
     val researchResult: ResearchResult? = null,
     val research: List<Research>? = null,
@@ -206,6 +228,14 @@ data class PanelVM(
     @Serializable data class ResearchResult(val power: String, val name: String, val cost: Int, val attempts: List<ResearchDie>)
     @Serializable data class AdvanceAsk(val title: String, val body: String, val confirm: String)
     @Serializable data class PowerLuck(val power: String, val name: String, val dice: Int, val hits: Int, val expected: Double, val luck: Double)
+    @Serializable data class MoveHintLegend(val kind: String, val text: String)
+    @Serializable data class MoveHint(
+        val title: String = "",
+        val step: Int = 0,
+        val steps: List<String> = emptyList(),
+        val legend: List<MoveHintLegend> = emptyList(),
+        val note: String = "",
+    )
 }
 
 @Serializable data class RetreatDest(val id: String, val name: String)

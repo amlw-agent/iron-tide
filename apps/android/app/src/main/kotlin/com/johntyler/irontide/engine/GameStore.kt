@@ -11,6 +11,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,9 +69,16 @@ class GameStore(
     /** Called when the engine queues online actions to send to the server. */
     var onOutbox: ((gameId: String, items: List<OnlineVM.Outgoing>) -> Unit)? = null
 
+    /** Called if the V8 sandbox restarts while an online game is active so OnlineService can re-sync it. */
+    var onEngineRecovered: ((onlineGameId: String) -> Unit)? = null
+
+    private data class EngineCommand(val event: JsonObject, val onFailed: (() -> Unit)? = null)
+
+    private val commandQueue = Channel<EngineCommand>(Channel.UNLIMITED)
     private var botJob: Job? = null
     private var toastJob: Job? = null
     private var loadJob: Job? = null
+    private var advanceWaitJob: Job? = null
     @OptIn(ExperimentalCoroutinesApi::class)
     private val saveDispatcher = Dispatchers.IO.limitedParallelism(1)
     private val pendingSave = AtomicReference<String?>(null)
@@ -79,6 +87,44 @@ class GameStore(
     private val bootReady = CompletableDeferred<Unit>()
     @Volatile
     private var suppressAutoLoad = false
+
+    val advancing: Boolean
+        get() = _state.value.game?.online?.advancing == true
+
+    init {
+        // Single FIFO worker ensures rapid taps and engine updates always apply in submission order.
+        scope.launch {
+            for (cmd in commandQueue) {
+                try {
+                    val vm = engine.send(cmd.event)
+                    apply(vm)
+                } catch (e: CancellationException) {
+                    inFlight = (inFlight - 1).coerceAtLeast(0)
+                    throw e
+                } catch (_: EngineRestartedException) {
+                    inFlight = (inFlight - 1).coerceAtLeast(0)
+                    recoverAfterEngineRestart()
+                } catch (t: Throwable) {
+                    inFlight = (inFlight - 1).coerceAtLeast(0)
+                    if (cmd.onFailed != null) cmd.onFailed.invoke() else showToast(t.message ?: "Engine error")
+                    scheduleBot()
+                }
+            }
+        }
+    }
+
+    private fun recoverAfterEngineRestart() {
+        val onlineId = _state.value.game?.online?.gameId
+        if (!onlineId.isNullOrBlank()) {
+            showToast("Reconnecting game engine…")
+            onEngineRecovered?.invoke(onlineId)
+        } else if (_state.value.soloSaved && !_state.value.atHome) {
+            showToast("Restoring game…")
+            loadSaved()
+        } else {
+            showToast("Game engine restarted.")
+        }
+    }
 
     fun boot(demo: String? = null) {
         scope.launch {
@@ -136,21 +182,10 @@ class GameStore(
                 return@launch
             }
             prefs.edit().putBoolean(KEY_UNFINISHED, true).apply()
-            inFlight += 1
-            val loaded = try {
-                val vm = engine.send(jsonObj("kind" to "load", "data" to data))
-                apply(vm)
-                true
-            } catch (e: CancellationException) {
-                inFlight = (inFlight - 1).coerceAtLeast(0)
-                throw e
-            } catch (_: Throwable) {
-                inFlight = (inFlight - 1).coerceAtLeast(0)
+            send(jsonObj("kind" to "load", "data" to data)) {
                 _state.update { it.copy(recovering = true, ready = true) }
-                scheduleBot()
-                false
             }
-            if (loaded && closeBattle) {
+            if (closeBattle) {
                 send("kind" to "closeBattle")
             }
         }
@@ -240,19 +275,9 @@ class GameStore(
     fun send(vararg pairs: Pair<String, Any?>) = send(jsonObj(*pairs))
 
     fun send(event: JsonObject, onFailed: (() -> Unit)? = null) {
-        scope.launch {
-            inFlight += 1
-            try {
-                val vm = engine.send(event)
-                apply(vm)
-            } catch (e: CancellationException) {
-                inFlight = (inFlight - 1).coerceAtLeast(0)
-                throw e
-            } catch (t: Throwable) {
-                inFlight = (inFlight - 1).coerceAtLeast(0)
-                if (onFailed != null) onFailed() else showToast(t.message ?: "Engine error")
-                scheduleBot()
-            }
+        inFlight += 1
+        if (commandQueue.trySend(EngineCommand(event, onFailed)).isFailure) {
+            inFlight = (inFlight - 1).coerceAtLeast(0)
         }
     }
 
@@ -317,6 +342,14 @@ class GameStore(
         vm.game?.online?.let { online ->
             if (online.outbox.isNotEmpty()) onOutbox?.invoke(online.gameId, online.outbox)
         }
+        advanceWaitJob?.cancel()
+        val waitMs = vm.game?.online?.advanceWait?.toLong()
+        if (waitMs != null && waitMs > 0L) {
+            advanceWaitJob = scope.launch {
+                delay(waitMs)
+                send("kind" to "refresh")
+            }
+        }
         scheduleBot()
     }
 
@@ -351,7 +384,9 @@ class GameStore(
         botJob?.cancel()
         toastJob?.cancel()
         loadJob?.cancel()
+        advanceWaitJob?.cancel()
         saveJob?.cancel()
+        commandQueue.close()
         profile.close()
         scope.cancel()
         engine.close()

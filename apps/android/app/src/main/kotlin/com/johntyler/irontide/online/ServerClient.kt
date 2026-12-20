@@ -14,6 +14,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -29,11 +30,18 @@ import java.net.Socket
 import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
-class ServerApiException(val status: Int, message: String) : Exception(message)
+class ServerApiException(
+    val status: Int,
+    message: String,
+    val suspended: Boolean = false,
+    val code: String? = null,
+    val retryAfterSec: Int? = null,
+) : Exception(message)
 
 @Serializable
 data class ServerUser(
@@ -153,7 +161,7 @@ data class ServerGameDetail(
     val config: ServerGameConfig = ServerGameConfig(),
     val winner: String? = null,
     val inviteCode: String? = null,
-    val hostId: String = "",
+    val hostId: String? = null,
     val deadline: String? = null,
     val mine: List<String> = emptyList(),
     val seats: List<ServerSeatDto> = emptyList(),
@@ -224,10 +232,26 @@ class ServerClient(
     var onTokensUpdated: ((accessToken: String?, refreshToken: String?) -> Unit)? = null,
 ) {
     private val refreshMutex = Mutex()
+    private val sessionGen = AtomicLong(0)
+
+    fun setSession(accessToken: String?, refresh: String?) {
+        sessionGen.incrementAndGet()
+        token = accessToken
+        refreshToken = refresh
+    }
+
+    fun clearSession() {
+        sessionGen.incrementAndGet()
+        token = null
+        refreshToken = null
+    }
+
+    suspend fun refreshSession(): Boolean = tryRefresh(token)
 
     private fun deviceJson(): JsonObject = jsonObj("platform" to "android", "label" to deviceLabel.take(60))
 
     private suspend fun tryRefresh(failedAccessToken: String?): Boolean = refreshMutex.withLock {
+        val startGen = sessionGen.get()
         // Another coroutine may have already rotated tokens while we waited for the lock.
         if (token != null && token != failedAccessToken) return true
         val rt = refreshToken
@@ -235,12 +259,14 @@ class ServerClient(
         return try {
             val raw = executeRaw("POST", "/auth/refresh", jsonObj("refreshToken" to rt), authToken = null)
             val refreshed = EngineJson.decodeFromString<RefreshResponse>(raw)
+            // If sign-out or a new sign-in ran while refresh was in flight, discard the stale rotation.
+            if (sessionGen.get() != startGen) return false
             token = refreshed.effectiveAccessToken
             refreshToken = refreshed.refreshToken
             onTokensUpdated?.invoke(token, refreshToken)
             true
         } catch (e: ServerApiException) {
-            if (e.status == 401) {
+            if (e.status == 401 && sessionGen.get() == startGen) {
                 token = null
                 refreshToken = null
                 onTokensUpdated?.invoke(null, null)
@@ -296,15 +322,21 @@ class ServerClient(
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
             if (code !in 200..299) {
-                val msg = runCatching {
-                    EngineJson.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.contentOrNull
-                }.getOrNull() ?: "Request failed ($code)"
-                throw ServerApiException(code, msg)
+                throw parseApiError(code, text, conn.getHeaderField("Retry-After"))
             }
             text
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun parseApiError(status: Int, bodyText: String, retryAfterHeader: String?): ServerApiException {
+        val obj = runCatching { EngineJson.parseToJsonElement(bodyText).jsonObject }.getOrNull()
+        val msg = obj?.get("error")?.jsonPrimitive?.contentOrNull ?: "Request failed ($status)"
+        val suspended = obj?.get("suspended")?.jsonPrimitive?.booleanOrNull == true
+        val errCode = obj?.get("code")?.jsonPrimitive?.contentOrNull
+        val retryAfter = retryAfterHeader?.trim()?.toIntOrNull()?.coerceIn(1, 60)
+        return ServerApiException(status, msg, suspended = suspended, code = errCode, retryAfterSec = retryAfter)
     }
 
     private fun executeHttp11(method: String, fullUrl: String, body: JsonObject?, authToken: String?): String {
@@ -376,10 +408,8 @@ class ServerClient(
             }
             val text = String(bodyBytes, Charsets.UTF_8).ifBlank { "{}" }
             if (code !in 200..299) {
-                val msg = runCatching {
-                    EngineJson.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.contentOrNull
-                }.getOrNull() ?: "Request failed ($code)"
-                throw ServerApiException(code, msg)
+                val retryAfter = headers.firstOrNull { it.startsWith("Retry-After:", ignoreCase = true) }?.substringAfter(":")?.trim()
+                throw parseApiError(code, text, retryAfter)
             }
             text
         }
@@ -553,6 +583,17 @@ class ServerClient(
 
     suspend fun deleteAccount() {
         request("DELETE", "/me")
+    }
+
+    suspend fun deleteSuspended(body: JsonObject) {
+        executeRaw("POST", "/auth/delete-suspended", body, authToken = null)
+    }
+
+    suspend fun deleteSuspendedStatus(body: JsonObject): String {
+        val raw = executeRaw("POST", "/auth/delete-suspended/status", body, authToken = null)
+        return runCatching {
+            EngineJson.parseToJsonElement(raw).jsonObject["status"]?.jsonPrimitive?.contentOrNull
+        }.getOrNull() ?: "none"
     }
 
     // ---------- games, lobbies & matchmaking ----------

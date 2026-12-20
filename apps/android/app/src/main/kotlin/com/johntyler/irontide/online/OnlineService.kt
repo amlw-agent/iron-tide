@@ -28,6 +28,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.IOException
 
 data class OnlineRow(
     val id: String,
@@ -42,6 +43,11 @@ data class OnlineRow(
     val rank: Int get() = when { yourTurn -> 0; isLobby -> 1; !finished -> 2; else -> 3 }
 }
 
+sealed interface SuspendedMethod {
+    data object Google : SuspendedMethod
+    data class Email(val email: String) : SuspendedMethod
+}
+
 data class OnlineUiState(
     val serverUrl: String = BuildConfig.DEFAULT_SERVER_URL,
     val user: ServerUser? = null,
@@ -49,6 +55,7 @@ data class OnlineUiState(
     val emailSentTo: String? = null,
     val loading: Boolean = false,
     val sending: Boolean = false,
+    val sendFailed: Boolean = false,
     val rows: List<OnlineRow> = emptyList(),
     val invites: List<GameInviteDto> = emptyList(),
     val friends: FriendsResponse = FriendsResponse(),
@@ -56,6 +63,8 @@ data class OnlineUiState(
     val blockedIds: Set<String> = emptySet(),
     val openLobby: ServerGameDetail? = null,
     val pendingInviteCode: String? = null,
+    val confirmJoinCode: String? = null,
+    val suspendedMethod: SuspendedMethod? = null,
     val statusNote: String? = null,
 )
 
@@ -70,11 +79,12 @@ class OnlineService(
 ) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("irontide_online", Context.MODE_PRIVATE)
+    private val tokenStore = TokenStore(appContext)
     private val initialUrl = (prefs.getString(KEY_SERVER_URL, null) ?: BuildConfig.DEFAULT_SERVER_URL).let { url ->
         if (!BuildConfig.DEBUG && !url.startsWith("https://")) BuildConfig.DEFAULT_SERVER_URL else url
     }
-    private val initialToken = prefs.getString(KEY_ACCESS_TOKEN, null)
-    private val initialRefresh = prefs.getString(KEY_REFRESH_TOKEN, null)
+    private val initialToken = tokenStore.getAccessToken()
+    private val initialRefresh = tokenStore.getRefreshToken()
 
     val client = ServerClient(
         baseUrl = initialUrl,
@@ -82,12 +92,10 @@ class OnlineService(
         refreshToken = initialRefresh,
         deviceLabel = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android" },
         onTokensUpdated = { access, refresh ->
-            scope.launch {
-                val ed = prefs.edit()
-                if (access == null) ed.remove(KEY_ACCESS_TOKEN) else ed.putString(KEY_ACCESS_TOKEN, access)
-                if (refresh == null) ed.remove(KEY_REFRESH_TOKEN) else ed.putString(KEY_REFRESH_TOKEN, refresh)
-                ed.apply()
-                if (access == null) {
+            // Commit rotated tokens synchronously on the calling IO thread so a process death cannot lose them.
+            tokenStore.saveTokens(access, refresh)
+            if (access == null) {
+                scope.launch {
                     _state.update { it.copy(user = null, rows = emptyList(), openLobby = null) }
                 }
             }
@@ -118,10 +126,12 @@ class OnlineService(
         tokenProvider = { client.token },
         onGameUpdate = { gid, ver -> handleGamePush(gid, ver) },
         onUserEvent = { withContext(Dispatchers.Main.immediate) { refresh() } },
+        onAuthExpired = { client.refreshSession() },
     )
 
     init {
         store.onOutbox = { gameId, items -> enqueueOutbox(gameId, items) }
+        store.onEngineRecovered = { gameId -> openGame(gameId) }
         PushManager.ensureChannels(appContext)
         PushManager.onNewToken = { tok ->
             scope.launch { registerPushToken(tok) }
@@ -204,8 +214,12 @@ class OnlineService(
                     onSignedIn(onSuccess)
                 }
                 .onFailure { err ->
-                    _state.update { it.copy(loading = false, statusNote = err.message) }
-                    store.showToast(err.message ?: "Invalid or expired code")
+                    if (err is ServerApiException && err.status == 403 && err.suspended) {
+                        _state.update { it.copy(loading = false, emailSentTo = null, statusNote = null, suspendedMethod = SuspendedMethod.Email(email.trim().lowercase())) }
+                    } else {
+                        _state.update { it.copy(loading = false, statusNote = err.message) }
+                        store.showToast(err.message ?: "Invalid or expired code")
+                    }
                 }
         }
     }
@@ -229,8 +243,12 @@ class OnlineService(
                         onSignedIn(onSuccess)
                     }
                     .onFailure { err ->
-                        _state.update { it.copy(loading = false, statusNote = err.message) }
-                        store.showToast(err.message ?: "Google sign-in failed")
+                        if (err is ServerApiException && err.status == 403 && err.suspended) {
+                            _state.update { it.copy(loading = false, statusNote = null, suspendedMethod = SuspendedMethod.Google) }
+                        } else {
+                            _state.update { it.copy(loading = false, statusNote = err.message) }
+                            store.showToast(err.message ?: "Google sign-in failed")
+                        }
                     }
             }.onFailure { err ->
                 val userCancelled = err is androidx.credentials.exceptions.GetCredentialCancellationException &&
@@ -316,13 +334,15 @@ class OnlineService(
         pollJob = null
         realtime.clearSubscriptions()
         closeActiveGame()
-        client.token = null
-        client.refreshToken = null
-        prefs.edit().remove(KEY_ACCESS_TOKEN).remove(KEY_REFRESH_TOKEN).remove(KEY_FCM_TOKEN).apply()
+        client.clearSession()
+        tokenStore.clearTokens()
+        PushManager.setAutoInitEnabled(appContext, false)
+        prefs.edit().remove(KEY_FCM_TOKEN).apply()
         _state.update {
             it.copy(
                 user = null,
                 emailSentTo = null,
+                sendFailed = false,
                 rows = emptyList(),
                 invites = emptyList(),
                 friends = FriendsResponse(),
@@ -333,18 +353,32 @@ class OnlineService(
         }
     }
 
+    fun dismissSuspended() {
+        _state.update { it.copy(suspendedMethod = null, emailSentTo = null, statusNote = null) }
+    }
+
+    fun promptJoinCode(code: String) {
+        val clean = code.trim()
+        if (clean.isEmpty()) return
+        _state.update { it.copy(confirmJoinCode = clean) }
+    }
+
+    fun dismissJoinPrompt() {
+        _state.update { it.copy(confirmJoinCode = null) }
+    }
+
+    fun confirmJoinPrompt() {
+        val code = _state.value.confirmJoinCode ?: return
+        _state.update { it.copy(confirmJoinCode = null) }
+        joinByCode(code)
+    }
+
     private fun persistAuth(auth: AuthResponse) {
         val access = auth.effectiveAccessToken
-        client.token = access
-        client.refreshToken = auth.refreshToken.ifBlank { null }
-        prefs.edit()
-            .putString(KEY_ACCESS_TOKEN, access)
-            .apply {
-                if (auth.refreshToken.isNotBlank()) putString(KEY_REFRESH_TOKEN, auth.refreshToken)
-                else remove(KEY_REFRESH_TOKEN)
-            }
-            .apply()
-        _state.update { it.copy(user = auth.user, loading = false, emailSentTo = null, statusNote = null) }
+        val refresh = auth.refreshToken.ifBlank { null }
+        client.setSession(access, refresh)
+        tokenStore.saveTokens(access, refresh)
+        _state.update { it.copy(user = auth.user, loading = false, emailSentTo = null, statusNote = null, suspendedMethod = null) }
     }
 
     private fun onSignedIn(onSuccess: () -> Unit) {
@@ -573,7 +607,7 @@ class OnlineService(
         openGameVersion = -1
         lastQueuedSeq = 0
         pendingOutbox.clear()
-        _state.update { it.copy(openLobby = null) }
+        _state.update { it.copy(openLobby = null, sendFailed = false) }
     }
 
     // ---------- safety ----------
@@ -703,20 +737,35 @@ class OnlineService(
         if (added) drainOutbox()
     }
 
+    fun retryOutbox() {
+        if (pendingOutbox.isEmpty()) {
+            _state.update { it.copy(sendFailed = false) }
+            openGameId?.let { scheduleGamePush(it, delayMs = 0L) }
+            return
+        }
+        _state.update { it.copy(sendFailed = false) }
+        drainOutbox()
+    }
+
     private fun drainOutbox() {
         val id = openGameId ?: return
         scope.launch {
             sendMutex.withLock {
                 if (pendingOutbox.isEmpty()) return@withLock
-                _state.update { it.copy(sending = true) }
+                _state.update { it.copy(sending = true, sendFailed = false) }
+                var currentItem: OnlineVM.Outgoing? = null
                 try {
                     while (pendingOutbox.isNotEmpty()) {
                         if (openGameId != id) {
                             pendingOutbox.clear()
                             return@withLock
                         }
-                        val item = pendingOutbox.removeFirst()
-                        val updated = sendOutboxItemWithRetry(id, item) ?: continue
+                        val item = pendingOutbox.first()
+                        currentItem = item
+                        val updated = sendOutboxItemWithRetry(id, item)
+                        pendingOutbox.removeFirst()
+                        currentItem = null
+                        if (updated == null) continue
                         if (openGameId == id) {
                             val prevActive = openGameActive
                             val prevStatus = openGameStatus
@@ -729,14 +778,22 @@ class OnlineService(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    pendingOutbox.clear()
-                    store.send(jsonObj("kind" to "serverFailed", "message" to (e.message ?: "Sync error; refreshing")))
-                    val recovered = runSuspendCatching { client.getGameEnvelope(id) }.onSuccess { env ->
-                        if (openGameId == id && env.detail.state != null) syncToStore(env, ack = 0, reveal = false)
-                    }.isSuccess
-                    if (!recovered && openGameId == id) {
-                        // Retry authoritative resync after brief backoff (e.g. HTTP 429 or transient drop).
-                        scheduleGamePush(id, delayMs = 2_500L)
+                    val transient = e is IOException || (e is ServerApiException && (e.status == 429 || e.status >= 500))
+                    if (transient && currentItem != null && currentItem.requestId.isNotBlank()) {
+                        // Keep the idempotent item at the head of the queue so Retry re-sends it safely.
+                        _state.update { it.copy(sendFailed = true) }
+                        val offline = store.state.value.game?.online?.offline
+                        store.showToast(offline?.title ?: "Couldn't reach the server — tap Retry.")
+                    } else {
+                        pendingOutbox.clear()
+                        _state.update { it.copy(sendFailed = false) }
+                        store.send(jsonObj("kind" to "serverFailed", "message" to (e.message ?: "Sync error; refreshing")))
+                        val recovered = runSuspendCatching { client.getGameEnvelope(id) }.onSuccess { env ->
+                            if (openGameId == id && env.detail.state != null) syncToStore(env, ack = 0, reveal = false)
+                        }.isSuccess
+                        if (!recovered && openGameId == id) {
+                            scheduleGamePush(id, delayMs = 2_500L)
+                        }
                     }
                 } finally {
                     _state.update { it.copy(sending = false) }
@@ -764,8 +821,16 @@ class OnlineService(
             attempt()
         } catch (e: ServerApiException) {
             // Retry once on transient 429/5xx: actions and undos both carry an idempotent requestId.
-            if ((e.status == 429 || e.status >= 500) && !item.requestId.isNullOrBlank()) {
-                delay(if (e.status == 429) 2_000L else 800L)
+            if ((e.status == 429 || e.status >= 500) && item.requestId.isNotBlank()) {
+                val waitMs = e.retryAfterSec?.let { it * 1_000L } ?: if (e.status == 429) 2_000L else 800L
+                delay(waitMs.coerceIn(500L, 15_000L))
+                attempt()
+            } else {
+                throw e
+            }
+        } catch (e: IOException) {
+            if (item.requestId.isNotBlank()) {
+                delay(800L)
                 attempt()
             } else {
                 throw e
@@ -849,8 +914,6 @@ class OnlineService(
 
     companion object {
         private const val KEY_SERVER_URL = "serverUrl"
-        private const val KEY_ACCESS_TOKEN = "accessToken"
-        private const val KEY_REFRESH_TOKEN = "refreshToken"
         private const val KEY_FCM_TOKEN = "fcmToken"
     }
 }

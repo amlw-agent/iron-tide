@@ -3,13 +3,18 @@ package com.johntyler.irontide.engine
 import android.content.Context
 import androidx.concurrent.futures.await
 import androidx.javascriptengine.IsolateStartupParameters
+import androidx.javascriptengine.IsolateTerminatedException
 import androidx.javascriptengine.JavaScriptIsolate
 import androidx.javascriptengine.JavaScriptSandbox
+import androidx.javascriptengine.SandboxDeadException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+
+/** Thrown when the V8 sandbox process died and was restarted fresh; callers should reload saved/online state. */
+class EngineRestartedException(cause: Throwable) : Exception("Rules engine restarted after process termination", cause)
 
 /** Runs [block] and returns a [Result], re-throwing [CancellationException] for structured concurrency. */
 internal inline fun <T> runSuspendCatching(block: () -> T): Result<T> =
@@ -56,13 +61,9 @@ class V8JsRuntime(private val context: Context) : JsRuntime {
     private var closed = false
     private var sandbox: JavaScriptSandbox? = null
     private var isolate: JavaScriptIsolate? = null
+    private var cachedBundleSource: String? = null
 
-    override suspend fun init(bundleSource: String) = mutex.withLock {
-        val existing = synchronized(stateLock) {
-            check(!closed) { "V8JsRuntime is closed" }
-            isolate
-        }
-        if (existing != null) return@withLock
+    private suspend fun createFreshIsolateLocked(bundleSource: String) {
         check(JavaScriptSandbox.isSupported()) {
             "AndroidX JavaScriptSandbox is not supported on this device (requires WebView 108+)."
         }
@@ -101,13 +102,56 @@ class V8JsRuntime(private val context: Context) : JsRuntime {
         }
     }
 
-    override suspend fun dispatch(eventJson: String): String = mutex.withLock {
-        val iso = synchronized(stateLock) {
+    private fun tearDownCurrent() {
+        val pair = synchronized(stateLock) {
+            val iso = isolate
+            val sb = sandbox
+            isolate = null
+            sandbox = null
+            iso to sb
+        }
+        runCatching { pair.first?.close() }
+        runCatching { pair.second?.close() }
+    }
+
+    override suspend fun init(bundleSource: String) = mutex.withLock {
+        cachedBundleSource = bundleSource
+        val existing = synchronized(stateLock) {
             check(!closed) { "V8JsRuntime is closed" }
-            checkNotNull(isolate) { "V8JsRuntime not initialized" }
+            isolate
+        }
+        if (existing != null) return@withLock
+        createFreshIsolateLocked(bundleSource)
+    }
+
+    override suspend fun dispatch(eventJson: String): String = mutex.withLock {
+        var iso = synchronized(stateLock) {
+            check(!closed) { "V8JsRuntime is closed" }
+            isolate
+        }
+        if (iso == null) {
+            val src = checkNotNull(cachedBundleSource) { "V8JsRuntime not initialized" }
+            createFreshIsolateLocked(src)
+            iso = checkNotNull(synchronized(stateLock) { isolate })
         }
         val literal = Json.encodeToString(eventJson)
-        iso.evaluateJavaScriptAsync("IronTide.dispatch($literal)").await()
+        try {
+            iso.evaluateJavaScriptAsync("IronTide.dispatch($literal)").await()
+        } catch (e: IsolateTerminatedException) {
+            recoverAfterCrash(e)
+        } catch (e: SandboxDeadException) {
+            recoverAfterCrash(e)
+        }
+    }
+
+    private suspend fun recoverAfterCrash(cause: Throwable): Nothing {
+        tearDownCurrent()
+        val src = cachedBundleSource
+        val stillOpen = synchronized(stateLock) { !closed }
+        if (stillOpen && src != null) {
+            runSuspendCatching { createFreshIsolateLocked(src) }
+        }
+        throw EngineRestartedException(cause)
     }
 
     override fun close() {

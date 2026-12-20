@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
         if (uri.scheme == "irontide") {
             val seg = uri.pathSegments.singleOrNull()?.trim() ?: return
             when (uri.host) {
-                "join" -> if (INVITE_RE.matches(seg)) vm.online.joinByCode(seg)
+                "join" -> if (INVITE_RE.matches(seg)) vm.online.promptJoinCode(seg)
                 "game" -> if (UUID_RE.matches(seg)) vm.online.openGameFromNotification(seg)
             }
         }

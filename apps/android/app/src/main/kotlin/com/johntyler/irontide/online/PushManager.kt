@@ -59,8 +59,14 @@ object PushManager {
         FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
     }.getOrDefault(false)
 
+    fun setAutoInitEnabled(context: Context, enabled: Boolean) {
+        if (!isConfigured(context)) return
+        runCatching { FirebaseMessaging.getInstance().isAutoInitEnabled = enabled }
+    }
+
     suspend fun fetchFcmToken(context: Context): String? {
         if (!isConfigured(context)) return null
+        setAutoInitEnabled(context, true)
         return suspendCancellableCoroutine { cont ->
             runCatching {
                 FirebaseMessaging.getInstance().token
